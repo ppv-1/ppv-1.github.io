@@ -1,5 +1,5 @@
 import type { RefObject } from 'react'
-import { useBlurActive, useEscape } from '../hooks.ts'
+import { useBlurActive, useEscape, useWideLayout } from '../hooks.ts'
 import { PlayfieldView } from '../PlayfieldView.tsx'
 import type { Playfield } from '../../render/index.ts'
 import { ErrorPanel } from './ErrorPanel.tsx'
@@ -46,21 +46,35 @@ export function SprintScreen(props: SprintScreenProps) {
   const { phase, hud, countdownLabel, timerRef, finish, toppedOut, restartLabel, reducedMotion, error } = props
   useBlurActive()
   useEscape(props.onMenu, true)
+  const wide = useWideLayout()
+  const stats = (
+    <>
+      <Stat label="Time" value="0:00.000" timer valueRef={timerRef} />
+      <Stat label="Lines left" value={String(hud.linesLeft)} />
+      <Stat label="PPS" value={hud.ppsText} />
+      <Stat label="Finesse faults" value={String(hud.finesseFaults)} />
+      <Stat label="Pieces" value={String(hud.pieces)} />
+      <Stat label="Best" value={hud.bestText ?? '--'} />
+      <button type="button" className="btn btn-small" onClick={props.onMenu}>
+        Menu (Esc)
+      </button>
+    </>
+  )
   return (
     <main className="play">
-      <aside className="stats-panel" aria-label="Sprint stats">
-        <Stat label="Time" value="0:00.000" timer valueRef={timerRef} />
-        <Stat label="Lines left" value={String(hud.linesLeft)} />
-        <Stat label="PPS" value={hud.ppsText} />
-        <Stat label="Finesse faults" value={String(hud.finesseFaults)} />
-        <Stat label="Pieces" value={String(hud.pieces)} />
-        <Stat label="Best" value={hud.bestText ?? '--'} />
-        <button type="button" className="btn btn-small" onClick={props.onMenu}>
-          Menu (Esc)
-        </button>
-      </aside>
+      {!wide && (
+        <aside className="stats-panel" aria-label="Sprint stats">
+          {stats}
+        </aside>
+      )}
       <div className="stage">
-        <PlayfieldView versus={false} reducedMotion={reducedMotion} onReady={props.onReady} onError={props.onError}>
+        <PlayfieldView
+          versus={false}
+          reducedMotion={reducedMotion}
+          onReady={props.onReady}
+          onError={props.onError}
+          stats={wide ? <aside className="stats-column" aria-label="Sprint stats">{stats}</aside> : undefined}
+        >
           {error !== null ? (
             <ErrorPanel message={error} onBack={props.onMenu} backLabel="Menu" />
           ) : (

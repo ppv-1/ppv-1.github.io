@@ -39,7 +39,7 @@ export function LeaveDialog({ onStay, onLeave }: LeaveDialogProps) {
         </h2>
         <p className="muted">You forfeit the match. Enter leaves, Escape stays.</p>
         <div className="panel-actions">
-          <button type="button" className="btn btn-primary" ref={leaveButton} onClick={onLeave}>
+          <button type="button" className="btn btn-primary btn-danger" ref={leaveButton} onClick={onLeave}>
             Leave
           </button>
           <button type="button" className="btn" onClick={onStay}>

@@ -128,6 +128,8 @@ Define the player-facing behaviour of real-time 1v1 Versus: the flow from room c
 3. On becoming visible the next tick catches up fully; nothing is skipped, so the stream never loses time.
 4. Actions are released on blur and hidden (ui.md rule 11). Browsers may throttle timers further after minutes hidden; a player hidden for over 10 s may forfeit by `stall`. The room screen and the play screen say so (rule 5.2).
 
+Presentation of the entry, room, lobby, result and leave screens follows ui.md rule 15 (design review, 2026-12-18), which replaces the wording above where they differ: one Ready control with a fixed label, one result card, reasons for disabled controls.
+
 ## Acceptance criteria
 
 Unit criteria use the pure reducer `reduceVersus`, a fake clock and a fake socket (no server), unless noted.

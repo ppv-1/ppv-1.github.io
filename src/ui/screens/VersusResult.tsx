@@ -1,3 +1,7 @@
+import { useFocusOnMount } from '../hooks.ts'
+import { CodeCopy, ReadyButton, ReasonLine, SEAT_TEXT } from './RoomParts.tsx'
+import type { SeatStatus } from './RoomParts.tsx'
+
 export interface VersusResultInfo {
   /** True when this player won; drives the banner style. */
   won: boolean
@@ -15,41 +19,54 @@ export interface VersusResultInfo {
 
 export interface VersusResultProps {
   info: VersusResultInfo
-  /** Local ready flag of the rematch toggle. */
-  ready: boolean
+  /** The 6 code symbols, or null. */
+  code: string | null
+  you: SeatStatus
+  opponent: SeatStatus
   /** False while the opponent seat is empty. */
   canReady: boolean
+  canSettings: boolean
   onReady: () => void
+  onSettings: () => void
   onLeave: () => void
+  onCopyCode: (code: string) => void
 }
 
-export function VersusResult({ info, ready, canReady, onReady, onLeave }: VersusResultProps) {
+/** The single result card, centred over the frozen play screen (ui.md rule 15.3). */
+export function VersusResult({ info, code, you, opponent, canReady, canSettings, onReady, onSettings, onLeave, onCopyCode }: VersusResultProps) {
+  const heading = useFocusOnMount<HTMLHeadingElement>()
   return (
-    <section className="card panel" aria-labelledby="result-title">
-      <h2 id="result-title" className={`panel-title${info.won ? '' : ' is-warning'}`}>
-        {info.banner}
-      </h2>
-      <p>{info.reasonText}</p>
-      <dl className="result-list">
-        <dt>Rows sent</dt>
-        <dd>{info.sent}</dd>
-        <dt>Rows received</dt>
-        <dd>{info.received}</dd>
-        <dt>Lines</dt>
-        <dd>{info.lines}</dd>
-        <dt>PPS</dt>
-        <dd>{info.ppsText}</dd>
-        <dt>Time</dt>
-        <dd>{info.timeText}</dd>
-      </dl>
-      <div className="panel-actions">
-        <button type="button" className="btn btn-primary" disabled={!canReady} aria-pressed={ready} onClick={onReady}>
-          {ready ? 'Not ready' : 'Ready for rematch'}
-        </button>
-        <button type="button" className="btn" onClick={onLeave}>
-          Leave
-        </button>
-      </div>
-    </section>
+    <div className="result-overlay">
+      <section className={`panel result-card ${info.won ? 'is-win' : 'is-loss'}`} aria-labelledby="result-title">
+        <h1 id="result-title" className="panel-title" ref={heading} tabIndex={-1}>
+          {info.banner}
+        </h1>
+        <p>{info.reasonText}</p>
+        <dl className="result-list">
+          <dt>Rows sent</dt>
+          <dd>{info.sent}</dd>
+          <dt>Rows received</dt>
+          <dd>{info.received}</dd>
+          <dt>Lines</dt>
+          <dd>{info.lines}</dd>
+          <dt>PPS</dt>
+          <dd>{info.ppsText}</dd>
+          <dt>Time</dt>
+          <dd>{info.timeText}</dd>
+        </dl>
+        <p className="seat-line">{`You: ${SEAT_TEXT[you]}. Opponent: ${SEAT_TEXT[opponent]}`}</p>
+        <div className="panel-actions">
+          <ReadyButton label="Ready for rematch" pressed={you === 'ready'} disabled={!canReady} onClick={onReady} />
+          <button type="button" className="btn" disabled={!canSettings} onClick={onSettings}>
+            Settings
+          </button>
+          <button type="button" className="btn" onClick={onLeave}>
+            Leave
+          </button>
+        </div>
+        <ReasonLine canReady={canReady} canSettings={canSettings} />
+        {code !== null && <CodeCopy code={code} onCopyCode={onCopyCode} />}
+      </section>
+    </div>
   )
 }

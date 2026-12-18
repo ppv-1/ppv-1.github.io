@@ -54,11 +54,30 @@ try {
 
   // Create and join (V-AC-24).
   await A.getByRole('button', { name: 'Versus' }).click()
+  await A.getByRole('button', { name: 'Create room' }).waitFor({ timeout: 15_000 })
+  await A.getByText('Connected').waitFor({ timeout: 15_000 })
+  screenshots.push(await shot(A, 'versus-entry.png'))
   await A.getByRole('button', { name: 'Create room' }).click({ timeout: 15_000 })
   await waitUntil(async () => (await tet(A, 'roomCode')) !== null, { what: 'room code' })
+  // Waiting room (rule 15.6) and disabled Ready with its reason (U-AC-54).
+  await A.getByText('Send this code to your opponent. They choose Versus, then Join.').waitFor({ timeout: 5000 })
+  const readyWaiting = A.getByRole('button', { name: 'Ready', exact: true })
+  check('waiting: Ready disabled', await readyWaiting.isDisabled())
+  check('waiting: reason line shown', (await A.getByText('Ready unlocks when your opponent joins').count()) === 1)
+  screenshots.push(await shot(A, 'versus-waiting.png'))
   const code = await tet(A, 'roomCode')
   check('room code format', /^[A-HJ-NP-Z2-9]{6}$/.test(code), String(code))
   await B.getByRole('button', { name: 'Versus' }).click()
+  // U-AC-55: the error replaces the status row, so "Create room" does not move.
+  await B.getByText('Connected').waitFor({ timeout: 15_000 })
+  const createTop = () => B.getByRole('button', { name: 'Create room' }).evaluate((el) => el.getBoundingClientRect().top)
+  const topBefore = await createTop()
+  await B.getByLabel('Room code').fill('ZZZZZZ')
+  await B.getByRole('button', { name: 'Join', exact: true }).click({ timeout: 15_000 })
+  await B.getByText('No room with that code').waitFor({ timeout: 15_000 })
+  const topAfter = await createTop()
+  check('entry: Create room does not move when the error shows', topBefore === topAfter, `${topBefore} / ${topAfter}`)
+  screenshots.push(await shot(B, 'versus-entry-error.png'))
   await B.getByLabel('Room code').fill(code.toLowerCase())
   await B.getByRole('button', { name: 'Join', exact: true }).click({ timeout: 15_000 })
   await waitUntil(async () => (await tet(B, 'roomCode')) === code, { what: 'B joined' })
@@ -70,7 +89,12 @@ try {
   screenshots.push(await shot(A, 'versus-lobby-A.png'))
 
   // Ready, countdown, same first five pieces (V-AC-25).
+  check('lobby: Ready enabled with an opponent', await A.getByRole('button', { name: 'Ready', exact: true }).isEnabled())
   await A.getByRole('button', { name: 'Ready', exact: true }).click()
+  const pressedA = A.getByRole('button', { name: 'Ready', exact: true })
+  await waitUntil(async () => (await pressedA.getAttribute('aria-pressed')) === 'true', { timeoutMs: 5000, what: 'A Ready pressed' })
+  check('lobby: Ready keeps its label and is aria-pressed', (await pressedA.innerText()).replace('\u2713', '').trim() === 'Ready')
+  screenshots.push(await shot(A, 'versus-lobby-one-ready-A.png'))
   await B.getByRole('button', { name: 'Ready', exact: true }).click()
   await waitUntil(phaseIs(A, 'countdown'), { what: 'A countdown' })
   await waitUntil(phaseIs(B, 'countdown'), { what: 'B countdown' })
@@ -103,11 +127,33 @@ try {
   await A.keyboard.press('Space')
   await sleep(150)
   const wideGeom = await geom(A)
+  // U-AC-53: stats column inside the canvas, under the hold box; no panel left of the canvas.
+  const lay = await A.evaluate(() => {
+    const c = document.querySelector('canvas').getBoundingClientRect()
+    const col = document.querySelector('.stats-column')?.getBoundingClientRect() ?? null
+    return { c: { l: c.left, t: c.top, b: c.bottom, cell: c.width / 28 }, col: col && { l: col.left, r: col.right, t: col.top, b: col.bottom }, panels: document.querySelectorAll('.stats-panel').length }
+  })
+  check(
+    'versus: stats column inside the canvas, under the hold box',
+    lay.col !== null && lay.col.l >= lay.c.l - 1 && lay.col.r <= lay.c.l + lay.c.cell * 5 + 1 && lay.col.t >= lay.c.t + lay.c.cell * 6 && lay.col.b <= lay.c.b + 1 && lay.panels === 0,
+    JSON.stringify(lay),
+  )
+  screenshots.push(await shot(A, 'versus-play.png'))
+  // Leave dialog (rule 15.10): the confirming button is focused and uses the warning colour.
+  await A.keyboard.press('Escape')
+  await A.getByRole('alertdialog').waitFor({ timeout: 5000 })
+  const leaveBg = await A.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).evaluate((el) => getComputedStyle(el).backgroundColor)
+  check('leave dialog: Leave uses the warning colour', leaveBg === 'rgb(255, 107, 107)', leaveBg)
+  screenshots.push(await shot(A, 'versus-leave-dialog.png'))
+  await A.keyboard.press('Escape')
+  await A.getByRole('alertdialog').waitFor({ state: 'detached', timeout: 5000 })
   const before = await A.evaluate(() => ({ time: window.__tet.state.time, placed: window.__tet.state.stats.piecesPlaced }))
   check('versus: pieces placed before the resize', before.placed > 0, JSON.stringify(before))
   await A.setViewportSize({ width: 800, height: 700 })
   await sleep(700)
   const narrowGeom = await geom(A)
+  const stripCounts = await A.evaluate(() => ({ panels: document.querySelectorAll('.stats-panel').length, columns: document.querySelectorAll('.stats-column').length }))
+  check('800x700 versus shows the compact strip only', stripCounts.panels === 1 && stripCounts.columns === 0, JSON.stringify(stripCounts))
   check('800x700 versus canvas bottom inside the viewport', narrowGeom.bottom <= narrowGeom.innerHeight, JSON.stringify(narrowGeom))
   check('800x700 versus page does not scroll vertically', narrowGeom.scrollHeight <= narrowGeom.innerHeight + 1, JSON.stringify(narrowGeom))
   check('800x700 versus cellPx above 12', narrowGeom.cellBacking > 12, JSON.stringify(narrowGeom))
@@ -218,11 +264,24 @@ try {
   check('winner text', textB.includes('You win') && /Opponent topped out/i.test(textB), textB.replace(/\n/g, ' | ').slice(0, 200))
   await sleep(500)
   screenshots.push(await shot(A, 'versus-result-A.png'), await shot(B, 'versus-result-B.png'))
+  // U-AC-52: the card is wholly inside the viewport and keeps its left edge and width when Ready is pressed.
+  const cardRect = (page) =>
+    page.evaluate(() => {
+      const r = document.querySelector('.result-card').getBoundingClientRect()
+      return { l: r.left, w: r.width, t: r.top, b: r.bottom, vh: window.innerHeight }
+    })
+  const cardBefore = await cardRect(A)
+  check('result card inside the viewport', cardBefore.t >= 0 && cardBefore.b <= cardBefore.vh, JSON.stringify(cardBefore))
+  const rematchA = A.getByRole('button', { name: 'Ready for rematch' })
+  await rematchA.click()
+  await waitUntil(async () => (await rematchA.getAttribute('aria-pressed')) === 'true', { timeoutMs: 5000, what: 'rematch pressed' })
+  const cardAfter = await cardRect(A)
+  check('result card keeps left edge and width after Ready', cardBefore.l === cardAfter.l && cardBefore.w === cardAfter.w, `${JSON.stringify(cardBefore)} / ${JSON.stringify(cardAfter)}`)
+  check('rematch button keeps its label', (await rematchA.innerText()).replace('\u2713', '').trim() === 'Ready for rematch')
   const finalA = await tet(A, 'state')
   check('loser board is topped out', finalA.toppedOut === true)
 
   // Rematch (V-AC-31): both ready, a new seed gives a different queue.
-  await A.getByRole('button', { name: 'Ready for rematch' }).click()
   await B.getByRole('button', { name: 'Ready for rematch' }).click()
   await waitUntil(phaseIs(A, 'countdown'), { timeoutMs: 10_000, what: 'rematch countdown A' })
   await waitUntil(phaseIs(B, 'countdown'), { timeoutMs: 10_000, what: 'rematch countdown B' })

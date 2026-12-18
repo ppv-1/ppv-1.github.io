@@ -33,42 +33,48 @@ export function VersusEntry(props: VersusEntryProps) {
   const canJoin = connected && canJoinCode(joinValue)
   return (
     <main className="screen">
-      <h1 className="screen-heading" ref={heading} tabIndex={-1}>
-        Versus
-      </h1>
       <div className="stack">
-        <p className="muted" role="status">
-          {connected ? 'Connected' : 'Connecting'}
+        <h1 className="screen-heading" ref={heading} tabIndex={-1}>
+          Versus
+        </h1>
+        {/* One fixed-height row: the error replaces the connection state, so nothing below moves (ui.md rule 15.7). */}
+        <p className={`status-row${entryError !== null ? ' warning' : ' muted'}`} role={entryError !== null ? 'alert' : 'status'}>
+          {entryError !== null ? (
+            entryError
+          ) : (
+            <>
+              <span className={`status-dot${connected ? ' is-on' : ''}`} aria-hidden="true" />
+              {connected ? 'Connected' : 'Connecting'}
+            </>
+          )}
         </p>
-        {entryError !== null && (
-          <p className="warning" role="alert">
-            {entryError}
-          </p>
-        )}
         <button type="button" className="btn btn-primary" disabled={!connected} onClick={props.onCreate}>
           Create room
         </button>
+        <div className="divider muted" aria-hidden="true">
+          or join a room
+        </div>
         <form
-          className="stack"
-          style={{ width: '100%' }}
+          className="join-row"
           onSubmit={(e) => {
             e.preventDefault()
             if (canJoin) props.onJoin(joinValue)
           }}
         >
-          <div className="field">
-            <label htmlFor="room-code">Room code</label>
-            <input
-              id="room-code"
-              type="text"
-              value={joinValue}
-              maxLength={ROOM_CODE_LENGTH}
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck={false}
-              onChange={(e) => onJoinValueChange(normalizeJoinCode(e.currentTarget.value))}
-            />
-          </div>
+          <label htmlFor="room-code" className="visually-hidden">
+            Room code
+          </label>
+          <input
+            id="room-code"
+            type="text"
+            placeholder="6 characters"
+            value={joinValue}
+            maxLength={ROOM_CODE_LENGTH}
+            autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            onChange={(e) => onJoinValueChange(normalizeJoinCode(e.currentTarget.value))}
+          />
           <button type="submit" className="btn" disabled={!canJoin}>
             Join
           </button>

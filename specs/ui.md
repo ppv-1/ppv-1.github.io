@@ -296,6 +296,22 @@ Pure helpers in `src/ui/loop/` (`clock.ts`, `queue.ts`, `frame.ts`; no DOM, inje
 3. `getItem` or `setItem` throwing (disabled storage) is caught; the app runs with in-memory settings and reports `saved: false` where relevant.
 4. Server URL: `src/ui/config.ts` exports `wsUrl(env)` = `env.VITE_WS_URL` if a non-empty string, else `ws://localhost:8787` (F8).
 
+### 15. Interface revisions (design review, 2026-12-18)
+
+These rules replace earlier text in this file, in sprint.md and in versus.md wherever they differ. Source: the design critique of 2026-12-18; the user approved all 12 findings.
+
+1. **Stats sit beside the board.** At 900 CSS px of viewport width and more, the stats are a DOM overlay inside the playfield, in the hold column under the hold box: x 0, r 7 to r 21, 5 cells wide, positioned with `--cell` like the field labels. There is no separate panel left of the canvas. The Menu or Leave button is the last item of that column. Stat type scales with the board: label 0.36 x cell, value 0.55 x cell, timer 0.7 x cell. Under 900 px the compact strip of rule 2.1 stays as it is.
+2. **One label style.** Field labels (HOLD, YOU, NEXT, OPPONENT) and stat labels use the same style: 0.36 x cell, weight 600, letter spacing 0.1em, upper case, muted colour.
+3. **Versus result is one card.** On a result the play screen stays frozen underneath and one fixed-width card (the `.panel` style of the Sprint panels) is centred over it. Order inside: banner, reason, the stats of versus.md 7.6, one seat line ("You: Ready. Opponent: Not ready", or "Opponent: Empty"), one row of actions (Ready for rematch, Settings, Leave), then the room code as a small footer line with Copy code. The card never changes width or position when a ready flag changes. If the card is taller than the viewport the overlay scrolls from the top; nothing is cut off. A win banner uses the accent colour and an accent top border; a loss uses the warning colour and a warning top border.
+4. **Ready is one control with one label.** The lobby button always reads "Ready" and the result button always reads "Ready for rematch". The pressed state is shown by `aria-pressed`, a check mark and an outline style, not by a new label. The seat line or seat card is the only place that states who is ready.
+5. **Disabled controls say why.** A disabled primary button uses the panel fill, the muted text colour and full opacity (text contrast at least 4.5:1). Under the lobby actions one muted line gives the reason: "Ready unlocks when your opponent joins" while the opponent seat is empty; "Unready to change settings" while Settings is disabled.
+6. **Waiting room.** Under the room code: "Send this code to your opponent. They choose Versus, then Join." An empty seat has a dashed border and muted text, so it does not look like a "Not ready" seat. The tab notice is one small line just above the actions.
+7. **Versus entry.** One status row of fixed height shows the connection state with a dot, or the entry error in its place, so an error never moves the controls. Between "Create room" and the code field there is a divider labelled "or join a room". The field has the placeholder "6 characters" and "Join" sits on the same row as the field. Heading and column share one alignment.
+8. **Settings.** Each slider's readout sits directly after its slider. A second Back button is at the top, beside the heading. Each handling control has one muted hint line: DAS "Delay before a held direction starts to repeat", ARR "Time between repeats", SDF "Soft drop speed". Button rows are vertically centred.
+9. **Control borders.** Buttons, inputs and seat cards use a border colour with at least 3:1 contrast against the page background (`--control-edge`). `--panel-edge` is for decorative dividers and panel outlines only.
+10. **Leave dialog.** The confirming "Leave" button keeps focus and Enter still confirms, but it uses the warning colour, not the accent.
+11. **Controls hint.** The menu shows one muted line under its buttons with the current key bindings, built by the pure function `controlsHint(keys)` in `src/ui/settings.ts`: "Move ← →  ·  Soft drop ↓  ·  Hard drop Space  ·  Rotate ↑ Z A  ·  Hold C  ·  Restart R" for the default keys, in the order clockwise, counter-clockwise, 180 for Rotate, with each key shown by `keyLabel`.
+
 ## Acceptance criteria
 
 - U-AC-1 [unit] `navReduce` goes `menu` to `sprint`, `versus-entry`, `settings`; `settings` returns to its `returnTo` (`menu` or `versus-room`); `sprint` and `versus-entry` return to `menu`; `versus-entry` to `versus-room` to `versus-play` and back to `versus-room`.
@@ -347,6 +363,11 @@ Pure helpers in `src/ui/loop/` (`clock.ts`, `queue.ts`, `frame.ts`; no DOM, inje
 - U-AC-48 [unit] Sprint: with a 5000 ms real gap between two frames, a key stamped inside the gap is applied at no later than the limited target (`state.time + 250`), and a key pressed 100 ms of real time after the gap is applied 100 ms of game time after that target, not later.
 - U-AC-49 [playtest] In an 800x700 window the play canvas is wider than 264 CSS px (`cellPx` above the minimum of 12).
 - U-AC-50 [playtest] In an 800x700 window, on the Sprint play screen and on the Versus play screen, the bottom edge of the canvas is inside the viewport, the page does not scroll vertically, and `cellPx` is above 12. Going back to 1280x720 restores the earlier canvas size and the game state is kept.
+- U-AC-51 [unit] `controlsHint(defaultKeys)` is the line of rule 15.11; after Hold is rebound to `KeyX` it shows "Hold X"; every bindable action appears once.
+- U-AC-52 [playtest] At 1280x720 the Versus result card is wholly inside the viewport (its top edge is at 0 or below, its bottom edge at or above the viewport bottom), and its left edge and width are the same before and after Ready for rematch is pressed.
+- U-AC-53 [playtest] At 1280x720 on the Sprint and Versus play screens the stats column lies inside the canvas rectangle, under the hold box, and no stats panel exists left of the canvas; at 800x700 the compact strip is shown instead and U-AC-50 still holds.
+- U-AC-54 [playtest] In the lobby the Ready button keeps the text "Ready" and has `aria-pressed` true after one press; with an empty opponent seat it is disabled and the line "Ready unlocks when your opponent joins" is shown.
+- U-AC-55 [playtest] On the Versus entry screen the top edge of "Create room" is at the same y before and after a "No room with that code" error is shown.
 - U-AC-47 [playtest] The three browser playtests of CLAUDE.md pass (Sprint finish screenshot, two-page Versus with garbage both ways and both boards, no console errors) with Edge through Playwright.
 
 ## Task breakdown

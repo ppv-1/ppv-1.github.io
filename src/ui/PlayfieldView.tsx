@@ -13,6 +13,8 @@ export interface PlayfieldViewProps {
   onError: (message: string) => void
   /** Overlays (countdown, panels) centred over the board region; they track the canvas size. */
   children?: ReactNode
+  /** Stats column under the hold box (ui.md rule 15.1); omit under 900 px, where the screen shows the compact strip. */
+  stats?: ReactNode
 }
 
 const CONTEXT_LOST_TEXT = 'Graphics context lost, reload the page'
@@ -26,6 +28,9 @@ const HOLD_X = 0
 const NEXT_X = 17
 const OPPONENT_X = 23
 const LABEL_ROW = 1
+const STATS_ROW = 7
+const STATS_W = 5
+const STATS_H = 15
 
 function cellStyle(x: number, r: number, w?: number, h?: number): CSSProperties {
   return {
@@ -36,7 +41,7 @@ function cellStyle(x: number, r: number, w?: number, h?: number): CSSProperties 
   }
 }
 
-export function PlayfieldView({ versus, reducedMotion, onReady, onError, children }: PlayfieldViewProps) {
+export function PlayfieldView({ versus, reducedMotion, onReady, onError, children, stats }: PlayfieldViewProps) {
   const outerRef = useRef<HTMLDivElement | null>(null)
   const hostRef = useRef<HTMLDivElement | null>(null)
   const playfieldRef = useRef<Playfield | null>(null)
@@ -131,6 +136,11 @@ export function PlayfieldView({ versus, reducedMotion, onReady, onError, childre
             </span>
           )}
         </div>
+        {stats !== undefined && (
+          <div className="stats-overlay" style={cellStyle(HOLD_X, STATS_ROW, STATS_W, STATS_H)}>
+            {stats}
+          </div>
+        )}
         <div className="overlay" style={cellStyle(BOARD_X, BOARD_ROWS_TOP, BOARD_W, BOARD_H)}>
           {children}
         </div>

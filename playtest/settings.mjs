@@ -40,6 +40,10 @@ try {
   const keyText = (label) => row(label).locator('.setting-key').innerText()
 
   await openSettings()
+  const hints = await page.locator('.slider-hint').allInnerTexts()
+  check('handling hints shown', hints.length === 3 && hints[0].startsWith('Delay before'), JSON.stringify(hints))
+  check('two Back buttons', (await page.getByRole('button', { name: 'Back', exact: true }).count()) === 2)
+  await shot(page, 'settings.png')
   check('Hold starts on C', (await keyText('Hold')) === 'C', await keyText('Hold'))
   await page.getByRole('button', { name: 'Hold Rebind' }).click()
   await page.keyboard.press('KeyX')

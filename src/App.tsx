@@ -15,7 +15,7 @@ import { probe } from './ui/session/probe.ts'
 import { useSprint } from './ui/session/use-sprint.ts'
 import { useVersus } from './ui/session/use-versus.ts'
 import { canReady, seatsOf } from './ui/session/versus-state.ts'
-import { keyLabel, loadSettings, saveSettings } from './ui/settings.ts'
+import { controlsHint, keyLabel, loadSettings, saveSettings } from './ui/settings.ts'
 import type { Settings as SettingsModel } from './ui/settings.ts'
 import { browserStore } from './ui/storage.ts'
 import type { KeyValueStore } from './ui/storage.ts'
@@ -61,18 +61,6 @@ function SprintRoute({ settings, store, onMenu }: SprintRouteProps) {
     />
   )
 }
-
-// The result panel is drawn over the frozen play screen (versus.md 7.2), so the boards stay visible.
-const RESULT_OVERLAY_STYLE = {
-  position: 'fixed',
-  inset: 0,
-  zIndex: 20,
-  overflow: 'auto',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  background: 'rgba(13, 16, 23, 0.78)',
-} as const
 
 export function App() {
   const store = useMemo(() => browserStore(), [])
@@ -123,6 +111,7 @@ export function App() {
       return (
         <Menu
           bestText={best === null ? null : formatTime(best.timeMs)}
+          hint={controlsHint(settings.keys)}
           onSprint={() => dispatch({ type: 'startSprint' })}
           onVersus={() => {
             setJoinValue('')
@@ -200,7 +189,7 @@ export function App() {
               onBack={toMenu}
             />
           )}
-          {room !== null && (showPlay ? <div style={RESULT_OVERLAY_STYLE}>{room}</div> : room)}
+          {room}
           {roomError}
         </>
       )

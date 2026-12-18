@@ -3,12 +3,14 @@ import { useFocusOnMount } from '../hooks.ts'
 export interface MenuProps {
   /** Best Sprint time text, or null when there is none yet. */
   bestText: string | null
+  /** `controlsHint(keys)`: the current bindings in one line (ui.md rule 15.11). */
+  hint: string
   onSprint: () => void
   onVersus: () => void
   onSettings: () => void
 }
 
-export function Menu({ bestText, onSprint, onVersus, onSettings }: MenuProps) {
+export function Menu({ bestText, hint, onSprint, onVersus, onSettings }: MenuProps) {
   const heading = useFocusOnMount<HTMLHeadingElement>()
   return (
     <main className="screen">
@@ -27,6 +29,7 @@ export function Menu({ bestText, onSprint, onVersus, onSettings }: MenuProps) {
           Settings
         </button>
       </nav>
+      <p className="muted controls-hint">{hint}</p>
     </main>
   )
 }

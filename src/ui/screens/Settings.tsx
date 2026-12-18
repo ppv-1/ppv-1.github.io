@@ -127,9 +127,14 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
   return (
     <main className="screen">
       <div className="settings">
-        <h1 className="screen-heading" ref={heading} tabIndex={-1}>
-          Settings
-        </h1>
+        <div className="settings-head">
+          <h1 className="screen-heading" ref={heading} tabIndex={-1}>
+            Settings
+          </h1>
+          <button type="button" className="btn btn-small" onClick={onBack}>
+            Back
+          </button>
+        </div>
         {!saved && (
           <p className="warning" role="status">
             Settings could not be saved. They stay active until you close the page.
@@ -204,6 +209,7 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
             <output htmlFor="das" className="readout">
               {text.das}
             </output>
+            <span className="muted slider-hint">Delay before a held direction starts to repeat</span>
           </div>
           <div className="slider-row">
             <label htmlFor="arr">ARR</label>
@@ -219,6 +225,7 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
             <output htmlFor="arr" className="readout">
               {text.arr}
             </output>
+            <span className="muted slider-hint">Time between repeats</span>
           </div>
           <div className="slider-row">
             <label htmlFor="sdf">Soft drop</label>
@@ -238,6 +245,7 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
             <output htmlFor="sdf" className="readout">
               {text.sdf}
             </output>
+            <span className="muted slider-hint">Soft drop speed</span>
           </div>
           <div className="check-row">
             <input

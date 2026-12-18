@@ -3,6 +3,7 @@ import {
   BINDABLE_ACTIONS,
   bindKey,
   clampHandling,
+  controlsHint,
   defaultSettings,
   isReservedCode,
   loadSettings,
@@ -192,5 +193,21 @@ describe('resets (U-AC-30)', () => {
     expect(r.handling).toEqual({ das: 133, arr: 10, sdf: 20 })
     expect(r.keys).toEqual(custom.keys)
     expect(r.reduceMotion).toBe(true)
+  })
+})
+
+describe('controlsHint (U-AC-51)', () => {
+  it('is the rule 15.11 line for the default keys', () => {
+    expect(controlsHint(DEFAULT_KEYS_SPEC)).toBe(
+      'Move \u2190 \u2192  \u00b7  Soft drop \u2193  \u00b7  Hard drop Space  \u00b7  Rotate \u2191 Z A  \u00b7  Hold C  \u00b7  Restart R',
+    )
+  })
+  it('follows a rebind', () => {
+    expect(controlsHint({ ...DEFAULT_KEYS_SPEC, hold: 'KeyX' })).toContain('Hold X')
+  })
+  it('shows every bindable action once', () => {
+    const keys = Object.fromEntries(BINDABLE_ACTIONS.map((a, i) => [a, `Digit${i + 1}`])) as KeyBindings
+    const hint = controlsHint(keys)
+    for (const code of Object.values(keys)) expect(hint.split(code.slice(5)).length).toBe(2)
   })
 })

@@ -2,7 +2,8 @@
 :root {
   --bg: #0d1017;
   --panel: #161b26;
-  --panel-edge: #262e3f;
+  --panel-edge: #262e3f; /* decorative dividers and panel outlines only */
+  --control-edge: #646f88; /* at least 3:1 on the page and panel fills */
   --text: #e6e9f0;
   --muted: #98a2b8;
   --accent: #3ddcc7;
@@ -81,7 +82,7 @@ h2:focus {
   font-weight: 600;
   color: var(--text);
   background: var(--panel);
-  border: 2px solid var(--panel-edge);
+  border: 2px solid var(--control-edge);
   border-radius: 6px;
   padding: 0.7rem 1.1rem;
   cursor: pointer;
@@ -92,20 +93,51 @@ h2:focus {
   border-color: var(--accent);
 }
 
-.btn:disabled {
-  color: var(--muted);
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 .btn-primary {
   color: var(--accent-ink);
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.btn-primary:hover:not(:disabled) {
+.btn-primary:hover:not(:disabled):not([aria-pressed='true']) {
   background: #66ebd9;
+}
+
+/* Pressed: outline style plus a check mark, never a new label (ui.md rule 15.4). */
+.btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.btn-danger {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: #2a0808;
+}
+
+.btn-danger:hover:not(:disabled) {
+  background: #ff8a8a;
+}
+
+/* Disabled: panel fill, muted text, full opacity so the text stays readable (rule 15.5). */
+.btn:disabled,
+.btn-primary:disabled {
+  color: var(--muted);
+  background: var(--panel);
+  border-color: var(--panel-edge);
+  cursor: not-allowed;
+}
+
+.btn[aria-pressed] {
+  /* Balances the always-reserved check mark so the label stays centred. */
+  padding-right: calc(1.1rem + 1.25em);
+}
+
+.check-mark {
+  display: inline-block;
+  width: 1.1em;
+  margin-right: 0.15em;
 }
 
 .btn-small {
@@ -173,7 +205,7 @@ h2:focus {
 .setting-key {
   font-family: ui-monospace, Consolas, monospace;
   background: var(--bg);
-  border: 1px solid var(--panel-edge);
+  border: 1px solid var(--control-edge);
   border-radius: 4px;
   padding: 0.15rem 0.5rem;
   text-align: center;
@@ -187,11 +219,23 @@ h2:focus {
   flex-wrap: wrap;
 }
 
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
 .slider-row {
   display: grid;
-  grid-template-columns: 6rem 1fr 9rem;
-  gap: 0.75rem;
+  grid-template-columns: 6rem minmax(8rem, 20rem) 8rem;
+  gap: 0.15rem 0.75rem;
   align-items: center;
+}
+
+.slider-hint {
+  grid-column: 2 / -1;
+  font-size: 0.85rem;
 }
 
 .slider-row input[type='range'] {
@@ -201,7 +245,7 @@ h2:focus {
 
 .readout {
   font-family: ui-monospace, Consolas, monospace;
-  text-align: right;
+  text-align: left;
 }
 
 .check-row {
@@ -220,6 +264,7 @@ h2:focus {
   display: flex;
   gap: 0.75rem;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 /* Play screen (ui.md rule 2) */
@@ -233,16 +278,20 @@ h2:focus {
   padding: 1rem;
 }
 
+/* Compact strip, shown only under 900 px (rule 2.1). */
 .stats-panel {
-  width: 12rem;
+  width: 100%;
   flex: none;
   display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 1.25rem;
   background: var(--panel);
   border: 2px solid var(--panel-edge);
   border-radius: 8px;
-  padding: 1rem;
+  padding: 0.4rem 0.75rem;
 }
 
 .stat {
@@ -250,11 +299,67 @@ h2:focus {
   flex-direction: column;
 }
 
-.stat-label {
+/* One label style for field labels and stat labels (ui.md rule 15.2). */
+.stat-label,
+.field-label {
   font-size: 0.75rem;
-  letter-spacing: 0.08em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--muted);
+}
+
+.field-label {
+  position: absolute;
+  font-size: calc(var(--cell) * 0.36);
+}
+
+/* Stats column under the hold box (rule 15.1): everything scales with the board cell. */
+.stats-overlay {
+  position: absolute;
+  pointer-events: none;
+}
+
+.stats-overlay > * {
+  pointer-events: auto;
+}
+
+.stats-column {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--cell) * 0.3);
+  overflow: hidden;
+}
+
+.stats-column > * {
+  flex: none;
+}
+
+.stats-column .stat-label {
+  font-size: calc(var(--cell) * 0.36);
+}
+
+.stats-column .stat-value {
+  font-size: calc(var(--cell) * 0.55);
+  line-height: 1.15;
+}
+
+.stats-column .stat-value.is-timer {
+  font-size: calc(var(--cell) * 0.7);
+}
+
+.stats-column .btn-small {
+  align-self: flex-start;
+  font-size: calc(var(--cell) * 0.4);
+  padding: calc(var(--cell) * 0.2) calc(var(--cell) * 0.4);
+}
+
+.stats-column .tab-notice {
+  margin: 0;
+  font-size: calc(var(--cell) * 0.36);
+  border-top: none;
+  padding-top: 0;
 }
 
 .stat-value {
@@ -299,16 +404,6 @@ h2:focus {
     padding: 0.5rem;
     overflow: hidden;
   }
-  /* Compact strip: stats side by side, wrapping; the button and the notice stay reachable. */
-  .stats-panel {
-    width: 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 0.4rem 1.25rem;
-    padding: 0.4rem 0.75rem;
-  }
   .stat-value {
     font-size: 1rem;
   }
@@ -347,13 +442,6 @@ h2:focus {
   position: absolute;
   inset: 0;
   pointer-events: none;
-}
-
-.field-label {
-  position: absolute;
-  font-size: calc(var(--cell) * 0.5);
-  letter-spacing: 0.08em;
-  color: var(--muted);
 }
 
 .overlay {
@@ -433,6 +521,7 @@ h2:focus {
   display: flex;
   gap: 0.75rem;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 /* Versus */
@@ -449,7 +538,7 @@ h2:focus {
   text-transform: uppercase;
   color: var(--text);
   background: var(--bg);
-  border: 2px solid var(--panel-edge);
+  border: 2px solid var(--control-edge);
   border-radius: 6px;
   padding: 0.6rem 0.75rem;
 }
@@ -472,9 +561,15 @@ h2:focus {
   flex-direction: column;
   gap: 0.15rem;
   padding: 0.75rem;
-  border: 2px solid var(--panel-edge);
+  border: 2px solid var(--control-edge);
   border-radius: 6px;
   background: var(--bg);
+}
+
+.seat.is-empty {
+  border-style: dashed;
+  color: var(--muted);
+  background: transparent;
 }
 
 .seat-status.is-ready {
@@ -498,4 +593,137 @@ h2:focus {
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+/* Result card (rule 15.3): one fixed-width card; margin auto keeps a tall card scrollable from its top. */
+.result-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: auto;
+  display: flex;
+  padding: 1rem;
+  background: rgba(13, 16, 23, 0.78);
+}
+
+.result-card {
+  width: min(32rem, 100%);
+  margin: auto;
+  flex: none;
+  border-top: 4px solid var(--accent);
+}
+
+.result-card.is-win .panel-title {
+  color: var(--accent);
+}
+
+.result-card.is-loss {
+  border-top-color: var(--warning);
+}
+
+.result-card.is-loss .panel-title {
+  color: var(--warning);
+}
+
+.seat-line {
+  margin: 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--panel-edge);
+}
+
+.reason-line {
+  margin: 0;
+  min-height: 1.4em;
+  font-size: 0.9rem;
+}
+
+.code-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+  border-top: 1px solid var(--panel-edge);
+  padding-top: 0.6rem;
+}
+
+.code-footer .row-actions {
+  margin-left: auto;
+}
+
+.tab-line {
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+/* Versus entry (rule 15.7) */
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  margin: 0;
+}
+
+.status-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
+  border: 2px solid var(--muted);
+}
+
+.status-dot.is-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.9rem;
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  border-top: 1px solid var(--panel-edge);
+}
+
+.join-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.join-row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-family: ui-monospace, Consolas, monospace;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid var(--control-edge);
+  border-radius: 6px;
+  padding: 0.6rem 0.75rem;
+}
+
+.join-row input::placeholder {
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.stack .screen-heading {
+  text-align: left;
+}
+
+.controls-hint {
+  margin: 0;
+  max-width: 40rem;
+  text-align: center;
+  white-space: pre-wrap;
+  font-size: 0.9rem;
 }

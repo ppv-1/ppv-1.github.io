@@ -244,3 +244,22 @@ export function keyLabel(code: string): string {
   if (numpad) return `Numpad ${numpad[1]}`
   return code
 }
+
+const HINT_ARROWS: Readonly<Record<string, string>> = { ArrowLeft: '\u2190', ArrowRight: '\u2192', ArrowUp: '\u2191', ArrowDown: '\u2193' }
+
+function hintKey(code: string): string {
+  return HINT_ARROWS[code] ?? keyLabel(code)
+}
+
+/** One-line summary of the current bindings for the menu (ui.md rule 15.11). */
+export function controlsHint(keys: KeyBindings): string {
+  const k = (action: BindableAction): string => hintKey(keys[action])
+  return [
+    `Move ${k('moveLeft')} ${k('moveRight')}`,
+    `Soft drop ${k('softDrop')}`,
+    `Hard drop ${k('hardDrop')}`,
+    `Rotate ${k('rotateCW')} ${k('rotateCCW')} ${k('rotate180')}`,
+    `Hold ${k('hold')}`,
+    `Restart ${k('restart')}`,
+  ].join('  \u00b7  ')
+}

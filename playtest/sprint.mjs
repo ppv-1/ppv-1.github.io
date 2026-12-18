@@ -28,6 +28,13 @@ try {
   await waitUntil(() => page.evaluate(() => window.__tet !== undefined), { what: 'dev handle' })
   check('menu screen', (await tet(page, 'screen')) === 'menu')
   screenshots.push(await shot(page, 'sprint-menu.png'))
+  // U-AC-51 (in the browser): the menu shows the controls hint for the default keys.
+  const hintText = await page.locator('.controls-hint').textContent()
+  check(
+    'menu controls hint',
+    hintText === 'Move \u2190 \u2192  \u00b7  Soft drop \u2193  \u00b7  Hard drop Space  \u00b7  Rotate \u2191 Z A  \u00b7  Hold C  \u00b7  Restart R',
+    hintText,
+  )
 
   await page.getByRole('button', { name: /40-Line Sprint/ }).click()
   await waitUntil(async () => (await tet(page, 'phase')) === 'countdown', { what: 'countdown' })
@@ -67,12 +74,35 @@ try {
   await sleep(100)
   screenshots.push(await shot(page, 'sprint-play.png'))
   const counts1 = await tet(page, 'renderCounts')
+  // U-AC-53: at 1280x720 the stats column sits inside the canvas, under the hold box; no panel left of the canvas.
+  const layout = await page.evaluate(() => {
+    const c = document.querySelector('canvas').getBoundingClientRect()
+    const col = document.querySelector('.stats-column')?.getBoundingClientRect() ?? null
+    return { canvas: { l: c.left, t: c.top, r: c.right, b: c.bottom, cell: c.width / 22 }, col: col && { l: col.left, t: col.top, r: col.right, b: col.bottom }, panels: document.querySelectorAll('.stats-panel').length }
+  })
+  const cl = layout.canvas
+  check(
+    'stats column inside the canvas, under the hold box',
+    layout.col !== null &&
+      layout.col.l >= cl.l - 1 &&
+      layout.col.r <= cl.l + cl.cell * 5 + 1 &&
+      layout.col.t >= cl.t + cl.cell * 6 &&
+      layout.col.b <= cl.b + 1,
+    JSON.stringify(layout),
+  )
+  check('no stats panel left of the canvas at 1280x720', layout.panels === 0, JSON.stringify(layout))
   const canvasInfo = () =>
     page.evaluate(() => {
       const c = document.querySelector('canvas')
       return { css: Math.round(c.getBoundingClientRect().width), buffer: c.width, cell: c.width / 22 / (window.devicePixelRatio || 1) }
     })
   const wide = await canvasInfo()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await sleep(500)
+  screenshots.push(await shot(page, 'sprint-play-1440x900.png'))
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await sleep(500)
 
   const last = await autoplay(page, { well: false, deadlineMs: 240_000 })
   await waitUntil(async () => (await tet(page, 'phase')) === 'finished', { timeoutMs: 10_000, what: 'finished phase' })
@@ -126,6 +156,8 @@ try {
   await waitUntil(() => page.evaluate(() => window.__tet.backend !== null), { what: 'playfield at 800x700' })
   await sleep(600)
   const narrow = await canvasInfo()
+  const strip = await page.evaluate(() => ({ panels: document.querySelectorAll('.stats-panel').length, columns: document.querySelectorAll('.stats-column').length }))
+  check('800x700 shows the compact strip only', strip.panels === 1 && strip.columns === 0, JSON.stringify(strip))
   check('800x700 canvas wider than 264 CSS px', narrow.css > 264, JSON.stringify(narrow))
   check('800x700 cell above the minimum 12', narrow.cell > 12, JSON.stringify(narrow))
   const fit = await page.evaluate(() => {
