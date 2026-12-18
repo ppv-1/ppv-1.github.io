@@ -1,0 +1,164 @@
+// Browser playtest: a 40-line Sprint through the real menu, with real key presses (specs/sprint.md S-AC-19..21).
+// Run: node playtest/sprint.mjs [--headed]. Exit 0 = pass.
+import { autoplay, dropUntilTopOut } from './autoplay.mjs'
+import { finish, freePort, launchEdge, litShare, shot, sleep, startVite, tet, waitUntil, watchErrors } from './lib.mjs'
+
+const SEED = 12345
+const errors = []
+const checks = []
+const check = (name, ok, detail = '') => {
+  checks.push({ name, ok, detail })
+  if (!ok) console.error(`FAILED: ${name} ${detail}`)
+}
+
+const vitePort = await freePort()
+const relayPort = await freePort() // never started: Sprint needs no server
+let vite = null
+let browser = null
+const screenshots = []
+let summary = {}
+let ok = false
+try {
+  vite = await startVite(vitePort, relayPort)
+  browser = await launchEdge()
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+  const page = await context.newPage()
+  watchErrors(page, 'sprint', errors)
+  await page.goto(`http://localhost:${vitePort}/?seed=${SEED}`)
+  await waitUntil(() => page.evaluate(() => window.__tet !== undefined), { what: 'dev handle' })
+  check('menu screen', (await tet(page, 'screen')) === 'menu')
+  screenshots.push(await shot(page, 'sprint-menu.png'))
+
+  await page.getByRole('button', { name: /40-Line Sprint/ }).click()
+  await waitUntil(async () => (await tet(page, 'phase')) === 'countdown', { what: 'countdown' })
+  await waitUntil(() => page.evaluate(() => window.__tet.backend !== null), { what: 'playfield' })
+  check('one canvas (StrictMode)', (await page.locator('canvas').count()) === 1)
+  check('webgl backend', (await tet(page, 'backend')) === 'webgl')
+  // U-AC-22 (cheap form): frame rate over 2 s of the countdown at 1280x720.
+  const fps = await page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const stamps = []
+        const tick = (t) => {
+          stamps.push(t)
+          if (t - stamps[0] < 2000) requestAnimationFrame(tick)
+          else {
+            const gaps = stamps.slice(2).map((v, i) => v - stamps[i + 1])
+            resolve({ fps: ((stamps.length - 1) * 1000) / (stamps[stamps.length - 1] - stamps[0]), maxGap: Math.max(...gaps) })
+          }
+        }
+        requestAnimationFrame(tick)
+      }),
+  )
+  check('frame rate sample', fps.fps >= 55 && fps.maxGap <= 50, JSON.stringify(fps))
+  screenshots.push(await shot(page, 'sprint-countdown.png'))
+  const lit = await litShare(page, screenshots[screenshots.length - 1])
+  check('screenshot is not black', lit > 0.02, `lit share ${lit.toFixed(3)}`)
+  const seedUsed = await page.evaluate(() => window.__tet.state.config.seed)
+  check('dev seed used', seedUsed === SEED, `seed ${seedUsed}`)
+
+  await waitUntil(async () => (await tet(page, 'phase')) === 'playing', { timeoutMs: 6000, what: 'playing' })
+  const timerText = () => page.locator('.stat-value.is-timer').first().innerText()
+  const t1 = await timerText()
+  await sleep(300)
+  const t2 = await timerText()
+  check('timer advances with ms digits', /^\d+:\d\d\.\d{3}$/.test(t2) && t1 !== t2, `${t1} -> ${t2}`)
+  await page.keyboard.press('ArrowUp')
+  await sleep(100)
+  screenshots.push(await shot(page, 'sprint-play.png'))
+  const counts1 = await tet(page, 'renderCounts')
+  const canvasInfo = () =>
+    page.evaluate(() => {
+      const c = document.querySelector('canvas')
+      return { css: Math.round(c.getBoundingClientRect().width), buffer: c.width, cell: c.width / 22 / (window.devicePixelRatio || 1) }
+    })
+  const wide = await canvasInfo()
+
+  const last = await autoplay(page, { well: false, deadlineMs: 240_000 })
+  await waitUntil(async () => (await tet(page, 'phase')) === 'finished', { timeoutMs: 10_000, what: 'finished phase' })
+  await page.getByRole('heading', { name: 'Finished' }).waitFor({ timeout: 5000 })
+  await sleep(300)
+  screenshots.push(await shot(page, 'sprint-finish.png'))
+  const state = await tet(page, 'state')
+  check('state.finished', state.finished === true)
+  check('lines >= 40', state.stats.linesCleared >= 40, `lines ${state.stats.linesCleared}`)
+  const counts2 = await tet(page, 'renderCounts')
+  check('render counts stable', JSON.stringify(counts1) === JSON.stringify(counts2), `${JSON.stringify(counts1)} vs ${JSON.stringify(counts2)}`)
+  const f1 = await timerText()
+  await sleep(400)
+  const f2 = await timerText()
+  check('timer frozen after finish', f1 === f2 && f1 !== '0:00.000', `${f1} / ${f2}`)
+  const panelText = await page.locator('.panel').first().innerText()
+  for (const word of ['Finished', 'Pieces', 'Lines', 'Finesse']) check(`finish panel shows ${word}`, panelText.includes(word), panelText.replace(/\n/g, ' | '))
+  void last
+
+  // Restart (S-AC-21) and best run (S-AC-22), cheaply.
+  await page.keyboard.press('KeyR')
+  await waitUntil(async () => (await tet(page, 'phase')) === 'countdown', { timeoutMs: 3000, what: 'restart countdown' })
+  const fresh = await tet(page, 'state')
+  check('restart gives an empty board', fresh.time === 0 && fresh.stats.piecesPlaced === 0 && fresh.config.seed === SEED)
+  await page.keyboard.press('Escape')
+  await waitUntil(async () => (await tet(page, 'screen')) === 'menu', { timeoutMs: 3000, what: 'menu' })
+  const menuText = await page.locator('main').first().innerText()
+  check('menu shows the stored best', /Best \d+:\d\d\.\d{3}/.test(menuText), menuText.replace(/\n/g, ' | '))
+
+  // Top-out (S-AC-23): restart with the restart key from a fresh run, then only hard drops.
+  const storedBest = () => page.evaluate(() => localStorage.getItem('tet.sprint.best'))
+  const bestBefore = await storedBest()
+  await page.getByRole('button', { name: /40-Line Sprint/ }).click()
+  await waitUntil(async () => (await tet(page, 'phase')) === 'countdown', { what: 'second run countdown' })
+  await page.keyboard.press('KeyR')
+  await waitUntil(async () => (await tet(page, 'phase')) === 'countdown', { what: 'restart countdown' })
+  await waitUntil(async () => (await tet(page, 'phase')) === 'playing', { timeoutMs: 6000, what: 'playing again' })
+  await dropUntilTopOut(page)
+  await waitUntil(async () => (await tet(page, 'state')).toppedOut === true, { what: 'state.toppedOut' })
+  await page.getByRole('heading', { name: 'Topped out' }).waitFor({ timeout: 5000 })
+  await sleep(400)
+  screenshots.push(await shot(page, 'sprint-topout.png'))
+  check('topped-out phase', (await tet(page, 'phase')) === 'toppedOut')
+  check('stored best unchanged by a top-out', (await storedBest()) === bestBefore && bestBefore !== null, `${bestBefore} / ${await storedBest()}`)
+
+  // U-AC-49: narrow window, the playfield must grow beyond the minimum cell size.
+  await page.keyboard.press('Escape')
+  await waitUntil(async () => (await tet(page, 'screen')) === 'menu', { timeoutMs: 3000, what: 'menu before narrow check' })
+  await page.setViewportSize({ width: 800, height: 700 })
+  await page.getByRole('button', { name: /40-Line Sprint/ }).click()
+  await waitUntil(() => page.evaluate(() => window.__tet.backend !== null), { what: 'playfield at 800x700' })
+  await sleep(600)
+  const narrow = await canvasInfo()
+  check('800x700 canvas wider than 264 CSS px', narrow.css > 264, JSON.stringify(narrow))
+  check('800x700 cell above the minimum 12', narrow.cell > 12, JSON.stringify(narrow))
+  const fit = await page.evaluate(() => {
+    const c = document.querySelector('canvas')
+    return { bottom: c.getBoundingClientRect().bottom, innerHeight: window.innerHeight, scrollHeight: document.documentElement.scrollHeight, cellBacking: c.width / 22 }
+  })
+  check('800x700 canvas bottom inside the viewport', fit.bottom <= fit.innerHeight, JSON.stringify(fit))
+  check('800x700 page does not scroll vertically', fit.scrollHeight <= fit.innerHeight + 1, JSON.stringify(fit))
+  check('800x700 cellPx above 12', fit.cellBacking > 12, JSON.stringify(fit))
+  narrow.fit = fit
+  screenshots.push(await shot(page, 'sprint-800x700.png'))
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await sleep(600)
+  const restored = await canvasInfo()
+  check('1280x720 layout unchanged after restoring', restored.css === wide.css && restored.cell === wide.cell, `${JSON.stringify(wide)} / ${JSON.stringify(restored)}`)
+
+  summary = {
+    timeMs: state.finishTime,
+    time: `${Math.floor(state.finishTime / 60000)}:${String(Math.floor(state.finishTime / 1000) % 60).padStart(2, '0')}.${String(state.finishTime % 1000).padStart(3, '0')}`,
+    pieces: state.stats.piecesPlaced,
+    pps: Number(((state.stats.piecesPlaced * 1000) / state.finishTime).toFixed(2)),
+    lines: state.stats.linesCleared,
+    screenshots,
+    fps: Number(fps.fps.toFixed(1)),
+    canvas: { wide, narrow, restored },
+    checks: checks.filter((c) => !c.ok),
+  }
+  ok = checks.every((c) => c.ok)
+} catch (error) {
+  console.error(error)
+  summary = { error: String(error?.message ?? error), screenshots, failedChecks: checks.filter((c) => !c.ok) }
+} finally {
+  await browser?.close()
+  await vite?.stop()
+}
+finish(ok, summary, errors)

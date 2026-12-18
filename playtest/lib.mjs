@@ -1,0 +1,165 @@
+// Shared helpers of the playtest scripts: child processes (Vite dev server, relay), installed Edge through
+// Playwright, console collection and screenshots. Plain Node ESM. Nothing here is imported by src/.
+import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import net from 'node:net'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const here = path.dirname(fileURLToPath(import.meta.url))
+export const ROOT = path.resolve(here, '..')
+export const OUT_DIR = path.join(here, 'out')
+
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/** Pick a free TCP port: listen on 0, read it, close. */
+export function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address()
+      server.close(() => resolve(port))
+    })
+  })
+}
+
+/** Poll until something accepts a TCP connection on `port` (tries both loopback families). */
+export async function waitForPort(port, timeoutMs = 60_000) {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    for (const host of ['127.0.0.1', '::1']) {
+      const ok = await new Promise((resolve) => {
+        const socket = net.connect({ port, host })
+        socket.once('connect', () => {
+          socket.destroy()
+          resolve(true)
+        })
+        socket.once('error', () => resolve(false))
+      })
+      if (ok) return
+    }
+    await sleep(200)
+  }
+  throw new Error(`nothing listening on port ${port} after ${timeoutMs} ms`)
+}
+
+/** Start a Node child process without a shell. Output is kept for the failure report. */
+function startNode(args, env, name) {
+  const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const log = []
+  const keep = (chunk) => {
+    log.push(String(chunk))
+    if (log.length > 200) log.shift()
+  }
+  child.stdout.on('data', keep)
+  child.stderr.on('data', keep)
+  const exited = new Promise((resolve) => child.once('exit', resolve))
+  return {
+    name,
+    child,
+    exited,
+    output: () => log.join(''),
+    /** Stops only the process this handle started. */
+    async stop() {
+      if (child.exitCode === null && child.signalCode === null) child.kill()
+      await Promise.race([exited, sleep(5000)])
+    },
+  }
+}
+
+export async function startVite(port, relayPort) {
+  const vite = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+  const handle = startNode([vite, '--port', String(port), '--strictPort'], { VITE_WS_URL: `ws://localhost:${relayPort}` }, 'vite')
+  await waitForPort(port)
+  return handle
+}
+
+/** The project's own `vite preview` of the built docs/ folder (base path is the default `/`). */
+export async function startPreview(port) {
+  const vite = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+  const handle = startNode([vite, 'preview', '--port', String(port), '--strictPort'], {}, 'preview')
+  await waitForPort(port)
+  return handle
+}
+
+export async function startRelay(port) {
+  const handle = startNode([path.join(ROOT, 'server', 'src', 'index.ts')], { PORT: String(port) }, 'relay')
+  await waitForPort(port)
+  return handle
+}
+
+/** Installed Edge only; no browser is ever downloaded. `--headed` switches headless off. */
+export async function launchEdge() {
+  const { chromium } = await import('playwright')
+  const headless = !process.argv.includes('--headed')
+  return chromium.launch({ channel: 'msedge', headless })
+}
+
+/** Collect console errors and page errors of a page into `sink` (an array of strings). */
+export function watchErrors(page, label, sink) {
+  page.on('console', (msg) => {
+    if (msg.type() === 'error') sink.push(`[${label}] console.error: ${msg.text()}`)
+  })
+  page.on('pageerror', (error) => sink.push(`[${label}] pageerror: ${error.message}`))
+}
+
+export function outPath(name) {
+  mkdirSync(OUT_DIR, { recursive: true })
+  return path.join(OUT_DIR, name)
+}
+
+export async function shot(page, name) {
+  const file = outPath(name)
+  await page.screenshot({ path: file })
+  return path.relative(ROOT, file).split(path.sep).join('/')
+}
+
+/** Poll `fn` in the page until it returns a truthy value. */
+export async function waitUntil(fn, { timeoutMs = 30_000, everyMs = 50, what = 'condition' } = {}) {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const value = await fn()
+    if (value) return value
+    if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`)
+    await sleep(everyMs)
+  }
+}
+
+/** Read one value from the dev handle. */
+export function tet(page, key) {
+  return page.evaluate((k) => window.__tet?.[k] ?? null, key)
+}
+
+/**
+ * Pixel check: the screenshot is not black. Returns the share of pixels that are not near-black,
+ * read from a decoded copy of the screenshot made in the page.
+ */
+export async function litShare(page, file) {
+  const { readFileSync } = await import('node:fs')
+  const base64 = readFileSync(path.join(ROOT, file)).toString('base64')
+  return page.evaluate(async (data) => {
+    const img = new Image()
+    img.src = `data:image/png;base64,${data}`
+    await img.decode()
+    const canvas = document.createElement('canvas')
+    canvas.width = img.width
+    canvas.height = img.height
+    const ctx = canvas.getContext('2d')
+    ctx.drawImage(img, 0, 0)
+    const { data: px } = ctx.getImageData(0, 0, img.width, img.height)
+    let lit = 0
+    for (let i = 0; i < px.length; i += 4) if (px[i] + px[i + 1] + px[i + 2] > 120) lit += 1
+    return lit / (px.length / 4)
+  }, base64)
+}
+
+/** Print the final JSON line and exit with the right code. */
+export function finish(ok, summary, errors) {
+  if (errors.length > 0) {
+    console.error('Console errors:')
+    for (const e of errors) console.error(`  ${e}`)
+  }
+  console.log(JSON.stringify({ ok: ok && errors.length === 0, ...summary, consoleErrors: errors.length }))
+  process.exitCode = ok && errors.length === 0 ? 0 : 1
+}
