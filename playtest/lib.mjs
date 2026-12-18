@@ -154,6 +154,35 @@ export async function litShare(page, file) {
   }, base64)
 }
 
+/** Record the host of every http(s) and WebSocket request the page makes (U-AC-56). Data URIs are skipped. */
+export function watchHosts(page, sink) {
+  const add = (url) => {
+    const u = new URL(url)
+    if (/^(https?|wss?):$/.test(u.protocol)) sink.add(u.host)
+  }
+  page.on('request', (request) => add(request.url()))
+  page.on('websocket', (socket) => add(socket.url()))
+}
+
+/**
+ * U-AC-56: the bundled Chakra Petch is loaded and used by the shell. `document.fonts.check` alone is true when
+ * no face of the family exists at all, so a loaded face and the computed family are checked as well.
+ */
+export async function fontState(page) {
+  await waitUntil(
+    () => page.evaluate(() => [...document.fonts].some((f) => f.family.replace(/["']/g, '') === 'Chakra Petch' && f.status === 'loaded')),
+    { timeoutMs: 10_000, what: 'a loaded Chakra Petch face' },
+  )
+  return page.evaluate(async () => {
+    await document.fonts.ready
+    return {
+      check: document.fonts.check('16px "Chakra Petch"'),
+      loadedWeights: [...document.fonts].filter((f) => f.family.replace(/["']/g, '') === 'Chakra Petch' && f.status === 'loaded').map((f) => f.weight),
+      buttonFamily: getComputedStyle(document.querySelector('button')).fontFamily,
+    }
+  })
+}
+
 /** Print the final JSON line and exit with the right code. */
 export function finish(ok, summary, errors) {
   if (errors.length > 0) {

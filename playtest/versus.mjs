@@ -87,6 +87,9 @@ try {
   check('two seats on both pages', seatsA === 2 && seatsB === 2, `${seatsA}/${seatsB}`)
   check('same code on both pages', (await A.locator('.room-code').innerText()).replace(' ', '') === code && (await B.locator('.room-code').innerText()).replace(' ', '') === code)
   screenshots.push(await shot(A, 'versus-lobby-A.png'))
+  await A.setViewportSize({ width: 1440, height: 900 })
+  screenshots.push(await shot(A, 'versus-lobby-A-1440x900.png'))
+  await A.setViewportSize({ width: 1280, height: 720 })
 
   // Ready, countdown, same first five pieces (V-AC-25).
   check('lobby: Ready enabled with an opponent', await A.getByRole('button', { name: 'Ready', exact: true }).isEnabled())
@@ -143,7 +146,18 @@ try {
   await A.keyboard.press('Escape')
   await A.getByRole('alertdialog').waitFor({ timeout: 5000 })
   const leaveBg = await A.getByRole('alertdialog').getByRole('button', { name: 'Leave' }).evaluate((el) => getComputedStyle(el).backgroundColor)
-  check('leave dialog: Leave uses the warning colour', leaveBg === 'rgb(255, 107, 107)', leaveBg)
+  // The warning and accent tokens resolved in the page (rule 16.2 keeps every colour in tokens).
+  const tokenRgb = await A.evaluate(() => {
+    const probe = document.createElement('div')
+    document.body.appendChild(probe)
+    probe.style.backgroundColor = 'var(--warning)'
+    const warning = getComputedStyle(probe).backgroundColor
+    probe.style.backgroundColor = 'var(--accent)'
+    const accent = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return { warning, accent }
+  })
+  check('leave dialog: Leave uses the warning colour', leaveBg === tokenRgb.warning && leaveBg !== tokenRgb.accent && leaveBg !== 'rgba(0, 0, 0, 0)', `${leaveBg} ${JSON.stringify(tokenRgb)}`)
   screenshots.push(await shot(A, 'versus-leave-dialog.png'))
   await A.keyboard.press('Escape')
   await A.getByRole('alertdialog').waitFor({ state: 'detached', timeout: 5000 })

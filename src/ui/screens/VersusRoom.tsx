@@ -19,6 +19,8 @@ export interface VersusRoomProps {
   canSettings: boolean
   /** Set while `showResult` is true: the result card replaces the lobby. */
   result: VersusResultInfo | null
+  /** The Reduce motion setting (no spark on Ready). */
+  reducedMotion: boolean
   onReady: () => void
   onSettings: () => void
   onLeave: () => void
@@ -42,7 +44,7 @@ export function VersusRoom(props: VersusRoomProps) {
   const waiting = opponent === 'empty'
   return (
     <main className="screen">
-      <div className="stack" style={{ width: 'min(32rem, 100%)' }}>
+      <div className="stack is-wide">
         <h1 className="screen-heading" ref={heading} tabIndex={-1}>
           {waiting ? 'Waiting for opponent' : 'Lobby'}
         </h1>
@@ -62,7 +64,7 @@ export function VersusRoom(props: VersusRoomProps) {
         </div>
         <p className="muted tab-line">Keep this tab visible during a match.</p>
         <div className="row-actions">
-          <ReadyButton label="Ready" pressed={you === 'ready'} disabled={!canReady} onClick={props.onReady} />
+          <ReadyButton label="Ready" pressed={you === 'ready'} disabled={!canReady} reducedMotion={props.reducedMotion} onClick={props.onReady} />
           <button type="button" className="btn" disabled={!canSettings} onClick={props.onSettings}>
             Settings
           </button>

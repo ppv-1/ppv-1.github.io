@@ -1,7 +1,7 @@
 // Browser playtest: a 40-line Sprint through the real menu, with real key presses (specs/sprint.md S-AC-19..21).
 // Run: node playtest/sprint.mjs [--headed]. Exit 0 = pass.
 import { autoplay, dropUntilTopOut } from './autoplay.mjs'
-import { finish, freePort, launchEdge, litShare, shot, sleep, startVite, tet, waitUntil, watchErrors } from './lib.mjs'
+import { finish, fontState, freePort, launchEdge, litShare, shot, sleep, startVite, tet, waitUntil, watchErrors, watchHosts } from './lib.mjs'
 
 const SEED = 12345
 const errors = []
@@ -24,10 +24,22 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   const page = await context.newPage()
   watchErrors(page, 'sprint', errors)
+  const hosts = new Set()
+  watchHosts(page, hosts)
   await page.goto(`http://localhost:${vitePort}/?seed=${SEED}`)
   await waitUntil(() => page.evaluate(() => window.__tet !== undefined), { what: 'dev handle' })
   check('menu screen', (await tet(page, 'screen')) === 'menu')
+  // U-AC-56: the bundled font is loaded, and no request leaves the page's own host (the relay is not used here).
+  const fonts = await fontState(page)
+  check('U-AC-56 Chakra Petch loaded and used', fonts.check && fonts.loadedWeights.length > 0 && fonts.buttonFamily.startsWith('"Chakra Petch"'), JSON.stringify(fonts))
+  const allowedHosts = new Set([`localhost:${vitePort}`, `localhost:${relayPort}`])
+  check('U-AC-56 menu requests only the own host', [...hosts].every((h) => allowedHosts.has(h)) && hosts.size > 0, JSON.stringify([...hosts]))
   screenshots.push(await shot(page, 'sprint-menu.png'))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  screenshots.push(await shot(page, 'sprint-menu-1440x900.png'))
+  await page.setViewportSize({ width: 800, height: 700 })
+  screenshots.push(await shot(page, 'sprint-menu-800x700.png'))
+  await page.setViewportSize({ width: 1280, height: 720 })
   // U-AC-51 (in the browser): the menu shows the controls hint for the default keys.
   const hintText = await page.locator('.controls-hint').textContent()
   check(
@@ -112,6 +124,7 @@ try {
   const state = await tet(page, 'state')
   check('state.finished', state.finished === true)
   check('lines >= 40', state.stats.linesCleared >= 40, `lines ${state.stats.linesCleared}`)
+  check('U-AC-56 no request left the own host during the run', [...hosts].every((h) => allowedHosts.has(h)), JSON.stringify([...hosts]))
   const counts2 = await tet(page, 'renderCounts')
   check('render counts stable', JSON.stringify(counts1) === JSON.stringify(counts2), `${JSON.stringify(counts1)} vs ${JSON.stringify(counts2)}`)
   const f1 = await timerText()

@@ -142,7 +142,7 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
         )}
 
         <section className="settings-group" aria-labelledby="keys-title">
-          <h2 id="keys-title" className="screen-heading" style={{ fontSize: '1.15rem' }}>
+          <h2 id="keys-title" className="group-heading">
             Keys
           </h2>
           {BINDABLE_ACTIONS.map((action) => {
@@ -192,7 +192,7 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
         </section>
 
         <section className="settings-group" aria-labelledby="handling-title">
-          <h2 id="handling-title" className="screen-heading" style={{ fontSize: '1.15rem' }}>
+          <h2 id="handling-title" className="group-heading">
             Handling
           </h2>
           <div className="slider-row">
@@ -264,7 +264,7 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
         </section>
 
         <section className="settings-group" aria-labelledby="display-title">
-          <h2 id="display-title" className="screen-heading" style={{ fontSize: '1.15rem' }}>
+          <h2 id="display-title" className="group-heading">
             Display
           </h2>
           <div className="check-row">

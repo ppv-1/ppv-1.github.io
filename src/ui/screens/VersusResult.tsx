@@ -26,6 +26,7 @@ export interface VersusResultProps {
   /** False while the opponent seat is empty. */
   canReady: boolean
   canSettings: boolean
+  reducedMotion: boolean
   onReady: () => void
   onSettings: () => void
   onLeave: () => void
@@ -33,7 +34,7 @@ export interface VersusResultProps {
 }
 
 /** The single result card, centred over the frozen play screen (ui.md rule 15.3). */
-export function VersusResult({ info, code, you, opponent, canReady, canSettings, onReady, onSettings, onLeave, onCopyCode }: VersusResultProps) {
+export function VersusResult({ info, code, you, opponent, canReady, canSettings, reducedMotion, onReady, onSettings, onLeave, onCopyCode }: VersusResultProps) {
   const heading = useFocusOnMount<HTMLHeadingElement>()
   return (
     <div className="result-overlay">
@@ -56,7 +57,7 @@ export function VersusResult({ info, code, you, opponent, canReady, canSettings,
         </dl>
         <p className="seat-line">{`You: ${SEAT_TEXT[you]}. Opponent: ${SEAT_TEXT[opponent]}`}</p>
         <div className="panel-actions">
-          <ReadyButton label="Ready for rematch" pressed={you === 'ready'} disabled={!canReady} onClick={onReady} />
+          <ReadyButton label="Ready for rematch" pressed={you === 'ready'} disabled={!canReady} reducedMotion={reducedMotion} onClick={onReady} />
           <button type="button" className="btn" disabled={!canSettings} onClick={onSettings}>
             Settings
           </button>

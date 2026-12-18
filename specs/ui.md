@@ -302,7 +302,7 @@ These rules replace earlier text in this file, in sprint.md and in versus.md whe
 
 1. **Stats sit beside the board.** At 900 CSS px of viewport width and more, the stats are a DOM overlay inside the playfield, in the hold column under the hold box: x 0, r 7 to r 21, 5 cells wide, positioned with `--cell` like the field labels. There is no separate panel left of the canvas. The Menu or Leave button is the last item of that column. Stat type scales with the board: label 0.36 x cell, value 0.55 x cell, timer 0.7 x cell. Under 900 px the compact strip of rule 2.1 stays as it is.
 2. **One label style.** Field labels (HOLD, YOU, NEXT, OPPONENT) and stat labels use the same style: 0.36 x cell, weight 600, letter spacing 0.1em, upper case, muted colour.
-3. **Versus result is one card.** On a result the play screen stays frozen underneath and one fixed-width card (the `.panel` style of the Sprint panels) is centred over it. Order inside: banner, reason, the stats of versus.md 7.6, one seat line ("You: Ready. Opponent: Not ready", or "Opponent: Empty"), one row of actions (Ready for rematch, Settings, Leave), then the room code as a small footer line with Copy code. The card never changes width or position when a ready flag changes. If the card is taller than the viewport the overlay scrolls from the top; nothing is cut off. A win banner uses the accent colour and an accent top border; a loss uses the warning colour and a warning top border.
+3. **Versus result is one card.** On a result the play screen stays frozen underneath and one fixed-width card (the `.panel` style of the Sprint panels) is centred over it. Order inside: banner, reason, the stats of versus.md 7.6, one seat line ("You: Ready. Opponent: Not ready", or "Opponent: Empty"), one row of actions (Ready for rematch, Settings, Leave), then the room code as a small footer line with Copy code. The card never changes width or position when a ready flag changes. If the card is taller than the viewport the overlay scrolls from the top; nothing is cut off. A win banner uses the accent colour and the card has an accent border; a loss uses the warning colour and a warning border (a full border, not a one-side stripe: rule 16.3).
 4. **Ready is one control with one label.** The lobby button always reads "Ready" and the result button always reads "Ready for rematch". The pressed state is shown by `aria-pressed`, a check mark and an outline style, not by a new label. The seat line or seat card is the only place that states who is ready.
 5. **Disabled controls say why.** A disabled primary button uses the panel fill, the muted text colour and full opacity (text contrast at least 4.5:1). Under the lobby actions one muted line gives the reason: "Ready unlocks when your opponent joins" while the opponent seat is empty; "Unready to change settings" while Settings is disabled.
 6. **Waiting room.** Under the room code: "Send this code to your opponent. They choose Versus, then Join." An empty seat has a dashed border and muted text, so it does not look like a "Not ready" seat. The tab notice is one small line just above the actions.
@@ -311,6 +311,19 @@ These rules replace earlier text in this file, in sprint.md and in versus.md whe
 9. **Control borders.** Buttons, inputs and seat cards use a border colour with at least 3:1 contrast against the page background (`--control-edge`). `--panel-edge` is for decorative dividers and panel outlines only.
 10. **Leave dialog.** The confirming "Leave" button keeps focus and Enter still confirms, but it uses the warning colour, not the accent.
 11. **Controls hint.** The menu shows one muted line under its buttons with the current key bindings, built by the pure function `controlsHint(keys)` in `src/ui/settings.ts`: "Move ← →  ·  Soft drop ↓  ·  Hard drop Space  ·  Rotate ↑ Z A  ·  Hold C  ·  Restart R" for the default keys, in the order clockwise, counter-clockwise, 180 for Rotate, with each key shown by `keyLabel`.
+
+### 16. Visual identity (unslop pass, 2026-12-19)
+
+Decided by the user: a new identity for the DOM shell taken from the minos; the page stays dark. This rule wins over rule 15 and earlier rules on appearance only. Behaviour, texts required by the specs, layout positions of rule 15 and every acceptance criterion stay.
+
+1. **Type.** The shell uses the bundled family Chakra Petch (SIL OFL 1.1; files in `src/ui/fonts/`, weights 400, 600, 700, `font-display: swap`) with a system fallback. Numbers stay in the monospace stack with tabular figures. No other font is loaded and nothing is fetched from another host.
+2. **Colour.** Every colour in the shell comes from tokens in `src/style.css`. The single accent and the piece colours used in the shell are sampled from the mino strip, not invented. Text contrast is at least 4.5:1 and control borders at least 3:1.
+3. **Shape.** One radius, one border weight and one elevation rule, used by every button, input, card, panel and dialog. Corners are square or near square, like the blocks. No gradients, glows, blurs or soft shadows.
+4. **Wordmark.** The menu shows a wordmark for "tet" built from squares in the piece colours (CSS or inline SVG drawn by us), with the text "tet" still available to assistive technology.
+5. **Components.** Each control style and each interaction state (hover, focus-visible, active, disabled, pressed) is defined once and is the same on every screen.
+6. **Copy.** Sentence case. No em-dashes, no filler words. Button labels name the action.
+7. **Motion.** Sparing. Everything that moves stops under the "Reduce motion" setting and under `prefers-reduced-motion`. No effect is drawn over the playfield during play, and no effect may take keyboard focus or change what Space, Enter or Escape do.
+8. **Third-party components.** At most three components adapted from React Bits (MIT + Commons Clause), kept in `src/ui/bits/` with the licence notice, with no new npm dependency.
 
 ## Acceptance criteria
 
@@ -368,6 +381,8 @@ These rules replace earlier text in this file, in sprint.md and in versus.md whe
 - U-AC-53 [playtest] At 1280x720 on the Sprint and Versus play screens the stats column lies inside the canvas rectangle, under the hold box, and no stats panel exists left of the canvas; at 800x700 the compact strip is shown instead and U-AC-50 still holds.
 - U-AC-54 [playtest] In the lobby the Ready button keeps the text "Ready" and has `aria-pressed` true after one press; with an empty opponent seat it is disabled and the line "Ready unlocks when your opponent joins" is shown.
 - U-AC-55 [playtest] On the Versus entry screen the top edge of "Create room" is at the same y before and after a "No room with that code" error is shown.
+- U-AC-56 [playtest] After the menu loads, `document.fonts.check("16px \"Chakra Petch\"")` is true, and no request goes to a host other than the page's own and the relay.
+- U-AC-57 [playtest] With the Reduce motion setting on, no element of the shell has a running CSS animation and no effect canvas is drawn outside the playfield.
 - U-AC-47 [playtest] The three browser playtests of CLAUDE.md pass (Sprint finish screenshot, two-page Versus with garbage both ways and both boards, no console errors) with Edge through Playwright.
 
 ## Task breakdown

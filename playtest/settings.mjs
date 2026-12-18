@@ -36,14 +36,67 @@ try {
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('heading', { name: 'Settings' }).waitFor()
   }
+  // Effect canvases outside the playfield, how many have pixels drawn, and running CSS animations or transitions.
+  const effects = () =>
+    page.evaluate(() => {
+      const canvases = [...document.querySelectorAll('canvas')].filter((c) => !c.closest('.playfield-canvas'))
+      let drawn = 0
+      for (const c of canvases) {
+        const ctx = c.width > 0 && c.height > 0 ? c.getContext('2d') : null
+        if (!ctx) continue
+        const px = ctx.getImageData(0, 0, c.width, c.height).data
+        for (let i = 3; i < px.length; i += 4) {
+          if (px[i] !== 0) {
+            drawn += 1
+            break
+          }
+        }
+      }
+      return { canvases: canvases.length, drawn, running: document.getAnimations().filter((a) => a.playState === 'running').length }
+    })
+  const sprintButton = page.getByRole('button', { name: /40-Line Sprint/ })
+
+  // U-AC-57, control run: with motion allowed, hovering a mode button draws its pixel shimmer.
+  await sprintButton.hover()
+  await sleep(500)
+  const motionOn = await effects()
+  check('motion on: the mode button shimmer draws (control for U-AC-57)', motionOn.drawn > 0, JSON.stringify(motionOn))
+  screenshots.push(await shot(page, 'menu-hover-shimmer.png'))
+  await page.mouse.move(0, 0)
+
+  // U-AC-57: Reduce motion on, then hover and focus the menu controls.
+  await openSettings()
+  await page.locator('#reduce-motion').check()
+  await page.keyboard.press('Escape')
+  await waitUntil(async () => (await tet(page, 'screen')) === 'menu', { timeoutMs: 3000, what: 'menu with reduce motion' })
+  await sprintButton.hover()
+  const atHover = await effects()
+  await page.keyboard.press('Tab')
+  await page.keyboard.press('Tab')
+  const atFocus = await effects()
+  await sleep(500)
+  const settled = await effects()
+  const still = [atHover, atFocus, settled]
+  check('U-AC-57 no running CSS animation with Reduce motion', still.every((e) => e.running === 0), JSON.stringify(still))
+  check('U-AC-57 no effect canvas outside the playfield with Reduce motion', still.every((e) => e.canvases === 0 && e.drawn === 0), JSON.stringify(still))
+  screenshots.push(await shot(page, 'menu-reduce-motion-focus.png'))
+  await page.mouse.move(0, 0)
+
   const row = (label) => page.locator('.setting-row').filter({ has: page.locator(`span:text-is("${label}")`) })
   const keyText = (label) => row(label).locator('.setting-key').innerText()
 
   await openSettings()
+  await page.locator('#reduce-motion').uncheck()
   const hints = await page.locator('.slider-hint').allInnerTexts()
   check('handling hints shown', hints.length === 3 && hints[0].startsWith('Delay before'), JSON.stringify(hints))
   check('two Back buttons', (await page.getByRole('button', { name: 'Back', exact: true }).count()) === 2)
-  await shot(page, 'settings.png')
+  await page.evaluate(() => window.scrollTo(0, 0)) // uncheck() above scrolled the checkbox into view
+  screenshots.push(await shot(page, 'settings.png'))
+  await page.setViewportSize({ width: 1280, height: 1100 })
+  screenshots.push(await shot(page, 'settings-full.png'))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  screenshots.push(await shot(page, 'settings-1440x900.png'))
+  await page.setViewportSize({ width: 1280, height: 720 })
   check('Hold starts on C', (await keyText('Hold')) === 'C', await keyText('Hold'))
   await page.getByRole('button', { name: 'Hold Rebind' }).click()
   await page.keyboard.press('KeyX')

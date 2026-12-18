@@ -80,6 +80,11 @@ export function App() {
     probe.screen = nav.screen
   }, [nav.screen])
 
+  // The stylesheet stops every transition under the Reduce motion setting (ui.md rule 16.7).
+  useEffect(() => {
+    document.documentElement.dataset.reduceMotion = String(settings.reduceMotion)
+  }, [settings.reduceMotion])
+
   // Keep the screen in step with the session phase (versus.md rule 1, ui.md rule 1).
   useEffect(() => {
     if (nav.screen === 'versus-entry' && (vs.phase === 'waiting' || vs.phase === 'lobby')) dispatch({ type: 'enterRoom' })
@@ -112,6 +117,7 @@ export function App() {
         <Menu
           bestText={best === null ? null : formatTime(best.timeMs)}
           hint={controlsHint(settings.keys)}
+          reducedMotion={settings.reduceMotion}
           onSprint={() => dispatch({ type: 'startSprint' })}
           onVersus={() => {
             setJoinValue('')
@@ -152,6 +158,7 @@ export function App() {
             canReady={canReady(vs)}
             canSettings={seats.you !== 'ready'}
             result={vs.showResult ? snapshot.result : null}
+            reducedMotion={settings.reduceMotion}
             onReady={() => session?.toggleReady()}
             onSettings={() => dispatch({ type: 'openSettings' })}
             onLeave={leaveVersus}

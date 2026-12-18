@@ -2,7 +2,7 @@
 // Serves docs/ with the project's own `vite preview`. Run: node playtest/production.mjs [--headed]. Exit 0 = pass.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import path from 'node:path'
-import { finish, freePort, launchEdge, litShare, ROOT, shot, outPath, sleep, startPreview, waitUntil, watchErrors } from './lib.mjs'
+import { finish, fontState, freePort, launchEdge, litShare, ROOT, shot, outPath, sleep, startPreview, waitUntil, watchErrors, watchHosts } from './lib.mjs'
 
 const errors = []
 const checks = []
@@ -31,8 +31,15 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   const page = await context.newPage()
   watchErrors(page, 'production', errors)
+  const hosts = new Set()
+  watchHosts(page, hosts)
   await page.goto(`http://localhost:${port}/?seed=1`)
   await page.getByRole('button', { name: /40-Line Sprint/ }).waitFor({ timeout: 15_000 })
+  // U-AC-56 on the built bundle: the font files ship with it; only the own host and the relay may be contacted.
+  const fonts = await fontState(page)
+  check('U-AC-56 Chakra Petch loaded and used', fonts.check && fonts.loadedWeights.length > 0 && fonts.buttonFamily.startsWith('"Chakra Petch"'), JSON.stringify(fonts))
+  const relayLine = readFileSync(path.join(ROOT, '.env.production'), 'utf8').match(/^VITE_WS_URL=(.+)$/m)
+  const allowedHosts = new Set([`localhost:${port}`, ...(relayLine ? [new URL(relayLine[1].trim()).host] : [])])
   check('window.__tet is undefined', (await page.evaluate(() => typeof window.__tet)) === 'undefined')
   await page.getByRole('button', { name: /40-Line Sprint/ }).click()
   await page.locator('canvas').first().waitFor({ timeout: 15_000 })
@@ -46,6 +53,7 @@ try {
   const canvasFile = outPath('production-canvas.png')
   await page.locator('canvas').first().screenshot({ path: canvasFile })
   screenshots.push(await shot(page, 'production-sprint.png'))
+  check('U-AC-56 requests only the own host and the relay', hosts.size > 0 && [...hosts].every((h) => allowedHosts.has(h)), JSON.stringify([...hosts]))
   const lit = await litShare(page, 'playtest/out/production-canvas.png')
   check('canvas screenshot is not black', lit > 0.005, `lit share ${lit.toFixed(4)}`)
   summary = { screenshots, litShare: Number(lit.toFixed(4)), failedChecks: checks.filter((c) => !c.ok) }

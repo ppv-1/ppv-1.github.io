@@ -98,6 +98,7 @@ Load the skill before the work it covers.
 |---|---|
 | Writing a workflow script | `workflow-authoring` (built in) |
 | Any PixiJS code | `pixijs`, then `pixijs-rendering` |
+| Shell (DOM) visual changes | `no-ai-slop`, Layer 1 only, under ui.md rule 16 |
 | Fixed-timestep loop; play-and-improve cycle | `game-loop` |
 | Key capture, DAS/ARR, buffered input, rebinding | `input-systems` |
 | Line-clear flash, shake | `game-feel` |
@@ -158,3 +159,6 @@ One line per decision or gap, with its date.
 - 2026-12-18 NOTE: GitHub Pages can host the client only. Versus needs the `ws` server running somewhere reachable.
 - 2026-12-18 DECISION (user): the relay runs on Render's free plan from `render.yaml` at `wss://tet-relay.onrender.com`. `.env.production` gives that address to production builds as `VITE_WS_URL`; dev still uses `ws://localhost:8787`. The free service stops after 15 minutes idle and takes about a minute to wake.
 - 2026-12-18 DECISION (user): all 12 findings of a design critique are fixed (ui.md rule 15, U-AC-51 to 55): stats sit under the hold box, one Versus result card, one Ready label, reasons for disabled controls, a controls hint on the menu. Check: 326 tests, 4 playtests exit 0. Not checked: keyboard focus order in the new layouts, 200% zoom, hover states.
+- 2026-12-19 DECISION (user): skill `no-ai-slop` installed (claudiusararu/unslop-ui-skill@f954aaf, vetted by opus, pinned). Its Layer 2 style, imagery, icon-library and mobile-menu rules are not used here.
+- 2026-12-19 DECISION (user): shell identity comes from the minos (ui.md rule 16): colours sampled from the strip, square corners, a wordmark built from squares, bundled font Chakra Petch (OFL, `src/ui/fonts/`). Two React Bits components (MIT + Commons Clause) are adapted in `src/ui/bits/`, with no npm dependency.
+- 2026-12-19 NOTE (user ran it): `npx shadcn@latest mcp init --client claude` wrote `.mcp.json` and added the dev dependency `shadcn`. No `components.json` or Tailwind; nothing in `src/` uses it.

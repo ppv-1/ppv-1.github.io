@@ -1,19 +1,39 @@
 // Pieces shared by the lobby and the result card (ui.md rule 15.3 to 15.5).
 import { useState } from 'react'
+import { useClickSpark } from '../bits/click-spark.ts'
 import { formatRoomCode } from '../join-code.ts'
 
 export type SeatStatus = 'ready' | 'notReady' | 'empty'
 
 export const SEAT_TEXT: Readonly<Record<SeatStatus, string>> = { ready: 'Ready', notReady: 'Not ready', empty: 'Empty' }
 
+const SPARK_TOKENS = ['--mino-i', '--mino-o', '--mino-s', '--mino-l'] as const
+
+interface ReadyButtonProps {
+  label: string
+  pressed: boolean
+  disabled: boolean
+  /** The Reduce motion setting: no spark when true. */
+  reducedMotion: boolean
+  onClick: () => void
+}
+
 /** The one button of the ready flag: its label never changes, `aria-pressed` and the check mark show the state. */
-export function ReadyButton({ label, pressed, disabled, onClick }: { label: string; pressed: boolean; disabled: boolean; onClick: () => void }) {
+export function ReadyButton({ label, pressed, disabled, reducedMotion, onClick }: ReadyButtonProps) {
+  const spark = useClickSpark(SPARK_TOKENS, reducedMotion)
   return (
-    <button type="button" className="btn btn-primary" disabled={disabled} aria-pressed={pressed} onClick={onClick}>
+    <button
+      type="button"
+      className="btn btn-primary"
+      disabled={disabled}
+      aria-pressed={pressed}
+      onClick={(event) => {
+        if (!pressed) spark(event) // a burst only when becoming ready
+        onClick()
+      }}
+    >
       {/* Always laid out, so the button never changes width when the mark appears. */}
-      <span className="check-mark" aria-hidden="true" style={{ visibility: pressed ? 'visible' : 'hidden' }}>
-        {'\u2713'}
-      </span>
+      <span className="check-mark" aria-hidden="true" style={{ visibility: pressed ? 'visible' : 'hidden' }} />
       {label}
     </button>
   )

@@ -259,6 +259,13 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "no-ai-slop": {
+      "commit": "f954aaf0d21c47d66bfc318b1aab904cf650c109",
+      "computedHash": "e9441eb77d8cea44bda10c5790a67b3938ce6a6723ff1e5cf1e3576d43865e97",
+      "skillPath": ".claude/skills/no-ai-slop/SKILL.md",
+      "source": "claudiusararu/unslop-ui-skill",
+      "sourceType": "github"
+    },
     "performance-optimization": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "a879f5955e9513726289759e6c79b888c733ceafbe0a3f94c4297812ef16949c",
