@@ -156,3 +156,4 @@ One line per decision or gap, with its date.
 - 2026-12-18 GAP: template leftovers are still in the repo because they were not ours to delete: the `README.md` text and `public/vite.svg` (copied into `docs/`, no longer linked).
 - 2026-12-18 NOTE: the build warns that the main chunk is over 500 kB (PixiJS). Left as is.
 - 2026-12-18 NOTE: GitHub Pages can host the client only. Versus needs the `ws` server running somewhere reachable.
+- 2026-12-18 DECISION (user): the relay runs on Render's free plan from `render.yaml` at `wss://tet-relay.onrender.com`. `.env.production` gives that address to production builds as `VITE_WS_URL`; dev still uses `ws://localhost:8787`. The free service stops after 15 minutes idle and takes about a minute to wake.
