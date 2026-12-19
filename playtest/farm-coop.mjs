@@ -3,6 +3,7 @@
 // `--full-timeout` additionally waits out CONNECT_TIMEOUT_MS (120 s) against a dead server to see the timeout error with Retry.
 import {
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -86,8 +87,9 @@ try {
   const hostDisabled = await A.getByRole('button', { name: 'Host a new farm' }).isDisabled()
   check('FU-AC-42 the name field rejects 17 characters', nameValue.length <= 16 || hostDisabled, `${nameValue.length} chars, host disabled ${hostDisabled}`)
   await A.getByLabel('Your name').fill('Ada')
-  const hostClickedAt = Date.now()
   await A.getByRole('button', { name: 'Host a new farm' }).click()
+  const hostClickedAt = Date.now()
+  await createWithDefaults(A)
   await A.getByText(/^Connecting$/).waitFor({ timeout: 3000 }).catch(() => {})
   await A.getByText('Waking the farm server. This can take up to a minute.').waitFor({ timeout: 12_000 })
   const wakingAfterMs = Date.now() - hostClickedAt

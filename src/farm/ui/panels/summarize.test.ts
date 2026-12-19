@@ -48,6 +48,12 @@ describe('summarize (FU-AC-35)', () => {
     expect(summary?.forced).toBe(true)
   })
 
+  it("gives half of the farm's own energy after passing out", () => {
+    const state = makeState({ settings: { energy: 150 } })
+    addPlayer(state, 'me')
+    expect(summarize([dayEnded({ forced: true, passedOut: ['me'] })], state, 'me', label)?.passedOut).toEqual(['You passed out. You start with 75 energy.'])
+  })
+
   it('adds the season note with the withered count', () => {
     const state = makeState({ season: 'summer' })
     setCrop(state, 10, 6, { kind: 'dewbulb', withered: true })
@@ -115,6 +121,12 @@ describe('weatherNote (almanac.md rule 9.5d)', () => {
 describe('lastDayNote (FU-AC-60)', () => {
   it('is null before the last day of the season', () => {
     expect(summarize([dayEnded({ day: 6 })], makeState(), 'p1', label)?.lastDayNote).toBeNull()
+  })
+
+  it('comes on day 14 and not on day 7 of a 14-day season', () => {
+    const long = makeState({ settings: { seasonDays: 14 } })
+    expect(summarize([dayEnded({ day: 7 })], long, 'p1', label)?.lastDayNote).toBeNull()
+    expect(summarize([dayEnded({ day: 14 })], long, 'p1', label)?.lastDayNote).toContain('Last day of spring.')
   })
 
   it('warns on the last day and names planted crops that do not grow next season', () => {

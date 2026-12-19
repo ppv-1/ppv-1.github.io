@@ -5,8 +5,8 @@ import type { FarmState, TileXY } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { chooseTarget } from '../target.ts'
 
-/** Minimum real ms between two sends of one held action. */
-export const ACTION_REPEAT_MIN_MS = 125
+/** Minimum real ms between two sends of one held action. A frame (33 ms at 30 fps) plus this must stay under the fastest tile, 130 ms. */
+export const ACTION_REPEAT_MIN_MS = 90
 
 export type HeldAction = 'use' | 'interact'
 

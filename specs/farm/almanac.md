@@ -350,7 +350,7 @@ Check on the canvas that the board's top half does not hide the shop's sign: the
 
    **Running** (game.md rule 6.11) is 1.8 times walking, but never above `fast`: 45, 72, 80 and 80 units (`RUN_SPEED_UNITS`). So on a `fast` farm Shift changes nothing.
 
-   A step still ends exactly on the tile centre, because the last tick moves only what is left. `fast` is the limit: one tile must take longer than `ACTION_REPEAT_MIN_MS` (125), or holding Space or E while walking would skip tiles. The walk animation's frame time scales with the speed. Speed is a farm setting and not a player's own, so nobody outruns their friends and the server needs no per-player rule.
+   A step still ends exactly on the tile centre, because the last tick moves only what is left. `fast` is the limit: one tile must take longer than `ACTION_REPEAT_MIN_MS` (90; it was 125, which left too little room for frame times at `fast`), or holding Space or E while walking would skip tiles. The walk animation's frame time scales with the speed. Speed is a farm setting and not a player's own, so nobody outruns their friends and the server needs no per-player rule.
 14. `MAX_TIME` keeps its value. A farm with the longest days and seasons reaches it before `MAX_YEAR`, after more than 2,000 game years, and then stands still as game.md 17.6 says.
 
 ```ts

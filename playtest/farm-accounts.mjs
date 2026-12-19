@@ -8,6 +8,7 @@
 //   S4  two contexts of one account play one solo world: the second write shows the conflict dialog; picking works.
 //   S5  provider ports closed: a guest still plays; signed-out pages make no provider request before "Sign in".
 //       Then the owner leaves the world: it goes on for the member, and the owner can still make a new one.
+//   S7  the answer to "Create world" is lost and the player presses it again: one world, not two.
 //   S6  delete one world: document gone, other world kept. Delete the account: signed out, documents and user gone.
 // Screenshots of S1-S4: playtest/out/farm-accounts/.
 import { randomBytes } from 'node:crypto'
@@ -16,7 +17,7 @@ import { initializeApp as initAdmin, deleteApp as deleteAdmin } from 'firebase-a
 import { getAuth as getAdminAuth } from 'firebase-admin/auth'
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore'
 import { startEmulators } from './farm-emulators.mjs'
-import { createChecks, dialog, face, farm, freePort, launchEdge, press, ROOT, shotTo, shutdown, sleep, startViteDev, waitOverlay, waitUntil, walkTo } from './farm-helpers.mjs'
+import { createChecks, createWithDefaults, dialog, face, farm, freePort, launchEdge, press, ROOT, shotTo, shutdown, sleep, startViteDev, waitOverlay, waitUntil, walkTo } from './farm-helpers.mjs'
 import { startAndWait } from './lib.mjs'
 
 const FOLDER = 'farm-accounts'
@@ -73,6 +74,14 @@ async function waitWorld(page, verb, name) {
     await btn.waitFor({ timeout: 20_000 })
   }
   return btn
+}
+
+/** Pick Relaxed in the open World settings sheet (almanac.md rule 14.8b). */
+const pickRelaxed = (page) => dialog(page).getByText('Relaxed', { exact: true }).click()
+async function checkRelaxed(page, what) {
+  const s = await farm(page, 'state')
+  const want = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, recap: 'full', moveSpeed: 'brisk', rarity: 'lucky' }
+  check(`AL-AC-38 ${what}: the new world has the Relaxed settings and 500 gold`, Object.keys(want).every((k) => s.settings[k] === want[k]) && s.gold === 500, JSON.stringify({ gold: s.gold, ...s.settings }))
 }
 
 const toPlay = (page, what) => waitUntil(async () => (await farm(page, 'screen')) === 'play' && (await farm(page, 'player')) !== null, { timeoutMs: 45_000, what })
@@ -196,6 +205,7 @@ try {
     await sleep(1500)
     check('S5/S1: a signed-out page made no provider request before "Sign in" was pressed', !requests.some((u) => PROVIDER_REQUEST.test(u)), requests.filter((u) => PROVIDER_REQUEST.test(u)).slice(0, 3).join(' | '))
     await g.getByRole('button', { name: 'New farm' }).click()
+    await createWithDefaults(g)
     await toPlay(g, 'S1 guest in play')
     const guestId = await localId(g)
     await plantAt(g, 5, 5)
@@ -271,8 +281,17 @@ try {
     await a.getByRole('button', { name: 'Co-op' }).click()
     await a.getByLabel('Your name').fill('Ada')
     await a.getByLabel('World name').fill('Shared')
-    await a.getByRole('button', { name: 'Host a new world' }).click()
+    await a.getByLabel('World name').press('Enter')
+    await dialog(a).waitFor({ timeout: 5000 }).catch(() => {})
+    await sleep(500)
+    const unseen = (await dialog(a).count()) === 0
+    check('S2: Enter in "World name" opens the sheet and does not also press Create world', !unseen, `screen ${await farm(a, 'screen')}`)
+    if (!unseen) {
+      await pickRelaxed(a)
+      await createWithDefaults(a, 'Create world')
+    }
     await toPlay(a, 'S2 owner in play')
+    await checkRelaxed(a, 'Host a new world')
     const code = await waitUntil(async () => (await farm(a, 'status'))?.roomCode, { what: 'S2 room code' })
     await b.getByRole('button', { name: 'Co-op' }).click()
     await b.getByLabel('Your name').fill('Bo')
@@ -433,6 +452,36 @@ try {
     await Y.context.close()
   }
 
+  // ======================= S7 =======================
+  async function s7() {
+    const account = creds('gus')
+    const { context, page } = await openPage(browser, base, 'S7-lost')
+    await signIn(page, account, { create: true })
+    const uid = await uidOf(account.email)
+    const store = new RegExp(`:${emu.firestorePort}/`)
+    let landed = false
+    await page.route(store, async (route) => {
+      // The create reaches the cloud; its answer, and everything after it, does not come back.
+      if (!landed && /:commit/.test(route.request().url())) {
+        landed = true
+        await route.fetch()
+      } else if (!landed) return route.continue()
+      await route.abort()
+    })
+    await page.getByRole('button', { name: 'New world' }).click()
+    await page.getByLabel('World name').fill('Once')
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await dialog(page).getByRole('alert').waitFor({ timeout: 40_000 })
+    check('S7: the world was made although its answer was lost', landed && (await worldsOf(uid)).length === 1, `landed ${landed}`)
+    await page.unroute(store)
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await toPlay(page, 'S7 in play after the retry')
+    check('S7: pressing Create world again opens that world and makes no second one', (await worldsOf(uid)).length === 1, `${(await worldsOf(uid)).length} worlds`)
+    await context.close()
+    // The aborted requests are logged by the browser; anything else still counts.
+    for (const e of errors.filter((t) => t.startsWith('[S7-lost]') && /net::ERR_FAILED|RPC_ERROR HTTP error has no status/.test(t))) errors.splice(errors.indexOf(e), 1)
+  }
+
   // ======================= S6 =======================
   async function s6() {
     const account = creds('fay')
@@ -441,8 +490,10 @@ try {
     const key = await ls(page, 'farm.playerKey')
     await page.getByRole('button', { name: 'New world' }).click()
     await page.getByLabel('World name').fill('Gone')
+    await pickRelaxed(page)
     await page.getByRole('button', { name: 'Create world' }).click()
     await toPlay(page, 'S6 in play')
+    await checkRelaxed(page, 'New world')
     await pause(page)
     await saveAndQuit(page)
     const uid = await uidOf(account.email)
@@ -475,7 +526,7 @@ try {
     await context.close()
   }
 
-  await Promise.all([s4(), s6()])
+  await Promise.all([s4(), s6(), s7()])
 
   // ======================= S5 =======================
   viteClosed = await startViteDev(closedVitePort, firebaseEnv(closedA, closedB))
@@ -489,6 +540,7 @@ try {
     check('S5: with the provider ports closed the menu still shows', (await page.getByRole('button', { name: 'New farm' }).count()) === 1)
     check('S5: no provider request before "Sign in" (closed ports and SDK hosts)', !requests.some((u) => PROVIDER_REQUEST.test(u) || u.includes(`:${closedA}`) || u.includes(`:${closedB}`)), requests.filter((u) => PROVIDER_REQUEST.test(u)).slice(0, 3).join(' | '))
     await page.getByRole('button', { name: 'New farm' }).click()
+    await createWithDefaults(page)
     await toPlay(page, 'S5 guest in play')
     await plantAt(page, 5, 5)
     const s = await farm(page, 'state')

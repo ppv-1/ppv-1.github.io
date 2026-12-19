@@ -1,5 +1,5 @@
 // The React-facing HUD snapshot and its rate gate (specs/farm/ui.md rule 9). Pure: times are passed in.
-import { HOTBAR_SLOTS, ITEM_NAMES, MAX_ENERGY } from '../../engine/index.ts'
+import { HOTBAR_SLOTS, ITEM_NAMES } from '../../engine/index.ts'
 import type { FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
 import { itemFrame } from '../panels/upgrades.ts'
 import { hintFor } from './hint.ts'
@@ -10,8 +10,8 @@ import { weatherOf, type FarmWeather } from './weather-text.ts'
 export const HUD_SNAPSHOT_MS = 100
 /** Life of a toast message line, real ms. */
 export const TOAST_MS = 2500
-/** Energy at or under this is the low ("Tired") state. */
-export const LOW_ENERGY = 20
+/** Energy at or under this share of the farm's maximum is the low ("Tired") state, percent. */
+export const LOW_ENERGY_PERCENT = 20
 
 /** One hotbar slot, ready to draw. Empty slots have `item` null, `name` "" and `count` 0. */
 export interface HotbarSlotView {
@@ -36,8 +36,8 @@ export interface HudSnapshot {
   gold: number
   energy: number
   maxEnergy: number
-  /** "n/100". */ energyText: string
-  /** `energy <= LOW_ENERGY`: show "Tired" plus a non-colour marker. */ lowEnergy: boolean
+  /** "n/max". */ energyText: string
+  /** At or under LOW_ENERGY_PERCENT: show "Tired" plus a non-colour marker. */ lowEnergy: boolean
   /** Always HOTBAR_SLOTS entries. */ hotbar: readonly HotbarSlotView[]
   selectedSlot: number
   /** `hintFor` text, "" for none. */ hint: string
@@ -73,13 +73,14 @@ export function hudSnapshot(
     hotbar.push(slotView(i, stack?.item ?? null, stack?.count ?? 0, player !== undefined && player.selectedSlot === i, state.upgrades))
   }
   const energy = player?.energy ?? 0
+  const maxEnergy = state.settings.energy
   return {
     present: player !== undefined,
     gold: state.gold,
     energy,
-    maxEnergy: MAX_ENERGY,
-    energyText: `${energy}/${MAX_ENERGY}`,
-    lowEnergy: player !== undefined && energy <= LOW_ENERGY,
+    maxEnergy,
+    energyText: `${energy}/${maxEnergy}`,
+    lowEnergy: player !== undefined && energy * 100 <= maxEnergy * LOW_ENERGY_PERCENT,
     hotbar,
     selectedSlot: player?.selectedSlot ?? 0,
     hint: hintFor(state, playerId, target, context, messages),

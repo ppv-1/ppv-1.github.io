@@ -141,6 +141,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
         <PausePanel
           mode={session.mode}
           save={save}
+          settings={state.settings}
           players={props.players ?? undefined}
           roomCode={status.roomCode ?? undefined}
           maxPlayers={MAX_PLAYERS}

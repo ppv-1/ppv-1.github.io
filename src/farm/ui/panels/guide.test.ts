@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, SHOP_CROP_IDS } from '../../engine/index.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 
-const allText = (): string => guideSections().flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
-const section = (title: string) => guideSections().find((s) => s.title === title)
+const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
+const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
   it('has the nine sections in order, Crops last', () => {
-    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Crops'])
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Crops'])
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -27,11 +27,20 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
   })
 
+  it("takes day length, season length and energy from the farm's settings", () => {
+    const text = guideSections({ ...DEFAULT_SETTINGS, dayMinutes: 12, seasonDays: 14, energy: 150 }).flatMap((s) => s.text).join(' ')
+    expect(text).toContain('You wake with 150 energy.')
+    expect(text).toContain('lasts 12 real minutes')
+    expect(text).toContain('with 75 energy instead of 150')
+    expect(text).toContain('lasts 14 days')
+  })
+
   it('explains the orders with the numbers of the constants', () => {
     const text = section('Season orders')?.text.join(' ') ?? ''
     expect(text).toContain('5 orders each season')
     expect(text).toContain('150 to 175 percent')
     expect(text).toContain('Finish all 5')
+    expect(guideSections({ ...DEFAULT_SETTINGS, orders: 'off' }).map((s) => s.title)).not.toContain('Season orders')
   })
 
   it('explains the weather of the farm it is read on', () => {

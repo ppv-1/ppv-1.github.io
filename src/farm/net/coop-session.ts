@@ -1,7 +1,7 @@
 // Co-op implementation of FarmSession (specs/farm/sync.md rules 12 to 14). Pure apart from the injected
 // connector: time comes from `now` and `wallNow`, timers from `RoomConnector.after`, so tests drive it with a
 // fake connector and a fake clock.
-import { createFarm, DEFAULT_SETTINGS, STARTING_GOLD } from '../engine/index.ts'
+import { createFarm } from '../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Player } from '../engine/index.ts'
 import {
   buildFarmState,
@@ -38,9 +38,6 @@ import { createBuffer, pushSample, sampleAt } from './interpolate.ts'
 import type { InterpBuffer } from './interpolate.ts'
 import { correctionOffset, displayedPosition, predictLocal, prunePending, withinStep } from './predict.ts'
 import type { Offset, PendingMove } from './predict.ts'
-
-/** What a new farm is made with; the server drops it when it opens a save. */
-const NEW_FARM = { settings: DEFAULT_SETTINGS, startingGold: STARTING_GOLD }
 
 /** Close code the server uses when it shuts down (Colyseus). */
 const CLOSE_SERVER_SHUTDOWN = 4001
@@ -88,6 +85,8 @@ export interface CoopOptions {
   name: string
   /** `world`: a signed-in player opens or creates a saved world; the server holds the save, so there is no host. */
   role: { kind: 'host'; save: FarmSave | null } | { kind: 'guest'; code: string } | { kind: 'world'; world: WorldChoice }
+  /** Needed when the role makes a new farm (almanac.md rule 14.11); every attempt sends the same. */
+  newFarm?: Required<Pick<CreateOptions, 'settings' | 'startingGold'>>
   /** A current id token. Needed for a `world` role, and sent by a signed-in guest; fetched fresh for each attempt. */
   token?(): Promise<string>
   /** Host only; the UI writes its one save. */
@@ -268,7 +267,7 @@ class CoopSession implements FarmSession {
       } else {
         const base = { v: PROTOCOL_VERSION, playerId: this.opts.playerId, name: this.opts.name }
         if (role.kind === 'host') {
-          promise = this.connector.create({ ...base, ...NEW_FARM, save: role.save })
+          promise = this.connector.create({ ...base, ...this.opts.newFarm, save: role.save })
         } else {
           promise = this.connector.join(normalizeRoomCode(role.code) ?? role.code, base)
         }
@@ -310,7 +309,7 @@ class CoopSession implements FarmSession {
       if (this.disposed || id !== this.attemptId) throw new Error('attempt abandoned')
       const token = await this.freshTokenFor(id)
       const common = { v: ACCOUNT_PROTOCOL_VERSION, playerId: this.opts.playerId, name: this.opts.name, token }
-      const answer = await this.connector.openWorld({ ...common, ...NEW_FARM, save: null, world })
+      const answer = await this.connector.openWorld({ ...common, ...this.opts.newFarm, save: null, world })
       if (this.disposed || id !== this.attemptId) throw new Error('attempt abandoned')
       const code = normalizeRoomCode(answer)
       if (code === null) throw new Error('the server answered with a bad room code')
