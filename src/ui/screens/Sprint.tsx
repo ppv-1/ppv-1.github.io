@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { RefCallback } from 'react'
 import { useBlurActive, useEscape, useWideLayout } from '../hooks.ts'
 import { PlayfieldView } from '../PlayfieldView.tsx'
 import type { Playfield } from '../../render/index.ts'
@@ -26,7 +26,7 @@ export interface SprintScreenProps {
   /** "3", "2", "1", "Go" or null (no label). */
   countdownLabel: string | null
   /** The session writes the timer text (`formatTime`) straight into this node every frame. */
-  timerRef: RefObject<HTMLSpanElement | null>
+  timerRef: RefCallback<HTMLSpanElement>
   /** Set in phase `finished`. */
   finish: SprintFinishInfo | null
   /** Set in phase `toppedOut`. */

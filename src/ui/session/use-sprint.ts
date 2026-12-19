@@ -1,6 +1,6 @@
 // React side of the Sprint session (thin): creates the session, binds the keyboard, exposes its snapshot.
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { RefObject } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { RefCallback } from 'react'
 import type { Playfield } from '../../render/index.ts'
 import { bindKeyboard, createKeyRouter } from '../input/keys.ts'
 import { createSeedSource, devSeed } from '../seed.ts'
@@ -23,7 +23,7 @@ const idleSnapshot = (): SprintSnapshot => IDLE_SNAPSHOT
 
 export interface UseSprint {
   snapshot: SprintSnapshot
-  timerRef: RefObject<HTMLSpanElement | null>
+  timerRef: RefCallback<HTMLSpanElement>
   onReady(playfield: Playfield | null): void
   retry(): void
 }
@@ -35,9 +35,14 @@ function fillRandom(array: Uint32Array): Uint32Array {
 /** Runs one Sprint session for as long as the calling component stays mounted. */
 export function useSprint(settings: Settings, store: KeyValueStore): UseSprint {
   const settingsRef = useRef(settings)
-  const timerRef = useRef<HTMLSpanElement | null>(null)
+  const timerNodeRef = useRef<HTMLSpanElement | null>(null)
   const [session, setSession] = useState<SprintSession | null>(null)
   const sessionRef = useRef<SprintSession | null>(null)
+  // The layout flip at 900 px swaps the timer's span; hand every new node to the live session.
+  const timerRef = useCallback<RefCallback<HTMLSpanElement>>((node) => {
+    timerNodeRef.current = node
+    sessionRef.current?.setTimerNode(node)
+  }, [])
   useEffect(() => {
     settingsRef.current = settings
   })
@@ -59,7 +64,7 @@ export function useSprint(settings: Settings, store: KeyValueStore): UseSprint {
     const unbind = bindKeyboard(window, router, created.onEdges, () => performance.now())
     const onVisibility = (): void => created.setHidden(document.visibilityState === 'hidden')
     document.addEventListener('visibilitychange', onVisibility)
-    created.setTimerNode(timerRef.current)
+    created.setTimerNode(timerNodeRef.current)
     probe.session = {
       phase: () => created.getSnapshot().phase,
       state: () => created.getState(),
