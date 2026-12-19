@@ -7,12 +7,12 @@
 // `state.time + TICK_MS` and is called before `state.time` is advanced. `state.time = T + TICK_MS` is the last
 // step of a tick.
 import { applyHarvest, applyUseItem, checkHarvest, checkUseItem } from './actions.ts'
-import { sortedKeys } from './common.ts'
+import { sortedKeys, U32_MAX } from './common.ts'
 import { FIRST_YEAR, MAX_TIME, MS_PER_DAY, STARTING_GOLD, TICK_MS } from './constants.ts'
 import { applySleep, applyWake, checkSleep, checkWake, endDay } from './day-end.ts'
 import { applyBuy, applyShip, checkBuy, checkShip } from './economy.ts'
 import { applyTime, isIntent } from './intents.ts'
-import { applyMove, checkMove, movePlayers } from './movement.ts'
+import { anyoneMoving, applyMove, checkMove, movePlayers } from './movement.ts'
 import {
   applyJoin,
   applyLeave,
@@ -25,7 +25,6 @@ import {
 } from './players.ts'
 import type { FarmState, GameEvent, Intent, RejectReason } from './types.ts'
 
-const U32_MAX = 0xffffffff
 const NO_INTENTS: readonly Intent[] = []
 
 /**
@@ -50,15 +49,6 @@ export function createFarm(seed: number): FarmState {
     players: {},
     absent: {},
   }
-}
-
-/** True if some present, awake player holds a non-zero move vector (the only per-tick work besides the clock). */
-function anyoneMoving(state: FarmState): boolean {
-  for (const id in state.players) {
-    const p = state.players[id]
-    if (p !== undefined && !p.asleep && (p.moveX !== 0 || p.moveY !== 0)) return true
-  }
-  return false
 }
 
 /** Rule 1.1.b(3): at least one player is present and every present player is asleep. Allocates nothing. */
