@@ -41,7 +41,7 @@ The wire contract (room options, messages, synced schema, code tables), the auth
 
 | Name | Value | Note |
 |---|---|---|
-| `PROTOCOL_VERSION` | 1 | rule 11 |
+| `PROTOCOL_VERSION` | 3 | rule 11; 3 since grid movement (1 and 2 were free movement) |
 | `ROOM_NAME` | `'farm'` | |
 | `ROOM_CODE_ALPHABET` | `'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'` | 32 symbols, no I, O, 0, 1 |
 | `ROOM_CODE_LENGTH`, `MAX_CODE_TRIES` | 6, 20 | |
@@ -183,7 +183,7 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 
 ### 11. Protocol version
 
-`PROTOCOL_VERSION` is sent as `v` in create and join options. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
+`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 4, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
 
 ### 12. Session interface (`src/farm/protocol/session.ts`, types only)
 
@@ -242,7 +242,7 @@ export function createCoopSession(options: CoopOptions): FarmSession
 
 Co-op behaviour:
 1. `state()` before the first decoded state is `createFarm(0)` (no players). After, it is `buildFarmState(room.state)` with the local player's `x, y, facing, moveX, moveY` replaced by the prediction (rule 13.2) and each remote player's `x, y, facing` by interpolation (rule 13.4). It is rebuilt at most once per `frame` call and is the same object between calls.
-2. `send(action)`: dropped unless phase is `running`. A `move` equal to the last sent move vector is dropped. Otherwise `seq += 1`, `room.send('act', { seq, action })`; a `move` also becomes a pending move `{ seq, dx, dy, ct: serverNow(now()) }`.
+2. `send(action)`: dropped unless phase is `running`. A `move` (0,0) right after another (0,0) is dropped; a repeated direction is sent, because the second one starts the walk (game.md rule 6.6). Otherwise `seq += 1`, `room.send('act', { seq, action })`; a `move` also becomes a pending move `{ seq, dx, dy, ct: serverNow(now()) }`.
 3. `frame(nowMs)`: drives the connection machine (`tick`), returns all `events` received since the last call (in order) and clears them.
 4. The phase becomes `running` only when the local player is in `room.state.players`.
 5. `dispose()`: first call only. Host in `running`: send `requestSave`, then `room.leave()` when that snapshot is stored or after `SAVE_FLUSH_TIMEOUT_MS`. Guest: `room.leave()` at once. Phase becomes `ended`, reason null. Late connect results are left at once.
@@ -251,19 +251,19 @@ Co-op behaviour:
 
 ### 13. Server step, prediction and interpolation
 
-1. **Server step** (pure core in `farm-server/src/step.ts`). The room keeps `baseReal` (real ms at create), `baseGame` (`state.time` at create) and `timeScale`. Each step at real `now`: `target = baseGame + floorTick((now - baseReal) * timeScale)`; if `target - state.time > MAX_CATCHUP_MS * timeScale`, set `target = state.time + MAX_CATCHUP_MS * timeScale` and re-base (`baseReal = now`, `baseGame = target`). If `target <= state.time`, keep the queue and stop. Otherwise drain the queue; every non-null intent gets `t = state.time`; keep those that pass `isIntent`; `events = advance(state, intents, target)`; set each member's `lastSeq` to the highest drained seq of its connection; `applyToSchema`; send `events` (rule 10.1); if `events` holds `dayEnded`, send `snapshot` `dayEnd`; if `now - lastSnapshot >= SNAPSHOT_INTERVAL_MS`, send `snapshot` `interval`. If `advance` throws: broadcast `ended { reason: 'serverError' }` and disconnect. `timeScale` = option, else env `FARM_TIME_SCALE` (integer 1..`MAX_TIME_SCALE`), else 1; it is synced as `timeScale`.
+1. **Server step** (pure core in `farm-server/src/step.ts`). The room keeps `baseReal` (real ms at create), `baseGame` (`state.time` at create) and `timeScale`. Each step at real `now`: `target = baseGame + floorTick((now - baseReal) * timeScale)`; if `target - state.time > MAX_CATCHUP_MS * timeScale`, set `target = state.time + MAX_CATCHUP_MS * timeScale` and re-base (`baseReal = now`, `baseGame = target`). If `target <= state.time`, keep the queue and stop. Otherwise drain the queue; every non-null intent gets `t` = the game time at which its message arrived (the same mapping, floored to a tick), kept in queue order and inside `state.time .. target - TICK_MS`; an intent the server made itself gets the `t` of the one before it, or `state.time`; keep those that pass `isIntent`; `events = advance(state, intents, target)`; set each member's `lastSeq` to the highest drained seq of its connection; `applyToSchema`; send `events` (rule 10.1); if `events` holds `dayEnded`, send `snapshot` `dayEnd`; if `now - lastSnapshot >= SNAPSHOT_INTERVAL_MS`, send `snapshot` `interval`. If `advance` throws: broadcast `ended { reason: 'serverError' }` and disconnect. `timeScale` = option, else env `FARM_TIME_SCALE` (integer 1..`MAX_TIME_SCALE`), else 1; it is synced as `timeScale`.
 2. **Server clock (client)** (`src/farm/net/clock.ts`): `observe(clock, serverTime, nowMs)` stores the latest pair; `serverNow(clock, nowMs) = max(lastReturned, floorTick(serverTime + min((nowMs - receivedAt) * timeScale, MAX_EXTRAPOLATE_MS * timeScale)))`; never decreases.
-3. **Prediction** (`src/farm/net/predict.ts`): `predictLocal(base: Player, pending: readonly PendingMove[], fromTime: number, toTime: number): Player`. If `base.asleep`, return a copy of `base`. Else build the scratch state `{ seed: 0, time: fromTime, clockMs: 0, year: 1, season: 'spring', day: 1, gold: 0, rng: 0, plots: {}, bin: [], players: { [base.id]: copy(base) }, absent: {} }`; turn each pending move (seq order) into `move { t_i, playerId: base.id, dx, dy }` with `t_i = max(ct_i, t_(i-1), fromTime)`; `until = max(toTime, applyTime(t_last) + TICK_MS)`; if `until > fromTime`, call the engine `advance(scratch, moves, until)`; return the scratch player. On each patch: `base` = the server's local player, `fromTime` = `time`; pending moves with `seq <= lastSeq`, or older than `PENDING_TTL_MS` real ms, are removed. Every frame: `predicted = predictLocal(base, pending, fromTime, serverNow(now))`.
-4. **Correction**: on each patch, `offset = displayed - predicted` per axis (displayed = the position shown last frame). If `max(|ox|, |oy|) > SNAP_UNITS`, the offset is 0 (snap). Otherwise it decays: `decay(o, elapsed) = sign(o) * Math.floor(|o| * max(0, CORRECTION_MS - elapsed) / CORRECTION_MS)` (0, never -0). Displayed = predicted + decayed offset.
+3. **Prediction** (`src/farm/net/predict.ts`): `predictLocal(base: Player, pending: readonly PendingMove[], fromTime: number, toTime: number, others: readonly Player[] = []): Player`. `others` are the other players at their last synced (not interpolated) state: they are copied into the scratch state and keep walking there, so blocking is predicted too. If `base.asleep`, return a copy of `base`. Else build the scratch state `{ seed: 0, time: fromTime, clockMs: 0, year: 1, season: 'spring', day: 1, gold: 0, rng: 0, plots: {}, bin: [], players: { [base.id]: copy(base) }, absent: {} }`; turn each pending move (seq order) into `move { t_i, playerId: base.id, dx, dy }` with `t_i = max(ct_i, t_(i-1), fromTime)`; `until = max(toTime, applyTime(t_last) + TICK_MS)`; if `until > fromTime`, call the engine `advance(scratch, moves, until)`; return the scratch player. On each patch: `base` = the server's local player, `fromTime` = `time`; pending moves with `seq <= lastSeq`, or older than `PENDING_TTL_MS` real ms, are removed. Every frame: `predicted = predictLocal(base, pending, fromTime, serverNow(now))`.
+4. **Correction**: on each patch, `offset = displayed - predicted` per axis (displayed = the position shown last frame). If `max(|ox|, |oy|) > SNAP_UNITS`, the offset is 0 (snap). Otherwise it decays: `decay(o, elapsed) = sign(o) * Math.floor(|o| * max(0, CORRECTION_MS - elapsed) / CORRECTION_MS)` (0, never -0). Displayed = predicted + decayed offset, never past the predicted claimed centre in the facing direction, so the target tile does not jump ahead. A step the server refused (another player claimed the tile first) is pulled back this way.
 5. **Interpolation** (`src/farm/net/interpolate.ts`): per remote player a buffer of samples `{ time, x, y, facing }` pushed on each patch (`time` = synced `time`), keeping the last `INTERP_BUFFER_MS` of server time and at most `MAX_INTERP_SAMPLES`. `sampleAt(buffer, renderTime)` with `renderTime = serverNow(now) - INTERP_DELAY_MS * timeScale`: before the first sample → first; at or after the last → last; else between `a.time <= renderTime < b.time`: if `max(|b.x-a.x|, |b.y-a.y|) > TELEPORT_UNITS` → `b`; else `x = a.x + Math.trunc((b.x - a.x) * (renderTime - a.time) / (b.time - a.time))`, same for y, `facing = a.facing`. A player who leaves loses its buffer.
 
 Worked examples (spawn 0 is (4500, 5500); row 5 is path, so moving right is free):
 
 | Case | Input | Output |
 |---|---|---|
-| Predict | base x 4500, move 0; pending seq 7 dx 1 ct 1020; from 1000 to 1100 | ticks 1000, 1010 idle; move applies at tick 1020; 8 ticks × 40 → x 4820, facing right |
-| Predict, acked | base x 4500, moveX 1, no pending, 1000 → 1100 | 10 ticks → x 4900 |
-| Predict, future move | base moveX 0; pending ct 1100; 1000 → 1100 | until raised to 1110; 1 tick → x 4540 |
+| Predict | base x 4500 facing right, move 0; pending seq 7 dx 1 ct 1020; from 1000 to 1100 | ticks 1000, 1010 idle; move applies at tick 1020 (40 units at once); 8 ticks × 40 → x 4860 |
+| Predict, acked | base x 4500 facing right, moveX 1, no pending, 1000 → 1100 | 10 ticks → x 4900 |
+| Predict, future move | base facing right, moveX 0; pending ct 1100; 1000 → 1100 | until raised to 1110; start and 1 tick → x 4580 |
 | Correction | displayed 4820; patch time 1100, x 4700, moveX 1, lastSeq 7 | offset 120; at +75 ms offset 60, predicted 4980 (serverNow 1170), displayed 5040; at +150 ms offset 0 |
 | Snap | displayed 4820; patch puts the player at 3300 (a day-end respawn elsewhere) | offset 1520 > 1000 → displayed = predicted |
 | Interpolate | a {1000, x 4500}, b {1050, x 4700}; renderTime 1020 | x 4580, facing a.facing |
@@ -364,7 +364,7 @@ Protocol (pure)
 - N-AC-9 [unit] `parseEventsMessage`, `parseSnapshotMessage`, `parseEndedMessage` reject wrong shapes.
 
 Server
-- N-AC-10 [unit] Step core: with an injected clock, a step 50 ms after create advances 50 game ms; a 2 s stall advances `MAX_CATCHUP_MS` and re-bases; time scale 10 advances 500 ms per step; drained intents carry `t` = the pre-step time; a step with `target <= time` keeps the queue.
+- N-AC-10 [unit] Step core: with an injected clock, a step 50 ms after create advances 50 game ms; a 2 s stall advances `MAX_CATCHUP_MS` and re-bases; time scale 10 advances 500 ms per step; drained intents carry `t` = their arrival time inside the step, in order; for random key sequences and any constant latency the server ends on the same tile and facing as the player saw; a step with `target <= time` keeps the queue.
 - N-AC-11 [unit] Rate limiter: 30 messages in a window pass, the 31st is refused, the next window passes again.
 - N-AC-12 [unit] Server with an SDK client: a create with v 2 fails with code 4100; a bad save fails with 4102; create without a save starts a farm with day 1 and the host present; create with a valid save restores gold, plots and the host's inventory by key.
 - N-AC-13 [unit] Room code: the created room id matches the code regex; with `randomInt` forced to repeat a live code, the server redraws; after 20 collisions create fails with 4104; a private room is joinable by `joinById`.
@@ -383,7 +383,7 @@ Net (pure)
 - N-AC-24 [unit] `predictLocal` and the correction match every prediction row of the rule-13 table; an asleep base is returned unchanged; acked and expired pending moves are removed.
 - N-AC-25 [unit] `sampleAt` matches the interpolation, teleport and edge rows; the buffer keeps at most 32 samples and 1000 ms.
 - N-AC-26 [unit] `stepConn` follows every row of the rule-14 table, including waking at 4000 ms, the delays 1000, 2000, 4000, 8000, 8000, error `timeout` at 120000 ms, error `lost` after 30000 ms of reconnecting; `classifyError` maps the rule-14.2 cases.
-- N-AC-27 [unit] Co-op session with a fake connector: `state()` is `createFarm(0)` before state; phase turns `running` only when the local player appears; `send` drops actions outside `running` and repeated move vectors, numbers seq from 1; `frame` returns received events once, in order; `rejected` events reach only their player; the host's snapshots call `storeSave` and set `savedAt`; `dispose` is idempotent and, for the host, sends `requestSave` before leaving.
+- N-AC-27 [unit] Co-op session with a fake connector: `state()` is `createFarm(0)` before state; phase turns `running` only when the local player appears; `send` drops actions outside `running` and a repeated `move` (0,0), numbers seq from 1; `frame` returns received events once, in order; `rejected` events reach only their player; the host's snapshots call `storeSave` and set `savedAt`; `dispose` is idempotent and, for the host, sends `requestSave` before leaving.
 - N-AC-28 [unit] Close handling: a close after `ended` gives phase `ended` with its reason; close 4001 gives `serverShutdown`; another close gives `reconnecting`.
 
 Browser
@@ -418,7 +418,7 @@ Tests co-located; each task also runs `npm run typecheck`.
 ## Assumptions
 
 1. Player keys are not secrets: they appear in synced state and events. A peer could take over a dropped player's seat with its key (rule 8.3). Accepted: co-op among friends. Not so for accounts: their keys work only with a valid token (accounts.md rule 4).
-2. The server stamps `t` at the step, so an action applies up to one step plus one-way latency after the key press. Prediction hides this for movement only; each move start or stop shows a small correction (rule 13.4).
+2. An action applies one-way latency after the key press and shows up to one step later. Prediction hides this for movement only. Because `t` is the arrival time, only a change in latency between two keys moves them apart: a key released within that change of a tile centre can then end one tile further on the server, and the player slides there (changed 2026-12-19 for grid movement).
 3. A guest brings nothing into the host's farm: its record comes from the host's save by key, else a starter kit. A guest's own solo save is never touched.
 4. All players see all inventories (the schema is not filtered).
 5. A takeover while the room holds 4 members including the dropped one succeeds: the player cap counts members, not Colyseus's reserved seats.

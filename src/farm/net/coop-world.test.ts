@@ -90,7 +90,7 @@ describe('co-op session with a saved world (W-AC-15)', () => {
   it('asks the world route with the account version, a fresh token, the world choice and no save', async () => {
     const { session, connector } = make(WORLD)
     await tick()
-    expect(connector.calls[0]).toMatchObject({ kind: 'open', args: [{ v: 2, playerId: ME, name: 'Ada', token: 'tok1', save: null, world: { open: 'u1-0' } }] })
+    expect(connector.calls[0]).toMatchObject({ kind: 'open', args: [{ v: 4, playerId: ME, name: 'Ada', token: 'tok1', save: null, world: { open: 'u1-0' } }] })
     expect(session.status()).toMatchObject({ phase: 'connecting', isHost: false })
   })
 
@@ -98,7 +98,7 @@ describe('co-op session with a saved world (W-AC-15)', () => {
     const { session, connector } = make(WORLD)
     await tick()
     await connector.code(0, 'abc-d23')
-    expect(connector.calls[1]).toMatchObject({ kind: 'join', args: ['ABCD23', { v: 2, playerId: ME, name: 'Ada', token: 'tok2' }] })
+    expect(connector.calls[1]).toMatchObject({ kind: 'join', args: ['ABCD23', { v: 4, playerId: ME, name: 'Ada', token: 'tok2' }] })
     const handle = new Handle('ABCD23')
     await connector.ok(1, handle)
     handle.run()
@@ -216,13 +216,13 @@ describe('co-op session with a saved world (W-AC-15)', () => {
   it('a signed-in guest joins by code with the account version; others send exactly the old options', async () => {
     const guest = make({ kind: 'guest', code: 'ab-cd23' })
     await tick()
-    expect(guest.connector.calls[0]).toEqual({ kind: 'join', args: ['ABCD23', { v: 2, playerId: ME, name: 'Ada', token: 'tok1' }] })
+    expect(guest.connector.calls[0]).toEqual({ kind: 'join', args: ['ABCD23', { v: 4, playerId: ME, name: 'Ada', token: 'tok1' }] })
 
     const plain = make({ kind: 'guest', code: 'abcd23' }, { token: undefined })
-    expect(plain.connector.calls[0]).toEqual({ kind: 'join', args: ['ABCD23', { v: 1, playerId: ME, name: 'Ada' }] })
+    expect(plain.connector.calls[0]).toEqual({ kind: 'join', args: ['ABCD23', { v: 3, playerId: ME, name: 'Ada' }] })
 
     const host = make({ kind: 'host', save: null })
-    expect(host.connector.calls[0]).toEqual({ kind: 'create', args: [{ v: 1, playerId: ME, name: 'Ada', save: null }] })
+    expect(host.connector.calls[0]).toEqual({ kind: 'create', args: [{ v: 3, playerId: ME, name: 'Ada', save: null }] })
     expect(host.tokens()).toBe(0)
   })
 

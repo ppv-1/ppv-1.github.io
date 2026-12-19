@@ -1,7 +1,7 @@
 // Small primitives shared by every module: id and range guards, player lookup, own-key writes, reach test, record copy.
 // Depends on: constants.
 import { CROPS, MAP_H, MAP_W, REACH, UNITS_PER_TILE } from './constants.ts'
-import type { CropId, FarmState, ItemId, Player, PlayerRecord, SeedId, TileXY, ToolId } from './types.ts'
+import type { CropId, Facing, FarmState, ItemId, Player, PlayerRecord, SeedId, TileXY, ToolId } from './types.ts'
 
 /** Every crop id, in rule-9 table order (the key order of CROPS). Also every produce id. */
 export const CROP_IDS: readonly CropId[] = Object.keys(CROPS) as CropId[]
@@ -65,14 +65,38 @@ export function tileOfPoint(x: number, y: number): TileXY {
   return { x: Math.floor(x / UNITS_PER_TILE), y: Math.floor(y / UNITS_PER_TILE) }
 }
 
+/** Unit offset of each facing; y grows downwards. */
+export const FACING_OFFSET: Readonly<Record<Facing, TileXY>> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+}
+
+/** Rule 6.1: a player between two tile centres. A step always runs along `facing`, so only that axis is read. */
+export function isStepping(player: Player): boolean {
+  const along = player.facing === 'left' || player.facing === 'right' ? player.x : player.y
+  return along % UNITS_PER_TILE !== UNITS_PER_TILE / 2
+}
+
+/** Rule 6.2: the tile the player stands on, or while stepping the tile of the next centre along `facing`. Pure. */
+export function claimedTile(player: Player): TileXY {
+  const tile = tileOfPoint(player.x, player.y)
+  const half = UNITS_PER_TILE / 2
+  const d = FACING_OFFSET[player.facing]
+  // How far the feet are past the centre of the tile under them, in the facing direction.
+  const past = (player.x - tile.x * UNITS_PER_TILE - half) * d.x + (player.y - tile.y * UNITS_PER_TILE - half) * d.y
+  return past > 0 ? { x: tile.x + d.x, y: tile.y + d.y } : tile
+}
+
 /** True if (tx, ty) lies inside the map. */
 export function inMap(tx: number, ty: number): boolean {
   return Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H
 }
 
-/** Rule 7: (tx, ty) is within Chebyshev distance REACH of the player's tile. Does not check the map bounds. */
+/** Rule 7: (tx, ty) is within Chebyshev distance REACH of the player's claimed tile. Does not check the map bounds. */
 export function playerInReach(player: Player, tx: number, ty: number): boolean {
-  const p = tileOfPoint(player.x, player.y)
+  const p = claimedTile(player)
   return Math.max(Math.abs(tx - p.x), Math.abs(ty - p.y)) <= REACH
 }
 

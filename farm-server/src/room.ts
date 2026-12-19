@@ -704,7 +704,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     if (act.seq <= member.lastReceived) return
     member.lastReceived = act.seq
     if (act.action.type === 'move') member.deferredMove = null
-    this.queue.push({ playerId: member.key, seq: act.seq, intent: toIntent(act.action, member.key, 0) })
+    this.queue.push({ playerId: member.key, seq: act.seq, at: this.config.now(), intent: toIntent(act.action, member.key, 0) })
   }
 
   /** A member is gone for good: consented leave or expired window (rule 15.2, 15.3). Idempotent. */

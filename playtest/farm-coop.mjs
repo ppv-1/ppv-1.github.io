@@ -16,6 +16,7 @@ import {
   startViteDev,
   waitOverlay,
   waitUntil,
+  standStill,
   walkTo,
   watchErrors,
 } from './farm-helpers.mjs'
@@ -155,12 +156,15 @@ try {
   const seenX = async (viewer, id) => (await farm(viewer, 'state')).players[id]?.x ?? null
   const by0 = (await farm(A, 'state')).players[b.id].y
   const ax0 = await seenX(B, a.id)
-  await A.keyboard.down('ArrowRight')
-  await sleep(700)
-  await A.keyboard.up('ArrowRight')
+  // B arrives right of A on the same row, so B steps out of the way first.
   await B.keyboard.down('ArrowDown')
   await sleep(300)
   await B.keyboard.up('ArrowDown')
+  await standStill(B)
+  await A.keyboard.down('ArrowRight')
+  await sleep(900)
+  await A.keyboard.up('ArrowRight')
+  await standStill(A)
   const aNow = (await farm(A, 'player')).x
   await waitUntil(async () => Math.abs((await seenX(B, a.id)) - aNow) < 400, { timeoutMs: 6000, what: 'B sees A at its new x' })
   check('B sees A move right', (await seenX(B, a.id)) > ax0 + 1500, `${ax0} -> ${await seenX(B, a.id)}`)
@@ -180,6 +184,19 @@ try {
   await press(A, 'Space')
   await waitUntil(async () => (await farm(B, 'state')).plots[plotKey(5, 6)]?.crop?.kind === 'dewbulb', { timeoutMs: 6000, what: 'B sees the planted plot' })
   check('B sees the tile A tilled and planted', true)
+
+  // ---- Farmers block each other: B walks up into A, who stands on (5,5) ----
+  await walkTo(B, 5, 7)
+  await B.keyboard.down('ArrowUp')
+  await sleep(1200)
+  const blockedB = await farm(B, 'player')
+  const onA = (await farm(A, 'state')).players[b.id]
+  await B.keyboard.up('ArrowUp')
+  check('B stops on the tile below A and never enters it', blockedB.x === 5500 && blockedB.y === 6500, `${blockedB.x},${blockedB.y}`)
+  check('A sees B stopped on the same tile', onA.x === 5500 && onA.y === 6500, `${onA.x},${onA.y}`)
+  await shot(B, 'b-blocked-by-a')
+  await walkTo(A, 3, 5)
+
   await walkTo(B, 5, 5)
   await face(B, 'down')
   await press(B, 'Digit2')
@@ -194,19 +211,19 @@ try {
   await shot(B, 'b-plot')
 
   // ---- Both sleep, the day ends for both ----
-  const goToBed = async (page) => {
-    await walkTo(page, 5, 5)
+  const goToBed = async (page, tx) => {
+    await walkTo(page, tx, 5)
     await face(page, 'up')
     await press(page, 'KeyE')
     await waitOverlay(page, 'sleep')
     await dialog(page).getByRole('button', { name: 'Sleep' }).click()
   }
-  await goToBed(A)
+  await goToBed(A, 4)
   await waitUntil(async () => /Waiting for others to sleep \(1 of 2 asleep\)/.test(await bodyText(A)), { timeoutMs: 8000, what: 'waiting banner' })
   check('A asleep: banner "Waiting for others to sleep (1 of 2 asleep)" with Get up', (await A.getByRole('button', { name: 'Get up' }).count()) === 1)
   check('the day has not ended while B is awake', (await farm(A, 'clock')).day === 1)
   await shot(A, 'a-waiting-asleep')
-  await goToBed(B)
+  await goToBed(B, 6)
   await waitUntil(async () => (await farm(A, 'overlay')) === 'summary' && (await farm(B, 'overlay')) === 'summary', { timeoutMs: 20_000, what: 'summary on both' })
   check('the day ended for both: summary on A and B', true)
   const sumA = await dialog(A).innerText()

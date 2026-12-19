@@ -82,14 +82,11 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
   let lastDx: -1 | 0 | 1 = 0
   let lastDy: -1 | 0 | 1 = 0
 
-  function isHeld(action: FarmAction): number {
-    for (const a of held.values()) if (a === action) return 1
-    return 0
-  }
-
   function moveIfChanged(): InputCommand[] {
-    const dx = (isHeld('moveRight') - isHeld('moveLeft')) as -1 | 0 | 1
-    const dy = (isHeld('moveDown') - isHeld('moveUp')) as -1 | 0 | 1
+    // A Map keeps insertion order, so the last entry is the newest held key (rule 7.3).
+    const newest = [...held.values()].at(-1)
+    const dx = newest === 'moveRight' ? 1 : newest === 'moveLeft' ? -1 : 0
+    const dy = newest === 'moveDown' ? 1 : newest === 'moveUp' ? -1 : 0
     if (dx === lastDx && dy === lastDy) return []
     lastDx = dx
     lastDy = dy

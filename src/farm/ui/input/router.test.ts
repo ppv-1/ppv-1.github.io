@@ -82,12 +82,21 @@ describe('router filters (FU-AC-5)', () => {
 })
 
 describe('held keys to move (FU-AC-6)', () => {
-  it('W, D, release W, A gives (0,-1), (1,-1), (1,0), (0,0)', () => {
+  it('the newest key wins: W, D, release D, A, release A gives up, right, up, left, up', () => {
     const r = on()
     expect(r.key(down('KeyW')).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
-    expect(r.key(down('KeyD')).commands).toEqual([{ kind: 'move', dx: 1, dy: -1 }])
-    expect(r.key(up('KeyW')).commands).toEqual([{ kind: 'move', dx: 1, dy: 0 }])
-    expect(r.key(down('KeyA')).commands).toEqual([{ kind: 'move', dx: 0, dy: 0 }])
+    expect(r.key(down('KeyD')).commands).toEqual([{ kind: 'move', dx: 1, dy: 0 }])
+    expect(r.key(up('KeyD')).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+    expect(r.key(down('KeyA')).commands).toEqual([{ kind: 'move', dx: -1, dy: 0 }])
+    expect(r.key(up('KeyA')).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+  })
+
+  it('releasing an older key changes nothing; opposite keys never cancel', () => {
+    const r = on()
+    r.key(down('KeyA'))
+    expect(r.key(down('KeyD')).commands).toEqual([{ kind: 'move', dx: 1, dy: 0 }])
+    expect(r.key(up('KeyA')).commands).toEqual([])
+    expect(r.key(up('KeyD')).commands).toEqual([{ kind: 'move', dx: 0, dy: 0 }])
   })
 
   it('emits nothing for a repeated state', () => {
@@ -101,18 +110,16 @@ describe('held keys to move (FU-AC-6)', () => {
   it('arrows and WASD combine', () => {
     const r = on()
     expect(r.key(down('ArrowLeft')).commands).toEqual([{ kind: 'move', dx: -1, dy: 0 }])
-    expect(r.key(down('KeyS')).commands).toEqual([{ kind: 'move', dx: -1, dy: 1 }])
-    expect(r.key(down('KeyA')).commands).toEqual([])
+    expect(r.key(down('KeyS')).commands).toEqual([{ kind: 'move', dx: 0, dy: 1 }])
+    expect(r.key(down('KeyA')).commands).toEqual([{ kind: 'move', dx: -1, dy: 0 }])
     expect(r.key(up('ArrowLeft')).commands).toEqual([])
     expect(r.key(up('KeyA')).commands).toEqual([{ kind: 'move', dx: 0, dy: 1 }])
   })
 
-  it('blur after the sequence emits nothing more; blur while moving emits one (0,0)', () => {
+  it('blur with nothing held emits nothing; blur while moving emits one (0,0)', () => {
     const r = on()
     r.key(down('KeyW'))
-    r.key(down('KeyD'))
     r.key(up('KeyW'))
-    r.key(down('KeyA'))
     expect(r.releaseAll()).toEqual([])
     const r2 = on()
     r2.key(down('KeyW'))

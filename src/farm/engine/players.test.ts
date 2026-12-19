@@ -53,6 +53,19 @@ describe('join (rule 13.2)', () => {
     expect(lowestFreeSpawn(state)).toBe(1)
   })
 
+  it('G-AC-29 a claimed spawn tile is skipped for the lowest free one; spawnIndex stays', () => {
+    const state = makeState()
+    addPlayer(state, 'a', { spawnIndex: 0, tile: { x: 6, y: 5 } }) // stands on the tile of spawn 1
+    advance(state, [joinIntent(0, 'b')], 10)
+    expect(playerOf(state, 'b')).toMatchObject({ spawnIndex: 1, x: 4500, y: 5500 })
+    // Asleep players claim nothing.
+    const other = makeState()
+    addPlayer(other, 'a', { spawnIndex: 0, tile: { x: 6, y: 5 }, asleep: true })
+    addPlayer(other, 'c', { spawnIndex: 2 })
+    advance(other, [joinIntent(0, 'b')], 10)
+    expect(playerOf(other, 'b')).toMatchObject({ spawnIndex: 1, x: 6500, y: 5500 })
+  })
+
   it('G-AC-40 a 5th join is farmFull and joining a present id is alreadyPresent', () => {
     const state = createFarm(1)
     advance(state, ['a', 'b', 'c', 'd'].map((id) => joinIntent(0, id)), 10)

@@ -19,7 +19,7 @@ Define the pure, deterministic rules engine of Tillwick, an original top-down co
 | apply time | `applyTime(t) = ceil(t / TICK_MS) * TICK_MS`: the tick boundary at which an intent stamped `t` runs |
 | unit | Sub-tile position unit. A tile is `UNITS_PER_TILE` units wide and high |
 | tile index | `y * MAP_W + x`. Plot keys are `String(index)` |
-| player tile | `(floor(x / UNITS_PER_TILE), floor(y / UNITS_PER_TILE))` of the player's feet centre |
+| player tile | The claimed tile of rule 6.2: the tile under the feet, or while stepping the tile being stepped to |
 | in reach | A tile `(tx, ty)` with `max(|tx - px|, |ty - py|) <= REACH` from the player tile `(px, py)` |
 | present | A player in `state.players`. Absent records live in `state.absent` |
 | day minute | `DAY_START_MINUTE + floor(clockMs / MS_PER_GAME_MINUTE)`, 360..1559 (1559 = 01:59 next morning) |
@@ -57,9 +57,7 @@ All rule numbers live in `src/farm/engine/constants.ts` with these names; `index
 | `MAP_W`, `MAP_H` | 40, 28 | tiles |
 | `MAP_ROWS` | rule 5.1 | 28 strings of 40 chars |
 | `UNITS_PER_TILE` | 1000 | units |
-| `PLAYER_HALF_SIZE` | 300 | units; the box is 600 x 600 |
-| `PLAYER_SPEED` | 40 | units per tick on one axis (4 tiles/s) |
-| `DIAGONAL_SPEED` | 28 | units per tick per axis = `floor(PLAYER_SPEED * 7071 / 10000)` |
+| `PLAYER_SPEED` | 40 | units per tick (4 tiles/s); divides `UNITS_PER_TILE` |
 | `REACH` | 1 | tiles (Chebyshev) |
 | `MAX_ENERGY` | 100 | - |
 | `PASS_OUT_ENERGY` | 50 | next-morning energy after passing out |
@@ -153,14 +151,18 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 3. Every walkable tile is 4-connected to every other; the border is blocked. Static terrain never changes.
 4. All dynamic per-tile state is the sparse `plots` record keyed by tile index. An entry exists exactly when the tile is tilled; it is created by the hoe and never removed (soil stays tilled). Only soil tiles have plots.
 
-### 6. Movement and collision
+### 6. Movement on the grid (reworked 2026-12-19, user decision)
 
-1. Positions are integer units of the feet centre. The player box covers `[x - PLAYER_HALF_SIZE, x + PLAYER_HALF_SIZE)` by `[y - PLAYER_HALF_SIZE, y + PLAYER_HALF_SIZE)`; it overlaps tiles `floor((x - H) / U)..floor((x + H - 1) / U)` on each axis. The box collides if any overlapped tile is not walkable or is outside the map.
-2. `move` sets `moveX = dx`, `moveY = dy`. Per tick a present, awake player with a non-zero vector moves `step = PLAYER_SPEED` if exactly one component is non-zero, else `DIAGONAL_SPEED` on each axis.
-3. Axis-separated: first x by `moveX * step`, then y by `moveY * step`. On each axis the player moves by the largest distance `d` in `0..step` toward the target such that the box does not collide (contact), so a blocked axis stops while the other keeps going (sliding).
-4. Players never block each other. Crops and plots never block.
-5. Facing (on a `move` with a non-zero vector; `(0,0)` keeps facing): `dx == 0` gives `up` (`dy < 0`) or `down`; `dy == 0` gives `left` (`dx < 0`) or `right`; diagonal keeps the current facing if it matches either component, else takes the horizontal one.
-6. Worked example: spawn 0 is (4500, 5500). Holding up, `y` stops at 5300 after 5 ticks (wall row 4 ends at 5000). Holding left from spawn 0, `x` stops at 1300. Holding up-right, `y` stops at 5300 while `x` keeps growing by 28 per tick.
+1. A player stands at the centre of a tile or is **stepping** to the next one. Positions stay integer units of the feet centre. A step always runs along `facing`, so a player is stepping exactly when its coordinate on the facing axis is not a tile centre, and the tile it is stepping to is the next centre in that direction. No extra state is kept.
+2. **Claimed tile** (`claimedTile`): the tile a player stands on, or while stepping the tile it is stepping to. The old tile is free from the first unit of the step. Reach, `targetTile` and blocking all use the claimed tile.
+3. **Blocked**: a step cannot start when the next tile is outside the map, not walkable, or claimed by another present, awake player. Asleep players never block; disconnected players do until they leave. Crops and plots never block. Two players who walk into each other both stop; they never swap. When two want one tile, the earlier intent wins, and within a tick the lower player id.
+4. Four directions only. A `move` with two non-zero components (hand-made input) counts as one direction: the current facing if it matches either component, else the horizontal one.
+5. **`move` (0,0)** clears the vector. A step in progress always finishes. If the cleared vector pointed another way than the step, the turn it asked for is **kept** and made when the step ends, without walking. A kept turn is stored as a two-component vector, which no walk has (along the facing axis: the facing for a side turn, its opposite for a turn around; the other component: the side, or 1 for a turn around). The next `move` in a direction replaces it.
+6. **`move` in a direction**, vector zero and not stepping (standing): if `facing` differs, the player only turns and the vector stays zero; if `facing` already matches, the vector is set and the step starts at once (its first `PLAYER_SPEED` units are moved when the intent applies, so a stop in the same tick cannot lose a tap).
+7. **`move` in a direction**, otherwise (walking, pushing against something, or finishing a step): the vector is set; `facing` changes at once if the player is not stepping, else at the next tile centre.
+8. **Per tick**, each present, awake player in ascending id order: stepping moves `min(PLAYER_SPEED, distance left)` toward the claimed centre; at a centre with a non-zero vector, `facing` becomes that direction and a step starts unless blocked. A tile takes 25 ticks (250 ms); the first tile from standing takes 24, because of the units moved in rule 6.6.
+9. Overlap: two players can claim one tile only when one wakes up on a tile in use; either may walk off it.
+10. Worked example: spawn 0 is (4500, 5500), facing down. `move` right turns only. A second `move` right, then (0,0): the player ends at (5500, 5500). Holding up there does nothing but face up: (5,4) is the door.
 
 ### 7. Reach
 
@@ -216,7 +218,7 @@ Each action in rule 8 costs its named energy. An intent whose cost is greater th
 ### 13. Players
 
 1. `MAX_PLAYERS` present at once, keyed by a stable string id. Solo is a state with one player.
-2. **Join** `{ playerId, name, record }`: rejected `alreadyPresent` if the id is present, else `farmFull` if 4 are present. The player's record is `record` if not null, else `absent[playerId]` if any, else a new starter kit (rule 12.2); `name` always replaces the record name. The id is removed from `absent`. `spawnIndex` = lowest index 0..3 not used by a present player; position = centre of that spawn tile; `facing 'down'`, move 0, awake. Emits `playerJoined` (`restored` true unless a starter kit was made).
+2. **Join** `{ playerId, name, record }`: rejected `alreadyPresent` if the id is present, else `farmFull` if 4 are present. The player's record is `record` if not null, else `absent[playerId]` if any, else a new starter kit (rule 12.2); `name` always replaces the record name. The id is removed from `absent`. `spawnIndex` = lowest index 0..3 not used by a present player; position = centre of that spawn tile, or of the lowest spawn tile no awake player claims if it is claimed (there are four, and at most three other players); `facing 'down'`, move 0, awake. Emits `playerJoined` (`restored` true unless a starter kit was made).
 3. **Leave**: the player's `PlayerRecord` fields go to `absent[id]`; the player is removed. Leave works while asleep. Emits `playerLeft`. If everyone left present is asleep, the day ends at the end of that tick (rule 1.1.b).
 4. Players joining mid-day keep the clock; a joining player is awake, so the day does not end early until they sleep too.
 
@@ -328,7 +330,7 @@ Selectors never mutate. `canUseItem` = `validateIntent` of a `useItem` at `(tx, 
 Tests may build a `FarmState` by hand (it is plain data). "Solo farm" = `createFarm(1)` plus a `join` of `'p1'` at t 0.
 
 Time and calendar
-- G-AC-1 [unit] `advance` to 25 leaves `time` 30; a `move` at t 1 does not move the player after `advance` to 10 and has moved it 40 units after `advance` to 20.
+- G-AC-1 [unit] `advance` to 25 leaves `time` 30; a `move` at t 1 in the faced direction does not move the player after `advance` to 10 and has started its step after `advance` to 20.
 - G-AC-2 [unit] `advance` throws `RangeError` and leaves the state unchanged for: decreasing `t`, `applyTime(t) < time`, `applyTime(t) >= untilMs`, `untilMs < time`, `NaN` `untilMs`, an intent failing `isIntent`.
 - G-AC-3 [unit] `clockOf` gives 06:00 at `clockMs` 0, 06:01 at 400, 12:00 at 144000, 00:00 at 432000, 01:59 at 479600.
 - G-AC-4 [unit] With no sleep, `dayEnded` (forced true) is emitted at t 480000; then day 2, `clockMs` 0.
@@ -361,10 +363,10 @@ Energy
 
 Reach and movement
 - G-AC-25 [unit] A tile action at Chebyshev distance 2 is `outOfReach`; all 9 tiles in reach accept a hoe when they are soil; `targetTile` follows facing.
-- G-AC-26 [unit] Straight movement is 40 units per tick; diagonal is 28 per axis.
-- G-AC-27 [unit] The rule-6.6 examples hold: stop at y 5300 moving up, at x 1300 moving left, and sliding along x while moving up-right.
-- G-AC-28 [unit] Two players at the same spot both move freely; a player walks across a plot with a crop.
-- G-AC-29 [unit] Facing follows rule 6.5 for all 8 directions and `(0,0)`.
+- G-AC-26 [unit] Walking covers one tile in 25 ticks (24 for the first from standing); letting go mid-step finishes the step; a tap in the faced direction is exactly one tile even when the stop applies in the same tick; a held key keeps walking with no pause at centres.
+- G-AC-27 [unit] From standing, a new direction only turns; while walking it turns at the next centre. Walls, the border and stations stop a step before it starts. A turn tapped while a step finishes is made at its end, for every pair of facings. A two-component `move` walks one axis.
+- G-AC-28 [unit] A tile claimed by another awake player blocks; head-on players both stop; a follower walks in line behind a leader; two players going for one tile never share it; an asleep player does not block; a player walks across a plot with a crop.
+- G-AC-29 [unit] While stepping, `targetTile` and `inReach` use the tile being stepped to. A player joining while its spawn tile is claimed arrives on the lowest free spawn tile and keeps its `spawnIndex`.
 
 Economy and inventory
 - G-AC-30 [unit] Buying 3 `dewbulbSeed` at 09:00 by the counter costs 60 gold, merges into an existing stack and emits `bought { cost: 60 }`; a cost above gold is `notEnoughGold` with gold unchanged.
@@ -418,7 +420,7 @@ All files are under `src/farm/engine/`; tests are co-located (`<name>.test.ts`, 
 
 ## Assumptions
 
-1. Map y grows downwards (screen rows); `up` is y - 1. Positions are the feet centre; the box is 0.6 tile so a player fits a 1-tile gap.
+1. Map y grows downwards (screen rows); `up` is y - 1. Positions are the feet centre.
 2. Blocked tiles (door, counter, bin) are used from a neighbouring tile through reach; they are never walked on.
 3. A plot exists only while a tile is tilled, and tilled soil never reverts, so `Plot` has no separate `tilled` flag (existence is the flag).
 4. Hoe on a growing or ripe crop is refused (`notTillable`) rather than destroying it. Watering an already watered plot is refused so it costs no energy.

@@ -22,6 +22,7 @@
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
 export { replay } from './replay.ts'
 export { hashState } from './hash.ts'
+export { claimedTile, isStepping } from './common.ts'
 export { isIntent, applyTime } from './intents.ts'
 export { toSave, fromSave, isPlayerRecord } from './save.ts'
 export {

@@ -92,10 +92,11 @@ describe('two clients (N-AC-16)', () => {
 
     // Movement is visible to the other client.
     const x0 = b.state.players.get(pkey(1))?.x ?? 0
-    act(a, 5, { type: 'move', dx: 1, dy: 0 })
+    act(a, 5, { type: 'move', dx: 1, dy: 0 }) // turns
+    act(a, 6, { type: 'move', dx: 1, dy: 0 }) // walks
     await waitFor('A moves on B', () => (b.state.players.get(pkey(1))?.x ?? 0) > x0)
     expect(b.state.players.get(pkey(1))?.moveX).toBe(1)
-    act(a, 6, { type: 'move', dx: 0, dy: 0 })
+    act(a, 7, { type: 'move', dx: 0, dy: 0 })
     await waitFor('A stopped', () => b.state.players.get(pkey(1))?.moveX === 0)
   }, TEST_TIMEOUT_MS)
 
@@ -114,13 +115,18 @@ describe('bin array (sync.md open question 1)', () => {
     const a = await h.create(1, createOptions(1, 'Host', makeSave(pkey(1))))
     const b = await h.join(a.roomId, 2)
     await waitForPlayer(b, 1)
+    // B arrives on the path A walks along, so it steps down first.
+    act(b, 1, { type: 'move', dx: 0, dy: 1 })
+    act(b, 2, { type: 'move', dx: 0, dy: 0 })
+    await waitFor('B is out of the way', () => b.state.players.get(pkey(2))?.y === 6500)
     act(a, 1, { type: 'move', dx: 1, dy: 0 })
+    act(a, 2, { type: 'move', dx: 1, dy: 0 })
     // On the path row below the bin, close enough for the bin tile to be in reach.
     const nearBinX = BIN_TILE.x * UNITS_PER_TILE - 600
     await waitFor('A reaches the bin', () => (a.state.players.get(pkey(1))?.x ?? 0) >= nearBinX)
-    act(a, 2, { type: 'move', dx: 0, dy: 0 })
+    act(a, 3, { type: 'move', dx: 0, dy: 0 })
     await waitFor('A stopped', () => a.state.players.get(pkey(1))?.moveX === 0)
-    act(a, 3, { type: 'ship', slot: 10, count: 3 })
+    act(a, 4, { type: 'ship', slot: 10, count: 3 })
     await waitFor('bin entry on B', () => b.state.bin.length === 1)
     expect(b.state.bin[0]?.item).toBe(encodeItem('sunpod'))
     expect(b.state.bin[0]?.count).toBe(3)
@@ -148,11 +154,12 @@ describe('replay hash (N-AC-17)', () => {
     act(a, 11, { type: 'sleep' })
     act(a, 12, { type: 'wake' })
     await ackA(12)
-    act(b, 1, { type: 'move', dx: 0, dy: 1 })
-    act(b, 2, { type: 'move', dx: 0, dy: 0 })
-    await waitFor('B ack 2', () => (b.state.players.get(pkey(2))?.lastSeq ?? 0) >= 2)
+    act(b, 1, { type: 'move', dx: -1, dy: 0 })
+    act(b, 2, { type: 'move', dx: -1, dy: 0 })
+    act(b, 3, { type: 'move', dx: 0, dy: 0 })
+    await waitFor('B on (5,5)', () => b.state.players.get(pkey(2))?.x === 5500)
     act(a, 13, { type: 'sleep' })
-    act(b, 3, { type: 'sleep' })
+    act(b, 4, { type: 'sleep' })
     await waitFor('day 2', () => a.state.day === 2)
     await waitFor('both awake again', () => a.state.players.get(pkey(1))?.asleep === false && a.state.players.get(pkey(2))?.asleep === false)
 

@@ -279,14 +279,16 @@ describe('through advance', () => {
     return advance(state, intents.map((i) => ({ ...i, t }) as Intent), t + TICK_MS)
   }
 
-  /** Holds a direction for `ticks` ticks starting at `t`; returns the time after the stop tick. */
+  /** Walks `ticks / 25` tiles in a direction starting at `t` (turning first); returns the time after the stop tick. */
   function walk(state: FarmState, t: number, dx: -1 | 0 | 1, dy: -1 | 0 | 1, ticks: number): number {
     const stop = t + ticks * TICK_MS
     advance(
       state,
       [
         { type: 'move', t, playerId: 'p1', dx, dy },
-        { type: 'move', t: stop, playerId: 'p1', dx: 0, dy: 0 },
+        { type: 'move', t, playerId: 'p1', dx, dy },
+        // Let go during the last step; it finishes by itself.
+        { type: 'move', t: stop - 100, playerId: 'p1', dx: 0, dy: 0 },
       ],
       stop + TICK_MS,
     )

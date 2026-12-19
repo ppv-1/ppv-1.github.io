@@ -17,6 +17,8 @@ export interface StepClock {
 export interface QueueEntry {
   playerId: string
   seq: number
+  /** Real ms at which the message arrived; absent for intents the server made itself. */
+  at?: number
   /** Null for a message that was dropped but whose seq still has to be acknowledged. */
   intent: Intent | null
 }
@@ -54,12 +56,16 @@ export function runStep(state: FarmState, clock: StepClock, queue: QueueEntry[],
   }
   if (target <= state.time) return none
 
-  const stamp = state.time
+  // The step covers the game time up to now, so each intent runs at the moment it arrived. Stamping them all with the
+  // start of the step would shift a key release by up to a step, and a late one costs a whole tile.
+  const gameTimeOf = (at: number): number => clock.baseGame + floorTick((at - clock.baseReal) * clock.timeScale)
+  let stamp = state.time
   const intents: Intent[] = []
   const acks = new Map<string, number>()
   for (const entry of queue) {
     if (entry.seq > 0) acks.set(entry.playerId, Math.max(acks.get(entry.playerId) ?? 0, entry.seq))
     if (entry.intent === null) continue
+    if (entry.at !== undefined) stamp = Math.max(stamp, Math.min(gameTimeOf(entry.at), target - TICK_MS))
     const stamped: Intent = { ...entry.intent, t: stamp }
     if (isIntent(stamped)) intents.push(stamped)
   }

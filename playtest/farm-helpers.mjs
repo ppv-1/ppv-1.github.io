@@ -112,53 +112,63 @@ export async function shutdown(things) {
 // ---- Driving the game with real keys (shared by the solo and co-op scripts) ----
 export const tileOf = (p) => ({ x: Math.floor(p.x / 1000), y: Math.floor(p.y / 1000) })
 
-/** Hold `key` until `done()` is true, then release it. */
-export async function holdUntil(page, key, done, what) {
-  await page.keyboard.down(key)
-  try {
-    await waitUntil(done, { timeoutMs: 10_000, everyMs: 10, what })
-  } finally {
-    await page.keyboard.up(key)
-  }
+const STEP = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
+const ARROW = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }
+
+/** The tile a player stands on, or is stepping to (game.md rule 6.2). */
+export function claimedTile(p) {
+  const t = tileOf(p)
+  const [dx, dy] = STEP[p.facing]
+  const past = (p.x - t.x * 1000 - 500) * dx + (p.y - t.y * 1000 - 500) * dy
+  return past > 0 ? { x: t.x + dx, y: t.y + dy } : t
 }
 
-/** Walk with real arrow keys until the feet are near the centre of tile (tx, ty). */
+/** Wait until the local player stands still on a tile centre. */
+export async function standStill(page) {
+  await waitUntil(async () => {
+    const p = await farm(page, 'player')
+    return p !== null && p.moveX === 0 && p.moveY === 0 && p.x % 1000 === 500 && p.y % 1000 === 500
+  }, { timeoutMs: 5000, everyMs: 10, what: 'the player to stand on a tile centre' })
+}
+
+/** Walk with real arrow keys to tile (tx, ty), letting go during the last step of each leg. */
 export async function walkTo(page, tx, ty) {
-  const cx = tx * 1000 + 500
-  const cy = ty * 1000 + 500
-  const axis = async (name, centre, plusKey, minusKey) => {
-    const p = await farm(page, 'player')
-    if (Math.abs(p[name] - centre) <= 150) return
-    const plus = p[name] < centre
-    await holdUntil(page, plus ? plusKey : minusKey, async () => {
-      const q = await farm(page, 'player')
-      return plus ? q[name] >= centre - 80 : q[name] <= centre + 80
-    }, `${name} of tile (${tx},${ty})`)
-  }
-  for (let pass = 0; pass < 3; pass += 1) {
-    // Going down, leave row 4 first (the door, house wall and bin at (21,4) block it); going up, reach the column along row 5 first.
-    const p = await farm(page, 'player')
-    if (p.y < cy) {
-      await axis('y', cy, 'ArrowDown', 'ArrowUp')
-      await axis('x', cx, 'ArrowRight', 'ArrowLeft')
-    } else {
-      await axis('x', cx, 'ArrowRight', 'ArrowLeft')
-      await axis('y', cy, 'ArrowDown', 'ArrowUp')
+  const goal = { x: tx, y: ty }
+  const leg = async (axis, plus, minus) => {
+    const at = (await farm(page, 'player'))[axis]
+    const from = Math.floor(at / 1000)
+    if (from === goal[axis]) return
+    const key = ARROW[goal[axis] > from ? plus : minus]
+    await page.keyboard.down(key)
+    try {
+      await waitUntil(async () => claimedTile(await farm(page, 'player'))[axis] === goal[axis], { timeoutMs: 12_000, everyMs: 10, what: `${axis} of tile (${tx},${ty})` })
+    } finally {
+      await page.keyboard.up(key)
     }
+    await standStill(page)
   }
-  await sleep(30)
+  await standStill(page)
+  // Going down, leave row 4 first (the door, house wall and bin at (21,4) block it); going up, reach the column along row 5 first.
+  const down = (await farm(page, 'player')).y < ty * 1000
+  if (down) await leg('y', 'down', 'up')
+  await leg('x', 'right', 'left')
+  await leg('y', 'down', 'up')
   const t = tileOf(await farm(page, 'player'))
   if (t.x !== tx || t.y !== ty) throw new Error(`walkTo(${tx},${ty}) ended on tile (${t.x},${t.y})`)
 }
 
-/** Face a direction with a short real tap, then read back the facing. */
+/** Face a direction with a short real tap: from standing it only turns. A tap in the faced direction would walk. */
 export async function face(page, dir) {
-  const key = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[dir]
-  await page.keyboard.down(key)
+  await standStill(page)
+  if ((await farm(page, 'player')).facing === dir) return
+  const before = tileOf(await farm(page, 'player'))
+  await page.keyboard.down(ARROW[dir])
   await sleep(35)
-  await page.keyboard.up(key)
+  await page.keyboard.up(ARROW[dir])
   await waitUntil(async () => (await farm(page, 'player'))?.facing === dir, { timeoutMs: 3000, what: `facing ${dir}` })
   await sleep(60)
+  const after = tileOf(await farm(page, 'player'))
+  if (after.x !== before.x || after.y !== before.y) throw new Error(`a tap to face ${dir} moved the player`)
 }
 
 export const press = async (page, code) => {

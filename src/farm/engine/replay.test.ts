@@ -39,7 +39,8 @@ function sleep(t: number, playerId: string): Intent {
 /**
  * A two-player co-op log over four days with every intent type: till, water and plant on day 1; bo walks to the
  * counter and buys; ana sleeps, wakes and sleeps again; bo leaves and rejoins on day 2; both harvest on day 4,
- * ana walks to the bin and ships; day 4 ends by force. Moves: 40 units per tick, so 200 ticks cross 8 tiles.
+ * ana walks to the bin and ships; day 4 ends by force. A tile takes 250 ms; a
+ * new direction from standing needs a turn and then the walk, and letting go mid-step finishes the step.
  */
 function coopLog(): Intent[] {
   return [
@@ -59,12 +60,14 @@ function coopLog(): Intent[] {
     { type: 'moveItem', t: 70, playerId: A, from: 3, to: SEEDS },
     { type: 'wake', t: 80, playerId: B },
     move(100, B, 1, 0),
-    move(2100, B, 0, -1),
-    move(2500, B, 0, 0),
+    move(110, B, 1, 0), // 8 tiles: (6,5) to (14,5)
+    move(2000, B, 0, -1), // up at the next centre, to (14,4)
+    move(2300, B, 0, 0),
     { type: 'buy', t: 80000, playerId: B, item: 'sunpodSeed', count: 2 },
     move(80010, B, 0, 1),
-    move(80310, B, -1, 0),
-    move(82310, B, 0, 0),
+    move(80020, B, 0, 1),
+    move(80200, B, -1, 0),
+    move(82100, B, 0, 0),
     sleep(85000, A),
     { type: 'wake', t: 86000, playerId: A },
     sleep(90000, A),
@@ -85,8 +88,11 @@ function coopLog(): Intent[] {
     // Day 4: both crops are ripe.
     { type: 'harvest', t: DAY4 + 10, playerId: A, tx: 4, ty: 6 },
     { type: 'harvest', t: DAY4 + 10, playerId: B, tx: 6, ty: 6 },
-    move(DAY4 + 20, A, 1, 0), // 425 ticks: spawn (4,5) to (21,5), below the bin
-    move(DAY4 + 4270, A, 0, 0),
+    move(DAY4 + 10, B, 0, 1), // one step down, out of ana's way
+    move(DAY4 + 10, B, 0, 0),
+    move(DAY4 + 20, A, 1, 0),
+    move(DAY4 + 30, A, 1, 0), // 17 tiles: spawn (4,5) to (21,5), below the bin
+    move(DAY4 + 4200, A, 0, 0),
     { type: 'ship', t: DAY4 + 4350, playerId: A, slot: 3, count: 1 },
     select(DAY4 + 4360, A, HOE),
   ]

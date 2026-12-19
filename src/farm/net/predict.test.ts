@@ -6,6 +6,7 @@ import {
   displayedPosition,
   predictLocal,
   prunePending,
+  withinStep,
 } from './predict.ts'
 
 function player(over: Partial<Player> = {}): Player {
@@ -17,7 +18,7 @@ function player(over: Partial<Player> = {}): Player {
     energy: 100,
     x: 4500,
     y: 5500,
-    facing: 'down',
+    facing: 'right',
     moveX: 0,
     moveY: 0,
     asleep: false,
@@ -27,10 +28,10 @@ function player(over: Partial<Player> = {}): Player {
 }
 
 describe('predictLocal (N-AC-24)', () => {
-  it('applies a pending move at its stamp: ticks 1000 and 1010 idle, then 8 ticks of 40', () => {
+  it('applies a pending move at its stamp: ticks 1000 and 1010 idle, then the start and 8 ticks of 40', () => {
     const base = player()
     const out = predictLocal(base, [{ seq: 7, dx: 1, dy: 0, ct: 1020 }], 1000, 1100)
-    expect(out.x).toBe(4820)
+    expect(out.x).toBe(4860)
     expect(out.facing).toBe('right')
     expect(base.x).toBe(4500)
     expect(base.moveX).toBe(0)
@@ -40,12 +41,12 @@ describe('predictLocal (N-AC-24)', () => {
     expect(predictLocal(player({ moveX: 1, facing: 'right' }), [], 1000, 1100).x).toBe(4900)
   })
 
-  it('raises until for a future move: 1 tick to x 4540', () => {
-    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, ct: 1100 }], 1000, 1100).x).toBe(4540)
+  it('raises until for a future move: the start and 1 tick to x 4580', () => {
+    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, ct: 1100 }], 1000, 1100).x).toBe(4580)
   })
 
   it('a move stamped before fromTime runs at fromTime', () => {
-    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, ct: 900 }], 1000, 1100).x).toBe(4900)
+    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, ct: 900 }], 1000, 1100).x).toBe(4940)
   })
 
   it('later pending moves replace earlier ones; stamps never go backwards', () => {
@@ -58,7 +59,7 @@ describe('predictLocal (N-AC-24)', () => {
       1000,
       1100,
     )
-    expect(out.x).toBe(4500 + 4 * 40)
+    expect(out.x).toBe(4500 + 11 * 40) // the step goes on after the stop
     expect(out.moveX).toBe(0)
   })
 
@@ -71,6 +72,36 @@ describe('predictLocal (N-AC-24)', () => {
 
   it('returns the base position when there is nothing to run', () => {
     expect(predictLocal(player(), [], 1000, 1000).x).toBe(4500)
+  })
+})
+
+describe('grid steps in the prediction (N-AC-24)', () => {
+  it('a move in a new direction only turns', () => {
+    const out = predictLocal(player({ facing: 'down' }), [{ seq: 1, dx: 1, dy: 0, ct: 1000 }], 1000, 1100)
+    expect([out.x, out.facing, out.moveX]).toEqual([4500, 'right', 0])
+  })
+
+  it('another awake player blocks, an asleep one does not, and neither input is changed', () => {
+    const base = player({ moveX: 1 })
+    const other = player({ id: 'p2', x: 5500 })
+    expect(predictLocal(base, [], 1000, 1200, [other]).x).toBe(4500)
+    expect(predictLocal(base, [], 1000, 1200, [{ ...other, asleep: true }]).x).toBe(5300)
+    expect([base.x, other.x]).toEqual([4500, 5500])
+  })
+
+  it('another player who is walking on frees the tile behind them', () => {
+    const other = player({ id: 'p2', x: 5540, moveX: 1 })
+    expect(predictLocal(player({ moveX: 1 }), [], 1000, 1200, [other]).x).toBe(5300)
+  })
+
+  it('withinStep keeps the display from passing the predicted centre, in all four directions', () => {
+    const p = { x: 4500, y: 5500 }
+    expect(withinStep(player({ facing: 'right' }), { x: 4560, y: 5500 })).toEqual(p)
+    expect(withinStep(player({ facing: 'left' }), { x: 4440, y: 5500 })).toEqual(p)
+    expect(withinStep(player({ facing: 'down' }), { x: 4500, y: 5560 })).toEqual(p)
+    expect(withinStep(player({ facing: 'up' }), { x: 4500, y: 5440 })).toEqual(p)
+    expect(withinStep(player({ facing: 'right' }), { x: 4440, y: 5500 })).toEqual({ x: 4440, y: 5500 })
+    expect(withinStep(player({ facing: 'right', x: 4600 }), { x: 4900, y: 5500 })).toEqual({ x: 4900, y: 5500 })
   })
 })
 

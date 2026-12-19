@@ -16,7 +16,7 @@ import {
   UNITS_PER_TILE,
 } from './constants.ts'
 import { advance, createFarm, runTick } from './farm.ts'
-import { BIN_TILE, spawnTile } from './map.ts'
+import { BIN_TILE, spawnCentre, spawnTile, tileCentre } from './map.ts'
 import { fromSave, toSave } from './save.ts'
 import {
   addAbsent,
@@ -142,11 +142,11 @@ describe('saturation at the caps (rule 17.6)', () => {
 
   it('G-AC-54 time stops at MAX_TIME: advance runs no tick at or past it and the state stays accepted', () => {
     const state = makeState({ time: MAX_TIME - 2 * TICK_MS, clockMs: 1000 })
-    addPlayer(state, 'p')
+    addPlayer(state, 'p', { facing: 'right' })
     advance(state, [{ type: 'move', t: state.time, playerId: 'p', dx: 1, dy: 0 }], MAX_TIME + 5000)
     expect(state.time).toBe(MAX_TIME)
     expect(state.clockMs).toBe(1000 + 2 * TICK_MS)
-    expect(playerOf(state, 'p').x).toBe(4500 + 2 * 40)
+    expect(playerOf(state, 'p').x).toBe(4500 + 3 * 40) // starting the step, then 2 ticks
     expect(accepted(state)).toBe(true)
     const frozen = JSON.stringify(state)
     // Intents due at or after MAX_TIME pass validation but are never applied.
@@ -189,7 +189,7 @@ const FIELD = [
   { x: 4, y: 6 },
   { x: 5, y: 6 },
 ]
-/** Spawn 0 (4,5) east along the path to the tile below the bin, at PLAYER_SPEED. */
+/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at PLAYER_SPEED. */
 const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / PLAYER_SPEED) * TICK_MS
 
 /** Random noise from player B: walking, tools, trades and sleep, mostly rejected, at time t. */
@@ -224,8 +224,8 @@ function noise(rand: (n: number) => number, t: number): Intent[] {
 }
 
 /**
- * One scripted day: A works the field, walks to the bin, ships every produce stack, walks back and sleeps; B adds
- * noise. Checks after every advance that the state still saves and loads. Returns the events of the day.
+ * One scripted day: A works the field, sets off east, ships every produce stack at the bin and sleeps at the door; B
+ * adds noise and may stand in the way, so A is put at the bin and back at the door. Checks after every advance that the state still saves and loads. Returns the events of the day.
  */
 function playDay(state: FarmState, rand: (n: number) => number): GameEvent[] {
   const events: GameEvent[] = []
@@ -254,6 +254,7 @@ function playDay(state: FarmState, rand: (n: number) => number): GameEvent[] {
   const ships: Intent[] = [{ type: 'move', t, playerId: A, dx: 0, dy: 0 }]
   const a = state.players[A]
   if (a !== undefined && state.day === startDay) {
+    Object.assign(a, tileCentre({ x: BIN_TILE.x, y: BIN_TILE.y + 1 }))
     a.inventory.forEach((slot, i) => {
       if (slot !== null && (CROP_IDS as readonly string[]).includes(slot.item)) {
         ships.push({ type: 'ship', t, playerId: A, slot: i, count: slot.count })
@@ -264,6 +265,7 @@ function playDay(state: FarmState, rand: (n: number) => number): GameEvent[] {
   t = state.time
   step([], t + WALK_MS)
   t = state.time
+  if (a !== undefined && state.players[A] === a) Object.assign(a, spawnCentre(0))
   step([{ type: 'move', t, playerId: A, dx: 0, dy: 0 }, { type: 'sleep', t, playerId: A }, ...noise(rand, t)], t + TICK_MS)
   // Run to the end of the day, forced if B is awake.
   if (eventsOfType(events, 'dayEnded').length === 0) step([], state.time + (MS_PER_DAY - state.clockMs))
