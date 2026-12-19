@@ -83,7 +83,7 @@ const ERR_TEXT: Record<ErrCode, string> = {
   [ERR.duplicate]: 'that player is already on this farm',
   [ERR.noCode]: 'could not make a room code',
   [ERR.closing]: 'the farm is closing',
-  [ERR.full]: 'this farm already knows too many players',
+  [ERR.full]: 'this farm is full',
 }
 
 function reject(code: ErrCode): ServerError {
@@ -121,8 +121,9 @@ function readableSeq(message: unknown, above: number): number | null {
   return seq
 }
 
+// maxClients stays unlimited: Colyseus counts a dropped connection's reserved seat, which a takeover never frees,
+// so onJoin enforces MAX_PLAYERS on members instead (rule 8.2, 8.3).
 export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
-  maxClients = MAX_PLAYERS
   /** Replaced by the subclass that startFarmServer defines. */
   config: RoomConfig = DEFAULT_ROOM_CONFIG
 
@@ -187,6 +188,9 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
       this.dirty = true
       return
     }
+    let present = 0
+    for (const m of this.members.values()) if (!m.leaving) present++
+    if (present >= MAX_PLAYERS) throw reject(ERR.full)
     // Rule 8.5: bound what the room remembers. Members include joins queued but not yet applied.
     if (existing === undefined && !Object.hasOwn(this.farm.absent, key) && this.knownKeys() >= MAX_KNOWN_KEYS) {
       throw reject(ERR.full)

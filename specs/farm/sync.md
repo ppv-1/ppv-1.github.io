@@ -149,9 +149,9 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 ```
 
 1. Checks in order: not an object → `badOptions`; `v !== PROTOCOL_VERSION` → `version`; `playerId` not `isPlayerKey` → `badOptions`; `cleanName(name)` null → `badOptions` (the cleaned name is returned); create only: `save` must be `null` or (`JSON.stringify` length ≤ `MAX_SAVE_CHARS` and `fromSave(save)` non-null), else `badSave`. Rejections use `throw new ServerError(code, message)`.
-2. `onCreate(options)`: parse, draw the code (rule 4.3), build the farm: `fromSave(save)` or `createFarm(crypto.randomInt(0, 2 ** 32))`; `hostId = playerId`; `setPatchRate(PATCH_RATE_MS)`; `setSimulationInterval(step, SIM_INTERVAL_MS)`; `maxClients = MAX_PLAYERS`.
-3. `onJoin(client, options)`: the creator's `onJoin` gets the create options. Parse. If the key is a member and connected → `duplicate`. If the key is a member and not connected (dropped, inside its window) → takeover: the session maps to this client, `connected` true, `lastSeq` reset to 0, no engine intent; the old connection's reconnection window is void from then on: if the old client reconnects, it is closed with `ERR.duplicate` and holds no seat. Otherwise queue `join { playerId, name, record: null }` (the engine restores a record from `absent`, so the host's save restores every saved player by key).
-4. A 5th client is refused by Colyseus (`522`, `room "<code>" is locked`); an unknown code gets `522`, `room "<code>" not found`.
+2. `onCreate(options)`: parse, draw the code (rule 4.3), build the farm: `fromSave(save)` or `createFarm(crypto.randomInt(0, 2 ** 32))`; `hostId = playerId`; `setPatchRate(PATCH_RATE_MS)`; `setSimulationInterval(step, SIM_INTERVAL_MS)`. `maxClients` stays at Colyseus's default (no limit): Colyseus counts the seat it reserves for a dropped connection's window, so a taken-over seat would hold a slot for the whole window; the player cap is rule 8.3's.
+3. `onJoin(client, options)`: the creator's `onJoin` gets the create options. Parse. If the key is a member and connected → `duplicate`. If the key is not a member (or its member is leaving) and the room has `MAX_PLAYERS` members that are not leaving → `full`. If the key is a member and not connected (dropped, inside its window) → takeover: the session maps to this client, `connected` true, `lastSeq` reset to 0, no engine intent; the old connection's reconnection window is void from then on: if the old client reconnects, it is closed with `ERR.duplicate` and holds no seat. Otherwise queue `join { playerId, name, record: null }` (the engine restores a record from `absent`, so the host's save restores every saved player by key).
+4. A 5th player is refused with `ERR.full` (rule 8.3), also while a dropped seat's window is open; a takeover of a dropped seat is never refused as full. An unknown code gets `522`, `room "<code>" not found`.
 5. A room keeps a record of at most `MAX_KNOWN_KEYS` player keys (present members plus `absent` records), so its memory and its snapshots stay bounded. A join with a key the farm has no record of, when that many are known, is refused with `ERR.full`. The room's last-seen table holds only keys that have an absent record.
 
 ### 9. Client to server messages
@@ -366,7 +366,7 @@ Server
 - N-AC-11 [unit] Rate limiter: 30 messages in a window pass, the 31st is refused, the next window passes again.
 - N-AC-12 [unit] Server with an SDK client: a create with v 2 fails with code 4100; a bad save fails with 4102; create without a save starts a farm with day 1 and the host present; create with a valid save restores gold, plots and the host's inventory by key.
 - N-AC-13 [unit] Room code: the created room id matches the code regex; with `randomInt` forced to repeat a live code, the server redraws; after 20 collisions create fails with 4104; a private room is joinable by `joinById`.
-- N-AC-14 [unit] Four clients join; a 5th gets `MatchMakeError` 522 whose message contains `locked`; `joinById('ZZZZZZ')` gets 522 with `not found`; a second connection with a connected key gets 4103.
+- N-AC-14 [unit] Four clients join; a 5th gets 4106; `joinById('ZZZZZZ')` gets 522 with `not found`; a second connection with a connected key gets 4103. With 3 players, a guest drops and takes over, then a 4th key joins inside the window. A guest reloads (drop and takeover) 3 times inside the window. With 4 players, a dropped one takes over, and is still a connected member after the old window ends.
 - N-AC-15 [unit] An `act` with a bad field, an unknown message type and the 31st message in a window change nothing; `lastSeq` still passes their seq; a guest's `requestSave` gets no reply.
 - N-AC-16 [unit] Two SDK clients in one room: B sees A's `x` change after A sends `move { dx: 1, dy: 0 }`; after A hoes (4,6), selects slot 2 and uses it on (4,6), B's state has plot `'244'` with crop code 1; A's out-of-reach `useItem` gives A a `rejected` event and B none.
 - N-AC-17 [unit] With `recordLog`, after a session with two players, at least one day end and every action type, `hashState(replay(seed, log, state.time).state)` equals `hashState(inspect(code).state)`.
@@ -419,7 +419,7 @@ Tests co-located; each task also runs `npm run typecheck`.
 2. The server stamps `t` at the step, so an action applies up to one step plus one-way latency after the key press. Prediction hides this for movement only; each move start or stop shows a small correction (rule 13.4).
 3. A guest brings nothing into the host's farm: its record comes from the host's save by key, else a starter kit. A guest's own solo save is never touched.
 4. All players see all inventories (the schema is not filtered).
-5. A takeover while the room holds 4 members including the dropped one is refused as `full` until the window ends (the dropped seat is reserved).
+5. A takeover while the room holds 4 members including the dropped one succeeds: the player cap counts members, not Colyseus's reserved seats.
 6. Retry after `error` repeats the original create or join; a host retry makes a new room code.
 7. One farm server per process (`matchMaker` is a process singleton), so tests start one at a time.
 

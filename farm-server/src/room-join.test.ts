@@ -90,13 +90,12 @@ describe('room codes (N-AC-13)', () => {
 })
 
 describe('capacity and duplicates (N-AC-14)', () => {
-  it('lets four in, refuses a fifth as locked and an unknown code as not found', async () => {
+  it('lets four in, refuses a fifth as full and an unknown code as not found', async () => {
     const host = await h.create(1)
     for (const n of [2, 3, 4]) await h.join(host.roomId, n)
     await waitFor('four players', () => host.state.players.size === 4)
     const full = await failure(h.client.joinById(host.roomId, { v: 1, playerId: pkey(5), name: 'Late' }))
-    expect(full.code).toBe(522)
-    expect(full.message).toContain('locked')
+    expect(full.code).toBe(4106)
     const unknown = await failure(h.client.joinById('ZZZZZZ', { v: 1, playerId: pkey(6), name: 'Lost' }))
     expect(unknown.code).toBe(522)
     expect(unknown.message).toContain('not found')

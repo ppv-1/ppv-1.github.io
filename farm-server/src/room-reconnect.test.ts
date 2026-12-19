@@ -16,6 +16,8 @@ import {
   waitForPlayer,
 } from './test-helpers.ts'
 
+const CODE_FULL = 4106
+
 describe('reconnect inside the window (N-AC-19)', () => {
   const h = new Harness()
   beforeAll(() => h.start({ reconnectWindowS: 15 }), TEST_TIMEOUT_MS)
@@ -99,7 +101,34 @@ describe('reconnect inside the window (N-AC-19)', () => {
     // The seat count is right: A, B plus two more fit, a fifth is refused.
     await h.join(a.roomId, 3)
     await h.join(a.roomId, 4)
-    expect((await failure(h.client.joinById(a.roomId, joinOptions(5)))).code).toBe(522)
+    expect((await failure(h.client.joinById(a.roomId, joinOptions(5)))).code).toBe(CODE_FULL)
+  }, TEST_TIMEOUT_MS)
+
+  it('lets a 4th player in while a taken-over seat is still reserved (N-AC-14)', async () => {
+    const a = await h.create(1)
+    const b = await h.join(a.roomId, 2)
+    await h.join(a.roomId, 3)
+    await waitFor('three players', () => a.state.players.size === 3)
+    dropSocket(b)
+    await waitFor('B disconnected on A', () => a.state.players.get(pkey(2))?.connected === false)
+    await h.join(a.roomId, 2)
+    await waitFor('B connected again on A', () => a.state.players.get(pkey(2))?.connected === true)
+    await h.join(a.roomId, 4)
+    await waitForPlayer(a, 4)
+    expect((await failure(h.client.joinById(a.roomId, joinOptions(5)))).code).toBe(CODE_FULL)
+  }, TEST_TIMEOUT_MS)
+
+  it('lets a guest reload three times inside the window (N-AC-14)', async () => {
+    const a = await h.create(1)
+    let b = await h.join(a.roomId, 2)
+    await waitForPlayer(a, 2)
+    for (let i = 0; i < 3; i++) {
+      dropSocket(b)
+      await waitFor('B disconnected on A', () => a.state.players.get(pkey(2))?.connected === false)
+      b = await h.join(a.roomId, 2)
+      await waitFor('B connected again on A', () => a.state.players.get(pkey(2))?.connected === true)
+    }
+    expect(a.state.players.size).toBe(2)
   }, TEST_TIMEOUT_MS)
 
   it('refuses a duplicate of a connected key even after other drops', async () => {
@@ -150,6 +179,22 @@ describe('reconnect outside the window (N-AC-20)', () => {
     await h.join(a.roomId, 2)
     await sleep(1500)
     expect(a.state.players.get(pkey(2))?.connected).toBe(true)
+  }, TEST_TIMEOUT_MS)
+
+  it('lets a dropped player take over in a full room and keeps it after the old window (N-AC-14)', async () => {
+    const a = await h.create(1)
+    const b = await h.join(a.roomId, 2)
+    for (const n of [3, 4]) await h.join(a.roomId, n)
+    await waitFor('four players', () => a.state.players.size === 4)
+    dropSocket(b)
+    await waitFor('B disconnected on A', () => a.state.players.get(pkey(2))?.connected === false)
+    const b2 = await h.join(a.roomId, 2)
+    await waitFor('B connected again on A', () => a.state.players.get(pkey(2))?.connected === true)
+    await sleep(1500)
+    expect(a.state.players.get(pkey(2))?.connected).toBe(true)
+    expect(a.state.players.size).toBe(4)
+    act(b2, 1, { type: 'selectSlot', slot: 3 })
+    await waitFor('taker action applied', () => a.state.players.get(pkey(2))?.selectedSlot === 3)
   }, TEST_TIMEOUT_MS)
 })
 
