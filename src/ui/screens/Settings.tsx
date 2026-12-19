@@ -257,7 +257,10 @@ export function Settings({ settings, saved, onChange, onBack }: SettingsProps) {
             <label htmlFor="sdf-instant">Instant soft drop</label>
           </div>
           <div className="row-actions">
-            <button type="button" className="btn btn-small" onClick={() => onChange(resetHandling(settings))}>
+            <button type="button" className="btn btn-small" onClick={() => {
+                setLastSdf(DEFAULT_SDF)
+                onChange(resetHandling(settings))
+              }}>
               Reset handling
             </button>
           </div>

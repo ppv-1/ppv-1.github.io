@@ -116,6 +116,14 @@ try {
   await waitUntil(async () => (await page.locator('.setting-note').count()) === 0, { timeoutMs: 3000, what: 'note closed' })
   check('Cancel keeps both rows', (await keyText('Hold')) === 'X' && (await keyText('Move left')) === 'Left', `${await keyText('Hold')} / ${await keyText('Move left')}`)
 
+  // ui.md 10.5: Reset handling also resets the factor that unticking Instant soft drop restores.
+  await page.locator('#sdf').fill('5')
+  await page.getByRole('button', { name: 'Reset handling' }).click()
+  await page.locator('#sdf-instant').check()
+  await page.locator('#sdf-instant').uncheck()
+  const sdfAfterReset = await page.locator('output[for="sdf"]').innerText()
+  check('Reset handling forgets the old soft drop factor', sdfAfterReset === '20x', sdfAfterReset)
+
   // Handling: DAS 200, ARR 0, soft drop Instant.
   await page.locator('#das').fill('200')
   await page.locator('#arr').fill('0')
