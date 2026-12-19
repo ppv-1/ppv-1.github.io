@@ -34,11 +34,20 @@ const FARM_SERVER_DIRS = ['farm-server/', 'src/farm/engine/', 'src/farm/protocol
 const SECOND_GAME_DIRS = ['src/farm/', 'src/site/', 'farm-server/', 'tools/']
 
 /**
- * Import zones of the second game (CLAUDE.md dependency rules; specs/farm/site.md rule 3). The first zone whose
- * `dir` prefixes the file wins. `allowDirs` and `allowPackages` are allow-lists; `forbidDirs` is a deny-list for
- * tet's own files, which keep their older rules below. Test files may also import `vitest`.
+ * Import zones of both games (CLAUDE.md dependency rules; specs/farm/site.md rule 3). The first zone whose `dir`
+ * prefixes the file wins. `allowDirs` and `allowPackages` are allow-lists; `forbidDirs` is a deny-list for tet's
+ * shell, which keeps its older rule below. Test files may also import `vitest`.
  */
 const ZONES = [
+  { dir: 'src/engine/', allowDirs: ['src/engine/'], allowPackages: [] },
+  { dir: 'src/render/', allowDirs: ['src/engine/', 'src/render/', 'assets/tetrimino.png'], allowPackages: ['pixi.js'] },
+  { dir: 'src/net/', allowDirs: ['src/engine/', 'src/net/'], allowPackages: [] },
+  {
+    dir: 'server/',
+    allowDirs: ['server/', 'src/net/protocol.ts', 'src/engine/'],
+    allowPackages: ['ws'],
+    allowNode: true,
+  },
   { dir: 'src/farm/engine/', allowDirs: ['src/farm/engine/'], allowPackages: [] },
   { dir: 'src/farm/protocol/', allowDirs: ['src/farm/engine/', 'src/farm/protocol/'], allowPackages: ['@colyseus/schema'] },
   { dir: 'src/farm/render/', allowDirs: ['src/farm/engine/', 'src/farm/render/', 'src/farm/assets/'], allowPackages: ['pixi.js'] },
@@ -57,7 +66,6 @@ const ZONES = [
   },
   { dir: 'tools/', allowDirs: ['tools/'], allowPackages: [], allowNode: true },
   { dir: 'src/', forbidDirs: SECOND_GAME_DIRS },
-  { dir: 'server/', forbidDirs: SECOND_GAME_DIRS },
 ]
 
 function packageName(source) {
@@ -156,55 +164,9 @@ export default defineConfig([
     rules: { 'local/boundaries': 'error' },
   },
   {
-    // The farm engine is pure and deterministic, like tet's: no clock, no DOM, no unseeded randomness.
-    files: ['src/farm/engine/**/*.ts'],
+    // Both engines are pure and deterministic: no clock, no DOM, no unseeded randomness.
+    files: ['src/engine/**/*.ts', 'src/farm/engine/**/*.ts'],
     rules: PURE_ENGINE_RULES,
-  },
-  {
-    // The engine is pure and deterministic: no other module, no framework, no clock, no DOM.
-    files: ['src/engine/**/*.ts'],
-    rules: {
-      'no-restricted-imports': forbidImports(
-        'render|ui|net|server',
-        'pixi\\.js|react|react-dom|ws',
-        'src/engine imports nothing outside src/engine (CLAUDE.md, dependency rules).',
-      ),
-      'no-restricted-globals': [
-        'error',
-        'window',
-        'document',
-        'performance',
-        'localStorage',
-        'setTimeout',
-        'setInterval',
-        'requestAnimationFrame',
-      ],
-      'no-restricted-properties': [
-        'error',
-        { object: 'Math', property: 'random', message: 'Use the seeded RNG in the game state.' },
-        { object: 'Date', property: 'now', message: 'The engine never reads a clock.' },
-      ],
-    },
-  },
-  {
-    files: ['src/render/**/*.ts'],
-    rules: {
-      'no-restricted-imports': forbidImports(
-        'ui|net|server',
-        'react|react-dom|ws',
-        'src/render may import src/engine only (CLAUDE.md, dependency rules).',
-      ),
-    },
-  },
-  {
-    files: ['src/net/**/*.ts'],
-    rules: {
-      'no-restricted-imports': forbidImports(
-        'render|ui|server',
-        'pixi\\.js|react|react-dom|ws',
-        'src/net may import src/engine only (CLAUDE.md, dependency rules).',
-      ),
-    },
   },
   {
     files: ['src/ui/**/*.{ts,tsx}', 'src/*.{ts,tsx}'],
@@ -213,16 +175,6 @@ export default defineConfig([
         'server',
         'pixi\\.js|ws',
         'pixi.js is imported only under src/render; the client never imports server code.',
-      ),
-    },
-  },
-  {
-    files: ['server/**/*.ts'],
-    rules: {
-      'no-restricted-imports': forbidImports(
-        'render|ui|net/(?!protocol\\.ts$)[^/]+',
-        'pixi\\.js|react|react-dom',
-        'server may import src/net/protocol.ts and src/engine only (CLAUDE.md, dependency rules).',
       ),
     },
   },
