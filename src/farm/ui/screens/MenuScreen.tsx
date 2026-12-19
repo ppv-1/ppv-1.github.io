@@ -3,10 +3,12 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AccountsState, WorldRow } from '../../account/types.ts'
 import type { NavAction, NavState } from '../nav.ts'
-import { ControlsPanel, GuidePanel, Sheet } from '../panels/index.ts'
+import { ControlsPanel, GuidePanel, SettingsSheet, Sheet } from '../panels/index.ts'
+import type { NewFarmChoice } from '../panels/index.ts'
 import { loadTips, saveTips, type KeyValueStore, type LoadResult, type TipsMemory } from '../storage.ts'
 import { useEscape, useFocusOnMount } from './dom.ts'
 import { Packet } from './Packet.tsx'
+import { replaceText } from './start-flow.ts'
 import { WorldList } from './WorldList.tsx'
 import { ACCOUNT_LOADING_TEXT, ACCOUNT_UNAVAILABLE_TEXT, worldMaking, worldsMenu } from './worlds-view.ts'
 
@@ -37,10 +39,10 @@ export interface MenuScreenProps {
   load: LoadResult
   nav: NavState
   dispatch(action: NavAction): void
-  /** New farm pressed: reads the store again; starts at once and returns false, or returns true to confirm first. */
+  /** New farm pressed: reads the store again; true when there is a farm to ask about first. */
   onRequestNew(): boolean
-  /** Starts a new solo farm; `replace` backs up the current save first. False when the backup failed. */
-  onNewFarm(replace: boolean): boolean
+  /** Starts a new solo farm, after a backup of a save that exists. False when the backup failed. */
+  onNewFarm(choice: NewFarmChoice): boolean
   onContinue(): void
   onCoop(): void
   account: MenuAccount
@@ -52,11 +54,9 @@ export interface MenuScreenProps {
 
 export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onContinue, onCoop, account, kv, children }: MenuScreenProps) {
   const headingRef = useRef<HTMLHeadingElement | null>(null)
-  const [replaceFailed, setReplaceFailed] = useState(false)
   useFocusOnMount(headingRef)
 
   const back = useCallback(() => {
-    setReplaceFailed(false)
     dispatch({ type: 'back' })
   }, [dispatch])
   const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
@@ -64,12 +64,10 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
   useEscape(nav.overlay === 'controls' || nav.overlay === 'guide' || nav.overlay === 'confirmNew', back)
 
   const notice = load.kind === 'corrupt' || load.kind === 'newer' || load.kind === 'unavailable' ? MENU_NOTICE[load.kind] : null
-  const currentLabel = load.kind === 'ok' ? load.label : 'unreadable'
+  const replaces = replaceText(load)
 
   const startNew = (): void => {
-    if (!onRequestNew()) return
-    setReplaceFailed(false)
-    dispatch({ type: 'open', overlay: 'confirmNew' })
+    dispatch({ type: 'open', overlay: onRequestNew() ? 'confirmNew' : 'newFarm' })
   }
 
   const { state } = account
@@ -246,10 +244,9 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
       {nav.overlay === 'confirmNew' && (
         <Sheet title="Start a new farm?" onClose={back}>
           <div className="tw-stack">
-            <p>The current farm ({currentLabel}) is replaced and kept as a backup.</p>
-            {replaceFailed && <p className="tw-warn">{REPLACE_FAILED_TEXT}</p>}
+            <p>{replaces}</p>
             <div className="tw-sheet-actions">
-              <button type="button" className="tw-btn" onClick={() => setReplaceFailed(!onNewFarm(true))}>
+              <button type="button" className="tw-btn" onClick={() => dispatch({ type: 'open', overlay: 'newFarm' })}>
                 Replace farm
               </button>
               <button type="button" className="tw-btn" data-autofocus onClick={back}>
@@ -258,6 +255,16 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
             </div>
           </div>
         </Sheet>
+      )}
+      {nav.overlay === 'newFarm' && (
+        <SettingsSheet
+          createLabel="Create farm"
+          busyLabel="Creating farm"
+          withRecap={false}
+          replaces={replaces}
+          onCreate={(choice) => Promise.resolve(onNewFarm(choice) ? null : REPLACE_FAILED_TEXT)}
+          onClose={back}
+        />
       )}
       {children}
     </main>

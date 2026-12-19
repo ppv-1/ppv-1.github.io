@@ -1,33 +1,40 @@
-// Layers 5, 7 and 8 (ui.md rule 5.4): target highlights, tile effects and the night tint.
+// The layers weather, highlight, effects and night (ui.md rule 5.4).
 import { Container, Sprite, Texture } from 'pixi.js'
-import type { TileXY } from '../engine/index.ts'
+import { SWATH_WIDTH, weatherToday } from '../engine/index.ts'
+import type { FarmState, TileXY, Weather } from '../engine/index.ts'
 import { MAX_EFFECTS, effectProgress } from './effects.ts'
 import type { Effects } from './effects.ts'
 import type { Camera } from './camera-type.ts'
 import { NIGHT_COLOR, nightAlpha } from './night.ts'
 import { makeSprite, setTexture, tileCentreX, tileCentreY, tileFootX, tileFootY } from './pool.ts'
 import type { Tables } from './textures.ts'
+import { DROP_STYLES, MAX_DROPS, dropCount, dropKind, placeDrop, skyTint } from './weather-fx.ts'
+import type { DropPos } from './weather-fx.ts'
 
 /** A harvest icon rises this many art px over its life. */
 export const HARVEST_RISE_PX = 8
 
 export interface Highlights {
   readonly container: Container
-  update(target: TileXY | null, hovered: TileXY | null): void
+  /** `reach`: the tiles one action would change. `hovered` draws the far marker when it is not one of them. */
+  update(reach: readonly TileXY[], hovered: TileXY | null): void
 }
 
 export function createHighlights(tables: Tables): Highlights {
   const container = new Container()
-  const reach = makeSprite(container, tables.reach)
+  const reach = Array.from({ length: Math.max(...SWATH_WIDTH) }, () => makeSprite(container, tables.reach))
   const far = makeSprite(container, tables.far)
-  reach.visible = false
+  for (const s of reach) s.visible = false
   far.visible = false
   return {
     container,
-    update(target, hovered) {
-      reach.visible = target !== null
-      if (target) reach.position.set(tileFootX(target.x), tileFootY(target.y))
-      const farShown = hovered !== null && !(target && hovered.x === target.x && hovered.y === target.y)
+    update(tiles, hovered) {
+      reach.forEach((s, i) => {
+        const tile = tiles[i]
+        s.visible = tile !== undefined
+        if (tile) s.position.set(tileFootX(tile.x), tileFootY(tile.y))
+      })
+      const farShown = hovered !== null && !tiles.some((t) => t.x === hovered.x && t.y === hovered.y)
       far.visible = farShown
       if (farShown && hovered) far.position.set(tileFootX(hovered.x), tileFootY(hovered.y))
     },
@@ -96,3 +103,73 @@ export function createNight(): NightLayer {
   }
 }
 
+
+export interface WeatherLayer {
+  readonly container: Container
+  update(state: Readonly<FarmState>, nowMs: number, reduced: boolean, camera: Camera): void
+}
+
+/** Layer 'weather': one sky-tint sprite and MAX_DROPS pooled drop sprites, all built once. */
+export function createWeather(tables: Tables): WeatherLayer {
+  const container = new Container()
+  const tint = new Sprite(Texture.WHITE)
+  tint.visible = false
+  container.addChild(tint)
+  const drops: Sprite[] = []
+  for (let i = 0; i < MAX_DROPS; i++) {
+    const s = makeSprite(container, tables.rain)
+    s.visible = false
+    drops.push(s)
+  }
+  const pos: DropPos = { x: 0, y: 0 }
+  let shown = 0
+  // weatherToday allocates a stream, so it runs only when the date or the farm changes (the state object may be new every frame).
+  let cached: Weather = 'clear'
+  let cachedSeed = -1
+  let cachedMode = ''
+  let cachedDay = -1
+  let cachedYear = -1
+  let cachedSeason = ''
+  return {
+    container,
+    update(state, nowMs, reduced, camera) {
+      if (cachedSeed !== state.seed || cachedMode !== state.settings.weather || cachedDay !== state.day || cachedYear !== state.year || cachedSeason !== state.season) {
+        cached = weatherToday(state)
+        cachedSeed = state.seed
+        cachedMode = state.settings.weather
+        cachedDay = state.day
+        cachedYear = state.year
+        cachedSeason = state.season
+      }
+      const ox = camera.offsetX / camera.zoom
+      const oy = camera.offsetY / camera.zoom
+      const viewW = camera.widthPx / camera.zoom
+      const viewH = camera.heightPx / camera.zoom
+      const sky = skyTint(cached, state.season)
+      tint.visible = sky.alpha > 0
+      if (tint.visible) {
+        tint.tint = sky.color
+        tint.alpha = sky.alpha
+        tint.position.set(ox, oy)
+        tint.width = viewW
+        tint.height = viewH
+      }
+      const kind = dropKind(cached, state.season)
+      const count = dropCount(kind, reduced)
+      if (kind !== null && count > 0) {
+        const style = DROP_STYLES[kind]
+        const texture = kind === 'snow' ? tables.snow : tables.rain
+        for (let i = 0; i < count; i++) {
+          const s = drops[i]
+          placeDrop(i, nowMs, viewW, viewH, kind, pos)
+          s.position.set(ox + pos.x, oy + pos.y)
+          s.rotation = style.angle
+          setTexture(s, texture)
+          s.visible = true
+        }
+      }
+      for (let i = count; i < shown; i++) drops[i].visible = false
+      shown = count
+    },
+  }
+}

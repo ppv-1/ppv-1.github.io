@@ -44,10 +44,10 @@ export function Hotbar({ slots, onSelectSlot }: HotbarProps) {
             {view.item === null ? null : (
               <>
                 <span className="hud-icon-lg">
-                  <ItemIcon frame={`item.${view.item}`} size={48} />
+                  <ItemIcon frame={view.frame} size={48} />
                 </span>
                 <span className="hud-icon-sm">
-                  <ItemIcon frame={`item.${view.item}`} size={32} />
+                  <ItemIcon frame={view.frame} size={32} />
                 </span>
               </>
             )}

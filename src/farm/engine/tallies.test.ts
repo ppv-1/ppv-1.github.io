@@ -75,6 +75,20 @@ describe('counting (rule 6.1 and 6.2)', () => {
     expectBoth(state, 'p1', { harvested: harvested?.count })
   })
 
+  it('counts every tile of a wide action, and a rare sale at its own price', () => {
+    const state = makeState()
+    state.upgrades.hoe = 2
+    addPlayer(state, 'p1', { tile: HOME, facing: 'right' })
+    run(state, { type: 'useItem', t: 0, playerId: 'p1', tx: 11, ty: 10 })
+    expectBoth(state, 'p1', { tilled: 3 })
+    addPlayer(state, 'p2', { tile: AT_BIN })
+    setSlot(state, 'p2', BAG, { item: 'dewbulb', count: 2, rarity: 'epic' })
+    const events = run(state, { type: 'ship', t: 0, playerId: 'p2', slot: BAG, count: 2 })
+    const value = eventsOfType(events, 'shipped')[0]?.value ?? 0
+    expect(value).toBeGreaterThan(100) // 2 common dewbulbs
+    expectBoth(state, 'p2', { earned: value })
+  })
+
   it('counts the sell value of shipped and delivered produce for the one who did it, and no order reward', () => {
     const state = makeState()
     addPlayer(state, 'p1', { tile: AT_BIN })

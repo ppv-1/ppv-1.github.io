@@ -1,12 +1,13 @@
 // Season orders at the quest board (specs/farm/almanac.md rule 3). Owner: O1.
-// Depends on: constants, board (boardOf), common, crops (sellPrice), inventory (removeFromSlot), map (BOARD_TILE).
+// Depends on: constants, board (boardOf), common, crops (sellPrice), inventory (removeFromSlot), map (BOARD_TILE), rarity.
 import { boardOf } from './board.ts'
 import { addTally, checkAwakeActor, getPlayer, isCropId, playerInReach, sortedKeys } from './common.ts'
-import { MAX_GOLD, MAX_RIBBONS, ORDERS_PER_SEASON } from './constants.ts'
+import { MAX_GOLD, MAX_RIBBONS, ORDERS_PER_SEASON, RARITIES } from './constants.ts'
 import { sellPrice } from './crops.ts'
 import { removeFromSlot } from './inventory.ts'
 import { BOARD_TILE } from './map.ts'
-import type { DeliverIntent, FarmState, GameEvent, Order, OrderIndex, RejectReason } from './types.ts'
+import { rarityOf, withRarity } from './rarity.ts'
+import type { DeliverIntent, FarmState, GameEvent, Order, OrderIndex, Rarity, RejectReason } from './types.ts'
 
 /** Rule 3.2: the positions of the two orders that count by themselves. */
 const HARVEST_ORDER: OrderIndex = 3
@@ -86,19 +87,42 @@ export function checkDeliver(state: FarmState, intent: DeliverIntent): RejectRea
 }
 
 /**
- * Rule 3.5: moves `min(count, amount left)` from the slot into the order; the rest stays in the slot. Appends
- * `delivered { t: state.time, playerId, order, item, count, value }`, then `orderDone` if that finished it.
+ * Rule 15.8: the stacks one press of Deliver hands over, one `deliver` each: the lowest rarity first, then slot order, and
+ * no more than the order still needs. [] when there is nothing to deliver. Reads only.
+ */
+export function deliverStacks(state: FarmState, playerId: string, index: OrderIndex): { slot: number; count: number; rarity: Rarity }[] {
+  const order = currentBoard(state)[index]
+  if (order?.kind !== 'deliver') return []
+  let left = order.amount - progressOf(state, index)
+  return (getPlayer(state, playerId)?.inventory ?? [])
+    .flatMap((stack, slot) => (stack?.item === order.crop ? [{ slot, count: stack.count, rarity: rarityOf(stack) }] : []))
+    .sort((a, b) => RARITIES.indexOf(a.rarity) - RARITIES.indexOf(b.rarity) || a.slot - b.slot)
+    .flatMap((stack) => {
+      const count = Math.min(stack.count, left)
+      left -= count
+      return count > 0 ? [{ ...stack, count }] : []
+    })
+}
+
+/**
+ * Rule 3.5: moves `min(count, amount left)` from the slot into the order; the rest stays in the slot. What the items are
+ * worth above their common price goes to the wallet at once (rule 15.8). Appends `delivered { t: state.time, playerId,
+ * order, item, count, rarity (above common only), value }`, then `orderDone` if that finished it.
  */
 export function applyDeliver(state: FarmState, intent: DeliverIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
   const order = currentBoard(state)[intent.order]
-  const item = player?.inventory[intent.slot]?.item
-  if (player === null || order === undefined || !isCropId(item)) return
+  const stack = player?.inventory[intent.slot] ?? null
+  if (player === null || order === undefined || stack === null || !isCropId(stack.item)) return
+  const item = stack.item
+  const rarity = rarityOf(stack)
   const before = progressOf(state, intent.order)
   const count = Math.min(intent.count, order.amount - before)
   removeFromSlot(player.inventory, intent.slot, count)
-  const value = count * (sellPrice(item) ?? 0)
-  events.push({ type: 'delivered', t: state.time, playerId: intent.playerId, order: intent.order, item, count, value })
+  const value = count * (sellPrice(item, rarity) ?? 0)
+  state.gold = Math.min(MAX_GOLD, state.gold + value - count * (sellPrice(item) ?? 0))
+  const { playerId } = intent
+  events.push(withRarity({ type: 'delivered', t: state.time, playerId, order: intent.order, item, count, value }, rarity))
   addTally(player, 'earned', value)
   raiseProgress(state, intent.order, before + count, state.time, events)
 }

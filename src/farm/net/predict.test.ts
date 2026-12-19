@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { zeroTally } from '../engine/index.ts'
+import { advance, createFarm, DEFAULT_SETTINGS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
 import type { Player } from '../engine/index.ts'
 import {
   correctionOffset,
@@ -32,6 +32,25 @@ function player(over: Partial<Player> = {}): Player {
 }
 
 describe('predictLocal (N-AC-24)', () => {
+  it('AL-AC-45 equals the engine at every move speed', () => {
+    for (const moveSpeed of SETTING_VALUES.moveSpeed) {
+      const settings = { ...DEFAULT_SETTINGS, moveSpeed }
+      const farm = createFarm(0, settings)
+      advance(farm, [{ type: 'join', t: 0, playerId: 'p1', name: 'Ada', record: null }], 1000)
+      const base = structuredClone(farm.players['p1'] as Player)
+      const moves = [{ seq: 1, dx: 1 as const, dy: 0 as const, run: false, ct: 1000 }, { seq: 2, dx: 1 as const, dy: 0 as const, run: true, ct: 1100 }, { seq: 3, dx: 0 as const, dy: 1 as const, run: false, ct: 1570 }, { seq: 4, dx: 0 as const, dy: 0 as const, run: false, ct: 1900 }]
+      const positions = new Set<number>()
+      for (let t = 1010; t <= 2500; t += 90) {
+        const truth = structuredClone(farm)
+        const sent = moves.filter((m) => m.ct < t)
+        advance(truth, sent.map((m) => ({ type: 'move' as const, t: m.ct, playerId: 'p1', dx: m.dx, dy: m.dy, run: m.run })), t)
+        expect(predictLocal(base, sent, 1000, t, [], settings), `${moveSpeed} at ${t}`).toEqual(truth.players['p1'])
+        positions.add(truth.players['p1']?.x ?? 0)
+      }
+      expect(positions.size).toBeGreaterThan(2)
+    }
+  })
+
   it('applies a pending move at its stamp: ticks 1000 and 1010 idle, then the start and 8 ticks of 40', () => {
     const base = player()
     const out = predictLocal(base, [{ seq: 7, dx: 1, dy: 0, run: false, ct: 1020 }], 1000, 1100)

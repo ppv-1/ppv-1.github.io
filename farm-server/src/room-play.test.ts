@@ -110,6 +110,28 @@ describe('two clients (N-AC-16)', () => {
   }, TEST_TIMEOUT_MS)
 })
 
+describe('water channels (almanac.md rule 5)', () => {
+  it('shows a laid channel to the other client and removes it when it is lifted', async () => {
+    const save = makeSave(pkey(1))
+    const host = save.players.find((p) => p.id === pkey(1))
+    if (host === undefined) throw new Error('no host record')
+    host.inventory[3] = { item: 'channel', count: 1 }
+    const a = await h.create(1, createOptions(1, 'Host', save))
+    const b = await h.join(a.roomId, 2)
+    await waitForPlayer(b, 1)
+    const events = collectEvents(b)
+    act(a, 1, { type: 'selectSlot', slot: 3 })
+    act(a, 2, { type: 'useItem', tx: 4, ty: 6 }) // the tilled plot of the save
+    await waitFor('channel 244 on B', () => b.state.channels.get('244') === 1 && !b.state.plots.has('244'))
+    act(a, 3, { type: 'selectSlot', slot: 0 })
+    act(a, 4, { type: 'useItem', tx: 4, ty: 6 })
+    await waitFor('plot 244 on B', () => b.state.plots.has('244') && !b.state.channels.has('244'))
+    expect(b.state.players.get(pkey(1))?.invItem[3]).toBe(encodeItem('channel'))
+    await waitFor('both events on B', () => events.some((e) => e.type === 'channelLifted'))
+    expect(events.filter((e) => e.type.startsWith('channel')).map((e) => e.type)).toEqual(['channelLaid', 'channelLifted'])
+  }, TEST_TIMEOUT_MS)
+})
+
 describe('bin array (sync.md open question 1)', () => {
   it('syncs a shipped bin entry as an array of schema entries', async () => {
     const a = await h.create(1, createOptions(1, 'Host', makeSave(pkey(1))))

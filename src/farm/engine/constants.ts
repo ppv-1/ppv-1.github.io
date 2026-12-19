@@ -111,7 +111,6 @@ export const MAX_PLAYER_ID_LENGTH = 32
 // Crops (rules 8 and 9)
 /** Seed, sprout, growing, ripe. */
 export const GROWTH_STAGES = 4
-export const HARVEST_YIELD = 1
 /** Chance in percent of one bonus produce on a harvest. */
 export const HARVEST_BONUS_PERCENT = 10
 

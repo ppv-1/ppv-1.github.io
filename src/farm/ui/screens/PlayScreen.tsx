@@ -8,7 +8,7 @@ import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../..
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
-import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips } from '../hud/index.ts'
+import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips, wetToday } from '../hud/index.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from '../hud/snapshot.ts'
 import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
@@ -22,6 +22,7 @@ import { REJECT_MESSAGES } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
 import { boughtText } from '../panels/rows.ts'
+import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
@@ -255,7 +256,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [nav.overlay, dispatch])
 
-  // Events of each frame: toasts for the local player's refusals, panel result lines, the day summary.
+  // Events of each frame: toasts for the local player's refusals and other players' upgrades, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
@@ -263,9 +264,12 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       for (const event of events) {
         if (event.type === 'bought' && event.playerId === me) {
           setShopResult(boughtText(event))
+        } else if (event.type === 'upgraded') {
+          if (event.playerId === me) setShopResult(upgradedText(event))
+          else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
         } else if (event.type === 'rejected' && event.playerId === me) {
           const text = REJECT_MESSAGES[event.reason]
-          if (event.intent === 'buy' && overlay === 'shop') setShopResult(text)
+          if ((event.intent === 'buy' || event.intent === 'upgrade') && overlay === 'shop') setShopResult(text)
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
@@ -416,7 +420,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
                 <TipsCard
                   step={tipStep}
                   total={TIP_STEPS.length}
-                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) })}
+                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) }, wetToday(session.state()))}
                   onHide={() => updateTips(toggleTips(tipsRef.current))}
                 />
               )

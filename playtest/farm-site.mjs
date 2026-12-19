@@ -2,7 +2,7 @@
 // Run `npm run build` first. Run: node playtest/farm-site.mjs [--headed]. Exit 0 = pass.
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
-import { createChecks, freePort, launchEdge, ROOT, serveStatic, shotTo, shutdown, walk, waitUntil, watchErrors } from './farm-helpers.mjs'
+import { createChecks, createWithDefaults, freePort, launchEdge, ROOT, serveStatic, shotTo, shutdown, walk, waitUntil, watchErrors } from './farm-helpers.mjs'
 
 const docs = path.join(ROOT, 'docs')
 const { check, failed } = createChecks()
@@ -86,6 +86,7 @@ try {
   await shotTo(page, FOLDER, 'farm-menu')
   // Start a farm on the built page: a canvas appears and is not blank.
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await page.locator('canvas').first().waitFor({ timeout: 15_000 })
   await waitUntil(async () => (await page.locator('canvas').count()) === 1, { what: 'one canvas', timeoutMs: 5000 })
   await page.waitForTimeout(800)

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { replay, TICK_MS } from '../../engine/index.ts'
+import { createFarm, replay, TICK_MS, toSave } from '../../engine/index.ts'
 import type { FarmState, GameEvent, Intent } from '../../engine/index.ts'
 import type * as Engine from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
@@ -22,7 +22,7 @@ vi.mock('../../engine/index.ts', async (importOriginal) => {
 const PLAYER = 'a'.repeat(32)
 
 function newSession(seed = 1, nowMs = 0): ReturnType<typeof createSoloSession> {
-  return createSoloSession({ playerId: PLAYER, name: 'Bo', start: { kind: 'new', seed }, store: memoryStore(), nowMs })
+  return createSoloSession({ playerId: PLAYER, name: 'Bo', save: toSave(createFarm(seed)), store: memoryStore(), nowMs })
 }
 
 /** Small deterministic generator so the random test is repeatable. */
@@ -173,14 +173,14 @@ describe('solo session pause and join', () => {
 
   it('FU-AC-17: a save restores the record', () => {
     const store = memoryStore()
-    const first = createSoloSession({ playerId: PLAYER, name: 'Bo', start: { kind: 'new', seed: 5 }, store, nowMs: 0 })
+    const first = createSoloSession({ playerId: PLAYER, name: 'Bo', save: toSave(createFarm(5)), store, nowMs: 0 })
     first.frame(10)
     first.send({ type: 'selectSlot', slot: 3 })
     first.frame(30)
     expect(first.saveNow()).toBe(true)
     const save = store.saves[store.saves.length - 1]
     if (save === undefined) throw new Error('no save written')
-    const second = createSoloSession({ playerId: PLAYER, name: 'Cy', start: { kind: 'save', save }, store, nowMs: 50 })
+    const second = createSoloSession({ playerId: PLAYER, name: 'Cy', save, store, nowMs: 50 })
     expect(second.state().time).toBe(save.time)
     const events = second.frame(60)
     expect(events.find((e) => e.type === 'playerJoined')).toMatchObject({ playerId: PLAYER, name: 'Cy', restored: true })

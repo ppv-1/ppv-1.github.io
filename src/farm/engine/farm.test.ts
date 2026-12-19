@@ -51,17 +51,15 @@ describe('world settings in the farm (almanac.md rule 14)', () => {
 })
 
 describe('almanac intents without rules yet', () => {
-  it('upgrade and buyPack are refused at the counter; ping gives its event; nothing changes', () => {
+  it('buyPack is refused at the counter; ping gives its event; nothing changes', () => {
     const state = makeState({ clockMs: clockMsAt(9, 0), gold: 5000 })
     addPlayer(state, 'p1', { tile: { x: 15, y: 4 } })
     const before = JSON.stringify(state)
     const base = { t: 0, playerId: 'p1' } as const
     const events: GameEvent[] = []
-    applyIntent(state, { ...base, type: 'upgrade', line: 'hoe' }, events)
     applyIntent(state, { ...base, type: 'buyPack', size: 3 }, events)
     applyIntent(state, { ...base, type: 'ping', kind: 'look', tx: 1, ty: 1 }, events)
     expect(events.map((e) => (e.type === 'rejected' ? [e.intent, e.reason] : e.type))).toEqual([
-      ['upgrade', 'notAtShop'],
       ['buyPack', 'notAtShop'],
       'pinged',
     ])
@@ -250,7 +248,7 @@ describe('isIntent (rule 15.1)', () => {
     { type: 'sleep', t: 5, playerId: 'p1' },
     { type: 'wake', t: 5, playerId: 'p1' },
     { type: 'deliver', t: 5, playerId: 'p1', order: 4, slot: 23, count: 99 },
-    { type: 'upgrade', t: 5, playerId: 'p1', line: 'sluice' },
+    { type: 'upgrade', t: 5, playerId: 'p1', line: 'sluice', level: 3 },
     { type: 'buyPack', t: 5, playerId: 'p1', size: 10 },
     { type: 'ping', t: 5, playerId: 'p1', kind: 'cheer', tx: 39, ty: 27 },
   ]
@@ -312,8 +310,10 @@ describe('isIntent (rule 15.1)', () => {
     ['deliver order -1', { ...base, type: 'deliver', order: -1, slot: 0, count: 1 }],
     ['deliver slot 24', { ...base, type: 'deliver', order: 0, slot: 24, count: 1 }],
     ['deliver count 0', { ...base, type: 'deliver', order: 0, slot: 0, count: 0 }],
-    ['upgrade unknown line', { ...base, type: 'upgrade', line: 'constructor' }],
-    ['upgrade line missing', { ...base, type: 'upgrade' }],
+    ['upgrade unknown line', { ...base, type: 'upgrade', line: 'constructor', level: 2 }],
+    ['upgrade level 1', { ...base, type: 'upgrade', line: 'hoe', level: 1 }],
+    ['upgrade level missing', { ...base, type: 'upgrade', line: 'hoe' }],
+    ['upgrade line missing', { ...base, type: 'upgrade', level: 2 }],
     ['buyPack size 4', { ...base, type: 'buyPack', size: 4 }],
     ['buyPack size as text', { ...base, type: 'buyPack', size: '3' }],
     ['ping unknown kind', { ...base, type: 'ping', kind: 'wave', tx: 0, ty: 0 }],

@@ -1,7 +1,7 @@
 // The solo FarmSession (specs/farm/ui.md rule 3): a fixed-step accumulator over the farm engine,
 // with pause reasons, a time scale for tests, and the autosave policy. It never reads a clock:
 // the shell passes real time into `frame`, and `wallNow` is read only to stamp `savedAt`.
-import { advance, createFarm, fromSave, TICK_MS, toSave } from '../../engine/index.ts'
+import { advance, fromSave, TICK_MS, toSave } from '../../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Intent } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { SaveStore } from '../storage.ts'
@@ -17,7 +17,8 @@ export type PauseReason = 'menu' | 'summary' | 'hidden'
 export interface SoloOptions {
   playerId: string
   name: string
-  start: { kind: 'new'; seed: number } | { kind: 'save'; save: FarmSave }
+  /** A new farm is `toSave(createFarm(...))`. */
+  save: FarmSave
   /** Only `write` is used: a saved world passes its own sink. */
   store: Pick<SaveStore, 'write'>
   /** Only for a saved world (accounts.md rule 7.5): put into status().cloud. */
@@ -51,14 +52,9 @@ function clamp(value: number, min: number, max: number): number {
 export function createSoloSession(options: SoloOptions): SoloSession {
   const { playerId, name, store } = options
   const wallNow = options.wallNow ?? Date.now
-  let state: FarmState
-  if (options.start.kind === 'new') {
-    state = createFarm(options.start.seed)
-  } else {
-    const loaded = fromSave(options.start.save)
-    if (loaded === null) throw new RangeError('createSoloSession needs a valid save')
-    state = loaded
-  }
+  const loaded = fromSave(options.save)
+  if (loaded === null) throw new RangeError('createSoloSession needs a valid save')
+  const state: FarmState = loaded
 
   // The record is null so a saved record is restored from `absent` (game.md 13.2).
   let pending: Intent[] = [{ type: 'join', t: state.time, playerId, name, record: null }]

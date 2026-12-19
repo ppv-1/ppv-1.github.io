@@ -1,16 +1,13 @@
-// The sheets around saved worlds (specs/farm/ui.md rules 16.2, 16.3, 16.6): a new world, opening one to friends,
-// deleting or leaving one, and copying the farm of this browser to the account. Each action resolves to null when it worked (the shell then moves
+// The sheets around saved worlds (specs/farm/ui.md rules 16.2, 16.3, 16.6): opening one to friends, deleting or leaving one, and copying the farm of this browser to the account. Each action resolves to null when it worked (the shell then moves
 // on), or to the text to show; the sheet stays open with it.
 import { useState } from 'react'
-import type { SyntheticEvent } from 'react'
-import { cleanWorldName, MAX_WORLDS_PER_ACCOUNT } from '../../protocol/index.ts'
+import { MAX_WORLDS_PER_ACCOUNT } from '../../protocol/index.ts'
 import { useEscape } from '../screens/dom.ts'
-import { WORLD_NAME_RULE_TEXT } from '../screens/worlds-view.ts'
 import { Sheet } from './Sheet.tsx'
 
 type Action = () => Promise<string | null>
 
-function useAction(): { busy: boolean; error: string | null; run(action: Action): void } {
+export function useAction(): { busy: boolean; error: string | null; run(action: Action): void } {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return {
@@ -28,67 +25,11 @@ function useAction(): { busy: boolean; error: string | null; run(action: Action)
   }
 }
 
-function ErrorLine({ text }: { text: string | null }) {
+export function ErrorLine({ text }: { text: string | null }) {
   return text === null ? null : (
     <p className="tw-warn" role="alert">
       {text}
     </p>
-  )
-}
-
-export interface NewWorldSheetProps {
-  initialName: string
-  onCreate(name: string): Promise<string | null>
-  onClose(): void
-}
-
-export function NewWorldSheet({ initialName, onCreate, onClose }: NewWorldSheetProps) {
-  const [name, setName] = useState(initialName)
-  const { busy, error, run } = useAction()
-  // Closing would not stop the work, so the sheet stays until it ends (every cloud call has a time limit).
-  useEscape(!busy, onClose)
-  const clean = cleanWorldName(name)
-
-  const submit = (event: SyntheticEvent): void => {
-    event.preventDefault()
-    if (clean !== null) run(() => onCreate(clean))
-  }
-
-  return (
-    <Sheet title="New world" onClose={onClose} closeDisabled={busy} className="pnl-small">
-      <p>You play it alone, and can open it to friends later.</p>
-      <form className="tw-stack" noValidate onSubmit={submit}>
-        <div className="tw-field">
-          <label className="tw-label" htmlFor="tw-world-name">
-            World name
-          </label>
-          <input
-            id="tw-world-name"
-            className="tw-input"
-            value={name}
-            autoComplete="off"
-            spellCheck={false}
-            aria-invalid={clean === null}
-            aria-describedby={clean === null ? 'tw-world-name-rule' : undefined}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </div>
-        {clean === null ? (
-          <p id="tw-world-name-rule" className="tw-help tw-warn">
-            {WORLD_NAME_RULE_TEXT}
-          </p>
-        ) : null}
-        <ErrorLine text={error} />
-        <div className="pnl-pair">
-          <button type="submit" className="tw-btn tw-btn-primary" aria-disabled={busy || clean === null}>
-            {busy ? 'Creating world' : 'Create world'}
-          </button>
-          <button type="button" className="tw-btn" aria-disabled={busy} onClick={busy ? undefined : onClose}>
-            Cancel
-          </button>
-        </div>
-      </form>
-    </Sheet>
   )
 }
 
@@ -129,7 +70,7 @@ export interface DeleteWorldSheetProps {
 
 export function DeleteWorldSheet({ worldName, shared, onConfirm, onClose }: DeleteWorldSheetProps) {
   const { busy, error, run } = useAction()
-  // As for a new world: closing would not stop the deletion.
+  // Closing would not stop the deletion.
   useEscape(!busy, onClose)
   return (
     <Sheet title={shared ? 'Leave this world?' : 'Delete this world?'} onClose={onClose} closeDisabled={busy} className="pnl-small">
@@ -168,7 +109,7 @@ export interface UploadSheetProps {
 
 export function UploadSheet({ saveLabel, onCopy, onClose }: UploadSheetProps) {
   const { busy, error, run } = useAction()
-  // As for a new world: closing would not stop the copy.
+  // Closing would not stop the copy.
   useEscape(!busy, onClose)
   return (
     <Sheet title="Copy this farm to your account?" onClose={onClose} closeDisabled={busy} className="pnl-small">

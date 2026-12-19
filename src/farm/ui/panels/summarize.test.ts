@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_W } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, MAP_W } from '../../engine/index.ts'
 import type { DayEndedEvent, GameEvent, OrderDoneEvent, Season } from '../../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop } from '../../engine/test-helpers.ts'
 import { summarize } from './summarize.ts'
@@ -30,6 +30,7 @@ describe('summarize (FU-AC-35)', () => {
       dateLabel: 'spring 3 y1',
       seasonNote: null,
       lastDayNote: null,
+      weatherNote: 'Clear today. Dry plots need the Watering can.',
       witheredCount: 0,
       day: 3,
       orderLines: [],
@@ -45,6 +46,12 @@ describe('summarize (FU-AC-35)', () => {
     const summary = summarize([dayEnded({ forced: true, passedOut: ['a', 'me', 'z'] })], state, 'me', label)
     expect(summary?.passedOut).toEqual(['You passed out. You start with 50 energy.', 'Ada passed out.', 'Zed passed out.'])
     expect(summary?.forced).toBe(true)
+  })
+
+  it("gives half of the farm's own energy after passing out", () => {
+    const state = makeState({ settings: { energy: 150 } })
+    addPlayer(state, 'me')
+    expect(summarize([dayEnded({ forced: true, passedOut: ['me'] })], state, 'me', label)?.passedOut).toEqual(['You passed out. You start with 75 energy.'])
   })
 
   it('adds the season note with the withered count', () => {
@@ -102,9 +109,24 @@ describe('season orders of the night (AL-AC-25)', () => {
   })
 })
 
+describe('weatherNote (almanac.md rule 9.5d)', () => {
+  it('reads the new day from the event, as snow in winter, and is null with weather off', () => {
+    const note = (over: Partial<DayEndedEvent>, state = makeState()) => summarize([dayEnded(over)], state, 'p1', label)?.weatherNote
+    expect(note({ weather: 'rain' })).toBe('Rain today. Every plot is watered.')
+    expect(note({ weather: 'rain', season: 'winter' })).toBe('Snow today. Every plot is watered.')
+    expect(note({ weather: 'clear' }, makeState({ settings: { ...DEFAULT_SETTINGS, weather: 'off' } }))).toBeNull()
+  })
+})
+
 describe('lastDayNote (FU-AC-60)', () => {
   it('is null before the last day of the season', () => {
     expect(summarize([dayEnded({ day: 6 })], makeState(), 'p1', label)?.lastDayNote).toBeNull()
+  })
+
+  it('comes on day 14 and not on day 7 of a 14-day season', () => {
+    const long = makeState({ settings: { seasonDays: 14 } })
+    expect(summarize([dayEnded({ day: 7 })], long, 'p1', label)?.lastDayNote).toBeNull()
+    expect(summarize([dayEnded({ day: 14 })], long, 'p1', label)?.lastDayNote).toContain('Last day of spring.')
   })
 
   it('warns on the last day and names planted crops that do not grow next season', () => {

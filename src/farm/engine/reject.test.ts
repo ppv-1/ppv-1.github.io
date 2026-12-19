@@ -1,7 +1,7 @@
 // G-AC-44: every RejectReason is reachable through `advance`, emits exactly one `rejected` event and changes
 // nothing else; `validateIntent` (and `canUseItem` for `useItem`) give the same reason beforehand.
 import { describe, expect, it } from 'vitest'
-import { MAX_PLAYERS } from './constants.ts'
+import { MAP_W, MAX_PLAYERS } from './constants.ts'
 import { advance, canUseItem, validateIntent } from './farm.ts'
 import { hashState } from './hash.ts'
 import { BIN_TILE, BOARD_TILE, COUNTER_TILE } from './map.ts'
@@ -52,9 +52,12 @@ const ALL_REASONS = [
   'notAtBoard',
   'orderDone',
   'wrongItem',
+  'maxLevel',
+  'alreadyUpgraded',
+  'cannotPlace',
 ] as const satisfies readonly RejectReason[]
-/** No rule gives these yet. U1, C1 and M1 move theirs into ALL_REASONS, each with a case. */
-type Pending = 'maxLevel' | 'cannotPlace' | 'packSoldOut'
+/** No rule gives these yet. M1 moves it into ALL_REASONS, with a case. */
+type Pending = 'packSoldOut'
 const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | Pending>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
@@ -222,6 +225,30 @@ const CASES: readonly Case[] = [
     reason: 'wrongItem',
     intent: { type: 'deliver', t: T, playerId: 'p1', order: 0, slot: 0, count: 1 },
     setup: (s) => addPlayer(s, 'p1', { tile: AT_BOARD, spawnIndex: 0 }),
+  },
+  {
+    reason: 'maxLevel',
+    intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice', level: 3 },
+    setup: (s) => {
+      addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
+      s.upgrades.sluice = 3
+    },
+  },
+  {
+    reason: 'cannotPlace',
+    intent: { type: 'useItem', t: T, playerId: 'p1', tx: NEAR.x, ty: NEAR.y },
+    setup: (s) => {
+      setSlot(s, 'p1', 0, { item: 'channel', count: 1 })
+      s.channels = [NEAR.y * MAP_W + NEAR.x]
+    },
+  },
+  {
+    reason: 'alreadyUpgraded',
+    intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice', level: 2 },
+    setup: (s) => {
+      addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
+      s.upgrades.sluice = 2
+    },
   },
 ]
 

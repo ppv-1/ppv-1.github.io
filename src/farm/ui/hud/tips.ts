@@ -1,6 +1,8 @@
 // The first-steps card's logic (specs/farm/ui.md rule 17.4). Pure; the play screen owns the memory and saves it.
-import type { GameEvent } from '../../engine/index.ts'
+import { isWet } from '../../engine/index.ts'
+import type { FarmState, GameEvent } from '../../engine/index.ts'
 import type { TipsMemory } from '../storage.ts'
+import { weatherOf, type WeatherView } from './weather-text.ts'
 
 export type TipStep = 'till' | 'plant' | 'water' | 'sleep' | 'harvest' | 'ship'
 export const TIP_STEPS: readonly TipStep[] = ['till', 'plant', 'water', 'sleep', 'harvest', 'ship']
@@ -38,13 +40,21 @@ export function currentTip(memory: TipsMemory): TipStep | null {
 // The verb before a key lives here only, so it changes in one edit.
 const press = (key: string): string => `press ${key}`
 
-export function tipText(step: TipStep, keys: TipKeys): string {
+/** Today's weather when it is wet and no plot is dry, else null. A version 1 save opened on a wet day can have dry plots. */
+export function wetToday(state: FarmState): WeatherView | null {
+  const today = weatherOf(state)?.today
+  return today !== undefined && isWet(today.kind) && Object.values(state.plots).every((plot) => plot.watered) ? today : null
+}
+
+/** `wet` is `wetToday`: then there is nothing to water. */
+export function tipText(step: TipStep, keys: TipKeys, wet: WeatherView | null = null): string {
   switch (step) {
     case 'till':
       return `Select the Hoe, face bare ground and ${press(keys.use)} to till it.`
     case 'plant':
       return `Select a seed and ${press(keys.use)} on the tilled soil to plant it.`
     case 'water':
+      if (wet !== null) return `${wet.word} today, so every plot is watered already. When you are done, go to your front door and ${press(keys.interact)} to sleep.`
       return `Select the Watering can and ${press(keys.use)} on the seeds. Crops grow only on watered days.`
     case 'sleep':
       return `Go to your front door and ${press(keys.interact)} to sleep and end the day.`

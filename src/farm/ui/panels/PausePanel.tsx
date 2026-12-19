@@ -2,12 +2,15 @@
 // count and each player's connection word, at every width (rule 8.6).
 import type { SessionPlayer } from '../../protocol/session.ts'
 import { RoomCode } from '../hud/RoomCard.tsx'
+import type { WorldSettings } from '../../engine/index.ts'
 import type { SaveLine } from './cloud-text.ts'
+import { settingFacts } from './farm-settings.ts'
 import { Sheet } from './Sheet.tsx'
 
 export interface PausePanelProps {
   mode: 'solo' | 'coop'
   /** "Last saved at 14:02.", or the cloud line of a saved world (rule 16.7). */ save: SaveLine
+  /** The farm's own settings, for a guest too (almanac.md rule 14.9). */ settings: WorldSettings
   /** Co-op: the room's players (rule 8.6). Omit in solo. */
   players?: readonly SessionPlayer[]
   /** Co-op: the room code. Omit in solo. */
@@ -21,7 +24,7 @@ export interface PausePanelProps {
   /** Close button (same as Resume). */ onClose(): void
 }
 
-export function PausePanel({ mode, save, players, roomCode, maxPlayers = 4, onResume, onControls, onGuide, onQuit, onClose }: PausePanelProps) {
+export function PausePanel({ mode, save, settings, players, roomCode, maxPlayers = 4, onResume, onControls, onGuide, onQuit, onClose }: PausePanelProps) {
   return (
     <Sheet title={mode === 'solo' ? 'Paused' : 'Menu'} onClose={onClose}>
       {mode === 'coop' ? <p className="pnl-meta">The farm keeps running while this menu is open.</p> : null}
@@ -60,6 +63,15 @@ export function PausePanel({ mode, save, players, roomCode, maxPlayers = 4, onRe
           </ul>
         </div>
       )}
+      <h3 className="pnl-sub">World settings</h3>
+      <dl className="pnl-facts pnl-settings-facts">
+        {settingFacts(settings).map((fact) => (
+          <div key={fact.label}>
+            <dt>{fact.label}</dt>
+            <dd>{fact.value}</dd>
+          </div>
+        ))}
+      </dl>
     </Sheet>
   )
 }

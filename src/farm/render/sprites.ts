@@ -53,7 +53,7 @@ function build(): string[] {
       out.push(...frames(`player.${p}.${f}.use`, USE_FRAMES))
     }
   }
-  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far')
+  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far', 'fx.rain', 'fx.snow')
   return out
 }
 

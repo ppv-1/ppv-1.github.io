@@ -107,7 +107,7 @@ const ACTIONS = [
   { type: 'buy', item: 'gildplumSeed', count: 1 },
   { type: 'deliver', order: 4, slot: 23, count: 99 },
   { type: 'deliver', order: 0, slot: 0, count: 1 },
-  { type: 'upgrade', line: 'sluice' },
+  { type: 'upgrade', line: 'sluice', level: 3 },
   { type: 'buyPack', size: 3 },
   { type: 'buyPack', size: 10 },
   { type: 'ping', kind: 'look', tx: 39, ty: 27 },
@@ -174,9 +174,12 @@ describe('parseActMessage (N-AC-5)', () => {
       { type: 'deliver', order: 0, slot: 0, count: 0 },
       { type: 'deliver', order: 0, slot: 0, count: 100 },
       { type: 'deliver', slot: 0, count: 1 },
-      { type: 'upgrade', line: 'plough' },
-      { type: 'upgrade', line: 1 },
-      { type: 'upgrade' },
+      { type: 'upgrade', line: 'plough', level: 2 },
+      { type: 'upgrade', line: 1, level: 2 },
+      { type: 'upgrade', level: 2 },
+      { type: 'upgrade', line: 'hoe' },
+      { type: 'upgrade', line: 'hoe', level: 1 },
+      { type: 'upgrade', line: 'hoe', level: 4 },
       { type: 'buyPack', size: 4 },
       { type: 'buyPack', size: '3' },
       { type: 'buyPack', size: 0 },
@@ -204,7 +207,7 @@ describe('parseActMessage (N-AC-5)', () => {
   it('AL-AC-20 drops unknown fields of the new actions', () => {
     const extra = { t: 1, playerId: 'evil', more: true }
     expect(parseActMessage({ seq: 1, action: { type: 'deliver', order: 1, slot: 2, count: 3, ...extra } })?.action).toEqual({ type: 'deliver', order: 1, slot: 2, count: 3 })
-    expect(parseActMessage({ seq: 1, action: { type: 'upgrade', line: 'hoe', ...extra } })?.action).toEqual({ type: 'upgrade', line: 'hoe' })
+    expect(parseActMessage({ seq: 1, action: { type: 'upgrade', line: 'hoe', level: 2, ...extra } })?.action).toEqual({ type: 'upgrade', line: 'hoe', level: 2 })
     expect(parseActMessage({ seq: 1, action: { type: 'buyPack', size: 5, ...extra } })?.action).toEqual({ type: 'buyPack', size: 5 })
     expect(parseActMessage({ seq: 1, action: { type: 'ping', kind: 'cheer', tx: 1, ty: 2, ...extra } })?.action).toEqual({ type: 'ping', kind: 'cheer', tx: 1, ty: 2 })
   })
@@ -282,6 +285,7 @@ describe('server message validators (N-AC-9)', () => {
     { type: 'bought', t: 10, playerId: KEY, item: 'channel', count: 3, cost: 90 },
     { type: 'shipped', t: 11, playerId: KEY, item: 'dewbulb', count: 2, rarity: 'epic', value: 200 },
     { type: 'delivered', t: 11, playerId: KEY, order: 4, item: 'echopod', count: 2, value: 80 },
+    { type: 'delivered', t: 11, playerId: KEY, order: 1, item: 'dewbulb', count: 1, rarity: 'epic', value: 100 },
     { type: 'orderDone', t: 11, order: 0, reward: 225, ribbon: true },
     { type: 'upgraded', t: 12, playerId: KEY, line: 'wateringCan', level: 3, cost: 2500 },
     { type: 'channelLaid', t: 12, playerId: KEY, tx: 4, ty: 6 },

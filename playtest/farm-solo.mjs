@@ -3,6 +3,7 @@
 import {
   canvasLitShare,
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -29,7 +30,10 @@ const screenshots = []
 
 const bodyText = (page) => page.locator('body').innerText()
 
-async function openPage(browser, base, viewport, label, url = '/farm/?seed=1') {
+// Seed 2097 has no rain or storm before summer 7: the checks below count dry days.
+const DRY_SEED = 2097
+
+async function openPage(browser, base, viewport, label, url = `/farm/?seed=${DRY_SEED}`) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   watchErrors(page, label, errors)
@@ -72,6 +76,7 @@ async function stripChecks(page, size, maxHeight) {
 
 async function newFarm(page) {
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await waitUntil(async () => (await farm(page, 'screen')) === 'play' && (await farm(page, 'player')) !== null, { what: 'play screen' })
   await page.locator('canvas').first().waitFor({ timeout: 15_000 })
   await sleep(500)
@@ -198,7 +203,7 @@ async function corePass(browser, base) {
   await newFarm(page)
   check('solo: mode solo, screen play', (await farm(page, 'mode')) === 'solo' && (await farm(page, 'screen')) === 'play')
   const st0 = await farm(page, 'state')
-  check('seed 1 from ?seed=1', st0.seed === 1, String(st0.seed))
+  check('the seed from ?seed=', st0.seed === DRY_SEED, String(st0.seed))
   check('FU-AC-29 backend is webgl', (await farm(page, 'backend')) === 'webgl', String(await farm(page, 'backend')))
   check('one canvas', (await page.locator('canvas').count()) === 1)
   const lit = await canvasLitShare(page)
@@ -540,6 +545,9 @@ async function corePass(browser, base) {
   check('FU-AC-37 confirmNew text names the farm as unreadable', /unreadable/.test(await dialog(page).innerText()))
   await snap(page, SIZE, 'confirm-new')
   await dialog(page).getByRole('button', { name: 'Replace farm' }).click()
+  await waitOverlay(page, 'newFarm')
+  check('FU-AC-37 nothing is replaced before the settings are chosen', (await page.evaluate(() => localStorage.getItem('farm.save'))) === 'not json {')
+  await createWithDefaults(page)
   await waitUntil(async () => (await farm(page, 'screen')) === 'play', { what: 'new farm after replace' })
   const backup = await page.evaluate(() => localStorage.getItem('farm.save.backup'))
   check('FU-AC-37 after Replace farm the backup holds the old text', backup === 'not json {', String(backup))
