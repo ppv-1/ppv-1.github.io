@@ -2,20 +2,24 @@
 import type { DaySummary } from './summarize.ts'
 import { ItemIcon } from './ItemIcon.tsx'
 import { useState } from 'react'
+import { RecapSection } from './RecapSection.tsx'
 import { createOpenGuard } from './open-guard.ts'
 import { Sheet } from './Sheet.tsx'
 
 export interface SummaryPanelProps {
   summary: DaySummary
+  /** `ripeNote(state)`: the best rare crop standing ripe now, or null. Read when the sheet draws, so a co-op state that lands late still counts. */
+  ripeNote: string | null
   /** "Start Spring 2": the caller closes the summary and resumes. No Close button, no Escape. */ onStart(): void
 }
 
-export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
+export function SummaryPanel({ summary, ripeNote, onStart }: SummaryPanelProps) {
   // The summary opens by itself mid-play: a game key or click right after cannot dismiss it unread (rule 8.5).
   const [guard] = useState(() => createOpenGuard(performance.now()))
   return (
     <Sheet
       title="The day is over"
+      className="pnl-summary"
       focusSheet
       onSheetKey={(event) => {
         if (!guard.keyActivates(event, performance.now())) return
@@ -32,8 +36,8 @@ export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
       ) : (
         <ul className="pnl-list">
           {summary.lines.map((line) => (
-            <li key={line.item} className="pnl-row pnl-bin-row">
-              <ItemIcon frame={`item.${line.item}`} size={16} />
+            <li key={`${line.item}.${line.rarity}`} className="pnl-row pnl-bin-row">
+              <ItemIcon frame={`item.${line.item}`} size={16} rarity={line.rarity} />
               <span className="pnl-name">
                 {line.name} <span className="tw-label">x <span className="tw-num">{line.count}</span></span>
               </span>
@@ -59,6 +63,14 @@ export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
           </ul>
         </>
       )}
+      {summary.recap === null ? null : <RecapSection heading="Today's recap" recap={summary.recap} />}
+      {summary.seasonRecap === null ? null : <RecapSection heading={summary.seasonRecap.heading} recap={summary.seasonRecap.recap} />}
+      {summary.paidBack === 0 ? null : (
+        <p className="pnl-total pnl-paid-back">
+          <span>Paid back for unfinished deliveries</span> <span className="tw-num">{summary.paidBack} gold</span>
+        </p>
+      )}
+      {ripeNote === null ? null : <p className="pnl-line pnl-strong">{ripeNote}</p>}
       {summary.passedOut.map((line) => (
         <p key={line} className="tw-warn pnl-line">
           {line}

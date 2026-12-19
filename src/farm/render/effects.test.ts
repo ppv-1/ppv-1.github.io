@@ -9,6 +9,7 @@ import {
   effectProgress,
   ingestEvents,
   useFrame,
+  twinkleAlpha,
   useFrameAt,
   walkFrame,
 } from './effects.ts'
@@ -101,5 +102,16 @@ describe('use and walk frames', () => {
   })
   it('walk frame steps every 120 ms through 4 frames', () => {
     expect([0, 119, 120, 240, 360, 480].map(walkFrame)).toEqual([0, 0, 1, 2, 3, 0])
+  })
+})
+
+describe('twinkleAlpha (almanac.md rule 15.11)', () => {
+  it('stays between 0.7 and 1, differs from tile to tile, and is exactly 1 with reduced motion', () => {
+    const seen = Array.from({ length: 48 }, (_, i) => twinkleAlpha(7, i * 50, false))
+    expect(Math.min(...seen)).toBeGreaterThanOrEqual(0.7)
+    expect(Math.max(...seen)).toBeLessThanOrEqual(1)
+    expect(Math.max(...seen) - Math.min(...seen)).toBeGreaterThan(0.2)
+    expect(twinkleAlpha(7, 100, false)).not.toBe(twinkleAlpha(8, 100, false))
+    expect(seen.map((_, i) => twinkleAlpha(7, i * 50, true))).toEqual(seen.map(() => 1))
   })
 })

@@ -245,10 +245,14 @@ const dryBed = (x: number, y: number): string => (DRY_CRACKS.has(`${x},${y}`) ? 
 const WET_RIPPLES = new Set(['6,6', '7,6', '8,6', '9,9', '10,9', '1,7', '2,7', '13,8', '14,8', '6,2', '7,2', '8,13', '9,13'])
 const wetBed = (x: number, y: number): string => (WET_RIPPLES.has(`${x},${y}`) ? 'f' : 'q')
 
+/** Frozen bed (frost, almanac.md rule 2): pale ice with white flecks where the ripples were. */
+const frozenBed = (x: number, y: number): string => (WET_RIPPLES.has(`${x},${y}`) ? 'n' : 'f')
+
 const CHANNELS: Readonly<Record<string, Drawing>> = Object.fromEntries(
   CHANNEL_PARTS.flatMap((p) => [
     [`channel.dry.${p}`, [channel(p, dryBed)]],
     [`channel.wet.${p}`, [channel(p, wetBed)]],
+    [`channel.frozen.${p}`, [channel(p, frozenBed)]],
   ]),
 )
 

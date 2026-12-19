@@ -226,3 +226,20 @@ describe('held interact (FU-AC-53)', () => {
     expect(r.sent).toEqual([])
   })
 })
+
+describe('repeater and channels (almanac.md rule 5.3)', () => {
+  it('a held hoe does not lift a channel it walks onto, a fresh press is the caller\'s', () => {
+    // The press faces (20,11); the walk then faces (21,11).
+    const walk = (channels: number[]) => {
+      const state = makeState()
+      state.channels = channels
+      const r = rig(state, 'down', { x: 20, y: 10 })
+      r.start('use')
+      r.player.x += 1000
+      r.frame(1000)
+      return r.sent
+    }
+    expect(walk([]).length).toBe(1)
+    expect(walk([11 * MAP_W + 21])).toEqual([])
+  })
+})

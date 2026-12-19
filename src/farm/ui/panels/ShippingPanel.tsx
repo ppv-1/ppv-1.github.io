@@ -26,7 +26,7 @@ function ShipLine({ row, showReason, onShip }: ShipLineProps) {
   const blocked = row.disabledReason !== null
   return (
     <li className="pnl-row pnl-ship-row">
-      <ItemIcon frame={`item.${row.item}`} size={32} />
+      <ItemIcon frame={`item.${row.item}`} size={32} rarity={row.rarity} />
       <span className="pnl-name">
         <span className="pnl-strong">{row.name}</span>
         <span className="tw-label">
@@ -70,7 +70,7 @@ export function ShippingPanel({ data, result, onShip, onClose }: ShippingPanelPr
       ) : (
         <ul className="pnl-list">
           {data.rows.map((row) => (
-            <ShipLine key={`${row.slot}.${row.item}`} row={row} showReason={shared === null} onShip={onShip} />
+            <ShipLine key={`${row.slot}.${row.item}.${row.rarity}`} row={row} showReason={shared === null} onShip={onShip} />
           ))}
         </ul>
       )}
@@ -84,8 +84,8 @@ export function ShippingPanel({ data, result, onShip, onClose }: ShippingPanelPr
         <>
           <ul className="pnl-list">
             {data.bin.map((line) => (
-              <li key={line.item} className="pnl-row pnl-bin-row">
-                <ItemIcon frame={`item.${line.item}`} size={16} />
+              <li key={`${line.item}.${line.rarity}`} className="pnl-row pnl-bin-row">
+                <ItemIcon frame={`item.${line.item}`} size={16} rarity={line.rarity} />
                 <span className="pnl-name">
                   {line.name} <span className="tw-label">x <span className="tw-num">{line.count}</span></span>
                 </span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addPlayer, makeState } from '../../engine/test-helpers.ts'
+import { addPlayer, makeState, setSlot } from '../../engine/test-helpers.ts'
 import { PICK_START, inventorySlots, pickReduce, stepFocus } from './inventory-pick.ts'
 
 describe('pickReduce (FU-AC-33)', () => {
@@ -26,7 +26,11 @@ describe('inventorySlots', () => {
     expect(views).toHaveLength(24)
     expect(views[1]).toMatchObject({ item: 'wateringCan', name: 'Watering can', countText: '', selected: true })
     expect(views[2]).toMatchObject({ item: 'dewbulbSeed', count: 9, countText: '9', selected: false })
-    expect(views[8]).toEqual({ slot: 8, item: null, frame: '', name: '', count: 0, countText: '', selected: false, facts: null })
+    expect(views[8]).toEqual({ slot: 8, item: null, rarity: 'common', frame: '', name: '', count: 0, countText: '', selected: false, facts: null })
+    setSlot(state, 'p1', 3, { item: 'dewbulb', count: 2, rarity: 'epic' })
+    const rare = inventorySlots(state, 'p1')[3]
+    expect(rare).toMatchObject({ rarity: 'epic', name: 'Epic Dewbulb' })
+    expect(rare?.facts).toContain('Sells for 100 gold.')
     expect(views[2]?.facts).toBe('Ripe in 3 days. Spring. Sells for 50 gold.')
     expect(views[0]?.facts).toBeNull()
     state.upgrades.wateringCan = 3

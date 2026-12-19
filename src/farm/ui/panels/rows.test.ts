@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addPlayer, clockMsAt, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
 import { BIN_TILE, COUNTER_TILE } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import { boughtText, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
+import { boughtText, boughtToast, CHANNEL_FACTS, channelRow, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
 
 // Beside the props wherever the map puts them, so a map change does not break these tests.
 const COUNTER_SIDE = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
@@ -58,6 +58,7 @@ describe('shopRows (FU-AC-34)', () => {
     expect(shopHoursText(shopFarm())).toBe('Open now, 09:00 to 18:00')
     expect(shopHoursText(shopFarm(18))).toBe('Closed. Open 09:00 to 18:00')
     expect(boughtText({ item: 'dewbulbSeed', count: 3, cost: 60 })).toBe('Bought 3 Dewbulb seeds for 60 gold.')
+    expect(boughtToast({ item: 'dewbulbSeed', count: 9, cost: 180 }, 'Ada')).toBe('Ada bought 9 Dewbulb seeds for 180 gold.')
   })
 })
 
@@ -77,14 +78,28 @@ describe('shipRows (FU-AC-34)', () => {
     state.bin = [{ item: 'dewbulb', count: 2 }, { item: 'flarecurl', count: 1 }]
     const data = shipRows(state, 'p1')
     expect(data.rows).toEqual([
-      { slot: 5, item: 'dewbulb', name: 'Dewbulb', count: 3, valueEach: 50, valueAll: 150, disabledReason: null, disabledText: null },
-      { slot: 9, item: 'sunpod', name: 'Sunpod', count: 2, valueEach: 30, valueAll: 60, disabledReason: null, disabledText: null },
+      { slot: 5, item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 3, valueEach: 50, valueAll: 150, disabledReason: null, disabledText: null },
+      { slot: 9, item: 'sunpod', rarity: 'common', name: 'Sunpod', count: 2, valueEach: 30, valueAll: 60, disabledReason: null, disabledText: null },
     ])
     expect(data.bin).toEqual([
-      { item: 'dewbulb', name: 'Dewbulb', count: 2, valueEach: 50, value: 100 },
-      { item: 'flarecurl', name: 'Flarecurl', count: 1, valueEach: 120, value: 120 },
+      { item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 2, valueEach: 50, value: 100 },
+      { item: 'flarecurl', rarity: 'common', name: 'Flarecurl', count: 1, valueEach: 120, value: 120 },
     ])
     expect(data.binTotal).toBe(220)
+  })
+
+  it('prices a rare stack and a rare bin line at their rarity and names both (almanac.md rule 15.11)', () => {
+    const state = makeState()
+    addPlayer(state, 'p1', {
+      tile: BIN_SIDE,
+      facing: 'up',
+      inventory: slotsWith({ 5: { item: 'dewbulb', count: 2, rarity: 'epic' }, 6: { item: 'dewbulb', count: 1 } }),
+    })
+    state.bin = [{ item: 'dewbulb', count: 1 }, { item: 'dewbulb', count: 3, rarity: 'mythic' }]
+    const data = shipRows(state, 'p1')
+    expect(data.rows.map((r) => [r.name, r.rarity, r.valueEach, r.valueAll])).toEqual([['Epic Dewbulb', 'epic', 100, 200], ['Dewbulb', 'common', 50, 50]])
+    expect(data.bin.map((l) => [l.name, l.valueEach, l.value])).toEqual([['Dewbulb', 50, 50], ['Mythic Dewbulb', 350, 1050]])
+    expect(data.binTotal).toBe(1100)
   })
 
   it('disables Ship away from the bin and is empty without produce', () => {
@@ -121,5 +136,14 @@ describe('cropFacts (FU-AC-57)', () => {
   it('is null for tools', () => {
     expect(cropFacts('hoe')).toBeNull()
     expect(cropFacts('wateringCan')).toBeNull()
+  })
+})
+
+describe('channelRow (almanac.md rule 9.2)', () => {
+  it('is its own row with the channel text, kept out of the seed rows', () => {
+    const state = shopFarm()
+    expect(shopRows(state, 'p1', {}).map((r) => r.item)).not.toContain('channel')
+    expect(channelRow(state, 'p1', { channel: 4 })).toMatchObject({ item: 'channel', name: 'Clay channel', price: 30, quantity: 4, total: 120, disabledReason: null, facts: CHANNEL_FACTS })
+    expect(channelRow(shopFarm(7), 'p1', {})?.disabledReason).toBe('shopClosed')
   })
 })

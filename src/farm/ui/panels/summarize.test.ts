@@ -12,6 +12,14 @@ function dayEnded(over: Partial<DayEndedEvent> = {}): DayEndedEvent {
 }
 
 describe('summarize (FU-AC-35)', () => {
+  it('names the rarity of a line, so two lines of one item stay apart (almanac.md rule 15.11)', () => {
+    const state = makeState()
+    addPlayer(state, 'p1')
+    const events: GameEvent[] = [dayEnded({ earnings: 250, breakdown: [{ item: 'dewbulb', count: 1, gold: 50 }, { item: 'dewbulb', count: 1, gold: 200, rarity: 'epic' }] })]
+    const lines = summarize(events, state, 'p1', label)?.lines
+    expect(lines?.map((l) => [l.name, l.rarity])).toEqual([['Dewbulb', 'common'], ['Epic Dewbulb', 'epic']])
+  })
+
   it('builds the breakdown, total, date label and button', () => {
     const state = makeState()
     addPlayer(state, 'p1')
@@ -21,8 +29,8 @@ describe('summarize (FU-AC-35)', () => {
     ]
     expect(summarize(events, state, 'p1', label)).toEqual({
       lines: [
-        { item: 'dewbulb', name: 'Dewbulb', count: 2, gold: 100 },
-        { item: 'brindlehusk', name: 'Brindlehusk', count: 1, gold: 70 },
+        { item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 2, gold: 100 },
+        { item: 'brindlehusk', rarity: 'common', name: 'Brindlehusk', count: 1, gold: 70 },
       ],
       total: 170,
       forced: false,
@@ -34,6 +42,9 @@ describe('summarize (FU-AC-35)', () => {
       witheredCount: 0,
       day: 3,
       orderLines: [],
+      recap: null,
+      seasonRecap: null,
+      paidBack: 0,
       buttonText: 'Start Spring 3',
     })
   })
@@ -103,7 +114,6 @@ describe('season orders of the night (AL-AC-25)', () => {
     expect(summarize([done({ ribbon: true }), ...summer], state, 'p1', label)?.orderLines).toEqual([
       { text: 'Order done: big shipping day', gold: 100 },
       { text: 'All orders done. Spring ribbon earned.', gold: null },
-      { text: 'Paid back for unfinished deliveries', gold: 250 },
     ])
     expect(summarize([done({ ribbon: true }), dayEnded({ day: 4 })], makeState(), 'p1', label)?.orderLines[1]?.text).toBe('All orders done. Spring ribbon earned.')
   })
@@ -119,6 +129,21 @@ describe('weatherNote (almanac.md rule 9.5d)', () => {
 })
 
 describe('lastDayNote (FU-AC-60)', () => {
+  it('AL-AC-25 has the day and season recaps in co-op only, as the setting allows', () => {
+    const row = (playerId: string, earned: number) => ({ playerId, name: playerId, earned, tilled: 0, planted: 0, watered: 1, harvested: 0 })
+    const idle = { playerId: 'c', name: 'c', earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 }
+    const events = [dayEnded({ season: 'summer', day: 1, paidBack: 40, tallies: [row('a', 10), row('b', 30)], seasonTallies: [row('a', 90), row('b', 30), idle] }), { type: 'seasonChanged', t: T, season: 'summer', year: 1 }] satisfies GameEvent[]
+    const full = summarize(events, makeState({ season: 'summer' }), 'a', label, true)
+    expect(full?.recap?.lines.map((l) => [l.name, l.title])).toEqual([['b', 'top'], ['a', 'lightest']])
+    expect(full?.seasonRecap?.heading).toBe('Spring recap')
+    expect(full?.seasonRecap?.recap.lines.map((l) => [l.name, l.title])).toEqual([['a', 'top'], ['b', 'lightest'], ['c', null]])
+    expect(full?.seasonRecap?.recap.lines[2]?.note).toBe('Took the season off')
+    expect(full?.paidBack).toBe(40)
+    expect(summarize(events, makeState({ season: 'summer' }), 'a', label)).toMatchObject({ recap: null, seasonRecap: null, paidBack: 40 })
+    expect(summarize(events, makeState({ season: 'summer', settings: { recap: 'off' } }), 'a', label, true)).toMatchObject({ recap: null, seasonRecap: null })
+    expect(summarize(events, makeState({ season: 'summer', settings: { recap: 'topOnly' } }), 'a', label, true)?.recap?.lines.map((l) => l.title)).toEqual(['top', null])
+  })
+
   it('is null before the last day of the season', () => {
     expect(summarize([dayEnded({ day: 6 })], makeState(), 'p1', label)?.lastDayNote).toBeNull()
   })

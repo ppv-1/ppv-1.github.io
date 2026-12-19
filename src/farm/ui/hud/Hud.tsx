@@ -48,6 +48,7 @@ const EMPTY_SLOTS = Array.from({ length: 8 }, (_, slot) => ({
   slot,
   key: String(slot + 1),
   item: null,
+  rarity: 'common' as const,
   frame: '',
   name: '',
   count: 0,

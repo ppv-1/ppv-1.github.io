@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
-import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
+import type { FarmState, GameEvent, ShopItemId } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
@@ -21,8 +21,9 @@ import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
-import { boughtText } from '../panels/rows.ts'
+import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
+import { harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
@@ -82,7 +83,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [boardResult, setBoardResult] = useState<string | null>(null)
-  const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
+  const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
   const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
 
@@ -256,14 +257,15 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [nav.overlay, dispatch])
 
-  // Events of each frame: toasts for the local player's refusals and other players' upgrades, panel result lines, the day summary.
+  // Events of each frame: toasts for the local player's refusals and other players' purchases, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
       const dayEnded = events.find((e) => e.type === 'dayEnded')
       for (const event of events) {
-        if (event.type === 'bought' && event.playerId === me) {
-          setShopResult(boughtText(event))
+        if (event.type === 'bought') {
+          if (event.playerId === me) setShopResult(boughtText(event))
+          else showToast(boughtToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
         } else if (event.type === 'upgraded') {
           if (event.playerId === me) setShopResult(upgradedText(event))
           else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
@@ -273,6 +275,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
+        } else if (event.type === 'harvested') {
+          // Rule 15.12: epic or better is news for everyone on the farm.
+          const text = harvestToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
+          if (text !== null) showToast(text, true)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
         } else if (event.type === 'delivered' && event.playerId === me) {
@@ -288,14 +294,14 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       const nextTips = tipsAfter(tipsRef.current, events, me)
       if (nextTips !== tipsRef.current) updateTips(nextTips)
       if (dayEnded !== undefined) {
-        const built = summarize(events, state, me, dateLabel)
+        const built = summarize(events, state, me, dateLabel, session.mode === 'coop')
         if (built !== null) {
           setSummary(built)
           dispatch({ type: 'open', overlay: 'summary' })
         }
       }
     },
-    [me, dispatch, showToast, updateTips],
+    [session, me, dispatch, showToast, updateTips],
   )
   const eventsRef = useRef(onEvents)
   useEffect(() => {

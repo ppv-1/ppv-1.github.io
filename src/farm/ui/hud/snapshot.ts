@@ -1,6 +1,7 @@
 // The React-facing HUD snapshot and its rate gate (specs/farm/ui.md rule 9). Pure: times are passed in.
-import { HOTBAR_SLOTS, ITEM_NAMES } from '../../engine/index.ts'
-import type { FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
+import { HOTBAR_SLOTS, rarityOf } from '../../engine/index.ts'
+import type { FarmState, ItemId, ItemStack, Rarity, RejectReason, TileXY } from '../../engine/index.ts'
+import { stackName } from '../panels/rarity-text.ts'
 import { itemFrame } from '../panels/upgrades.ts'
 import { hintFor } from './hint.ts'
 import type { ContextAction } from '../target.ts'
@@ -18,9 +19,11 @@ export interface HotbarSlotView {
   /** 0..7. */ slot: number
   /** The key label shown on the slot, "1".."8". */ key: string
   item: ItemId | null
+  /** Rarity of the stack; common for tools, seeds and an empty slot. */
+  rarity: Rarity
   /** `itemFrame`: the atlas frame at the farm's tool level, or "" when empty. */
   frame: string
-  /** `ITEM_NAMES[item]`, or "" when empty (the accessible label). */
+  /** "Epic Dewbulb" or the plain item name, or "" when empty (the accessible label). */
   name: string
   count: number
   /** The count as text when above 1, else "" (rule 9: tools and single items show no number). */
@@ -45,13 +48,17 @@ export interface HudSnapshot {
   /** Show "Not saved: storage is full or blocked". */ saveFailed: boolean
 }
 
-function slotView(slot: number, item: ItemId | null, count: number, selected: boolean, upgrades: FarmState['upgrades']): HotbarSlotView {
+function slotView(slot: number, stack: ItemStack | null, selected: boolean, upgrades: FarmState['upgrades']): HotbarSlotView {
+  const item = stack?.item ?? null
+  const rarity = stack === null ? 'common' : rarityOf(stack)
+  const count = stack?.count ?? 0
   return {
     slot,
     key: String(slot + 1),
     item,
+    rarity,
     frame: item === null ? '' : itemFrame(item, upgrades),
-    name: item === null ? '' : ITEM_NAMES[item],
+    name: item === null ? '' : stackName(item, rarity),
     count,
     countText: count > 1 ? String(count) : '',
     selected,
@@ -70,7 +77,7 @@ export function hudSnapshot(
   const hotbar: HotbarSlotView[] = []
   for (let i = 0; i < HOTBAR_SLOTS; i++) {
     const stack = player?.inventory[i] ?? null
-    hotbar.push(slotView(i, stack?.item ?? null, stack?.count ?? 0, player !== undefined && player.selectedSlot === i, state.upgrades))
+    hotbar.push(slotView(i, stack, player !== undefined && player.selectedSlot === i, state.upgrades))
   }
   const energy = player?.energy ?? 0
   const maxEnergy = state.settings.energy
@@ -90,7 +97,7 @@ export function hudSnapshot(
 }
 
 function sameSlot(a: HotbarSlotView, b: HotbarSlotView): boolean {
-  return a.slot === b.slot && a.item === b.item && a.frame === b.frame && a.count === b.count && a.selected === b.selected
+  return a.slot === b.slot && a.item === b.item && a.rarity === b.rarity && a.frame === b.frame && a.count === b.count && a.selected === b.selected
 }
 
 /** True when the two snapshots would render the same HUD. */

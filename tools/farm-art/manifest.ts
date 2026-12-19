@@ -64,7 +64,7 @@ export const MANIFEST: readonly ManifestEntry[] = [
   e('board', T, 2 * T, 1, 'b'),
   e('soil.tilled.dry', T, T, 1, 'b'),
   e('soil.tilled.wet', T, T, 1, 'b'),
-  ...['dry', 'wet'].flatMap((s) => CHANNEL_PARTS.map((p) => e(`channel.${s}.${p}`, T, T, 1, 'b'))),
+  ...['dry', 'wet', 'frozen'].flatMap((s) => CHANNEL_PARTS.map((p) => e(`channel.${s}.${p}`, T, T, 1, 'b'))),
   e('channel.grate', T, T, 1, 'b'),
   ...CROPS.flatMap((c) => Array.from({ length: CROP_STAGES }, (_, s) => e(`crop.${c}.${s}`, T, T, 1, 'b'))),
   e('crop.withered', T, T, 1, 'b'),

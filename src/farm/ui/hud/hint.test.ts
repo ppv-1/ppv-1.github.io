@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { plotAt } from '../../engine/index.ts'
+import { plotAt, tileIndex } from '../../engine/index.ts'
 import type { FarmState, RejectReason } from '../../engine/index.ts'
-import { addPlayer, clockMsAt, makeState, setCrop, setEnergy, setPlot, setSelectedSlot } from '../../engine/test-helpers.ts'
+import { addPlayer, clockMsAt, makeState, setCrop, setEnergy, setPlot, setSelectedSlot, setSlot } from '../../engine/test-helpers.ts'
 import { hintFor } from './hint.ts'
 
 function farm() {
@@ -124,5 +124,17 @@ describe('hintFor planted tiles (FU-AC-58)', () => {
         for (const crop of [{ days: 0 }, { days: 2 }, { days: 1, withered: true }]) expect(planted(crop, watered, slot).length).toBeLessThanOrEqual(60)
       }
     }
+  })
+})
+
+describe('hintFor with channels (almanac.md rule 5)', () => {
+  it('names the verbs lay and lift, not plant and till', () => {
+    const state = farm()
+    setSlot(state, 'p1', 2, { item: 'channel', count: 5 })
+    setSelectedSlot(state, 'p1', 2)
+    expect(hintFor(state, 'p1', SOIL, 'none', MESSAGES)).toBe('Space: Lay channel')
+    state.channels = [tileIndex(SOIL.x, SOIL.y)]
+    setSelectedSlot(state, 'p1', 0)
+    expect(hintFor(state, 'p1', SOIL, 'none', MESSAGES)).toBe('Space: Lift channel')
   })
 })

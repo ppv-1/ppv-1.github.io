@@ -2,6 +2,8 @@
 // the farm's settings and every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
 import {
   BRIGHT_BONUS_PERCENT,
+  CHANNEL_PRICE,
+  ENERGY_CHANNEL,
   CROPS,
   DAY_LENGTH_MINUTES,
   DAY_START_MINUTE,
@@ -18,16 +20,20 @@ import {
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
+  SLUICE_REACH,
   STORM_GROWTH_DAYS,
   UPGRADE_PRICES,
 } from '../../engine/index.ts'
 import type { CropId, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
+import { rarityTable } from './rarity-text.ts'
 import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
 
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
 const INTERACT_KEY = keyLabel(DEFAULT_BINDINGS.interact[0] ?? '')
+const LOOK_KEY = keyLabel(DEFAULT_BINDINGS.ping[0] ?? '')
+const CHEER_KEY = keyLabel(DEFAULT_BINDINGS.cheer[0] ?? '')
 const BAG_KEY = keyLabel(DEFAULT_BINDINGS.inventory[0] ?? '')
 
 export interface GuideSection {
@@ -58,14 +64,48 @@ function weatherSection({ weather }: WorldSettings): GuideSection[] {
         'Rain, or snow in winter: every plot is watered in the morning, and ground you till that day starts watered.',
         `Storm: the same as rain, and watered crops grow ${STORM_GROWTH_DAYS} days that night instead of 1.`,
         `Bright: each harvest has a ${BRIGHT_BONUS_PERCENT} % chance of one extra item instead of ${HARVEST_BONUS_PERCENT} %.`,
-        ...(weather === 'full' ? [`Frost: the ${can} works as usual.`] : []),
+        ...(weather === 'full' ? [`Frost: channels are frozen that day and water nothing. The ${can} works as usual.`] : []),
       ],
       steps: [],
     },
   ]
 }
 
-export function guideSections(settings: WorldSettings): GuideSection[] {
+/** Almanac.md rules 15.11 to 15.13. Odds are never hidden; the whole section goes with the setting `off`. */
+function raritySection(settings: WorldSettings): GuideSection[] {
+  if (rarityTable(settings) === null) return []
+  return [
+    {
+      title: 'Rare crops',
+      text: [
+        'When a crop ripens in the night, it rolls a rarity. The next morning a marker at the lower left of the crop shows it. The pips and the word give the rarity, and the colour only helps: rare has 1 pip, epic 2, legendary 3 and mythic 4.',
+        'A rarer crop gives more items from one harvest, and each item sells for more. A crop that regrows rolls again each time it ripens.',
+        'Stacks of different rarity stay apart. An order takes any rarity: the bin pays the difference to the common price at once, so no rare item is wasted.',
+        `This table holds the chances of this farm.${settings.rarity === 'lucky' ? ' The farm is set to Lucky, so every rare chance is doubled.' : ''}`,
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Almanac.md rules 7 and 9.5: pings, and the recap as far as this farm shows it. */
+function coopSection({ recap }: WorldSettings): GuideSection {
+  return {
+    title: 'Playing together',
+    text: [
+      `Point out a tile to the others with ${LOOK_KEY}: the tile under the pointer, or the one you face. Cheer with ${CHEER_KEY}. For a tile out of view the mark stands at the edge, with an arrow.`,
+      ...(recap === 'off'
+        ? []
+        : [
+            `Each morning the summary shows what everyone earned and did best. Earned is the value of what you shipped or delivered yourself. The top earner wears a pennant for the day${recap === 'full' ? ', and the lightest purse gets a mention too' : ''}.`,
+            'The last day of a season adds a recap of the whole season.',
+          ]),
+    ],
+    steps: [],
+  }
+}
+
+export function guideSections(settings: WorldSettings, coop = false): GuideSection[] {
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -123,10 +163,22 @@ export function guideSections(settings: WorldSettings): GuideSection[] {
       title: 'Upgrades',
       text: [
         `The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
-        ...TOOL_LINES.map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${UPGRADE_PRICES[line][0]} gold. Level 3 is ${effectText(line, 3)}, for ${UPGRADE_PRICES[line][1]} gold.`),
+        ...TOOL_LINES.filter((line) => line !== 'sluice').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${UPGRADE_PRICES[line][0]} gold. Level 3 is ${effectText(line, 3)}, for ${UPGRADE_PRICES[line][1]} gold.`),
       ],
       steps: [],
     },
+    {
+      title: 'Water channels',
+      text: [
+        `The shop sells clay channels for ${CHANNEL_PRICE} gold. Select one and press ${USE_KEY} on bare ground, tilled soil or the path to lay it, for ${ENERGY_CHANNEL} energy. Lift it with the ${ITEM_NAMES.hoe}: it goes back to your bag.`,
+        `A channel beside the pond is fed, and so is each channel joined to a fed one, up to ${SLUICE_REACH[0]} tiles from the pond. A fed channel shows blue water, a dry one shows cracked clay. Every morning, each plot in the 8 tiles around a fed channel is watered.`,
+        `A new channel waters nothing the day you lay it, but you can see at once whether it is fed. The sluice upgrade lengthens the run: ${SLUICE_REACH[1]} tiles for ${UPGRADE_PRICES.sluice[0]} gold, then ${SLUICE_REACH[2]} for ${UPGRADE_PRICES.sluice[1]}.`,
+        'Channels never block your way and stay through every season. Holding the key while you walk never lifts a channel: press it again.',
+      ],
+      steps: [],
+    },
+    ...raritySection(settings),
+    ...(coop ? [coopSection(settings)] : []),
     { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
   ]
 }

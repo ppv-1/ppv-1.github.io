@@ -6,8 +6,18 @@ const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.
 const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the nine sections in order, Crops last', () => {
-    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Crops'])
+  it('has the eleven sections in order, Crops last', () => {
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels', 'Rare crops', 'Crops'])
+  })
+
+  it('explains channels with the constants, the frost and the held key', () => {
+    const text = section('Water channels')?.text.join(' ') ?? ''
+    expect(text).toContain('30 gold')
+    expect(text).toContain('for 2 energy')
+    expect(text).toContain('up to 12 tiles')
+    expect(text).toContain('28 tiles for 800 gold, then 52 for 2500')
+    expect(text).toContain('never lifts a channel')
+    expect(section('Weather')?.text.join(' ')).toContain('channels are frozen that day and water nothing')
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -25,6 +35,16 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
+  })
+
+  it('shows the rare crop odds of the farm, and no rarity text when the farm has none (almanac.md rule 15.13)', () => {
+    const titles = (rarity: 'off' | 'normal' | 'lucky') => guideSections({ ...DEFAULT_SETTINGS, rarity }).map((s) => s.title)
+    expect(titles('normal')).toContain('Rare crops')
+    expect(titles('lucky')).toContain('Rare crops')
+    expect(titles('off')).not.toContain('Rare crops')
+    const lucky = guideSections({ ...DEFAULT_SETTINGS, rarity: 'lucky' }).find((s) => s.title === 'Rare crops')?.text.join(' ')
+    expect(lucky).toContain('Lucky')
+    expect(section('Rare crops')?.text.join(' ')).not.toContain('Lucky')
   })
 
   it("takes day length, season length and energy from the farm's settings", () => {
@@ -51,6 +71,19 @@ describe('guide (FU-AC-56)', () => {
     expect(weather('full')).toContain('Frost')
     expect(weather('gentle')).not.toContain('Frost')
     expect(weather('off')).toBeUndefined()
+  })
+
+  it('explains pings and the recap in co-op, as the farm shows them', () => {
+    const coop = (recap: 'off' | 'topOnly' | 'full') => guideSections({ ...DEFAULT_SETTINGS, recap }, true).find((s) => s.title === 'Playing together')?.text.join(' ') ?? ''
+    expect(guideSections(DEFAULT_SETTINGS, true).map((s) => s.title).slice(-2)).toEqual(['Playing together', 'Crops'])
+    expect(coop('full')).toContain('with F')
+    expect(coop('full')).toContain('Cheer with C')
+    expect(coop('full')).toContain('lightest purse')
+    expect(coop('topOnly')).toContain('pennant')
+    expect(coop('topOnly')).not.toContain('lightest')
+    expect(coop('off')).toContain('with F')
+    expect(coop('off')).not.toMatch(/recap|pennant|earned/i)
+    expect(coop('full')).not.toMatch(/[!\u2014]/)
   })
 
   it('has one crop row per shop crop, in order', () => {

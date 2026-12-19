@@ -152,6 +152,27 @@
   padding: 4px 0;
 }
 
+.pnl-recap-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.pnl-recap-who {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.pnl-recap-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
 .pnl-name {
   display: flex;
   flex-direction: column;
@@ -214,6 +235,20 @@
   justify-content: space-between;
   font-size: 20px;
   font-weight: 700;
+}
+
+/* The recaps can make the summary scroll; its button stays in view. */
+.pnl-summary .pnl-actions {
+  position: sticky;
+  bottom: calc(-1 * var(--tw-pad-sheet));
+  padding: 12px 0;
+  border-top: 2px solid var(--tw-ink);
+  background: var(--tw-paper);
+}
+
+.pnl-paid-back {
+  gap: 12px;
+  font-size: 16px;
 }
 
 /* Quantity stepper */
