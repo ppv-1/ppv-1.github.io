@@ -83,10 +83,6 @@ describe('createSnapshotGate (FU-AC-32)', () => {
     expect(gate.offer(s2, 1600)).toBeNull() // changed, but only 50 ms later
     expect(gate.offer(s2, 1649)).toBeNull()
     expect(gate.offer(s2, 1650)).toBe(s2)
-    expect(gate.last()).toBe(s2)
-    gate.reset()
-    expect(gate.last()).toBeNull()
-    expect(gate.offer(s2, 1651)).toBe(s2)
   })
 
   it('keeps publishes at or under 10 per second for a value changing every frame', () => {

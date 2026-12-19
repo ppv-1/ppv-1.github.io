@@ -9,10 +9,7 @@ import { ItemIcon } from './ItemIcon.tsx'
 import { Sheet } from './Sheet.tsx'
 
 export interface InventoryPanelProps {
-  /**
-   * `inventorySlots(state, me, PICK_START)`: the panel keeps its own pick state (`pickReduce`) and ignores the
-   * `picked` field of these views.
-   */
+  /** `inventorySlots(state, me)`; the panel keeps its own pick state (`pickReduce`). */
   slots: readonly InventorySlotView[]
   /** A pick then a second slot: the caller sends `moveItem { from, to }`. */ onMove(from: number, to: number): void
   onClose(): void

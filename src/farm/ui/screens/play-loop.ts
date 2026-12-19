@@ -30,9 +30,7 @@ export function clockText(state: FarmState): string {
 export interface LoopFrameInfo {
   state: FarmState
   events: readonly GameEvent[]
-  target: TileXY | null
   camera: CameraView
-  nowMs: number
 }
 
 export interface PlayLoopOptions {
@@ -115,7 +113,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     probe.camera = camera
     probe.target = target
 
-    options.onFrame({ state, events, target, camera, nowMs })
+    options.onFrame({ state, events, camera })
   }
 
   function tick(): void {

@@ -113,10 +113,6 @@ export interface SnapshotGate {
    * otherwise null. A change held back by the interval is published by a later offer.
    */
   offer(snapshot: HudSnapshot, nowMs: number): HudSnapshot | null
-  /** The last published snapshot, or null. */
-  last(): HudSnapshot | null
-  /** Forget the last publish (new session). */
-  reset(): void
 }
 
 export function createSnapshotGate(minIntervalMs: number): SnapshotGate {
@@ -128,11 +124,6 @@ export function createSnapshotGate(minIntervalMs: number): SnapshotGate {
       published = snapshot
       publishedAt = nowMs
       return snapshot
-    },
-    last: () => published,
-    reset() {
-      published = null
-      publishedAt = 0
     },
   }
 }
