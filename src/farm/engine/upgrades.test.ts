@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { COUNTER_TILE } from './map.ts'
+import { addPlayer, clockMsAt, makeState, playerOf, setGold } from './test-helpers.ts'
+import type { FarmState, GameEvent, UpgradeIntent, UpgradeLine } from './types.ts'
+import { applyUpgrade, checkUpgrade, upgradePrice } from './upgrades.ts'
+
+const AT_COUNTER = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
+
+function upgrade(line: UpgradeLine, playerId = 'p1'): UpgradeIntent {
+  return { type: 'upgrade', t: 0, playerId, line }
+}
+
+function shopState(gold: number): FarmState {
+  const state = makeState({ clockMs: clockMsAt(9, 0), time: 500, gold })
+  addPlayer(state, 'p1', { tile: AT_COUNTER })
+  return state
+}
+
+describe('upgrades (almanac.md rule 4.2)', () => {
+  it('AL-AC-13 each line goes 1, 2, 3 at its prices; all eight cost 10500', () => {
+    const state = shopState(10500)
+    const costs: Record<UpgradeLine, [number, number]> = {
+      hoe: [300, 1500],
+      wateringCan: [500, 2500],
+      basket: [400, 2000],
+      sluice: [800, 2500],
+    }
+    for (const line of Object.keys(costs) as UpgradeLine[]) {
+      for (const [i, cost] of costs[line].entries()) {
+        const before = state.gold
+        const events: GameEvent[] = []
+        expect(checkUpgrade(state, upgrade(line))).toBeNull()
+        applyUpgrade(state, upgrade(line), events)
+        expect(state.upgrades[line]).toBe(i + 2)
+        expect(state.gold).toBe(before - cost)
+        expect(events).toEqual([{ type: 'upgraded', t: 500, playerId: 'p1', line, level: i + 2, cost }])
+      }
+      expect(upgradePrice(state, line)).toBeNull()
+      expect(checkUpgrade(state, upgrade(line))).toBe('maxLevel')
+    }
+    expect(state.gold).toBe(0)
+  })
+
+  it('AL-AC-13 refusals in order: each fix uncovers the next reason', () => {
+    const state = makeState({ clockMs: clockMsAt(18, 0), gold: 0 })
+    state.upgrades.hoe = 3
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('unknownPlayer')
+    addPlayer(state, 'p1', { asleep: true })
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('asleep')
+    playerOf(state, 'p1').asleep = false
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('notAtShop')
+    addPlayer(state, 'p1', { tile: AT_COUNTER })
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('shopClosed')
+    state.clockMs = clockMsAt(17, 59)
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('maxLevel')
+    state.upgrades.hoe = 2
+    setGold(state, 1499)
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('notEnoughGold')
+    setGold(state, 1500)
+    expect(checkUpgrade(state, upgrade('hoe'))).toBeNull()
+  })
+})

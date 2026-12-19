@@ -111,7 +111,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
    - a. The **target itself must be valid**, as today, and in reach. If it is not, the action is refused with today's reasons.
    - b. A side tile is skipped without a message when it is off the map or the same action would not be valid there. Side tiles need no reach.
    - c. Seeds, and laying or lifting a channel, always act on the target only. A side tile with a channel is never touched by the hoe.
-4. **Energy.** `cost(n) = min(n * base, the level's maximum)` for `n` tiles. If the player cannot pay for the whole swath, tiles are dropped from the end of the list until they can. `noEnergy` only when one tile is too much. So an upgrade never costs more than the old tool for the same tiles.
+4. **Energy.** `cost(n)` for `n` tiles is the lowest `min(n * base, the level's maximum)` among the levels the farm owns (its own and every lower one) whose width is at least `n`. So 3 tiles cost the same at level 3 as at level 2. If the player cannot pay for the whole swath, tiles are dropped from the end of the list until they can. `noEnergy` only when one tile is too much. So an upgrade never costs more than the old tool for the same tiles.
 5. **Wide harvest.** Tiles are taken in swath order, with one bonus draw per tile harvested. A side tile whose produce does not fit in the bag is skipped, makes no draw, and is not paid for. `inventoryFull` only when the target does not fit.
 6. One event per tile changed, with today's event types.
 
@@ -456,7 +456,7 @@ Engine:
 - AL-AC-8 [unit] `harvest` counts bonus items; `bigDay` keeps the best night and completes on the season's last night; five done orders give one ribbon.
 - AL-AC-9 [unit] At season end, 3 of 7 dewbulbs delivered pays back 150; a done order pays nothing more; the new board has `size` = players present.
 - AL-AC-10 [unit] Swath order and width for every level and facing; map edges, paths and channels are skipped; an invalid target refuses the whole action.
-- AL-AC-11 [unit] Energy: level 2 can on 1, 2 and 3 dry plots costs 2, 4 and 4; with 2 energy left it waters only the target. For every line, level and n, the cost is never above level 1's.
+- AL-AC-11 [unit] Energy: level 2 can on 1, 2 and 3 dry plots costs 2, 4 and 4; with 2 energy left it waters only the target. For every line, level and n, the cost is never above `n` single actions or the cost at any lower level that reaches n tiles.
 - AL-AC-12 [unit] A wide harvest with room for one item takes the target only, draws once and costs 1.
 - AL-AC-13 [unit] `upgrade`: level and gold change, each refusal in order, level 3 gives `maxLevel`.
 - AL-AC-14 [unit] Channels: laying on soil, tilled soil and path; refused on a spawn tile, a crop and a channel; lifting returns the item; a run of 13 at sluice level 1 feeds exactly 12; cutting a run dries what is behind it; a loop ends.

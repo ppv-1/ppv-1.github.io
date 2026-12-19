@@ -45,7 +45,7 @@ Each constant is exported by the one module that uses it (named below), so no gr
 | `MIN_VIEW_TILES_W`, `MIN_VIEW_TILES_H` | 24, 14 | `ui/camera.ts` | tiles always visible at the chosen zoom |
 | `MAX_ZOOM` | 4 | `ui/camera.ts` | |
 | `LOW_ENERGY` | 20 | `ui/hud/snapshot.ts` | energy at or under this is the low state |
-| `EFFECT_MS`, `MAX_EFFECTS` | 400, 16 | `render/effects.ts` | life of a tile effect; pooled effect records |
+| `EFFECT_MS`, `MAX_EFFECTS` | 400, 40 | `render/effects.ts` | life of a tile effect; pooled effect records |
 | `WALK_FRAME_MS`, `USE_FRAME_MS` | 120, [90, 120, 150] | `render/effects.ts` | art.md manifest timings |
 | `NIGHT_START_MINUTE`, `NIGHT_FULL_MINUTE`, `NIGHT_REDUCED_MINUTE` | 1080, 1559, 1200 | `render/night.ts` | rule 5.6 |
 
@@ -226,7 +226,7 @@ export function compareSorted(a: SortKey, b: SortKey): number
 9. **Held action** (`src/farm/ui/input/repeater.ts`, pure, built like the walker: `createRepeater(send)` with `start(action, nowMs, state, playerId, hovered)`, `frame(nowMs, state, playerId, hovered)`, `end()`). Holding Space or E keeps acting on each new tile, so a row can be tilled, planted, watered or harvested by walking with the key held.
    - a. The first press is unchanged: `use` and `interact` go through `resolveCommand` as in rules 7.6 and 7.7, with their toast on a refusal. When that press starts a hold (rule 7.2a), the play screen then calls `start`, which records the pair of the press (rule 7.9c) as fired and its time as the last send, whether or not the engine will accept it. `actionUp` calls `end`.
    - b. Once per frame, while a hold is active and the local player is present and awake, `frame` computes the target with `chooseTarget(state, playerId, hovered)` and sends at most one action: for `use`, `useItem { tx, ty }` only when `canUseItem(state, playerId, tx, ty)` is null; for `interact`, `harvest { tx, ty }` only when `validateIntent` of that `harvest` at `state.time` is null.
-   - c. A send needs all of: at least `ACTION_REPEAT_MIN_MS` since the last send of this hold; a target; and a pair not yet fired in this hold. The pair is (target tile, selected slot) for `use` and the target tile alone for `interact` (the slot does not change a harvest). A pair that fails the check of rule 7.9b is not recorded, so it can still fire later in the hold if the state changes; a pair that was sent is never sent again in the same hold, even when the state has not caught up with it yet (co-op).
+   - c. A send needs all of: at least `ACTION_REPEAT_MIN_MS` since the last send of this hold; a target; and a pair not yet fired in this hold. The pair is (target tile, selected slot) for `use` and the target tile alone for `interact` (the slot does not change a harvest). A wide tool records a pair for every tile the sent action works on. A pair that fails the check of rule 7.9b is not recorded, so it can still fire later in the hold if the state changes; a pair that was sent is never sent again in the same hold, even when the state has not caught up with it yet (co-op).
    - d. A refused repeat sends nothing, so it shows no toast. A held `interact` repeats only `harvest`: it never opens the shop, shipping or sleep prompt and never sends `wake`. A held `use` never opens anything. Held mouse buttons do not repeat (rule 7.8).
 
 ### 8. Screens and overlays (`src/farm/ui/nav.ts`, pure)

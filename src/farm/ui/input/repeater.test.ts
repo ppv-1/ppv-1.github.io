@@ -122,6 +122,22 @@ describe('repeater refusals and pairs (FU-AC-52)', () => {
     expect(r.sent.map((s) => s.action)).toEqual([{ type: 'useItem', tx: 20, ty: 11 }])
   })
 
+  it('a wide tool fires its side tiles too, at the press and later, also over ripe crops on a stale state', () => {
+    const state = makeState()
+    state.upgrades.wateringCan = 2
+    const r = rig(state, 'down', { x: 10, y: 10 }, { selectedSlot: 1 })
+    for (const x of [9, 10, 11]) setCrop(state, x, 11, { kind: 'dewbulb', days: 3 })
+    for (const y of [9, 10, 11]) setPlot(state, 11, y)
+    r.repeater.start('use', 0, state, 'p', { x: 10, y: 11 })
+    r.repeater.frame(200, state, 'p', { x: 11, y: 11 })
+    r.repeater.frame(400, state, 'p', { x: 9, y: 11 })
+    expect(r.sent).toEqual([])
+    r.player.facing = 'right'
+    r.repeater.frame(600, state, 'p', { x: 11, y: 10 })
+    r.repeater.frame(800, state, 'p', { x: 11, y: 9 })
+    expect(r.sent.map((s) => s.action)).toEqual([{ type: 'useItem', tx: 11, ty: 10 }])
+  })
+
   it('a pair that failed the check can still fire later in the hold, and a new hold forgets fired pairs', () => {
     const state = makeState()
     const r = rig(state, 'down', { x: 20, y: 10 })
@@ -152,6 +168,21 @@ describe('held interact (FU-AC-53)', () => {
     r.frame(200)
     r.frame(400)
     expect(r.sent.map((s) => s.action)).toEqual([{ type: 'harvest', tx: 21, ty: 10 }])
+  })
+
+  it('a wide harvest fires its side tiles; an interact that harvests nothing fires the target only', () => {
+    const state = makeState()
+    state.upgrades.basket = 2
+    state.upgrades.hoe = 2
+    const r = rig(state, 'down', { x: 10, y: 10 })
+    r.repeater.start('interact', 0, state, 'p', { x: 10, y: 11 }) // bare soil: the hoe's tiles do not count
+    for (const x of [9, 10, 11]) setCrop(state, x, 11, { kind: 'dewbulb', days: 3 })
+    r.repeater.frame(200, state, 'p', { x: 11, y: 11 })
+    r.repeater.frame(400, state, 'p', { x: 10, y: 11 })
+    expect(r.sent.map((s) => s.action)).toEqual([{ type: 'harvest', tx: 11, ty: 11 }])
+    r.repeater.start('interact', 1000, state, 'p', { x: 10, y: 11 })
+    r.repeater.frame(1200, state, 'p', { x: 9, y: 11 })
+    expect(r.sent).toHaveLength(1)
   })
 
   it('sends nothing at the door, and nothing while asleep', () => {

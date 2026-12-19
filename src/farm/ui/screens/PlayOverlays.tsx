@@ -19,10 +19,12 @@ import {
   ShopPanel,
   SleepPrompt,
   SummaryPanel,
+  UpgradesSection,
 } from '../panels/index.ts'
 import { inventorySlots } from '../panels/inventory-pick.ts'
 import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
 import type { DaySummary } from '../panels/summarize.ts'
+import { upgradeRows } from '../panels/upgrades.ts'
 
 /** Panels showing live farm data re-read the state this often while open, real ms. */
 const PANEL_REFRESH_MS = 250
@@ -45,7 +47,7 @@ export interface PlayOverlaysProps {
   tips: TipsMemory
   onTips(next: TipsMemory): void
   onQuantity(item: SeedId, quantity: number): void
-  /** A buy or ship was sent: the old result line is cleared. */
+  /** A buy, upgrade or ship was sent: the old result line is cleared. */
   onShopAction(): void
   onQuit(): void
   onSummaryClosed(): void
@@ -91,7 +93,15 @@ export function PlayOverlays(props: PlayOverlaysProps) {
             session.send({ type: 'buy', item, count })
           }}
           onClose={close}
-        />
+        >
+          <UpgradesSection
+            rows={upgradeRows(state, me)}
+            onUpgrade={(line) => {
+              props.onShopAction()
+              session.send({ type: 'upgrade', line })
+            }}
+          />
+        </ShopPanel>
       )
     case 'shipping':
       return (

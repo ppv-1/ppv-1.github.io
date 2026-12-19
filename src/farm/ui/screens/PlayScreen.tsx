@@ -20,6 +20,7 @@ import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import { boughtText } from '../panels/rows.ts'
+import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
@@ -75,6 +76,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<HudSnapshot | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [toastNews, setToastNews] = useState(false)
   const [summary, setSummary] = useState<DaySummary | null>(null)
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
@@ -111,9 +113,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     saveFailedRef.current = saveFailed
   })
 
-  const showToast = useCallback((text: string) => {
+  const showToast = useCallback((text: string, news = false) => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
     setToast(text)
+    setToastNews(news)
     toastTimer.current = window.setTimeout(() => {
       toastTimer.current = null
       setToast(null)
@@ -246,16 +249,19 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [nav.overlay, dispatch])
 
-  // Events of each frame: toasts for the local player's refusals, panel result lines, the day summary.
+  // Events of each frame: toasts for the local player's refusals and other players' upgrades, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
       for (const event of events) {
         if (event.type === 'bought' && event.playerId === me) {
           setShopResult(boughtText(event))
+        } else if (event.type === 'upgraded') {
+          if (event.playerId === me) setShopResult(upgradedText(event))
+          else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
         } else if (event.type === 'rejected' && event.playerId === me) {
           const text = REJECT_MESSAGES[event.reason]
-          if (event.intent === 'buy' && overlay === 'shop') setShopResult(text)
+          if ((event.intent === 'buy' || event.intent === 'upgrade') && overlay === 'shop') setShopResult(text)
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else showToast(text)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
@@ -386,6 +392,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
             snapshot={snapshot}
             clock={clock}
             toast={toast}
+            toastNews={toastNews}
             onSelectSlot={onSelectSlot}
             room={room}
             cloud={status === null ? soloCloud : (status.cloud ?? null)}

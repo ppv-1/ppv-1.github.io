@@ -453,6 +453,14 @@ describe('weather in actions (AL-AC-2, 3, 4)', () => {
     }
   })
 
+  it('AL-AC-3 a wide hoe in rain waters every tile it tills', () => {
+    const state = makeState({ seed: 1, day: 3 })
+    state.upgrades.hoe = 2
+    addPlayer(state, 'p1', { tile: HOME, selectedSlot: HOE_SLOT, facing: 'right' })
+    doUse(state, use(11, 10))
+    expect([9, 10, 11].map((y) => state.plots[key(11, y)]?.watered)).toEqual([true, true, true])
+  })
+
   it('AL-AC-4 a draw of 29 gives a bonus on a bright day and none on a clear one; 30 gives none on both', () => {
     expect(bonusAt({ season: 'summer', day: 2 }, 159)).toBe(true)
     expect(bonusAt({ season: 'spring', day: 1 }, 159)).toBe(false)

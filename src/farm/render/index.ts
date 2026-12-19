@@ -34,9 +34,11 @@ export interface RenderFrame {
   state: Readonly<FarmState>
   camera: Camera
   localPlayerId: string
-  /** Drawn with highlight.reach. */
+  /** Where the local player aims; a refused action is marked there. */
   target: TileXY | null
-  /** Drawn with highlight.far when not equal to target. */
+  /** Drawn with highlight.reach: every tile one action would change (almanac.md rule 9.4). */
+  reach: readonly TileXY[]
+  /** Drawn with highlight.far when not in `reach`. */
   hovered: TileXY | null
   /** Real now. */
   nowMs: number
@@ -138,7 +140,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         water.update(state.season, nowMs, reduced)
         field.update(state)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
-        highlights.update(frame.target, frame.hovered)
+        highlights.update(frame.reach, frame.hovered)
         actors.update(state, camera, nowMs, fx)
         effectSprites.update(fx, nowMs, reduced)
         weather.update(state, nowMs, reduced, camera)

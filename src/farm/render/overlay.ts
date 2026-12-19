@@ -1,6 +1,6 @@
 // The layers weather, highlight, effects and night (ui.md rule 5.4).
 import { Container, Sprite, Texture } from 'pixi.js'
-import { weatherToday } from '../engine/index.ts'
+import { SWATH_WIDTH, weatherToday } from '../engine/index.ts'
 import type { FarmState, TileXY, Weather } from '../engine/index.ts'
 import { MAX_EFFECTS, effectProgress } from './effects.ts'
 import type { Effects } from './effects.ts'
@@ -16,21 +16,25 @@ export const HARVEST_RISE_PX = 8
 
 export interface Highlights {
   readonly container: Container
-  update(target: TileXY | null, hovered: TileXY | null): void
+  /** `reach`: the tiles one action would change. `hovered` draws the far marker when it is not one of them. */
+  update(reach: readonly TileXY[], hovered: TileXY | null): void
 }
 
 export function createHighlights(tables: Tables): Highlights {
   const container = new Container()
-  const reach = makeSprite(container, tables.reach)
+  const reach = Array.from({ length: Math.max(...SWATH_WIDTH) }, () => makeSprite(container, tables.reach))
   const far = makeSprite(container, tables.far)
-  reach.visible = false
+  for (const s of reach) s.visible = false
   far.visible = false
   return {
     container,
-    update(target, hovered) {
-      reach.visible = target !== null
-      if (target) reach.position.set(tileFootX(target.x), tileFootY(target.y))
-      const farShown = hovered !== null && !(target && hovered.x === target.x && hovered.y === target.y)
+    update(tiles, hovered) {
+      reach.forEach((s, i) => {
+        const tile = tiles[i]
+        s.visible = tile !== undefined
+        if (tile) s.position.set(tileFootX(tile.x), tileFootY(tile.y))
+      })
+      const farShown = hovered !== null && !tiles.some((t) => t.x === hovered.x && t.y === hovered.y)
       far.visible = farShown
       if (farShown && hovered) far.position.set(tileFootX(hovered.x), tileFootY(hovered.y))
     },
