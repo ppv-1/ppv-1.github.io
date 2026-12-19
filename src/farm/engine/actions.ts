@@ -8,6 +8,7 @@ import {
   ENERGY_HOE,
   ENERGY_PLANT,
   ENERGY_WATER,
+  BRIGHT_BONUS_PERCENT,
   HARVEST_BONUS_PERCENT,
   HARVEST_YIELD,
 } from './constants.ts'
@@ -15,6 +16,7 @@ import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
 import { nextInt } from './rng.ts'
+import { weatherToday } from './weather.ts'
 import type { FarmState, GameEvent, HarvestIntent, ItemId, RejectReason, UseItemIntent } from './types.ts'
 
 /** Percent scale of the harvest bonus draw (rule 8: `nextInt(100)`). */
@@ -84,7 +86,8 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
   const plot = plotAt(state, tx, ty)
   if (stack.item === 'hoe') {
     if (plot === null) {
-      state.plots[String(tileIndex(tx, ty))] = { watered: false, crop: null }
+      const weather = weatherToday(state)
+      state.plots[String(tileIndex(tx, ty))] = { watered: weather === 'rain' || weather === 'storm', crop: null }
       events.push({ type: 'tilled', t, playerId, tx, ty })
     } else if (plot.crop !== null) {
       const crop = plot.crop.kind
@@ -136,7 +139,7 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   const plot = plotAt(state, tx, ty)
   if (plot === null || plot.crop === null) return
   const kind = plot.crop.kind
-  let bonus = nextInt(state, PERCENT) < HARVEST_BONUS_PERCENT
+  let bonus = nextInt(state, PERCENT) < (weatherToday(state) === 'bright' ? BRIGHT_BONUS_PERCENT : HARVEST_BONUS_PERCENT)
   addItems(player.inventory, kind, HARVEST_YIELD)
   let count = HARVEST_YIELD
   if (bonus) {

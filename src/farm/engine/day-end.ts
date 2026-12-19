@@ -3,10 +3,11 @@
 // map (DOOR_TILE, spawnCentre), clock (nextDate), crops (cropDef, growsIn, sellPrice). check<X>/apply<X> contract: see
 // the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
-import { MAX_GOLD, TICK_MS } from './constants.ts'
+import { MAX_GOLD, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
+import { weatherToday } from './weather.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
 
 /** almanac.md rule 14.6: passing out gives half of the morning energy. */
@@ -81,11 +82,12 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   state.gold = Math.min(MAX_GOLD, state.gold + earnings)
   state.bin = []
 
-  // 2. Grow watered live crops. 3. Clear watered flags.
+  // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2). 3. Clear watered flags.
+  const growth = weatherToday(state) === 'storm' ? STORM_GROWTH_DAYS : 1
   const plots = plotsInOrder(state)
   for (const { plot } of plots) {
     const crop = plot.crop
-    if (crop !== null && !crop.withered && plot.watered && crop.days < cropDef(crop.kind).growthDays) crop.days += 1
+    if (crop !== null && !crop.withered && plot.watered) crop.days = Math.min(cropDef(crop.kind).growthDays, crop.days + growth)
   }
   for (const { plot } of plots) plot.watered = false
 
@@ -128,6 +130,10 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     }
   }
 
+  // Rule 8 step 8, weather part: rain and storm water every plot in the morning. Channels and mistcups come later.
+  const weather = weatherToday(state)
+  if (weather === 'rain' || weather === 'storm') for (const { plot } of plots) plot.watered = true
+
   // 7. Wake everyone. 8. Spawn.
   for (const id of presentIds) {
     const player = getPlayer(state, id)
@@ -152,8 +158,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     year: state.year,
     season: state.season,
     day: state.day,
-    // Neutral values until weather (W1), orders (O1) and the recap (T1) fill them.
-    weather: 'clear',
+    // Neutral values until orders (O1) and the recap (T1) fill them.
+    weather,
     paidBack: 0,
     tallies: [],
     seasonTallies: null,

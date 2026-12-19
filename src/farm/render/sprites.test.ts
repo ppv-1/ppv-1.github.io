@@ -5,7 +5,7 @@ import { REQUIRED_SPRITES, TILE_PX, missingSprites } from './sprites.ts'
 describe('REQUIRED_SPRITES', () => {
   it('has no duplicates and the art.md count (242 frames minus 4 DOM icons)', () => {
     expect(new Set(REQUIRED_SPRITES).size).toBe(REQUIRED_SPRITES.length)
-    expect(REQUIRED_SPRITES.length).toBe(238)
+    expect(REQUIRED_SPRITES.length).toBe(240)
   })
   it('names the frames of every rule 5.3 family', () => {
     for (const n of [
@@ -59,6 +59,6 @@ describe('TILE_PX', () => {
 
 describe('LAYERS', () => {
   it('is the rule 5.4 order', () => {
-    expect([...LAYERS]).toEqual(['terrain', 'water', 'plots', 'crops', 'highlight', 'sorted', 'effects', 'night', 'labels'])
+    expect([...LAYERS]).toEqual(['terrain', 'water', 'plots', 'crops', 'sorted', 'weather', 'highlight', 'effects', 'night', 'labels'])
   })
 })

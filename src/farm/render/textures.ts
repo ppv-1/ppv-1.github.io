@@ -45,6 +45,8 @@ export interface Tables {
   shadowLarge: Texture
   reach: Texture
   far: Texture
+  rain: Texture
+  snow: Texture
 }
 
 export function buildTables(book: TextureBook): Tables {
@@ -90,6 +92,8 @@ export function buildTables(book: TextureBook): Tables {
     shadowLarge: get('shadow.large'),
     reach: get('highlight.reach'),
     far: get('highlight.far'),
+    rain: get('fx.rain'),
+    snow: get('fx.snow'),
   }
 }
 

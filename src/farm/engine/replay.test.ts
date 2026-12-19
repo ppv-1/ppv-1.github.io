@@ -119,7 +119,7 @@ describe('the co-op log', () => {
     expect([...types].sort()).toEqual(
       ['buy', 'harvest', 'join', 'leave', 'move', 'moveItem', 'selectSlot', 'ship', 'sleep', 'useItem', 'wake'].sort(),
     )
-    const { state, events } = replay(SEED, log, UNTIL)
+    const { state, events } = replay(SEED, log, UNTIL, { ...DEFAULT_SETTINGS, weather: 'off' }) // rain would make the can reject
     expect(eventsOfType(events, 'rejected').map((e) => [e.playerId, e.reason])).toEqual([[B, 'notAsleep']])
     const days = eventsOfType(events, 'dayEnded')
     expect(days.map((d) => [d.day, d.forced])).toEqual([
