@@ -16,6 +16,7 @@ import {
   DAS_MAX_MS,
   DAS_MIN_MS,
   GARBAGE_EVENT_MAX_ROWS,
+  INPUT_ACTIONS,
   LINE_GOAL_MAX,
   LINE_GOAL_MIN,
   LOCK_DELAY_MS,
@@ -47,17 +48,6 @@ import type {
   PieceKind,
   Stats,
 } from './types.ts'
-
-const INPUT_ACTIONS: readonly InputAction[] = [
-  'moveLeft',
-  'moveRight',
-  'softDrop',
-  'hardDrop',
-  'rotateCW',
-  'rotateCCW',
-  'rotate180',
-  'hold',
-]
 
 const CLEAR_KINDS: readonly ClearKind[] = [
   'none',
