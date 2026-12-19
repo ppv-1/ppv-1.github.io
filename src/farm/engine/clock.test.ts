@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clockOf, dayMinuteOf, isShopOpen, nextDate, seasonOf } from './clock.ts'
+import { clockOf, dayMinuteOf, isShopOpen, nextDate } from './clock.ts'
 import type { FarmDate } from './clock.ts'
 import { clockMsAt, makeState } from './test-helpers.ts'
 
@@ -18,10 +18,6 @@ describe('clock and calendar (rules 3 and 11.2)', () => {
     expect(dayMinuteOf(0)).toBe(360)
     expect(dayMinuteOf(790)).toBe(361)
     expect(dayMinuteOf(479990)).toBe(1559)
-  })
-
-  it('seasonOf reads state.season', () => {
-    expect(seasonOf(makeState({ season: 'autumn' }))).toBe('autumn')
   })
 
   it('isShopOpen: closed at 08:59 and 18:00, open at 09:00 and 17:59', () => {

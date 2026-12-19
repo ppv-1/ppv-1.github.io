@@ -38,11 +38,6 @@ export function clockOf(state: FarmState): Clock {
   }
 }
 
-/** `state.season`. Reads only. */
-export function seasonOf(state: FarmState): Season {
-  return state.season
-}
-
 /** Rule 11.2: `SHOP_OPEN_MINUTE <= dayMinute < SHOP_CLOSE_MINUTE`. Reads only. */
 export function isShopOpen(state: FarmState): boolean {
   const dayMinute = dayMinuteOf(state.clockMs)
