@@ -52,6 +52,7 @@ export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
         </p>
       ))}
       {summary.seasonNote === null ? null : <p className="pnl-line pnl-strong">{summary.seasonNote}</p>}
+      {summary.lastDayNote === null ? null : <p className="tw-warn pnl-line">{summary.lastDayNote}</p>}
       <p className="pnl-line">
         Next morning: <span className="pnl-strong">{summary.dateLabel}</span>
       </p>

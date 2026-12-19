@@ -16,17 +16,21 @@ export interface PausePanelProps {
   maxPlayers?: number
   onResume(): void
   onControls(): void
+  onGuide(): void
   /** Solo "Save and quit" / co-op "Leave farm". */ onQuit(): void
   /** Close button (same as Resume). */ onClose(): void
 }
 
-export function PausePanel({ mode, save, players, roomCode, maxPlayers = 4, onResume, onControls, onQuit, onClose }: PausePanelProps) {
+export function PausePanel({ mode, save, players, roomCode, maxPlayers = 4, onResume, onControls, onGuide, onQuit, onClose }: PausePanelProps) {
   return (
     <Sheet title={mode === 'solo' ? 'Paused' : 'Menu'} onClose={onClose}>
       {mode === 'coop' ? <p className="pnl-meta">The farm keeps running while this menu is open.</p> : null}
       <div className="pnl-stack">
         <button type="button" className="tw-btn tw-btn-primary" onClick={onResume}>
           Resume
+        </button>
+        <button type="button" className="tw-btn" onClick={onGuide}>
+          How to play
         </button>
         <button type="button" className="tw-btn" onClick={onControls}>
           Controls

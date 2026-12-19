@@ -1,5 +1,6 @@
 // Plain row data for the shop and shipping panels (specs/farm/ui.md rule 8). Pure.
 import {
+  CROPS,
   ITEM_NAMES,
   MAX_STACK,
   SHOP_CLOSE_MINUTE,
@@ -33,6 +34,28 @@ export interface ShopRow {
   disabledReason: RejectReason | null
   /** `REJECT_MESSAGES[disabledReason]`, or null. */
   disabledText: string | null
+  /** `cropFacts(item)`: growth, seasons and price, shown under the price (rule 17.2). */
+  facts: string
+}
+
+/** The crop a seed or produce item belongs to, or null for tools. */
+function cropOfItem(item: ItemId) {
+  const id = item.replace(/Seed$/, '')
+  return Object.values(CROPS).find((crop) => crop.id === id) ?? null
+}
+
+/** "Spring, summer": the first letter upper-cased, the rest lower-case. */
+export function seasonsText(seasons: readonly string[]): string {
+  const text = seasons.join(', ')
+  return text.charAt(0).toUpperCase() + text.slice(1)
+}
+
+/** "Ripe in 3 days. Spring. Sells for 50 gold." (rule 17.2); null for tools. */
+export function cropFacts(item: ItemId): string | null {
+  const crop = cropOfItem(item)
+  if (crop === null) return null
+  const ripe = `Ripe in ${crop.growthDays} days${crop.regrowDays === null ? '' : `, regrows in ${crop.regrowDays}`}`
+  return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${crop.sellPrice} gold.`
 }
 
 /** Today's stock in shop order. `quantities` holds the panel's typed values per seed (missing gives 1). */
@@ -48,11 +71,12 @@ export function shopRows(state: FarmState, playerId: string, quantities: Readonl
       total: price * quantity,
       disabledReason: reason,
       disabledText: reason === null ? null : REJECT_MESSAGES[reason],
+      facts: cropFacts(item) ?? '',
     }
   })
 }
 
-function hhmm(dayMinute: number): string {
+export function hhmm(dayMinute: number): string {
   const h = Math.floor(dayMinute / 60) % 24
   const m = dayMinute % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`

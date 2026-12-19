@@ -505,6 +505,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
       <PlayScreen
         key={sessionKey}
         session={session}
+        kv={env.kv}
         nav={nav}
         dispatch={dispatch}
         saveFailed={saveFailed}
@@ -543,6 +544,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
       onNewFarm={onNewFarm}
       onContinue={onContinue}
       onCoop={onCoop}
+      kv={env.kv}
       account={{
         state: account,
         notice: accountNotice,

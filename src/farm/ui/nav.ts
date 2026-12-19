@@ -9,6 +9,7 @@ export type OverlayId =
   | 'summary'
   | 'pause'
   | 'controls'
+  | 'guide'
   | 'sleep'
   | 'confirmNew'
   | 'ended'
@@ -38,7 +39,7 @@ export const NAV_START: NavState = Object.freeze({ screen: 'menu', overlay: null
 
 /** Overlays the play screen opens only over an empty screen (rule 8.2). */
 const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'pause', 'sleep']
-const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'confirmNew', 'signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict']
+const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'guide', 'confirmNew', 'signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict']
 /** These need their own button; Escape does not close them (rule 8.3). */
 const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'ended']
 
@@ -55,13 +56,13 @@ function open(state: NavState, overlay: OverlayId): NavState {
   if (overlay === 'summary' || overlay === 'ended') return to('play', overlay)
   // A conflict opens by itself, but never over the day summary: the shell asks again until it is open (rule 16.2).
   if (overlay === 'conflict') return state.overlay === 'summary' || state.overlay === 'conflict' ? state : to('play', 'conflict')
-  if (overlay === 'controls') return state.overlay === 'pause' ? to('play', 'controls', 'pause') : state
+  if (overlay === 'controls' || overlay === 'guide') return state.overlay === 'pause' ? to('play', overlay, 'pause') : state
   return state.overlay === null && PLAY_PLAIN_OVERLAYS.includes(overlay) ? to('play', overlay) : state
 }
 
 function back(state: NavState): NavState {
   const { overlay } = state
-  if (overlay === 'controls' || overlay === 'deleteAccount') return to(state.screen, state.returnTo)
+  if (overlay === 'controls' || overlay === 'guide' || overlay === 'deleteAccount') return to(state.screen, state.returnTo)
   // Before play a conflict can be left for later; over play the farm cannot go on without an answer.
   if (overlay === 'conflict' && state.screen === 'play') return state
   if (overlay !== null) return BUTTON_ONLY_OVERLAYS.includes(overlay) ? state : to(state.screen)
@@ -93,5 +94,5 @@ export function navReduce(state: NavState, action: NavAction): NavState {
 /** Rule 8.4: the shell's `menu` pause reason. `summary` is set by the session itself, `hidden` by visibility. */
 export function pausesSolo(state: NavState): PauseReason | null {
   if (state.screen !== 'play') return null
-  return state.overlay === 'pause' || state.overlay === 'controls' || state.overlay === 'conflict' ? 'menu' : null
+  return state.overlay === 'pause' || state.overlay === 'controls' || state.overlay === 'guide' || state.overlay === 'conflict' ? 'menu' : null
 }

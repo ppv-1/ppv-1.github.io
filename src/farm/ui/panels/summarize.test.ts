@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { MAP_W } from '../../engine/index.ts'
 import type { DayEndedEvent, GameEvent, Season } from '../../engine/index.ts'
-import { addAbsent, addPlayer, makeState } from '../../engine/test-helpers.ts'
+import { addAbsent, addPlayer, makeState, setCrop } from '../../engine/test-helpers.ts'
 import { summarize } from './summarize.ts'
 
 const label = (season: Season, day: number, year: number): string => `${season} ${day} y${year}`
@@ -28,6 +29,7 @@ describe('summarize (FU-AC-35)', () => {
       passedOut: [],
       dateLabel: 'spring 3 y1',
       seasonNote: null,
+      lastDayNote: null,
       witheredCount: 0,
       day: 3,
       buttonText: 'Start Spring 3',
@@ -46,19 +48,23 @@ describe('summarize (FU-AC-35)', () => {
 
   it('adds the season note with the withered count', () => {
     const state = makeState({ season: 'summer' })
+    setCrop(state, 10, 6, { kind: 'dewbulb', withered: true })
+    setCrop(state, 11, 6, { kind: 'dewbulb', withered: true })
+    setCrop(state, 12, 6, { kind: 'sunpod', withered: true })
+    const tiles = [6 * MAP_W + 10, 6 * MAP_W + 11, 6 * MAP_W + 12]
     const events: GameEvent[] = [
       dayEnded({ season: 'summer', day: 1 }),
       { type: 'seasonChanged', t: T, season: 'summer', year: 1 },
-      { type: 'withered', t: T, tiles: [250, 251, 300] },
+      { type: 'withered', t: T, tiles },
     ]
     const summary = summarize(events, state, 'p1', label)
-    expect(summary?.seasonNote).toBe('Summer begins. 3 crops withered.')
+    expect(summary?.seasonNote).toBe('Summer begins. 3 crops withered: Dewbulb, Sunpod.')
     expect(summary?.witheredCount).toBe(3)
     expect(summary?.dateLabel).toBe('summer 1 y1')
     expect(summary?.buttonText).toBe('Start Summer 1')
     expect(summarize(events.slice(0, 2), state, 'p1', label)?.seasonNote).toBe('Summer begins.')
-    const one: GameEvent[] = [events[0] as GameEvent, events[1] as GameEvent, { type: 'withered', t: T, tiles: [9] }]
-    expect(summarize(one, state, 'p1', label)?.seasonNote).toBe('Summer begins. 1 crop withered.')
+    const one: GameEvent[] = [events[0] as GameEvent, events[1] as GameEvent, { type: 'withered', t: T, tiles: [6 * MAP_W + 12] }]
+    expect(summarize(one, state, 'p1', label)?.seasonNote).toBe('Summer begins. 1 crop withered: Sunpod.')
   })
 
   it('uses the last dayEnded and ignores later-tick events; null without one', () => {
@@ -72,5 +78,24 @@ describe('summarize (FU-AC-35)', () => {
     expect(summary?.day).toBe(3)
     expect(summary?.witheredCount).toBe(0)
     expect(summarize([], state, 'p1', label)).toBeNull()
+  })
+})
+
+describe('lastDayNote (FU-AC-60)', () => {
+  it('is null before the last day of the season', () => {
+    expect(summarize([dayEnded({ day: 6 })], makeState(), 'p1', label)?.lastDayNote).toBeNull()
+  })
+
+  it('warns on the last day and names planted crops that do not grow next season', () => {
+    const state = makeState()
+    setCrop(state, 10, 6, { kind: 'dewbulb' })
+    setCrop(state, 11, 6, { kind: 'sunpod' })
+    setCrop(state, 12, 6, { kind: 'dewbulb', withered: true })
+    expect(summarize([dayEnded({ day: 7 })], state, 'p1', label)?.lastDayNote).toBe(
+      'Last day of spring. Crops that do not grow in summer wither tonight. At risk: Dewbulb.',
+    )
+    expect(summarize([dayEnded({ day: 7 })], makeState(), 'p1', label)?.lastDayNote).toBe(
+      'Last day of spring. Crops that do not grow in summer wither tonight.',
+    )
   })
 })

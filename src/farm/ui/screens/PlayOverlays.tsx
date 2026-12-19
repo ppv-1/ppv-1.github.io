@@ -6,10 +6,12 @@ import { MAX_PLAYERS } from '../../engine/index.ts'
 import type { SeedId } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
+import type { TipsMemory } from '../storage.ts'
 import {
   cloudSaveLine,
   ControlsPanel,
   EndedNotice,
+  GuidePanel,
   InventoryPanel,
   lastSaveText,
   PausePanel,
@@ -39,6 +41,9 @@ export interface PlayOverlaysProps {
   players: readonly SessionPlayer[] | null
   endedReason: string | null
   /** The sheet of overlay `conflict`; App owns the saved world behind it (rule 16.5). */ conflictSheet: ReactNode
+  /** The first-steps memory and its saving setter, for the guide's tips switch. */
+  tips: TipsMemory
+  onTips(next: TipsMemory): void
   onQuantity(item: SeedId, quantity: number): void
   /** A buy or ship was sent: the old result line is cleared. */
   onShopAction(): void
@@ -115,6 +120,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           roomCode={status.roomCode ?? undefined}
           maxPlayers={MAX_PLAYERS}
           onResume={close}
+          onGuide={() => dispatch({ type: 'open', overlay: 'guide' })}
           onControls={() => dispatch({ type: 'open', overlay: 'controls' })}
           onQuit={props.onQuit}
           onClose={close}
@@ -123,6 +129,8 @@ export function PlayOverlays(props: PlayOverlaysProps) {
     }
     case 'controls':
       return <ControlsPanel onClose={back} />
+    case 'guide':
+      return <GuidePanel tips={props.tips} onTips={props.onTips} onClose={back} />
     case 'sleep':
       return (
         <SleepPrompt

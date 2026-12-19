@@ -2,6 +2,7 @@
 // arrow-key focus movement. Pure.
 import { HOTBAR_SLOTS, INVENTORY_SLOTS, ITEM_NAMES } from '../../engine/index.ts'
 import type { FarmState, ItemId } from '../../engine/index.ts'
+import { cropFacts } from './rows.ts'
 
 /** `picked` is the slot chosen first, or null. */
 export interface PickState {
@@ -35,6 +36,7 @@ export interface InventorySlotView {
   count: number
   /** The count as text when above 1, else "". */ countText: string
   /** The hotbar's selected slot. */ selected: boolean
+  /** `cropFacts(item)` for seeds and produce; null for tools and empty slots (rule 17.2). */ facts: string | null
 }
 
 /** All INVENTORY_SLOTS slots of the player in slot order; empty views when the player is absent. */
@@ -51,6 +53,7 @@ export function inventorySlots(state: FarmState, playerId: string): InventorySlo
       count,
       countText: count > 1 ? String(count) : '',
       selected: player !== undefined && player.selectedSlot === slot,
+      facts: stack === null ? null : cropFacts(stack.item),
     })
   }
   return views

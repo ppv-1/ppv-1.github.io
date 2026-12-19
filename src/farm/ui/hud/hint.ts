@@ -1,7 +1,7 @@
 // The HUD context hint line (specs/farm/ui.md rule 9). Pure. `context` and `messages` are passed in so `hud/`
 // imports only the `ContextAction` type of `target.ts` and not `messages.ts` (rule 13.2).
 import { ITEM_NAMES, canUseItem, cropDef, isRipe, isShopOpen, plotAt, selectedItem } from '../../engine/index.ts'
-import type { FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
+import type { CropState, FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
 import type { ContextAction } from '../target.ts'
 
 const USE_KEY = 'Space'
@@ -12,6 +12,19 @@ function useVerb(state: FarmState, item: ItemId, target: TileXY): string {
   if (item === 'hoe') return plotAt(state, target.x, target.y) === null ? 'Till' : 'Clear'
   if (item === 'wateringCan') return 'Water'
   return `Plant ${ITEM_NAMES[item]}`
+}
+
+/** Rule 17.3: the hint for a planted tile that is not ripe. Null when the crop leaves the generic rules alone. */
+function plantedHint(crop: CropState, watered: boolean, reason: RejectReason | null, item: ItemId | null, messages: Readonly<Record<RejectReason, string>>): string {
+  const name = cropDef(crop.kind).name
+  if (reason === 'noEnergy') return messages.noEnergy
+  if (crop.withered) {
+    return reason === null && item === 'hoe' ? `${USE_KEY}: Clear withered ${name}` : `Withered ${name}. Clear it with the Hoe.`
+  }
+  const left = cropDef(crop.kind).growthDays - crop.days
+  const eta = `${left} ${left === 1 ? 'day' : 'days'} to ripe`
+  if (reason === null && item === 'wateringCan') return `${USE_KEY}: Water ${name}, ${eta}`
+  return `${name}: ${watered ? 'watered' : 'needs water'}, ${eta}`
 }
 
 function contextText(state: FarmState, context: ContextAction, target: TileXY | null, messages: Readonly<Record<RejectReason, string>>): string {
@@ -34,7 +47,7 @@ function contextText(state: FarmState, context: ContextAction, target: TileXY | 
 
 /**
  * One line for the target, in priority order: absent player gives ""; asleep gives "E: Get up"; a ripe crop on the
- * target gives "E: Harvest <Crop>"; a valid use gives "Space: Till" / "Clear" / "Water" / "Plant <Seed name>";
+ * target gives "E: Harvest <Crop>"; a planted crop gives its state or, when the tool fits, "Space: Water <Crop>" (rule 17.3); a valid use gives "Space: Till" / "Clear" / "Water" / "Plant <Seed name>";
  * another context action gives its "E: ..." text (closed shop: the `shopClosed` message); otherwise the reject
  * message of the use action, or "" with no target.
  */
@@ -48,12 +61,12 @@ export function hintFor(
   const player = state.players[me]
   if (player === undefined) return ''
   if (player.asleep) return `${INTERACT_KEY}: Get up`
-  if (target !== null) {
-    const crop = plotAt(state, target.x, target.y)?.crop
-    if (crop !== null && crop !== undefined && isRipe(crop) && !crop.withered) return contextText(state, 'harvest', target, messages)
-  }
+  const plot = target === null ? undefined : plotAt(state, target.x, target.y)
+  const crop = plot?.crop
+  if (crop !== null && crop !== undefined && isRipe(crop)) return contextText(state, 'harvest', target, messages)
   const reason = target === null ? null : canUseItem(state, me, target.x, target.y)
   const item = selectedItem(state, me)
+  if (crop !== null && crop !== undefined && plot !== null && plot !== undefined) return plantedHint(crop, plot.watered, reason, item?.item ?? null, messages)
   if (target !== null && reason === null && item !== null) return `${USE_KEY}: ${useVerb(state, item.item, target)}`
   if (context !== 'none') return contextText(state, context, target, messages)
   return reason === null ? '' : messages[reason]

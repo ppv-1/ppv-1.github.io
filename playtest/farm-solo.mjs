@@ -584,6 +584,76 @@ async function narrowPass(browser, base) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Guidance (ui.md rule 17; FU-AC-62): first-steps card, How to play, crop facts, planted-tile hints. Screenshots go to playtest/out/.
+async function guidancePass(browser, base, width, height, tag) {
+  const page = await openPage(browser, base, { width, height }, `guide-${tag}`)
+  const card = page.locator('.hud-tips')
+  const shotRoot = async (name) => screenshots.push(await shotTo(page, '.', name))
+  const tips = () => page.evaluate(() => JSON.parse(localStorage.getItem('farm.tips') ?? '{}'))
+
+  // Guide from the menu.
+  await page.getByRole('button', { name: 'How to play' }).click()
+  await waitOverlay(page, 'guide')
+  check(`FU-AC-62 ${tag}: guide opens from the menu with a 6-row crops table`, (await dialog(page).getByRole('heading', { name: 'How to play' }).count()) === 1 && (await dialog(page).locator('tbody tr').count()) === 6)
+  await shotRoot(`farm-guide-sheet-${tag}`)
+  await page.keyboard.press('Escape')
+  await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'guide closed' })
+
+  await newFarm(page)
+  check(`FU-AC-62 ${tag}: new farm shows "First steps 1 of 6"`, /First steps\s*1\s*of\s*6/.test(await card.innerText().catch(() => '')))
+  await shotRoot(`farm-guide-card-${tag}`)
+  await walkTo(page, 5, 5)
+  await face(page, 'down')
+  await press(page, 'Digit1')
+  await press(page, 'Space')
+  await waitUntil(async () => /First steps\s*2\s*of\s*6/.test(await card.innerText().catch(() => '')), { what: 'card at step 2' })
+  check(`FU-AC-62 ${tag}: tilling moves the card to 2 of 6`, true)
+
+  // Hints on a planted, unwatered tile.
+  await press(page, 'Digit3')
+  await press(page, 'Space')
+  await waitUntil(async () => /Dewbulb: needs water, 3 days to ripe/.test(await bodyText(page)), { what: 'needs-water hint' })
+  check(`FU-AC-62 ${tag}: planted dry tile hint`, true)
+  await press(page, 'Digit2')
+  await waitUntil(async () => /Water Dewbulb, 3 days to ripe/.test(await bodyText(page)), { what: 'water hint' })
+  check(`FU-AC-62 ${tag}: Watering can hint names the crop and days`, true)
+
+  // Shop facts (after 09:00).
+  await walkTo(page, 14, 4)
+  await face(page, 'up')
+  await runClockUntil(page, (c) => c && c.dayMinute >= 541, 'shop hours')
+  await press(page, 'KeyE')
+  await waitOverlay(page, 'shop')
+  check(`FU-AC-62 ${tag}: shop rows show "Ripe in 3 days"`, /Ripe in 3 days/.test(await dialog(page).innerText()))
+  await press(page, 'Escape')
+  await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'shop closed' })
+
+  // Guide from pause; Escape returns to pause.
+  await press(page, 'Escape')
+  await waitOverlay(page, 'pause')
+  await dialog(page).getByRole('button', { name: 'How to play' }).click()
+  await waitOverlay(page, 'guide')
+  await press(page, 'Escape')
+  await waitOverlay(page, 'pause')
+  check(`FU-AC-62 ${tag}: guide opens from pause and Escape returns to pause`, true)
+  await press(page, 'Escape')
+  await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'resumed' })
+
+  // Hide tips survives a reload + Continue.
+  await card.getByRole('button', { name: 'Hide tips' }).click()
+  await waitUntil(async () => (await card.count()) === 0, { what: 'card hidden' })
+  check(`FU-AC-62 ${tag}: Hide tips stores hidden: true`, (await tips()).hidden === true)
+  await page.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  await page.reload()
+  await page.getByRole('heading', { name: 'Tillwick' }).waitFor({ timeout: 15_000 })
+  await page.getByRole('button', { name: /^Continue/ }).click()
+  await waitUntil(async () => (await farm(page, 'screen')) === 'play' && (await farm(page, 'player')) !== null, { what: 'continued' })
+  await sleep(500)
+  check(`FU-AC-62 ${tag}: the card stays hidden after reload and Continue`, (await card.count()) === 0 && (await tips()).hidden === true)
+  await page.context().close()
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 const vitePort = await freePort()
 let vite = null
 let browser = null
@@ -594,6 +664,8 @@ try {
   const base = `http://localhost:${vitePort}`
   await corePass(browser, base)
   await narrowPass(browser, base)
+  await guidancePass(browser, base, 1280, 672, '1280')
+  await guidancePass(browser, base, 800, 700, '800')
 } catch (error) {
   crashed = true
   console.error(error)

@@ -36,6 +36,8 @@ export interface HudProps {
   mode?: 'solo' | 'coop'
   /** An overlay is open: the action line is hidden, so a sheet's reason is not repeated under it (rule 8, shop row). */
   overlayOpen?: boolean
+  /** The first-steps card (`TipsCard`), directly above the action line; not drawn with a banner or an open overlay (rule 17.4). */
+  tips?: ReactNode
 }
 
 /** Energy bar cells (rule 15.6). */
@@ -57,7 +59,7 @@ function splitHint(hint: string): { key: string | null; text: string } {
   return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
 }
 
-export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false }: HudProps) {
+export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
   const shortRef = useRef<HTMLSpanElement>(null)
@@ -126,6 +128,7 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud 
       )}
       <div className="hud-bottom">
         {banner ?? null}
+        {banner != null || overlayOpen ? null : (tips ?? null)}
         <div
           className={
             banner != null ? 'tw-card hud-action hud-action-gone' : lineText === '' || overlayOpen ? 'tw-card hud-action hud-action-empty' : 'tw-card hud-action'
