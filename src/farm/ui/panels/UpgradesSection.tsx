@@ -1,14 +1,14 @@
 // The "Upgrades" part of the shop sheet (specs/farm/almanac.md rule 9.2). Presentational: rows come from `upgradeRows`.
 import { useRef } from 'react'
 import { ItemIcon } from './ItemIcon.tsx'
-import type { ToolLine, UpgradeRow } from './upgrades.ts'
+import type { UpgradeRow } from './upgrades.ts'
 
 /** A second press this soon would buy the next level at a price the player has not read yet, real ms. */
 const PRESS_GUARD_MS = 600
 
 export interface UpgradesSectionProps {
   /** `upgradeRows(state, me)`. */ rows: readonly UpgradeRow[]
-  /** Upgrade pressed: the caller sends `upgrade { line }`. */ onUpgrade(line: ToolLine): void
+  /** Upgrade pressed: the caller sends `upgrade` for the level after `row.level`. */ onUpgrade(row: UpgradeRow): void
 }
 
 export function UpgradesSection({ rows, onUpgrade }: UpgradesSectionProps) {
@@ -17,7 +17,7 @@ export function UpgradesSection({ rows, onUpgrade }: UpgradesSectionProps) {
     const now = performance.now()
     if (row.disabledReason !== null || now - pressedAt.current < PRESS_GUARD_MS) return
     pressedAt.current = now
-    onUpgrade(row.line)
+    onUpgrade(row)
   }
   return (
     <section>

@@ -97,7 +97,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 ### 4. Upgrades
 
 1. Upgrades belong to **the farm, not to a player**. One purchase improves everyone's tools, also for players who join later. So four players never pay four times or argue over whose can is better.
-2. Four lines, each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line }`:
+2. Four lines, each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
 
 | Line | Level 1 | Level 2 | Price | Level 3 | Price |
 |---|---|---|---|---|---|
@@ -221,13 +221,13 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 //   seasons may list all four; growthDays may be up to 8
 // FarmSave.version becomes 2. BuyIntent.item, BoughtEvent.item and ShopOffer.item become ShopItemId.
 
-// Intents: deliver { order: OrderIndex; slot; count } | upgrade { line } | ping { kind: 'look' | 'cheer'; tx; ty }
+// Intents: deliver { order: OrderIndex; slot; count } | upgrade { line; level } | ping { kind: 'look' | 'cheer'; tx; ty }
 //          buyPack { size: PackSize }
 // Events:  delivered { playerId; order; item; count; value } | orderDone { order; reward; ribbon: boolean }
 //          upgraded { playerId; line; level; cost } | channelLaid, channelLifted { playerId; tx; ty }
 //          pinged { playerId; kind; tx; ty } | packOpened { playerId; size; seeds: SeedId[]; cost }   seeds in draw order
 // DayEndedEvent gains: weather: Weather (new day); paidBack: number; tallies: TallyRow[]; seasonTallies: TallyRow[] | null
-// RejectReason gains: 'notAtBoard' | 'orderDone' | 'wrongItem' | 'cannotPlace' | 'maxLevel' | 'packSoldOut'
+// RejectReason gains: 'notAtBoard' | 'orderDone' | 'wrongItem' | 'cannotPlace' | 'maxLevel' | 'alreadyUpgraded' | 'packSoldOut'
 ```
 
 1. New checks, in order (game.md 15.2):
@@ -235,7 +235,7 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 | Intent | Checks |
 |---|---|
 | `deliver` | `unknownPlayer`, `asleep`, `notAtBoard`, `orderDone`, `emptySlot`, `wrongItem` (also for an order that is not `deliver`), `notEnoughItems` |
-| `upgrade` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `notEnoughGold` |
+| `upgrade` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold` |
 | `buyPack` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `packSoldOut`, `notEnoughGold`, `inventoryFull` |
 | `ping` | `unknownPlayer`, `asleep` |
 | `useItem` with `channel` | after `noItem`: `cannotPlace` (wrong terrain, spawn tile, or a channel is there), `occupied` (a crop, also a withered one), `noEnergy` |
@@ -458,7 +458,7 @@ Engine:
 - AL-AC-10 [unit] Swath order and width for every level and facing; map edges, paths and channels are skipped; an invalid target refuses the whole action.
 - AL-AC-11 [unit] Energy: level 2 can on 1, 2 and 3 dry plots costs 2, 4 and 4; with 2 energy left it waters only the target. For every line, level and n, the cost is never above `n` single actions or the cost at any lower level that reaches n tiles.
 - AL-AC-12 [unit] A wide harvest with room for one item takes the target only, draws once and costs 1.
-- AL-AC-13 [unit] `upgrade`: level and gold change, each refusal in order, level 3 gives `maxLevel`.
+- AL-AC-13 [unit] `upgrade`: level and gold change, each refusal in order, level 3 gives `maxLevel`; two players who press at the same moment buy one level.
 - AL-AC-14 [unit] Channels: laying on soil, tilled soil and path; refused on a spawn tile, a crop and a channel; lifting returns the item; a run of 13 at sluice level 1 feeds exactly 12; cutting a run dries what is behind it; a loop ends.
 - AL-AC-15 [unit] Counted on `MAP_ROWS`, the servable soil tiles are 234, 610 and 840 by sluice level.
 - AL-AC-16 [unit] A scripted solo farm finishes all five orders of the first spring on a seed with the hardest board of rule 3.12, using only legal intents and with no rain before day 7.

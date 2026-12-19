@@ -66,7 +66,7 @@ export function isIntent(value: unknown): value is Intent {
     case 'deliver':
       return isIntIn(v.order, 0, ORDERS_PER_SEASON - 1) && isIntIn(v.slot, 0, INVENTORY_SLOTS - 1) && isIntIn(v.count, 1, MAX_STACK)
     case 'upgrade':
-      return (UPGRADE_LINES as readonly unknown[]).includes(v.line)
+      return (UPGRADE_LINES as readonly unknown[]).includes(v.line) && isIntIn(v.level, 2, 3)
     case 'buyPack':
       return typeof v.size === 'number' && Object.hasOwn(PACK_PRICES, v.size)
     case 'ping':
