@@ -85,10 +85,12 @@ try {
   const hostDisabled = await A.getByRole('button', { name: 'Host a new farm' }).isDisabled()
   check('FU-AC-42 the name field rejects 17 characters', nameValue.length <= 16 || hostDisabled, `${nameValue.length} chars, host disabled ${hostDisabled}`)
   await A.getByLabel('Your name').fill('Ada')
+  const hostClickedAt = Date.now()
   await A.getByRole('button', { name: 'Host a new farm' }).click()
   await A.getByText(/^Connecting$/).waitFor({ timeout: 3000 }).catch(() => {})
   await A.getByText('Waking the farm server. This can take up to a minute.').waitFor({ timeout: 12_000 })
-  check('N-AC-30 with the server down, the waking text shows after about 4 s', true)
+  const wakingAfterMs = Date.now() - hostClickedAt
+  check('N-AC-30 with the server down, the waking text shows after about 4 s', wakingAfterMs >= 3000 && wakingAfterMs <= 7000, `${wakingAfterMs} ms after the click, window 3000 to 7000 ms`)
   check('N-AC-30 the waking row has an elapsed m:ss', /\d:\d\d/.test(await A.getByRole('status').innerText()), await A.getByRole('status').innerText())
   await shot(A, 'a-waking')
   check('while connecting, Host and Join are disabled', (await A.getByRole('button', { name: 'Host a new farm' }).isDisabled()))
@@ -151,7 +153,7 @@ try {
 
   // ---- Each sees the other move ----
   const seenX = async (viewer, id) => (await farm(viewer, 'state')).players[id]?.x ?? null
-  const bx0 = await seenX(A, b.id)
+  const by0 = (await farm(A, 'state')).players[b.id].y
   const ax0 = await seenX(B, a.id)
   await A.keyboard.down('ArrowRight')
   await sleep(700)
@@ -164,8 +166,7 @@ try {
   check('B sees A move right', (await seenX(B, a.id)) > ax0 + 1500, `${ax0} -> ${await seenX(B, a.id)}`)
   const bY = (await farm(B, 'player')).y
   await waitUntil(async () => Math.abs((await farm(A, 'state')).players[b.id].y - bY) < 400, { timeoutMs: 6000, what: 'A sees B at its new y' })
-  check('A sees B move down', (await farm(A, 'state')).players[b.id].y > 5500 + 400)
-  void bx0
+  check('A sees B move down', (await farm(A, 'state')).players[b.id].y > by0 + 400, `${by0} -> ${(await farm(A, 'state')).players[b.id].y}`)
   await sleep(400)
   await shot(A, 'a-sees-moves')
   await shot(B, 'b-sees-moves')
