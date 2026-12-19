@@ -12,7 +12,10 @@ import {
   ITEM_NAMES,
   MAX_ENERGY,
   MS_PER_DAY,
+  ORDERS_PER_SEASON,
   PASS_OUT_ENERGY,
+  REWARD_LARGE_PERCENT,
+  REWARD_SMALL_PERCENT,
   SHOP_CROP_IDS,
   SEASONS,
   SHOP_CLOSE_MINUTE,
@@ -80,6 +83,15 @@ export function guideSections(): GuideSection[] {
       title: 'Seasons',
       text: [
         `Each season lasts ${DAYS_PER_SEASON} days: ${seasons}. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the ${ITEM_NAMES.hoe}. A crop that is not watered only waits; it never dies.`,
+      ],
+      steps: [],
+    },
+    {
+      title: 'Season orders',
+      text: [
+        `The board beside the shop holds ${ORDERS_PER_SEASON} orders each season. Read it with ${INTERACT_KEY}. Deliver crops there, all at once or in parts; harvests and your best shipping day count by themselves.`,
+        `A finished order pays at once. Deliveries pay ${REWARD_SMALL_PERCENT} to ${REWARD_LARGE_PERCENT} percent of what the crops sell for. Finish all ${ORDERS_PER_SEASON} to earn the season's ribbon.`,
+        'When the season ends, crops in unfinished orders are paid back at their normal price.',
       ],
       steps: [],
     },

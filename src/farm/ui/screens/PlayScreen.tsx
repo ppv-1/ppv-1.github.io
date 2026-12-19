@@ -18,7 +18,8 @@ import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import type { NavAction, NavState } from '../nav.ts'
+import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
+import { orderDoneText, progressText } from '../panels/orders.ts'
 import { boughtText } from '../panels/rows.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
@@ -74,10 +75,11 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [renderer, setRenderer] = useState<FarmRenderer | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<HudSnapshot | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ text: string; good: boolean } | null>(null)
   const [summary, setSummary] = useState<DaySummary | null>(null)
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
+  const [boardResult, setBoardResult] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
   const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
@@ -111,9 +113,9 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     saveFailedRef.current = saveFailed
   })
 
-  const showToast = useCallback((text: string) => {
+  const showToast = useCallback((text: string, good = false) => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
-    setToast(text)
+    setToast({ text, good })
     toastTimer.current = window.setTimeout(() => {
       toastTimer.current = null
       setToast(null)
@@ -138,6 +140,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         case 'open':
           if (outcome.overlay === 'shop') setShopResult(null)
           if (outcome.overlay === 'shipping') setShipResult(null)
+          if (outcome.overlay === 'board') setBoardResult(null)
           dispatch({ type: 'open', overlay: outcome.overlay })
           break
         case 'ui':
@@ -236,8 +239,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         return
       }
       if (isTypingTarget(e.target)) return
-      const ownKey = (overlay === 'inventory' && e.code === 'KeyI') || ((overlay === 'shop' || overlay === 'shipping') && e.code === 'KeyE')
-      if (ownKey) {
+      if (e.code === OWN_KEY[overlay]) {
         e.preventDefault()
         dispatch({ type: 'close' })
       }
@@ -250,6 +252,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
+      const dayEnded = events.some((e) => e.type === 'dayEnded')
       for (const event of events) {
         if (event.type === 'bought' && event.playerId === me) {
           setShopResult(boughtText(event))
@@ -257,14 +260,22 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           const text = REJECT_MESSAGES[event.reason]
           if (event.intent === 'buy' && overlay === 'shop') setShopResult(text)
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
+          else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
+        } else if (event.type === 'delivered' && event.playerId === me) {
+          setBoardResult(progressText(state, me, event.order))
+        } else if (event.type === 'orderDone' && !dayEnded) {
+          // For everyone on the farm; at night the summary says it instead.
+          const text = orderDoneText(state, event)
+          if (overlay === 'board') setBoardResult(text)
+          else showToast(text, true)
         }
       }
       const nextTips = tipsAfter(tipsRef.current, events, me)
       if (nextTips !== tipsRef.current) updateTips(nextTips)
-      if (events.some((e) => e.type === 'dayEnded')) {
+      if (dayEnded) {
         const built = summarize(events, state, me, dateLabel)
         if (built !== null) {
           setSummary(built)
@@ -385,7 +396,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           <Hud
             snapshot={snapshot}
             clock={clock}
-            toast={toast}
+            toast={toast?.text ?? null}
+            toastGood={toast?.good}
             onSelectSlot={onSelectSlot}
             room={room}
             cloud={status === null ? soloCloud : (status.cloud ?? null)}
@@ -430,6 +442,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           summary={summary}
           shopResult={shopResult}
           shipResult={shipResult}
+          boardResult={boardResult}
           quantities={quantities}
           tips={tips}
           onTips={updateTips}

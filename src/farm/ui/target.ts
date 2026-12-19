@@ -3,12 +3,12 @@ import { inReach, isRipe, MAP_H, MAP_W, plotAt, targetTile, tileAt } from '../en
 import type { FarmState, Terrain, TileXY } from '../engine/index.ts'
 import type { LocalAction } from '../protocol/session.ts'
 
-export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'
+export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'orders' | 'none'
 
 /** What `interact` (KeyE or a right click) does: send an action, open an overlay, or nothing. */
 export type InteractResult =
   | { kind: 'send'; action: LocalAction }
-  | { kind: 'open'; overlay: 'sleep' | 'shop' | 'shipping' }
+  | { kind: 'open'; overlay: 'sleep' | 'shop' | 'shipping' | 'board' }
   | { kind: 'none' }
 
 /** Station terrains in the rule 7.6 fallback order, each with its context action. */
@@ -16,6 +16,7 @@ const STATIONS: readonly { terrain: Terrain; action: ContextAction }[] = [
   { terrain: 'door', action: 'sleep' },
   { terrain: 'counter', action: 'shop' },
   { terrain: 'bin', action: 'ship' },
+  { terrain: 'board', action: 'orders' },
 ]
 
 // The engine exports no station coordinates through its index, so they are read once from the map.
@@ -38,8 +39,8 @@ export function chooseTarget(state: FarmState, playerId: string, hovered: TileXY
 }
 
 /**
- * Rule 7.6: `harvest` if the target holds a ripe crop; `sleep`, `shop` or `ship` if the target is the door,
- * counter or bin; else the first of door, counter, bin in reach; else `none`.
+ * Rule 7.6: `harvest` if the target holds a ripe crop; `sleep`, `shop`, `ship` or `orders` if the target is the
+ * door, counter, bin or board; else the first of door, counter, bin, board in reach; else `none`.
  */
 export function contextAction(state: FarmState, playerId: string, target: TileXY | null): ContextAction {
   if (target !== null) {
@@ -53,15 +54,16 @@ export function contextAction(state: FarmState, playerId: string, target: TileXY
   return near === undefined ? 'none' : near.action
 }
 
-const OVERLAY_OF: Readonly<Record<'sleep' | 'shop' | 'ship', 'sleep' | 'shop' | 'shipping'>> = {
+const OVERLAY_OF: Readonly<Record<'sleep' | 'shop' | 'ship' | 'orders', 'sleep' | 'shop' | 'shipping' | 'board'>> = {
   sleep: 'sleep',
   shop: 'shop',
   ship: 'shipping',
+  orders: 'board',
 }
 
 /**
  * What `interact` does at `target` (rule 7.6): an asleep local player sends `wake`; `harvest` sends
- * `harvest { tx, ty }`; `sleep`, `shop` and `ship` open the sleep prompt, shop or shipping overlay.
+ * `harvest { tx, ty }`; `sleep`, `shop`, `ship` and `orders` open their overlay.
  */
 export function interactResult(state: FarmState, playerId: string, target: TileXY | null): InteractResult {
   const player = Object.prototype.hasOwnProperty.call(state.players, playerId) ? state.players[playerId] : undefined

@@ -1,7 +1,8 @@
 // Tile actions: tools, planting and harvest, with their energy costs (specs/farm/game.md rules 8 and 10).
 // Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
 // isSeedId, cropOfSeed), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe, cropDef), inventory
-// (addItems, canAdd, removeFromSlot), rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
+// (addItems, canAdd, removeFromSlot), orders (countHarvest), rng (nextInt). check<X>/apply<X> contract:
+// see the header of economy.ts.
 import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
   ENERGY_HARVEST,
@@ -14,6 +15,7 @@ import {
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
+import { countHarvest } from './orders.ts'
 import { nextInt } from './rng.ts'
 import type { FarmState, GameEvent, HarvestIntent, ItemId, RejectReason, UseItemIntent } from './types.ts'
 
@@ -127,7 +129,8 @@ export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectRea
  * Rule 8 harvest effect: `bonus = nextInt(state, 100) < HARVEST_BONUS_PERCENT` (the only RNG draw); add
  * HARVEST_YIELD produce; then 1 more if bonus and it fits (else bonus = false); energy -= ENERGY_HARVEST; a crop
  * with regrowDays gets `days = growthDays - regrowDays`, any other crop `crop = null`; `watered` untouched.
- * Appends `harvested { t: state.time, playerId, tx, ty, crop, count, bonus, regrows }`.
+ * Appends `harvested { t: state.time, playerId, tx, ty, crop, count, bonus, regrows }`, then `orderDone` if
+ * the harvest order is finished (almanac.md rule 3.6).
  */
 export function applyHarvest(state: FarmState, intent: HarvestIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
@@ -149,4 +152,5 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   if (def.regrowDays !== null) plot.crop.days = def.growthDays - def.regrowDays
   else plot.crop = null
   events.push({ type: 'harvested', t: state.time, playerId, tx, ty, crop: kind, count, bonus, regrows })
+  countHarvest(state, count, events)
 }

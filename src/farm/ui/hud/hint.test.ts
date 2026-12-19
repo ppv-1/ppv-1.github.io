@@ -33,6 +33,12 @@ describe('hintFor (FU-AC-32)', () => {
     expect(hintFor(state, 'p1', SOIL, 'harvest', MESSAGES)).toBe('E: Harvest Dewbulb')
   })
 
+  it('the board gives E: Read the board', () => {
+    const state = makeState()
+    addPlayer(state, 'p1', { tile: { x: 16, y: 5 }, facing: 'up' })
+    expect(hintFor(state, 'p1', { x: 16, y: 4 }, 'orders', MESSAGES)).toBe('E: Read the board')
+  })
+
   it('the door gives E: Sleep', () => {
     const state = makeState()
     addPlayer(state, 'p1', { tile: { x: 5, y: 5 }, facing: 'up' })

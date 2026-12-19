@@ -40,6 +40,8 @@ function contextText(state: FarmState, context: ContextAction, target: TileXY | 
       return isShopOpen(state) ? `${INTERACT_KEY}: Open shop` : messages.shopClosed
     case 'ship':
       return `${INTERACT_KEY}: Ship produce`
+    case 'orders':
+      return `${INTERACT_KEY}: Read the board`
     case 'none':
       return ''
   }

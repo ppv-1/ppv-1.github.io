@@ -17,6 +17,8 @@ export interface SummaryLine {
 export interface DaySummary {
   /** The bin payout, in bin order. Empty: nothing was shipped. */ lines: SummaryLine[]
   /** Earnings total (gold the bin paid). */ total: number
+  /** The order finished that night, the ribbon, then the gold paid back at the season's end (almanac.md rule 9.5). */
+  orderLines: { text: string; gold: number | null }[]
   /** True when the day ended at 02:00 by force. */ forced: boolean
   /**
    * One line per player who passed out: the local player first as "You passed out. You start with 50 energy.",
@@ -77,6 +79,18 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     }
   }
 
+  // Only the shipping order can finish at night, and its event comes before `dayEnded` (almanac.md rule 3.6).
+  const orderLines: DaySummary['orderLines'] = []
+  for (const event of events.slice(0, at)) {
+    if (event.type !== 'orderDone' || event.t !== ended.t) continue
+    orderLines.push({ text: 'Order done: big shipping day', gold: event.reward })
+    if (event.ribbon) {
+      const season = seasonChanged ? (SEASONS.at(SEASONS.indexOf(ended.season) - 1) ?? ended.season) : ended.season
+      orderLines.push({ text: `All orders done. ${seasonName(season)} ribbon earned.`, gold: null })
+    }
+  }
+  if (ended.paidBack > 0) orderLines.push({ text: 'Paid back for unfinished deliveries', gold: ended.paidBack })
+
   const passedOut: string[] = []
   if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${PASS_OUT_ENERGY} energy.`)
   for (const id of ended.passedOut) {
@@ -101,6 +115,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   return {
     lines: ended.breakdown.map((line) => ({ item: line.item, name: ITEM_NAMES[line.item], count: line.count, gold: line.gold })),
     total: ended.earnings,
+    orderLines,
     forced: ended.forced,
     passedOut,
     dateLabel: dateLabel(ended.season, ended.day, ended.year),

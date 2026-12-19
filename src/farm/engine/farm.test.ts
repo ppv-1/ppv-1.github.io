@@ -51,7 +51,7 @@ describe('world settings in the farm (almanac.md rule 14)', () => {
 })
 
 describe('almanac intents without rules yet', () => {
-  it('upgrade, buyPack and deliver are refused at the counter and the board; ping is accepted; nothing changes', () => {
+  it('upgrade and buyPack are refused at the counter; ping is accepted; nothing changes', () => {
     const state = makeState({ clockMs: clockMsAt(9, 0), gold: 5000 })
     addPlayer(state, 'p1', { tile: { x: 15, y: 4 } })
     const before = JSON.stringify(state)
@@ -59,12 +59,10 @@ describe('almanac intents without rules yet', () => {
     const events: GameEvent[] = []
     applyIntent(state, { ...base, type: 'upgrade', line: 'hoe' }, events)
     applyIntent(state, { ...base, type: 'buyPack', size: 3 }, events)
-    applyIntent(state, { ...base, type: 'deliver', order: 0, slot: 2, count: 1 }, events)
     applyIntent(state, { ...base, type: 'ping', kind: 'look', tx: 1, ty: 1 }, events)
     expect(events.map((e) => (e.type === 'rejected' ? [e.intent, e.reason] : e.type))).toEqual([
       ['upgrade', 'notAtShop'],
       ['buyPack', 'notAtShop'],
-      ['deliver', 'notAtBoard'],
     ])
     expect(JSON.stringify(state)).toBe(before)
     playerOf(state, 'p1').asleep = true

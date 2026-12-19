@@ -14,7 +14,7 @@
 //   upgrades.ts   | U1    upgrade (rule 4)
 //   signals.ts    | T1    ping (rule 7.1)
 //   stream.ts, weather.ts, board.ts, rarity.ts, packs.ts, channels.ts | AM2   seeded streams and read-only lookups
-//   orders.ts     | O1    deliver (rule 3)
+//   orders.ts     | O1    currentBoard, deliver, harvest and bigDay progress, season end (rule 3)
 //   pack-shop.ts  | M1    buyPack (rule 17)
 //   economy.ts    | B | FE9   shopStock, binValue, buy and ship
 //   save.ts       | B | FE11  toSave, fromSave(With), validateSave, isPlayerRecord, playerRecord
@@ -49,6 +49,7 @@ export { maxStackOf, selectedItem } from './inventory.ts'
 export { isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits } from './settings.ts'
 export { weatherOn, weatherToday, weatherTomorrow, dayIndexOf } from './weather.ts'
 export { boardOf } from './board.ts'
+export { currentBoard } from './orders.ts'
 export { rarityOf } from './rarity.ts'
 export { bagLeft } from './packs.ts'
 export { fedChannels, hasChannel } from './channels.ts'

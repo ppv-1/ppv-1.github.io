@@ -6,8 +6,8 @@ const allText = (): string => guideSections().flatMap((s) => [s.title, ...s.text
 const section = (title: string) => guideSections().find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the six sections in order, Crops last', () => {
-    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Crops'])
+  it('has the seven sections in order, Crops last', () => {
+    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Crops'])
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -18,6 +18,13 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
+  })
+
+  it('explains the orders with the numbers of the constants', () => {
+    const text = section('Season orders')?.text.join(' ') ?? ''
+    expect(text).toContain('5 orders each season')
+    expect(text).toContain('150 to 175 percent')
+    expect(text).toContain('Finish all 5')
   })
 
   it('has one crop row per shop crop, in order', () => {
