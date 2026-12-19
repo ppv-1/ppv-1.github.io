@@ -217,7 +217,12 @@ export function createFirebaseProvider(config: FirebaseProviderConfig): AccountP
           for (let slot = 0; slot < MAX_WORLDS_PER_ACCOUNT; slot += 1) {
             const slotId = worldIdFor(uid, slot)
             const ref = doc(db, COLLECTION, slotId)
-            const taken = await tx.get(ref)
+            // Not readable: a world made here that now belongs to its other members (rule 8a.4).
+            const taken = await tx.get(ref).catch((e: unknown) => {
+              if (mapFirebaseError(e).kind === 'denied') return null
+              throw e
+            })
+            if (taken === null) continue
             // The same writer again: an earlier create whose answer was lost, or timed out after it landed.
             if (taken.exists()) {
               if ((taken.data() as { writer?: unknown }).writer === input.writer) return slotId

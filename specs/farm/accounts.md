@@ -84,6 +84,14 @@ Firestore collection `worlds`, one document per world (`WorldDoc`), plus `live: 
 
 `POST <farm url>/account/delete` with `{ token }`. For each world of the account: the only member → the world is deleted; otherwise the member and its record are removed and an owner hands over to the earliest other member. Then the account itself is deleted. While this runs the server refuses the account every room, and waits for an open of it that had already started. Each step can be repeated, so a failed request is safe to send again. 200 done (also when the account is already gone), 401 bad token, 503 no accounts or provider down. The browser then signs out and removes `farm.world.*` of that account.
 
+### 8a. Deleting one world
+
+1. `POST <farm url>/world/delete` with `{ token, world }` does the first step of rule 8 for one world: the only member → the world is deleted; otherwise the member and its record are removed, and an owner hands over to the earliest other member. A running world is handled as in rule 8. Nobody can delete a farm that others still play.
+2. Answers: 200 done, also when the world is gone or the account is not a member, so a lost answer can be sent again and nothing is told about other worlds; 400 bad body; 401 bad token; 503 no accounts, provider down or world busy. It is its own path, so a server without it answers 404 and cannot take the request for an account deletion.
+3. The browser then removes its copy and backup of that world. A failed request changes nothing in the browser.
+4. A deleted world frees its slot. A world that was handed over keeps the slot of the account that made it, which may no longer read it: making a world skips such a slot.
+5. A slot can hold a new world while another browser still has a copy of the deleted one. A copy with another farm `seed` is not a copy of this world: the cloud copy is played, and unsent changes go to the backup.
+
 ### 9. Access rules (`firestore.rules`)
 
 Deny by default. A member may read a world. An owner may create a solo world in a free slot of their own at `rev` 1, and update their own solo world with `rev + 1`, with every other field except `save`, `name`, `writer`, `updatedAt` unchanged. No client may delete, write a co-op world, change members, kind, owner or lease.
@@ -127,21 +135,23 @@ Provider code lives in `src/farm/account/firebase.ts` and `farm-server/src/accou
 - W-AC-10 [unit] The opener leaves, the others go on; with nobody connected `time` does not move; a room without a world still ends with its host.
 - W-AC-11 [unit] 12 members and 6 guests: every member record is in the save.
 - W-AC-12 [unit] Deletion follows rule 8, also while the world runs, and when repeated.
+- W-AC-19 [unit] Deleting one world follows rule 8a, also while it runs and when repeated; other worlds and the account stay.
 - W-AC-13 [unit] Solo sync: local first, states, one write in flight, retry, lost answer, conflict, both picks with the backup kept, co-op conversion.
 - W-AC-14 [unit] The SDK loader is not called for a guest. Worlds kept in the browser are listed and playable when the cloud is down.
 - W-AC-15 [unit] The co-op session opens a world, follows `worldOpen` to the code, retries `worldBusy`, and never calls `storeSave` for a world.
 - W-AC-16 [emulator] `node playtest/farm-rules.mjs`: every allow and deny of rule 9.
-- W-AC-17 [playtest] `node playtest/farm-accounts.mjs` against the emulators: sign in, play, save, and the same date, gold, plots and bag in a new browser context; two accounts, room closed, server restarted, the non-owner reopens with both bags; two members open at once and share one room; 0 console errors.
+- W-AC-17 [playtest] `node playtest/farm-accounts.mjs` against the emulators: sign in, play, save, and the same date, gold, plots and bag in a new browser context; two accounts, room closed, server restarted, the non-owner reopens with both bags; two members open at once and share one room; a world is deleted, and one that is left goes on for the other member while its maker can still make a new one; 0 console errors.
 - W-AC-18 [build] tet's bundle does not grow, the provider SDK is in its own chunk, no secret is in `docs/` or tracked files.
 
 ## Decisions
 
 1. Host leaves: a saved world goes on for the others, because the server holds the save. A world without an account ends as before.
-2. An account owns at most 10 worlds. Deleting a single world is not part of this scope; a full account is told so.
+2. An account owns at most 10 worlds. Deleting one frees its place (rule 8a); a full account is told so.
 3. A deleted owner's world goes to the next member instead of taking the others' farm away.
 
 ## Known limits
 
+- An account that left a world it had made cannot read that slot, so the browser logs one refused read (403) each time that account makes a solo world. The alternative, letting it read the slot, would show it a farm it has left.
 - A Firestore rule cannot see that an account was deleted, so its last token can still write its own solo slots for up to an hour.
 - A solo save is written by its owner's browser, who can edit it, as with localStorage today.
 - Closing the page right after an action can leave the cloud up to 60 s behind; the browser copy is sent at the next open on that device.

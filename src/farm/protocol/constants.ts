@@ -58,6 +58,8 @@ export const WORLD_LEASE_MS = 90000
 export const MAX_TOKEN_CHARS = 8192
 /** POST, JSON `{ token }`: deletes the account and its cloud data (rule 8). */
 export const DELETE_ACCOUNT_PATH = '/account/delete'
+/** POST, JSON `{ token, world }`: takes one world out of the account (accounts.md rule 8a). */
+export const DELETE_WORLD_PATH = '/world/delete'
 /** Opens or makes a saved world and answers with its room code; the client then joins by that code (accounts.md rule 5.1). */
 export const OPEN_WORLD_PATH = '/world/open'
 

@@ -10,11 +10,12 @@ export interface WorldListProps {
   onPlay(row: WorldRow): void
   onOpen(row: WorldRow): void
   onShare(row: WorldRow): void
+  onDelete(row: WorldRow): void
   onNew(): void
   onRefresh(): void
 }
 
-export function WorldList({ state, openingId, onPlay, onOpen, onShare, onNew, onRefresh }: WorldListProps) {
+export function WorldList({ state, openingId, onPlay, onOpen, onShare, onDelete, onNew, onRefresh }: WorldListProps) {
   const { worlds, worldsPhase } = state
   const making = worldMaking(state)
   const busy = openingId !== null
@@ -64,8 +65,19 @@ export function WorldList({ state, openingId, onPlay, onOpen, onShare, onNew, on
                 <p className="tw-label tw-num">{view.detail}</p>
                 {view.blocked !== null && <p className="tw-help tw-warn">{view.blocked}</p>}
               </div>
-              {view.action !== null && (
+              {(view.action !== null || view.removal !== null) && (
                 <div className="tw-world-actions">
+                  {view.removal !== null && (
+                    <button
+                      type="button"
+                      className="tw-btn"
+                      aria-label={`${view.removal === 'leave' ? 'Leave' : 'Delete'} ${view.name}`}
+                      aria-disabled={busy}
+                      onClick={() => (busy ? undefined : onDelete(row))}
+                    >
+                      {view.removal === 'leave' ? 'Leave' : 'Delete'}
+                    </button>
+                  )}
                   {view.canShare && (
                     <button
                       type="button"
@@ -77,15 +89,17 @@ export function WorldList({ state, openingId, onPlay, onOpen, onShare, onNew, on
                       Open to friends
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className={`tw-btn tw-world-go${view.id === primary ? ' tw-btn-primary' : ''}`}
-                    aria-label={`${view.action === 'play' ? 'Play' : 'Open'} ${view.name}`}
-                    aria-disabled={busy}
-                    onClick={() => (busy ? undefined : view.action === 'play' ? onPlay(row) : onOpen(row))}
-                  >
-                    {openingId === view.id ? 'Opening' : view.action === 'play' ? 'Play' : 'Open'}
-                  </button>
+                  {view.action !== null && (
+                    <button
+                      type="button"
+                      className={`tw-btn tw-world-go${view.id === primary ? ' tw-btn-primary' : ''}`}
+                      aria-label={`${view.action === 'play' ? 'Play' : 'Open'} ${view.name}`}
+                      aria-disabled={busy}
+                      onClick={() => (busy ? undefined : view.action === 'play' ? onPlay(row) : onOpen(row))}
+                    >
+                      {openingId === view.id ? 'Opening' : view.action === 'play' ? 'Play' : 'Open'}
+                    </button>
+                  )}
                 </div>
               )}
             </li>

@@ -66,7 +66,7 @@ export const REASON_TEXT: Readonly<Record<StatusReason, string>> = {
   auth: 'Your sign-in was not accepted. Sign out, sign in and try again.',
   notMember: 'You are not a member of that world.',
   accountsOff: 'The farm server has no cloud saves right now. Sign out to play co-op without one.',
-  worldLimit: 'You already own 10 worlds.',
+  worldLimit: 'All 10 world places of your account are in use.',
   memberLimit: 'That world already has 12 members.',
   newerSave: 'This world was saved by a newer version of Tillwick. Reload the page. The save is untouched.',
   cloudDown: 'The cloud save could not be reached. Try again in a minute.',

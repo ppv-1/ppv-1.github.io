@@ -16,6 +16,7 @@ function setup(options: { signedInAs?: string; data?: FakeData; flag?: boolean; 
   const load = vi.fn(async (): Promise<AccountProvider> => provider)
   let n = 0
   const deleteRemote = vi.fn<(token: string) => Promise<void>>(async () => undefined)
+  const deleteWorldRemote = vi.fn<(token: string, worldId: string) => Promise<void>>(async (_token, id) => void data.worlds.delete(id))
   const accounts = createAccounts({
     kv,
     loadProvider: options.configured === false ? null : load,
@@ -23,8 +24,9 @@ function setup(options: { signedInAs?: string; data?: FakeData; flag?: boolean; 
     now: () => 5000,
     timer: manualTimer(),
     deleteRemote,
+    deleteWorldRemote,
   })
-  return { data, provider, kv, load, accounts, deleteRemote }
+  return { data, provider, kv, load, accounts, deleteRemote, deleteWorldRemote }
 }
 
 async function signedUp(s: ReturnType<typeof setup>, email = 'a@b.c') {
@@ -283,6 +285,28 @@ describe('accounts: upload and delete (W-AC-14)', () => {
     await signedUp(s)
     s.deleteRemote.mockRejectedValue(new AccountError('serverOff'))
     expect(await s.accounts.deleteAccount()).toEqual({ ok: false, error: 'serverOff' })
+    expect(s.accounts.getState().phase).toBe('signedIn')
+  })
+
+  it('W-AC-19 deletes one world: remote first, then its browser copy and backup, and the other world stays', async () => {
+    const s = setup()
+    await signedUp(s)
+    const ids: string[] = []
+    for (const name of ['Gone', 'Kept']) {
+      const made = await s.accounts.createSolo(name, 'Ada', makeSave(1))
+      if (!made.ok) throw new Error('create')
+      made.value.close()
+      ids.push(made.value.id)
+    }
+    const [gone = '', kept = ''] = ids
+    s.kv.data.set(`farm.world.${gone}.backup`, 'OLD')
+    s.deleteWorldRemote.mockRejectedValueOnce(new AccountError('offline'))
+    expect(await s.accounts.deleteWorld(gone)).toEqual({ ok: false, error: 'offline' })
+    expect(s.kv.data.has(`farm.world.${gone}`)).toBe(true)
+    expect(await s.accounts.deleteWorld(gone)).toEqual({ ok: true, value: null })
+    expect(s.deleteWorldRemote).toHaveBeenLastCalledWith(expect.stringContaining('fake-token'), gone)
+    expect(s.accounts.getState().worlds.map((w) => w.id)).toEqual([kept])
+    expect([...s.kv.data.keys()].filter((k) => k.startsWith('farm.world.'))).toEqual([`farm.world.${kept}`])
     expect(s.accounts.getState().phase).toBe('signedIn')
   })
 

@@ -116,6 +116,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   const openSeq = useRef(0)
   const [openingId, setOpeningId] = useState<string | null>(null)
   const [sharing, setSharing] = useState<WorldRow | null>(null)
+  const [deleting, setDeleting] = useState<WorldRow | null>(null)
   /** Name of the saved co-op world being opened from the list. */
   const [openingWorld, setOpeningWorld] = useState<string | null>(null)
   /** Name of a copy that has not succeeded yet: a retry under the same name cannot make a second world. */
@@ -389,6 +390,16 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
     return null
   }, [accounts, sharing, beginOpen, onOpenCoopWorld])
 
+  const onDeleteWorld = useCallback(async (): Promise<string | null> => {
+    if (deleting === null) return null
+    await leaving.current
+    const result = await accounts.deleteWorld(deleting.id)
+    if (!result.ok) return ACCOUNT_ERROR_TEXT[result.error]
+    setAccountNotice({ text: deleting.memberCount > 1 ? `You left ${deleting.name}.` : `${deleting.name} was deleted.`, warn: false })
+    dispatch({ type: 'close' })
+    return null
+  }, [accounts, deleting])
+
   const onUpload = useCallback(async (): Promise<string | null> => {
     const seq = beginOpen(null)
     // Read now, so a save from another tab is seen (rule 2.7).
@@ -543,6 +554,11 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
           setSharing(row)
           dispatch({ type: 'open', overlay: 'openFriends' })
         },
+        onDelete: (row) => {
+          beginOpen(null)
+          setDeleting(row)
+          dispatch({ type: 'open', overlay: 'deleteWorld' })
+        },
         onRefresh: () => void accounts.refresh(),
         onStart: () => accounts.start(),
       }}
@@ -554,9 +570,11 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
         state={account}
         saveLabel={load.kind === 'ok' ? load.label : null}
         shareName={sharing?.name ?? null}
+        deleteRow={deleting}
         suggestedWorld={copyWorldName(loadName(env.kv), account.worlds)}
         onCreateWorld={onCreateWorld}
         onShare={onShareConfirmed}
+        onDeleteWorld={onDeleteWorld}
         onUpload={onUpload}
         onDeleteAccount={onDeleteAccount}
         onAbandon={abandonOpen}

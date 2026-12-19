@@ -1,8 +1,9 @@
 // POST /account/delete (specs/farm/accounts.md rule 8): removes an account from its worlds, then deletes the account.
+// POST /world/delete (rule 8a): removes an account from one world.
 // Each step can be repeated, so a failed request is safe to send again. Mounted on the same http server as the
 // matchmaking routes; behind the gateway the path is /farm/account/delete.
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import { DELETE_ACCOUNT_PATH, MAX_TOKEN_CHARS, OPEN_WORLD_PATH } from '../../src/farm/protocol/index.ts'
+import { DELETE_ACCOUNT_PATH, DELETE_WORLD_PATH, isWorldId, MAX_TOKEN_CHARS, OPEN_WORLD_PATH } from '../../src/farm/protocol/index.ts'
 import type { AccountsBackend } from './accounts/types.ts'
 import { postBody, send } from './http-util.ts'
 import { handleOpenWorld } from './open-world.ts'
@@ -65,20 +66,23 @@ async function removeEverywhere(deps: DeleteDeps, backend: AccountsBackend, uid:
   return 'ok'
 }
 
-function tokenOf(body: string): string | null {
+function fieldsOf(body: string): { token: string | null; world: string | null } {
   try {
     const parsed: unknown = JSON.parse(body)
-    const token = typeof parsed === 'object' && parsed !== null ? (parsed as { token?: unknown }).token : undefined
-    return typeof token === 'string' && token !== '' && token.length <= MAX_TOKEN_CHARS ? token : null
+    const { token, world } = (typeof parsed === 'object' && parsed !== null ? parsed : {}) as { token?: unknown; world?: unknown }
+    return {
+      token: typeof token === 'string' && token !== '' && token.length <= MAX_TOKEN_CHARS ? token : null,
+      world: isWorldId(world) ? world : null,
+    }
   } catch {
-    return null
+    return { token: null, world: null }
   }
 }
 
 async function handle(deps: DeleteDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = await postBody(req, res)
   if (body === null) return
-  const token = tokenOf(body)
+  const { token } = fieldsOf(body)
   if (token === null) return send(res, req, 400, { error: 'bad request' })
   const backend = deps.accounts
   if (backend === null) return send(res, req, 503, { error: 'accounts are off' })
@@ -97,6 +101,23 @@ async function handle(deps: DeleteDeps, req: IncomingMessage, res: ServerRespons
   }
 }
 
+async function handleDeleteWorld(deps: DeleteDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = await postBody(req, res)
+  if (body === null) return
+  const { token, world } = fieldsOf(body)
+  if (token === null || world === null) return send(res, req, 400, { error: 'bad request' })
+  const backend = deps.accounts
+  if (backend === null) return send(res, req, 503, { error: 'accounts are off' })
+  try {
+    const who = await backend.verify(token)
+    if (who === null) return send(res, req, 401, { error: 'bad token' })
+    if ((await leaveWorld(deps, backend, world, who.uid)) === 'busy') return send(res, req, 503, { error: 'the world is busy, try again' })
+    send(res, req, 200, { ok: true })
+  } catch {
+    send(res, req, 503, { error: 'the account service did not answer' })
+  }
+}
+
 /**
  * Answers the account routes ahead of the listeners Colyseus bound (its router answers 404 to unknown paths). Call it
  * after `listen`.
@@ -106,6 +127,7 @@ export function installAccountRoutes(server: Server, deps: DeleteDeps): void {
   server.removeAllListeners('request')
   const routes: Record<string, (req: IncomingMessage, res: ServerResponse) => Promise<void>> = {
     [DELETE_ACCOUNT_PATH]: (req, res) => handle(deps, req, res),
+    [DELETE_WORLD_PATH]: (req, res) => handleDeleteWorld(deps, req, res),
     [OPEN_WORLD_PATH]: (req, res) => handleOpenWorld(req, res),
   }
   server.on('request', (req: IncomingMessage, res: ServerResponse) => {

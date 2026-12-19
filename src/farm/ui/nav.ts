@@ -17,6 +17,7 @@ export type OverlayId =
   | 'deleteAccount'
   | 'newWorld'
   | 'openFriends'
+  | 'deleteWorld'
   | 'upload'
   | 'conflict'
 export interface NavState {
@@ -37,7 +38,7 @@ export const NAV_START: NavState = Object.freeze({ screen: 'menu', overlay: null
 
 /** Overlays the play screen opens only over an empty screen (rule 8.2). */
 const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'pause', 'sleep']
-const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'confirmNew', 'signIn', 'account', 'newWorld', 'openFriends', 'upload', 'conflict']
+const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'confirmNew', 'signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict']
 /** These need their own button; Escape does not close them (rule 8.3). */
 const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'ended']
 

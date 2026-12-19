@@ -1,6 +1,6 @@
 // What the UI needs from src/farm/account/ (specs/farm/accounts.md). The provider SDK is loaded on demand with a
 // dynamic import, so a player who never signs in downloads none of it (rule 2.1).
-import { DELETE_ACCOUNT_PATH } from '../protocol/index.ts'
+import { DELETE_ACCOUNT_PATH, DELETE_WORLD_PATH } from '../protocol/index.ts'
 import { createAccounts } from './accounts.ts'
 import type { FirebaseProviderConfig } from './firebase.ts'
 import { AccountError } from './types.ts'
@@ -37,7 +37,7 @@ export const ACCOUNT_ERROR_TEXT: Record<AccountErrorKind, string> = {
   badEmail: 'That email address does not look right.',
   tooMany: 'Too many tries. Wait a few minutes and try again.',
   denied: 'You are not allowed to do that. Sign out, sign in and try again.',
-  worldLimit: 'You already have 10 worlds.',
+  worldLimit: 'All 10 world places of your account are in use.',
   notFound: 'That world could not be found.',
   unreadable: 'That world could not be read, so it was left as it is.',
   newerSave: 'That world was saved by a newer version of Tillwick. Reload the page and try again.',
@@ -64,16 +64,16 @@ function randomId(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-/** POST `<farm url>/account/delete` with `{ token }` (rule 8). */
-async function deleteRemote(farmUrl: string, token: string): Promise<void> {
+/** POST to a delete route of the farm server (rules 8 and 8a). */
+async function postDelete(farmUrl: string, path: string, body: Record<string, string>): Promise<void> {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), DELETE_TIMEOUT_MS)
   let status: number
   try {
-    const res = await fetch(`${farmUrl.replace(/\/+$/, '')}${DELETE_ACCOUNT_PATH}`, {
+    const res = await fetch(`${farmUrl.replace(/\/+$/, '')}${path}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ token }),
+      body: JSON.stringify(body),
       signal: controller.signal,
     })
     status = res.status
@@ -108,6 +108,7 @@ export function createBrowserAccounts(options: { kv: KeyValue | null; farmUrl: s
     randomId,
     now: () => Date.now(),
     timer: { set: (fn, ms) => setTimeout(fn, ms), clear: (h) => clearTimeout(h as ReturnType<typeof setTimeout>) },
-    deleteRemote: (token) => deleteRemote(options.farmUrl, token),
+    deleteRemote: (token) => postDelete(options.farmUrl, DELETE_ACCOUNT_PATH, { token }),
+    deleteWorldRemote: (token, world) => postDelete(options.farmUrl, DELETE_WORLD_PATH, { token, world }),
   })
 }
