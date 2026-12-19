@@ -101,6 +101,7 @@ Define the player-facing behaviour of real-time 1v1 Versus: the flow from room c
 4. After `leave` or `disconnect` the server sends `room` with phase `waiting` straight after `result`. The result screen stays (`showResult`), the opponent seat shows "Empty", "Ready" is disabled, "Leave" returns to the menu. A newcomer turns the phase into `lobby` and enables "Ready" on the same screen.
 5. Rematch: "Ready" on the result screen sends `ready` like the lobby; when both are ready the next `start` clears `showResult` and begins rule 4 with a new seed. Game objects of the finished match are discarded at `start`.
 6. Result screen contents: banner, reason text, your rows sent and received, lines, PPS, time, buttons "Ready for rematch" and "Leave".
+7. Escape does nothing on the result screen, as in the lobby; only the "Leave" button leaves the room.
 
 ### 8. Errors, disconnects and leaving
 

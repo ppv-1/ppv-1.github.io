@@ -185,7 +185,7 @@ export function App() {
               onReady={versus.onReady}
               onError={onVersusPlayError}
               onLeaveRequest={() => {
-                if (session?.requestLeave() === 'left') dispatch({ type: 'toMenu' })
+                if (!frozen && session?.requestLeave() === 'left') dispatch({ type: 'toMenu' })
               }}
               onLeaveStay={() => session?.cancelLeave()}
               onLeaveConfirm={() => {
