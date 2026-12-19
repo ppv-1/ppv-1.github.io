@@ -471,3 +471,15 @@
     height: 40px;
   }
 }
+
+/* How to play: numbered steps keep the sheet's reading size (rule 17.1). */
+.pnl-steps {
+  margin: 4px 0;
+  padding-left: 24px;
+  font-size: 16px;
+}
+
+/* The note under the crop table is the only text that follows a table in the guide. */
+.pnl-guide .pnl-table {
+  margin-bottom: 8px;
+}

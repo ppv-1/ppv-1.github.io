@@ -1,0 +1,62 @@
+// The "How to play" sheet (specs/farm/ui.md rule 17.1). Text and numbers come from `guide.ts`.
+import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
+import type { TipsMemory } from '../storage.ts'
+import { guideCropRows, guideSections } from './guide.ts'
+import { Sheet } from './Sheet.tsx'
+
+export interface GuidePanelProps {
+  tips: TipsMemory
+  onTips(next: TipsMemory): void
+  onClose(): void
+}
+
+export function GuidePanel({ tips, onTips, onClose }: GuidePanelProps) {
+  return (
+    <Sheet title="How to play" onClose={onClose} className="pnl-guide">
+      {guideSections().map((section) => (
+        <section key={section.title}>
+          <h3 className="pnl-sub">{section.title}</h3>
+          {section.steps.length === 0 ? null : (
+            <ol className="pnl-steps">
+              {section.steps.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          )}
+          {section.title === 'Crops' ? (
+            <table className="pnl-table">
+              <thead>
+                <tr>
+                  {['Crop', 'Seasons', 'Seed', 'Ripe in', 'Regrows', 'Sells for'].map((head) => (
+                    <th key={head} scope="col" className="tw-label">{head}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {guideCropRows().map((row) => (
+                  <tr key={row.item}>
+                    <th scope="row">{row.name}</th>
+                    <td>{row.seasons}</td>
+                    <td className="tw-num">{row.seedPrice}</td>
+                    <td>{row.ripeIn}</td>
+                    <td>{row.regrows}</td>
+                    <td className="tw-num">{row.sellPrice}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {section.text.map((text) => (
+            <p key={text} className="pnl-line">{text}</p>
+          ))}
+        </section>
+      ))}
+      <p className="pnl-line">A short first-steps card shows above the hotbar while you play.</p>
+      <div className="pnl-actions">
+        <button type="button" className="tw-btn" onClick={() => onTips(toggleTips(tips))}>
+          {tipsToggleLabel(tips)}
+        </button>
+      </div>
+    </Sheet>
+  )
+}

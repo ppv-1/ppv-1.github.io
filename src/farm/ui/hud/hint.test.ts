@@ -60,3 +60,46 @@ describe('hintFor (FU-AC-32)', () => {
     expect(hintFor(farm(), 'p1', null, 'none', MESSAGES)).toBe('')
   })
 })
+
+describe('hintFor planted tiles (FU-AC-58)', () => {
+  const planted = (crop: { days?: number; withered?: boolean }, watered: boolean, slot: number, energy = 100) => {
+    const state = farm()
+    setCrop(state, SOIL.x, SOIL.y, { kind: 'dewbulb', ...crop }, watered)
+    setSelectedSlot(state, 'p1', slot)
+    setEnergy(state, 'p1', energy)
+    return hintFor(state, 'p1', SOIL, 'none', MESSAGES)
+  }
+
+  it('a dry growing crop: the can waters it, anything else reports the state', () => {
+    expect(planted({ days: 0 }, false, 1)).toBe('Space: Water Dewbulb, 3 days to ripe')
+    expect(planted({ days: 2 }, false, 1)).toBe('Space: Water Dewbulb, 1 day to ripe')
+    expect(planted({ days: 0 }, false, 0)).toBe('Dewbulb: needs water, 3 days to ripe')
+    expect(planted({ days: 0 }, false, 2)).toBe('Dewbulb: needs water, 3 days to ripe')
+  })
+
+  it('a watered growing crop reports watered for every tool', () => {
+    for (const slot of [0, 1, 2]) expect(planted({ days: 1 }, true, slot)).toBe('Dewbulb: watered, 2 days to ripe')
+  })
+
+  it('a ripe crop gives Harvest for every tool', () => {
+    for (const slot of [0, 1, 2]) expect(planted({ days: 3 }, true, slot)).toBe('E: Harvest Dewbulb')
+  })
+
+  it('a withered crop: the hoe clears it, the other items only explain', () => {
+    expect(planted({ days: 1, withered: true }, false, 0)).toBe('Space: Clear withered Dewbulb')
+    for (const slot of [1, 2]) expect(planted({ days: 1, withered: true }, false, slot)).toBe('Withered Dewbulb. Clear it with the Hoe.')
+  })
+
+  it('0 energy gives the noEnergy message on a planted tile', () => {
+    expect(planted({ days: 0 }, false, 1, 0)).toBe('msg:noEnergy')
+    expect(planted({ days: 1, withered: true }, false, 0, 0)).toBe('msg:noEnergy')
+  })
+
+  it('every planted hint is at most 60 characters', () => {
+    for (const slot of [0, 1, 2]) {
+      for (const watered of [false, true]) {
+        for (const crop of [{ days: 0 }, { days: 2 }, { days: 1, withered: true }]) expect(planted(crop, watered, slot).length).toBeLessThanOrEqual(60)
+      }
+    }
+  })
+})

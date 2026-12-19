@@ -109,6 +109,18 @@ Owners: lead (specs); sonnet `src/farm/ui/input/**`; sonnet `src/farm/ui/screens
 - [x] HA3 Play screen wiring and the Controls label "(hold to repeat)" | rule 7.9a | `npx tsc --noEmit` and `npx vitest run src/farm/ui/panels`
 - [x] HA4 Playtests | FU-AC-54 | `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`
 
+## Phase 8: guidance for new players ([ui.md](ui.md) rule 17)
+
+Owners: opus lead (spec, review); sonnet A `src/farm/ui/hud/**`, `src/farm/ui/panels/**` except `control-rows.ts`; sonnet B `src/farm/ui/nav.ts`, `ui/storage.ts`, `ui/screens/**`, the prop wiring in `src/farm/App.tsx`; sonnet C `playtest/farm-solo.mjs`, `playtest/farm-coop.mjs`; haiku D read-only checks. No engine, protocol or save change.
+
+- [x] G1 Spec: rules 2.8, 8, 9, 13.2 and 17 | FU-AC-55 to 63 | review
+- [x] G2 Crop facts, planted-tile hints, summary notes | FU-AC-57, 58, 60 | `npx vitest run src/farm/ui/hud src/farm/ui/panels`
+- [x] G3 How to play content and sheet, pause button | FU-AC-56 | `npx vitest run src/farm/ui/panels`
+- [x] G4 Tips logic and card, Hud slot | FU-AC-59 (logic) | `npx vitest run src/farm/ui/hud`
+- [x] G5 `guide` overlay, tips storage, wiring, menu button, midnight toast | FU-AC-55, 59 (storage), 61 | `npx vitest run src/farm/ui/nav.test.ts src/farm/ui/storage.test.ts src/farm/ui/screens`
+- [x] G6 Playtests | FU-AC-62, 63 | `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`
+- [x] G7 Full run: typecheck, test, lint, build, name search | all | haiku report
+
 ## Check log
 
 - 2026-12-19 engine, protocol, server, net: `npx vitest run farm-server src/farm/net src/farm/engine src/farm/protocol` gave `Test Files 36 passed (36)`, `Tests 506 passed (506)`; `npx tsc --noEmit -p farm-server` exit 0; `npx eslint farm-server src/farm/net src/farm/engine src/farm/protocol` exit 0.

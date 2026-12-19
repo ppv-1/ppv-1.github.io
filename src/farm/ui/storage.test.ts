@@ -12,6 +12,7 @@ import {
   STORAGE_KEYS,
 } from './storage.ts'
 import type { KeyValueStore } from './storage.ts'
+import { loadTips, saveTips } from './storage.ts'
 
 interface FakeStore extends KeyValueStore {
   data: Map<string, string>
@@ -213,5 +214,28 @@ describe('save store write and replace', () => {
     expect(kv.writes.length).toBeGreaterThan(0)
     for (const key of kv.writes) expect(key.startsWith('farm.')).toBe(true)
     for (const key of Object.values(STORAGE_KEYS)) expect(key.startsWith('farm.')).toBe(true)
+  })
+})
+
+describe('tips memory (rule 2.8)', () => {
+  it('round trips', () => {
+    const kv = fakeStore()
+    expect(saveTips(kv, { done: ['till'], hidden: true })).toBe(true)
+    expect(loadTips(kv)).toEqual({ done: ['till'], hidden: true })
+  })
+  it('falls back to empty on missing, unparseable or wrongly typed values', () => {
+    const empty = { done: [], hidden: false }
+    expect(loadTips(null)).toEqual(empty)
+    expect(loadTips(fakeStore())).toEqual(empty)
+    expect(loadTips(fakeStore({ 'farm.tips': 'nope' }))).toEqual(empty)
+    expect(loadTips(fakeStore({ 'farm.tips': '5' }))).toEqual(empty)
+    expect(loadTips(fakeStore({ 'farm.tips': '{"done":"x","hidden":"yes"}' }))).toEqual(empty)
+    expect(loadTips(fakeStore({ 'farm.tips': '{"done":["a",3,"b"],"hidden":true}' }))).toEqual({ done: ['a', 'b'], hidden: true })
+  })
+  it('save reports failure on a null or throwing store', () => {
+    expect(saveTips(null, { done: [], hidden: false })).toBe(false)
+    const kv = fakeStore()
+    kv.failSet = () => true
+    expect(saveTips(kv, { done: [], hidden: false })).toBe(false)
   })
 })

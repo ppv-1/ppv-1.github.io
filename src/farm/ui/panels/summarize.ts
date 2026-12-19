@@ -1,7 +1,7 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { ITEM_NAMES, PASS_OUT_ENERGY } from '../../engine/index.ts'
-import type { FarmState, GameEvent, ProduceId, Season } from '../../engine/index.ts'
+import { CROPS, DAYS_PER_SEASON, ITEM_NAMES, PASS_OUT_ENERGY, SEASONS } from '../../engine/index.ts'
+import type { CropState, FarmState, GameEvent, ProduceId, Season } from '../../engine/index.ts'
 
 export type DateLabel = (season: Season, day: number, year: number) => string
 
@@ -25,6 +25,8 @@ export interface DaySummary {
   passedOut: string[]
   /** The new morning's date, from `dateLabel`, e.g. "Spring 3, year 1". */ dateLabel: string
   /** "Summer begins. 4 crops withered." / "Summer begins." on a season change, else null. */ seasonNote: string | null
+  /** "Last day of spring. Crops that do not grow in summer wither tonight. At risk: Dewbulb." on the season's last day (rule 17.5), else null. */
+  lastDayNote: string | null
   /** Withered crops at the season change, 0 when none. */ witheredCount: number
   /** The new day of season. */ day: number
   /** "Start Spring 3", "Start Summer 1". */ buttonText: string
@@ -32,6 +34,15 @@ export interface DaySummary {
 
 function seasonName(season: Season): string {
   return season.charAt(0).toUpperCase() + season.slice(1)
+}
+
+/** Distinct crop names of the plots whose crop passes `pick`, in `CROPS` order. */
+function cropNames(state: FarmState, tiles: readonly number[] | null, pick: (crop: CropState) => boolean): string[] {
+  const kinds = new Set<string>()
+  for (const [key, plot] of Object.entries(state.plots)) {
+    if (plot.crop !== null && pick(plot.crop) && (tiles === null || tiles.includes(Number(key)))) kinds.add(plot.crop.kind)
+  }
+  return Object.values(CROPS).filter((crop) => kinds.has(crop.id)).map((crop) => crop.name)
 }
 
 function nameOf(state: FarmState, id: string): string {
@@ -55,11 +66,15 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
 
   let seasonChanged = false
   let witheredCount = 0
+  let witheredTiles: number[] = []
   // Only the events of the same day-end step belong to this summary (they share its `t`).
   for (const event of events.slice(at + 1)) {
     if (event.t !== ended.t) break
     if (event.type === 'seasonChanged') seasonChanged = true
-    else if (event.type === 'withered') witheredCount = event.tiles.length
+    else if (event.type === 'withered') {
+      witheredCount = event.tiles.length
+      witheredTiles = event.tiles
+    }
   }
 
   const passedOut: string[] = []
@@ -71,7 +86,16 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   let seasonNote: string | null = null
   if (seasonChanged) {
     const begins = `${seasonName(ended.season)} begins.`
-    seasonNote = witheredCount === 0 ? begins : `${begins} ${witheredCount} ${witheredCount === 1 ? 'crop' : 'crops'} withered.`
+    const names = cropNames(state, witheredTiles, () => true)
+    const named = names.length === 0 ? '.' : `: ${names.join(', ')}.`
+    seasonNote = witheredCount === 0 ? begins : `${begins} ${witheredCount} ${witheredCount === 1 ? 'crop' : 'crops'} withered${named}`
+  }
+
+  let lastDayNote: string | null = null
+  if (ended.day === DAYS_PER_SEASON) {
+    const next = SEASONS[(SEASONS.indexOf(ended.season) + 1) % SEASONS.length] ?? ended.season
+    const atRisk = cropNames(state, null, (crop) => !crop.withered && !CROPS[crop.kind].seasons.includes(next))
+    lastDayNote = `Last day of ${ended.season}. Crops that do not grow in ${next} wither tonight.${atRisk.length === 0 ? '' : ` At risk: ${atRisk.join(', ')}.`}`
   }
 
   return {
@@ -81,6 +105,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     passedOut,
     dateLabel: dateLabel(ended.season, ended.day, ended.year),
     seasonNote,
+    lastDayNote,
     witheredCount,
     day: ended.day,
     buttonText: `Start ${seasonName(ended.season)} ${ended.day}`,

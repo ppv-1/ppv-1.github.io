@@ -15,6 +15,7 @@ export const STORAGE_KEYS = {
   name: 'farm.name',
   save: 'farm.save',
   backup: 'farm.save.backup',
+  tips: 'farm.tips',
 } as const
 
 export const DEFAULT_NAME = 'Farmer'
@@ -118,4 +119,31 @@ export function saveName(kv: KeyValueStore | null, name: string): boolean {
   const normal = normalizeName(name)
   if (normal === null) return false
   return write(kv, STORAGE_KEYS.name, normal)
+}
+
+/** The first-steps card's memory (rule 17.4): which steps are done and whether the card is hidden. */
+export interface TipsMemory {
+  done: string[]
+  hidden: boolean
+}
+
+export function loadTips(kv: KeyValueStore | null): TipsMemory {
+  const got = read(kv, STORAGE_KEYS.tips)
+  const empty: TipsMemory = { done: [], hidden: false }
+  if (!got.ok || got.value === null) return empty
+  try {
+    const parsed: unknown = JSON.parse(got.value)
+    if (typeof parsed !== 'object' || parsed === null) return empty
+    const { done, hidden } = parsed as { done?: unknown; hidden?: unknown }
+    return {
+      done: Array.isArray(done) ? done.filter((x): x is string => typeof x === 'string') : [],
+      hidden: hidden === true,
+    }
+  } catch {
+    return empty
+  }
+}
+
+export function saveTips(kv: KeyValueStore | null, tips: TipsMemory): boolean {
+  return write(kv, STORAGE_KEYS.tips, JSON.stringify({ done: tips.done, hidden: tips.hidden }))
 }

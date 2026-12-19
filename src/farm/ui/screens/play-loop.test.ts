@@ -6,7 +6,7 @@ import { REJECT_MESSAGES } from '../messages.ts'
 import { probe } from '../session/probe.ts'
 import { createSoloSession } from '../session/solo.ts'
 import { memoryStore } from '../session/test-store.ts'
-import { clockText, shortDateLabel, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
+import { clockText, crossedMidnight, MIDNIGHT_MINUTE, MIDNIGHT_TEXT, shortDateLabel, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 
 const ME = '0123456789abcdef0123456789abcdef'
 
@@ -99,5 +99,17 @@ describe('play loop', () => {
     const h = harness()
     expect(clockText(h.session.state())).toBe('06:00')
     expect(shortDateLabel('autumn', 12, 3)).toBe('Aut 12, Y3')
+  })
+})
+
+describe('crossedMidnight (FU-AC-61)', () => {
+  it('is true only when a frame crosses the midnight minute', () => {
+    expect(MIDNIGHT_MINUTE).toBe(1440)
+    expect(MIDNIGHT_TEXT).toBe('Midnight. Sleep before 02:00 or you pass out.')
+    expect(crossedMidnight(1439, 1440)).toBe(true)
+    expect(crossedMidnight(1000, 1500)).toBe(true)
+    expect(crossedMidnight(1440, 1441)).toBe(false)
+    expect(crossedMidnight(1559, 360)).toBe(false)
+    expect(crossedMidnight(null, 1500)).toBe(false)
   })
 })

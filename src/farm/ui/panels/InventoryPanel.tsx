@@ -49,10 +49,11 @@ export function InventoryPanel({ slots, onMove, onClose }: InventoryPanelProps) 
     }
   }
 
+  const facts = slots[focus]?.facts ?? null
   const picked = pick.picked === null ? undefined : slots[pick.picked]
   const status =
     pick.picked === null
-      ? `Slot ${focus + 1}: ${describe(slots[focus])}. Pick a slot, then pick where it goes.`
+      ? `Slot ${focus + 1}: ${describe(slots[focus])}. ${facts === null ? '' : `${facts} `}Pick a slot, then pick where it goes.`
       : `Moving ${describe(picked)} from slot ${pick.picked + 1}. Pick where it goes, or press Esc to cancel.`
 
   const rows: InventorySlotView[][] = []

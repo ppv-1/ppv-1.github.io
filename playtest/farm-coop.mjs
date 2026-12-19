@@ -221,6 +221,15 @@ try {
   const rowA = await rowOf(A)
   const consecutive = rowA.filter((k, i) => i > 0 && k === rowA[i - 1] + 1).length + 1
   check('FU-AC-54 the host held row has at least 4 plots in a row and the guest sees the same', rowA.length >= 4 && consecutive === rowA.length, JSON.stringify([rowA, await rowOf(B)]))
+  // Guidance (FU-AC-63): each browser follows its own player's first steps.
+  const tipCard = (page) => page.locator('.hud-tips').innerText().catch(() => '')
+  check('FU-AC-63 the host tilled and the guest card still reads 1 of 6', /First steps\s*1\s*of\s*6/.test(await tipCard(B)), await tipCard(B))
+  await walkTo(B, 7, 5)
+  await face(B, 'down')
+  await press(B, 'Digit1')
+  await press(B, 'Space')
+  await waitUntil(async () => /First steps\s*2\s*of\s*6/.test(await tipCard(B)), { timeoutMs: 6000, what: 'guest card at 2 of 6' })
+  check('FU-AC-63 the guest tilling moves the guest card to 2 of 6', true)
   await sleep(500)
   await shot(A, 'a-plot')
   await shot(B, 'b-plot')

@@ -141,3 +141,20 @@ describe('account overlays (FU-AC-43)', () => {
     expect(navReduce(summary, { type: 'open', overlay: 'conflict' })).toBe(summary)
   })
 })
+
+describe('guide overlay (FU-AC-55)', () => {
+  it('opens on the menu over nothing and backs out to nothing', () => {
+    const open = navReduce(NAV_START, { type: 'open', overlay: 'guide' })
+    expect(open).toEqual({ screen: 'menu', overlay: 'guide', returnTo: null })
+    expect(navReduce(open, { type: 'back' })).toEqual(NAV_START)
+  })
+  it('opens on play only from pause and backs to pause', () => {
+    expect(navReduce(play, { type: 'open', overlay: 'guide' })).toBe(play)
+    const inv = withOverlay('inventory')
+    expect(navReduce(inv, { type: 'open', overlay: 'guide' })).toBe(inv)
+    const open = navReduce(withOverlay('pause'), { type: 'open', overlay: 'guide' })
+    expect(open).toEqual({ screen: 'play', overlay: 'guide', returnTo: 'pause' })
+    expect(navReduce(open, { type: 'back' })).toEqual(withOverlay('pause'))
+    expect(pausesSolo(open)).toBe('menu')
+  })
+})

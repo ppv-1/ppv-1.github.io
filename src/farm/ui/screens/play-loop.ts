@@ -2,9 +2,10 @@
 // starts it with a session and a renderer and stops it on unmount. Each frame advances the session, picks the
 // target, follows the local player with the camera, renders, writes the clock nodes, offers a HUD snapshot to
 // the gate and hands the frame's events back to the screen.
-import { clockOf } from '../../engine/index.ts'
+import { clockOf, DAY_LENGTH_MINUTES, DAY_START_MINUTE, HOURS_PER_DAY, MINUTES_PER_HOUR } from '../../engine/index.ts'
 import type { FarmState, GameEvent, RejectReason, Season, TileXY } from '../../engine/index.ts'
 import type { FarmSession } from '../../protocol/session.ts'
+import { hhmm } from '../panels/rows.ts'
 import type { FarmRenderer, RenderFrame } from '../../render/index.ts'
 import { artPos, computeCamera, type CameraView } from '../camera.ts'
 import type { ClockWriter } from '../hud/clock-writer.ts'
@@ -24,6 +25,14 @@ export function shortDateLabel(season: Season, day: number, year: number): strin
 export function clockText(state: FarmState): string {
   const { hour, minute } = clockOf(state)
   return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+export const MIDNIGHT_MINUTE = HOURS_PER_DAY * MINUTES_PER_HOUR
+export const MIDNIGHT_TEXT = `Midnight. Sleep before ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} or you pass out.`
+
+/** Rule 17.5: once per night; a first frame already past midnight (a loaded save) does not count. */
+export function crossedMidnight(prev: number | null, now: number): boolean {
+  return prev !== null && prev < MIDNIGHT_MINUTE && now >= MIDNIGHT_MINUTE
 }
 
 /** What the screen learns after each frame. `events` is the session's array for this frame; do not keep it. */

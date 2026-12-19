@@ -40,6 +40,7 @@ export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, on
                 <span className="tw-label">
                   <span className="tw-num">{row.price}</span> gold each
                 </span>
+                <span className="tw-label">{row.facts}</span>
               </span>
               <QuantityField value={row.quantity} max={MAX_QUANTITY} itemName={row.name} onChange={(n) => onQuantity(row.item, n)} />
               {/* Always present, on its own line above the controls, so a refused row keeps its height (rule 15.8). */}

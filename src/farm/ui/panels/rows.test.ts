@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addPlayer, clockMsAt, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
 import { BIN_TILE, COUNTER_TILE } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import { boughtText, clampQuantity, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
+import { boughtText, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
 
 // Beside the props wherever the map puts them, so a map change does not break these tests.
 const COUNTER_SIDE = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
@@ -18,8 +18,8 @@ describe('shopRows (FU-AC-34)', () => {
   it('lists the spring stock with prices, enabled when open with gold and room', () => {
     const rows = shopRows(shopFarm(), 'p1', { dewbulbSeed: 3 })
     expect(rows).toEqual([
-      { item: 'dewbulbSeed', name: 'Dewbulb seeds', price: 20, quantity: 3, total: 60, disabledReason: null, disabledText: null },
-      { item: 'sunpodSeed', name: 'Sunpod seeds', price: 40, quantity: 1, total: 40, disabledReason: null, disabledText: null },
+      { item: 'dewbulbSeed', name: 'Dewbulb seeds', price: 20, quantity: 3, total: 60, disabledReason: null, disabledText: null, facts: 'Ripe in 3 days. Spring. Sells for 50 gold.' },
+      { item: 'sunpodSeed', name: 'Sunpod seeds', price: 40, quantity: 1, total: 40, disabledReason: null, disabledText: null, facts: 'Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.' },
     ])
   })
 
@@ -108,5 +108,18 @@ describe('sharedReason (rule 8, shipping row; rule 15.8)', () => {
     expect(sharedReason([])).toBeNull()
     expect(sharedReason([{ disabledText: 'x' }, { disabledText: null }])).toBeNull()
     expect(sharedReason([{ disabledText: 'x' }, { disabledText: 'y' }])).toBeNull()
+  })
+})
+
+describe('cropFacts (FU-AC-57)', () => {
+  it('gives the same facts for a seed and its produce, with regrowth when the crop regrows', () => {
+    expect(cropFacts('dewbulbSeed')).toBe('Ripe in 3 days. Spring. Sells for 50 gold.')
+    expect(cropFacts('dewbulb')).toBe(cropFacts('dewbulbSeed'))
+    expect(cropFacts('sunpod')).toBe('Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.')
+  })
+
+  it('is null for tools', () => {
+    expect(cropFacts('hoe')).toBeNull()
+    expect(cropFacts('wateringCan')).toBeNull()
   })
 })

@@ -2,13 +2,13 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { MAX_PLAYERS } from '../../engine/index.ts'
+import { clockOf, MAX_PLAYERS } from '../../engine/index.ts'
 import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
-import { Banner, createClockWriter, Hud } from '../hud/index.ts'
+import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips } from '../hud/index.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from '../hud/snapshot.ts'
 import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
@@ -16,15 +16,16 @@ import { createHoverTracker, createWheelGate, mouseClick } from '../input/mouse.
 import { createInputRouter, type InputCommand } from '../input/router.ts'
 import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
+import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import { boughtText } from '../panels/rows.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
-import { dateLabel } from '../storage.ts'
+import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
 import type { InteractResult } from '../target.ts'
 import { PlayOverlays } from './PlayOverlays.tsx'
-import { startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
+import { crossedMidnight, MIDNIGHT_TEXT, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 import { isTypingTarget, useReducedMotion } from './dom.ts'
 
 /** How often the co-op room strip, the banners and the cloud chip re-read the session status, real ms. */
@@ -32,6 +33,8 @@ const STATUS_MS = 250
 
 export interface PlayScreenProps {
   session: FarmSession
+  /** The browser store, for the first-steps memory (rule 2.8). */
+  kv: KeyValueStore | null
   nav: NavState
   dispatch(action: NavAction): void
   /** True when the last save write failed (solo `saveFailed()`, co-op host's own write). */
@@ -66,7 +69,7 @@ function sameCoopView(a: CoopView | null, b: CoopView): boolean {
   return a !== null && JSON.stringify(a) === JSON.stringify(b)
 }
 
-export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSummaryClosed, conflictSheet }: PlayScreenProps) {
+export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onSummaryClosed, conflictSheet }: PlayScreenProps) {
   const reducedMotion = useReducedMotion()
   const [renderer, setRenderer] = useState<FarmRenderer | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -91,6 +94,17 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
   const toastTimer = useRef<number | null>(null)
   const saveFailedRef = useRef(saveFailed)
   const me = session.playerId
+  const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
+  const tipsRef = useRef(tips)
+  const lastDayMinute = useRef<number | null>(null)
+  const updateTips = useCallback(
+    (next: TipsMemory) => {
+      tipsRef.current = next
+      setTips(next)
+      saveTips(kv, next)
+    },
+    [kv],
+  )
 
   useEffect(() => {
     navRef.current = nav
@@ -248,6 +262,8 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
           setShipResult(null)
         }
       }
+      const nextTips = tipsAfter(tipsRef.current, events, me)
+      if (nextTips !== tipsRef.current) updateTips(nextTips)
       if (events.some((e) => e.type === 'dayEnded')) {
         const built = summarize(events, state, me, dateLabel)
         if (built !== null) {
@@ -256,7 +272,7 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
         }
       }
     },
-    [me, dispatch, showToast],
+    [me, dispatch, showToast, updateTips],
   )
   const eventsRef = useRef(onEvents)
   useEffect(() => {
@@ -280,6 +296,9 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
         cameraRef.current = info.camera
         const player = info.state.players[me]
         commandsRef.current(router.setAsleep(player?.asleep === true))
+        const dayMinute = clockOf(info.state).dayMinute
+        if (player?.asleep !== true && crossedMidnight(lastDayMinute.current, dayMinute)) showToast(MIDNIGHT_TEXT)
+        lastDayMinute.current = dayMinute
         if (player?.asleep === true) walker.reset()
         else {
           walker.frame(performance.now(), player)
@@ -289,7 +308,7 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
       },
     })
     return () => loop.stop()
-  }, [renderer, session, hover, clock, router, walker, repeater, me])
+  }, [renderer, session, hover, clock, router, walker, repeater, me, showToast])
 
   // Co-op: the room strip, banners and the ended notice follow the session status.
   useEffect(() => {
@@ -352,6 +371,8 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
 
   const status = coop?.status ?? null
   const roomCode = status?.roomCode ?? null
+  const tip = currentTip(tips)
+  const tipStep = tip === null ? null : TIP_STEPS.indexOf(tip) + 1
   const room = roomCode === null || status === null ? null : { code: roomCode, count: status.players.length, max: MAX_PLAYERS }
 
   return (
@@ -370,6 +391,16 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
             cloud={status === null ? soloCloud : (status.cloud ?? null)}
             mode={session.mode}
             overlayOpen={nav.overlay !== null}
+            tips={
+              tip === null || tipStep === null ? null : (
+                <TipsCard
+                  step={tipStep}
+                  total={TIP_STEPS.length}
+                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) })}
+                  onHide={() => updateTips(toggleTips(tipsRef.current))}
+                />
+              )
+            }
             banner={
               status?.phase === 'reconnecting' ? (
                 <Banner kind="reconnecting" text={status.reason ?? undefined} />
@@ -400,6 +431,8 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
           shopResult={shopResult}
           shipResult={shipResult}
           quantities={quantities}
+          tips={tips}
+          onTips={updateTips}
           players={status?.players ?? null}
           endedReason={status?.reason ?? null}
           conflictSheet={conflictSheet}

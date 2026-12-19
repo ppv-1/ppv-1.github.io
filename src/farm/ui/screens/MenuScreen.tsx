@@ -3,8 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import type { AccountsState, WorldRow } from '../../account/types.ts'
 import type { NavAction, NavState } from '../nav.ts'
-import { ControlsPanel, Sheet } from '../panels/index.ts'
-import type { LoadResult } from '../storage.ts'
+import { ControlsPanel, GuidePanel, Sheet } from '../panels/index.ts'
+import { loadTips, saveTips, type KeyValueStore, type LoadResult, type TipsMemory } from '../storage.ts'
 import { useEscape, useFocusOnMount } from './dom.ts'
 import { Packet } from './Packet.tsx'
 import { WorldList } from './WorldList.tsx'
@@ -44,11 +44,13 @@ export interface MenuScreenProps {
   onContinue(): void
   onCoop(): void
   account: MenuAccount
+  /** The browser store, for the guide's tips switch (rule 2.8). */
+  kv: KeyValueStore | null
   /** The account overlays, which App renders over the menu. */
   children?: ReactNode
 }
 
-export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onContinue, onCoop, account, children }: MenuScreenProps) {
+export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onContinue, onCoop, account, kv, children }: MenuScreenProps) {
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const [replaceFailed, setReplaceFailed] = useState(false)
   useFocusOnMount(headingRef)
@@ -57,8 +59,9 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
     setReplaceFailed(false)
     dispatch({ type: 'back' })
   }, [dispatch])
+  const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
   // The account sheets handle Escape themselves: some must not close while they work.
-  useEscape(nav.overlay === 'controls' || nav.overlay === 'confirmNew', back)
+  useEscape(nav.overlay === 'controls' || nav.overlay === 'guide' || nav.overlay === 'confirmNew', back)
 
   const notice = load.kind === 'corrupt' || load.kind === 'newer' || load.kind === 'unavailable' ? MENU_NOTICE[load.kind] : null
   const currentLabel = load.kind === 'ok' ? load.label : 'unreadable'
@@ -81,14 +84,14 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
   const lastOverlay = useRef(nav.overlay)
   useEffect(() => {
     if (nav.overlay !== null) lastOverlay.current = nav.overlay
-    const guestSheet = !withWorlds && (lastOverlay.current === 'controls' || lastOverlay.current === 'confirmNew')
+    const guestSheet = !withWorlds && (lastOverlay.current === 'controls' || lastOverlay.current === 'guide' || lastOverlay.current === 'confirmNew')
     if (overlayOpen || guestSheet || document.activeElement !== document.body) return
     opener.current?.focus()
     if (document.activeElement === document.body) headingRef.current?.focus()
   }, [nav.overlay, overlayOpen, withWorlds, state.phase, state.worldsPhase])
   const hasSave = load.kind === 'ok'
   const making = worldMaking(state)
-  const open = (overlay: 'controls' | 'signIn' | 'account' | 'newWorld' | 'upload'): void => dispatch({ type: 'open', overlay })
+  const open = (overlay: 'controls' | 'guide' | 'signIn' | 'account' | 'newWorld' | 'upload'): void => dispatch({ type: 'open', overlay })
 
   const farmButtons = (
     <>
@@ -107,6 +110,9 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
     <>
       <button type="button" className="tw-btn" onClick={onCoop}>
         Co-op
+      </button>
+      <button type="button" className="tw-btn" onClick={() => open('guide')}>
+        How to play
       </button>
       <button type="button" className="tw-btn" onClick={() => open('controls')}>
         Controls
@@ -227,6 +233,16 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
       </a>
 
       {nav.overlay === 'controls' && <ControlsPanel onClose={back} />}
+      {nav.overlay === 'guide' && (
+        <GuidePanel
+          tips={tips}
+          onTips={(next) => {
+            setTips(next)
+            saveTips(kv, next)
+          }}
+          onClose={back}
+        />
+      )}
       {nav.overlay === 'confirmNew' && (
         <Sheet title="Start a new farm?" onClose={back}>
           <div className="tw-stack">
