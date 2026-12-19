@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_SETTINGS } from './constants.ts'
 import { clockOf, dayMinuteOf, isShopOpen, nextDate } from './clock.ts'
 import type { FarmDate } from './clock.ts'
 import { clockMsAt, makeState } from './test-helpers.ts'
@@ -15,9 +16,9 @@ describe('clock and calendar (rules 3 and 11.2)', () => {
   })
 
   it('dayMinuteOf floors to the game minute', () => {
-    expect(dayMinuteOf(0)).toBe(360)
-    expect(dayMinuteOf(790)).toBe(361)
-    expect(dayMinuteOf(479990)).toBe(1559)
+    expect(dayMinuteOf(0, DEFAULT_SETTINGS)).toBe(360)
+    expect(dayMinuteOf(790, DEFAULT_SETTINGS)).toBe(361)
+    expect(dayMinuteOf(479990, DEFAULT_SETTINGS)).toBe(1559)
   })
 
   it('isShopOpen: closed at 08:59 and 18:00, open at 09:00 and 17:59', () => {
@@ -32,26 +33,32 @@ describe('clock and calendar (rules 3 and 11.2)', () => {
   })
 
   it('G-AC-5 nextDate: day + 1, day 7 into the next season, winter day 7 into spring of the next year', () => {
-    expect(nextDate({ year: 1, season: 'spring', day: 1 })).toEqual({ year: 1, season: 'spring', day: 2 })
-    expect(nextDate({ year: 1, season: 'spring', day: 7 })).toEqual({ year: 1, season: 'summer', day: 1 })
-    expect(nextDate({ year: 1, season: 'summer', day: 7 })).toEqual({ year: 1, season: 'autumn', day: 1 })
-    expect(nextDate({ year: 1, season: 'autumn', day: 7 })).toEqual({ year: 1, season: 'winter', day: 1 })
-    expect(nextDate({ year: 1, season: 'winter', day: 7 })).toEqual({ year: 2, season: 'spring', day: 1 })
+    expect(nextDate({ year: 1, season: 'spring', day: 1 }, DEFAULT_SETTINGS)).toEqual({ year: 1, season: 'spring', day: 2 })
+    expect(nextDate({ year: 1, season: 'spring', day: 7 }, DEFAULT_SETTINGS)).toEqual({ year: 1, season: 'summer', day: 1 })
+    expect(nextDate({ year: 1, season: 'summer', day: 7 }, DEFAULT_SETTINGS)).toEqual({ year: 1, season: 'autumn', day: 1 })
+    expect(nextDate({ year: 1, season: 'autumn', day: 7 }, DEFAULT_SETTINGS)).toEqual({ year: 1, season: 'winter', day: 1 })
+    expect(nextDate({ year: 1, season: 'winter', day: 7 }, DEFAULT_SETTINGS)).toEqual({ year: 2, season: 'spring', day: 1 })
   })
 
   it('nextDate does not mutate its input, and accepts a FarmState', () => {
     const d: FarmDate = { year: 3, season: 'winter', day: 7 }
-    const n = nextDate(d)
+    const n = nextDate(d, DEFAULT_SETTINGS)
     expect(d).toEqual({ year: 3, season: 'winter', day: 7 })
     expect(n).not.toBe(d)
     const s = makeState({ day: 4 })
-    expect(nextDate(s)).toEqual({ year: 1, season: 'spring', day: 5 })
+    expect(nextDate(s, s.settings)).toEqual({ year: 1, season: 'spring', day: 5 })
     expect(s.day).toBe(4)
   })
 
   it('28 steps from year 1 spring day 1 reach year 2 spring day 1', () => {
     let d: FarmDate = { year: 1, season: 'spring', day: 1 }
-    for (let i = 0; i < 28; i++) d = nextDate(d)
+    for (let i = 0; i < 28; i++) d = nextDate(d, DEFAULT_SETTINGS)
     expect(d).toEqual({ year: 2, season: 'spring', day: 1 })
+  })
+
+  it('AL-AC-32 14-day seasons: day 7 goes on to day 8, day 14 into the next season', () => {
+    const long = { ...DEFAULT_SETTINGS, seasonDays: 14 } as const
+    expect(nextDate({ year: 1, season: 'spring', day: 7 }, long)).toEqual({ year: 1, season: 'spring', day: 8 })
+    expect(nextDate({ year: 1, season: 'winter', day: 14 }, long)).toEqual({ year: 2, season: 'spring', day: 1 })
   })
 })

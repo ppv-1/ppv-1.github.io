@@ -1,40 +1,65 @@
 // Save, load, validation and migration (specs/farm/game.md rule 17). Owner: Group B, task FE11.
 // Depends on: constants, common (id and range guards, U32_MAX, copyRecord, getPlayer, getAbsent, setOwn), map
-// (tileAt for plot keys), crops (cropDef, growsIn), inventory (maxStackOf).
-import { copyRecord, getAbsent, getPlayer, isCropId, isIntIn, isItemId, setOwn, U32_MAX } from './common.ts'
+// (tileAt for plot keys), crops (cropDef, growsIn, isRipe), inventory (maxStackOf), settings,
+// board (boardOf), channels (canHoldChannel), rarity.
+import { boardOf } from './board.ts'
+import { canHoldChannel } from './channels.ts'
 import {
-  DAYS_PER_SEASON,
+  copyRecord,
+  copyStack,
+  getAbsent,
+  getPlayer,
+  isCropId,
+  isIntIn,
+  isItemId,
+  setOwn,
+  U32_MAX,
+  UPGRADE_LINES,
+  zeroTally,
+} from './common.ts'
+import {
   FIRST_YEAR,
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
   MAP_H,
   MAP_W,
   MAX_BIN_COUNT,
-  MAX_ENERGY,
   MAX_GOLD,
   MAX_NAME_LENGTH,
+  MAX_PACK_DRAWS,
   MAX_PLAYER_ID_LENGTH,
+  MAX_PLAYERS,
+  MAX_RIBBONS,
+  MAX_TALLY,
   MAX_TIME,
+  MAX_UPGRADE_LEVEL,
   MAX_YEAR,
-  MS_PER_DAY,
+  ORDERS_PER_SEASON,
+  RARITIES,
   SAVE_MIGRATIONS,
   SAVE_VERSION,
   SEASONS,
+  SETTING_VALUES,
   TICK_MS,
 } from './constants.ts'
-import { cropDef, growsIn } from './crops.ts'
+import { cropDef, growsIn, isRipe } from './crops.ts'
 import { maxStackOf } from './inventory.ts'
 import { tileAt } from './map.ts'
+import { rarityOf, withRarity } from './rarity.ts'
+import { copySettings, isWorldSettings, msPerDay } from './settings.ts'
 import type {
   CropState,
   FarmSave,
   FarmState,
   InventorySlot,
   ItemStack,
+  OrdersState,
   PlayerRecord,
   Plot,
+  Rarity,
   SaveMigration,
   Season,
+  Tally,
 } from './types.ts'
 
 /** A non-null, non-array object whose prototype is Object.prototype or null (what JSON.parse makes). */
@@ -58,14 +83,31 @@ function field(obj: Record<string, unknown>, key: string): unknown {
   return Object.hasOwn(obj, key) ? obj[key] : undefined
 }
 
+/** almanac.md rule 10.3: absent, or a listed rarity above common on something that may have one. */
+function isRarityField(value: unknown, allowed: boolean): value is Rarity | undefined {
+  return value === undefined || (allowed && value !== 'common' && (RARITIES as readonly unknown[]).includes(value))
+}
+
+/** A plain object whose own value for every key is an integer lo..hi. */
+function hasInts(value: unknown, keys: readonly string[], lo: number, hi: number): value is Record<string, number> {
+  return isPlainObject(value) && keys.every((key) => isIntIn(field(value, key), lo, hi))
+}
+
+const TALLY_FIELDS: readonly string[] = Object.keys(zeroTally())
+
+function isTally(value: unknown): value is Tally {
+  return hasInts(value, TALLY_FIELDS, 0, MAX_TALLY)
+}
+
 function isSlot(value: unknown): value is InventorySlot {
   if (value === null) return true
   if (!isPlainObject(value)) return false
   const item = field(value, 'item')
-  return isItemId(item) && isIntIn(field(value, 'count'), 1, maxStackOf(item))
+  if (!isItemId(item) || !isIntIn(field(value, 'count'), 1, maxStackOf(item))) return false
+  return isRarityField(field(value, 'rarity'), isCropId(item))
 }
 
-function isRecordUnsafe(value: unknown): value is PlayerRecord {
+function isRecordUnsafe(value: unknown, maxEnergy: number): value is PlayerRecord {
   if (!isPlainObject(value)) return false
   if (!isStringIn(field(value, 'id'), 1, MAX_PLAYER_ID_LENGTH)) return false
   if (!isStringIn(field(value, 'name'), 1, MAX_NAME_LENGTH)) return false
@@ -74,18 +116,24 @@ function isRecordUnsafe(value: unknown): value is PlayerRecord {
   // An index loop, not `every`, so holes in a sparse array are read as undefined and rejected.
   for (let i = 0; i < inventory.length; i++) if (!isSlot(inventory[i])) return false
   if (!isIntIn(field(value, 'selectedSlot'), 0, HOTBAR_SLOTS - 1)) return false
-  return isIntIn(field(value, 'energy'), 0, MAX_ENERGY)
+  if (!isTally(field(value, 'today')) || !isTally(field(value, 'thisSeason'))) return false
+  return isIntIn(field(value, 'energy'), 0, maxEnergy)
 }
+
+/** The most energy any farm allows. */
+const MAX_RECORD_ENERGY = Math.max(...SETTING_VALUES.energy)
 
 /**
  * Rule 17.2 `isPlayerRecord`: a plain object with `id` string of 1..MAX_PLAYER_ID_LENGTH code units, `name` 1..
  * MAX_NAME_LENGTH, `inventory` an array of exactly INVENTORY_SLOTS entries each null or `{ item: ItemId,
- * count: integer 1..maxStackOf(item) }`, `selectedSlot` integer 0..HOTBAR_SLOTS-1, `energy` integer
- * 0..MAX_ENERGY. Extra fields are allowed (ignored). Never throws. Also used by intents.isIntent for `join.record`.
+ * count: integer 1..maxStackOf(item) }` (plus `rarity` above common on produce),
+ * `selectedSlot` integer 0..HOTBAR_SLOTS-1, `energy` integer 0..MAX_RECORD_ENERGY (a join cuts it to the farm's own),
+ * `today` and `thisSeason` tallies. Extra fields are allowed (ignored). Never throws. Also used by intents.isIntent for
+ * `join.record`.
  */
 export function isPlayerRecord(value: unknown): value is PlayerRecord {
   try {
-    return isRecordUnsafe(value)
+    return isRecordUnsafe(value, MAX_RECORD_ENERGY)
   } catch {
     // A hostile getter or proxy: not a record.
     return false
@@ -102,16 +150,15 @@ export function playerRecord(state: FarmState, playerId: string): PlayerRecord |
 }
 
 function copyPlot(plot: Plot): Plot {
-  return {
-    watered: plot.watered,
-    crop: plot.crop === null ? null : { kind: plot.crop.kind, days: plot.crop.days, withered: plot.crop.withered },
-  }
+  const { watered, crop } = plot
+  if (crop === null) return { watered, crop: null }
+  return { watered, crop: withRarity({ kind: crop.kind, days: crop.days, withered: crop.withered }, rarityOf(crop)) }
 }
 
 /**
  * Rule 17.1: `{ version: SAVE_VERSION, seed, time, clockMs, year, season, day, gold, rng, plots, bin, players }`
- * with deep copies of plots and bin, and `players` = the record fields of every present player and every absent
- * record, ascending by id. Exactly these keys; plain JSON. Reads only.
+ * and the almanac.md rule-10 fields, with deep copies, and `players` = the record fields of
+ * every present player and every absent record, ascending by id. Exactly these keys; plain JSON. Reads only.
  */
 export function toSave(state: FarmState): FarmSave {
   const plots: Record<string, Plot> = {}
@@ -136,8 +183,15 @@ export function toSave(state: FarmState): FarmSave {
     gold: state.gold,
     rng: state.rng,
     plots,
-    bin: state.bin.map((e) => ({ item: e.item, count: e.count })),
+    bin: state.bin.map(copyStack),
     players,
+    settings: copySettings(state.settings),
+    upgrades: { ...state.upgrades },
+    channels: [...state.channels],
+    orders: { size: state.orders.size, progress: [...state.orders.progress] },
+    ribbons: { ...state.ribbons },
+    packDraws: state.packDraws,
+    packBought: state.packBought,
   }
 }
 
@@ -216,7 +270,9 @@ function parsePlot(value: unknown, season: Season): Plot | null {
   if (!isIntIn(days, 0, cropDef(kind).growthDays)) return null
   if (!withered && !growsIn(kind, season)) return null
   const state: CropState = { kind, days, withered }
-  return { watered, crop: state }
+  const rarity = field(crop, 'rarity')
+  if (!isRarityField(rarity, isRipe(state))) return null
+  return { watered, crop: withRarity(state, rarity ?? 'common') }
 }
 
 function parsePlots(value: unknown, season: Season): Record<string, Plot> | null {
@@ -244,18 +300,51 @@ function parseBin(value: unknown): ItemStack[] | null {
     const item = field(entry, 'item')
     const count = field(entry, 'count')
     if (!isCropId(item) || !isIntIn(count, 1, MAX_BIN_COUNT)) return null
-    if (bin.some((e) => e.item === item)) return null
-    bin.push({ item, count })
+    const rarity = field(entry, 'rarity')
+    if (!isRarityField(rarity, true)) return null
+    if (bin.some((e) => e.item === item && e.rarity === rarity)) return null
+    bin.push(withRarity({ item, count }, rarity ?? 'common'))
   }
   return bin
 }
 
-function parsePlayers(value: unknown): Record<string, PlayerRecord> | null {
+/** almanac.md rule 10.3: strictly ascending tiles that can hold a channel, none of them with a plot. */
+function parseChannels(value: unknown, plots: Record<string, Plot>): number[] | null {
+  if (!Array.isArray(value)) return null
+  const channels: number[] = []
+  let previous = -1
+  for (let i = 0; i < value.length; i++) {
+    const tile: unknown = value[i]
+    if (!isIntIn(tile, previous + 1, MAP_W * MAP_H - 1)) return null
+    if (!canHoldChannel(tile) || Object.hasOwn(plots, String(tile))) return null
+    channels.push(tile)
+    previous = tile
+  }
+  return channels
+}
+
+/** almanac.md rule 10.3: size 1..MAX_PLAYERS; per order 0..its amount, so only 0 on a farm without orders. */
+function parseOrders(value: unknown, date: Pick<FarmState, 'seed' | 'year' | 'season' | 'settings'>): OrdersState | null {
+  if (!isPlainObject(value)) return null
+  const size = field(value, 'size')
+  const raw = field(value, 'progress')
+  if (!isIntIn(size, 1, MAX_PLAYERS) || !Array.isArray(raw) || raw.length !== ORDERS_PER_SEASON) return null
+  const board = boardOf(date.seed, date.year, date.season, size, date.settings)
+  const progress: number[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const done: unknown = raw[i]
+    if (!isIntIn(done, 0, board[i]?.amount ?? 0)) return null
+    progress.push(done)
+  }
+  return { size, progress }
+}
+
+function parsePlayers(value: unknown, maxEnergy: number): Record<string, PlayerRecord> | null {
   if (!Array.isArray(value)) return null
   const records: PlayerRecord[] = []
   for (let i = 0; i < value.length; i++) {
     const record: unknown = value[i]
-    if (!isRecordUnsafe(record)) return null
+    if (!isRecordUnsafe(record, maxEnergy)) return null
     if (records.some((r) => r.id === record.id)) return null
     records.push(copyRecord(record))
   }
@@ -273,6 +362,9 @@ function parsePlayers(value: unknown): Record<string, PlayerRecord> | null {
 export function validateSave(raw: Record<string, unknown>): FarmState | null {
   try {
     if (!isPlainObject(raw)) return null
+    const settingsField = field(raw, 'settings')
+    if (!isPlainObject(settingsField) || !isWorldSettings(settingsField)) return null
+    const settings = copySettings(settingsField)
     const seed = field(raw, 'seed')
     const rng = field(raw, 'rng')
     const time = field(raw, 'time')
@@ -283,18 +375,51 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     const gold = field(raw, 'gold')
     if (!isIntIn(seed, 0, U32_MAX) || !isIntIn(rng, 0, U32_MAX)) return null
     if (!isIntIn(time, 0, MAX_TIME) || time % TICK_MS !== 0) return null
-    if (!isIntIn(clockMs, 0, MS_PER_DAY - TICK_MS) || clockMs % TICK_MS !== 0) return null
+    if (!isIntIn(clockMs, 0, msPerDay(settings) - TICK_MS) || clockMs % TICK_MS !== 0) return null
     if (!isIntIn(year, FIRST_YEAR, MAX_YEAR)) return null
     if (!isSeason(season)) return null
-    if (!isIntIn(day, 1, DAYS_PER_SEASON)) return null
+    if (!isIntIn(day, 1, settings.seasonDays)) return null
     if (!isIntIn(gold, 0, MAX_GOLD)) return null
     const plots = parsePlots(field(raw, 'plots'), season)
     if (plots === null) return null
     const bin = parseBin(field(raw, 'bin'))
     if (bin === null) return null
-    const absent = parsePlayers(field(raw, 'players'))
+    const absent = parsePlayers(field(raw, 'players'), settings.energy)
     if (absent === null) return null
-    return { seed, time, clockMs, year, season, day, gold, rng, plots, bin, players: {}, absent }
+    const upgrades = field(raw, 'upgrades')
+    if (!hasInts(upgrades, UPGRADE_LINES, 1, MAX_UPGRADE_LEVEL)) return null
+    const { hoe, wateringCan, basket, sluice } = upgrades as FarmState['upgrades']
+    const ribbons = field(raw, 'ribbons')
+    if (!hasInts(ribbons, SEASONS, 0, MAX_RIBBONS)) return null
+    const { spring, summer, autumn, winter } = ribbons as FarmState['ribbons']
+    const channels = parseChannels(field(raw, 'channels'), plots)
+    if (channels === null) return null
+    const orders = parseOrders(field(raw, 'orders'), { seed, year, season, settings })
+    if (orders === null) return null
+    const packDraws = field(raw, 'packDraws')
+    const packBought = field(raw, 'packBought')
+    if (!isIntIn(packDraws, 0, MAX_PACK_DRAWS) || typeof packBought !== 'boolean') return null
+    return {
+      seed,
+      time,
+      clockMs,
+      year,
+      season,
+      day,
+      gold,
+      rng,
+      plots,
+      bin,
+      players: {},
+      absent,
+      settings,
+      upgrades: { hoe, wateringCan, basket, sluice },
+      channels,
+      orders,
+      ribbons: { spring, summer, autumn, winter },
+      packDraws,
+      packBought,
+    }
   } catch {
     // A hostile getter or proxy: not a save.
     return null

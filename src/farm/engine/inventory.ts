@@ -2,10 +2,9 @@
 // (specs/farm/game.md rule 12). Owner: Group A, task FE5.
 // Depends on: constants, common (isToolId, getPlayer).
 // Functions taking `inventory` work on an array of exactly INVENTORY_SLOTS slots and never replace the array.
-import { getPlayer, isToolId } from './common.ts'
+import { copyStack, getPlayer, isToolId, zeroTally } from './common.ts'
 import {
   INVENTORY_SLOTS,
-  MAX_ENERGY,
   MAX_STACK,
   STARTER_SEED,
   STARTER_SEED_COUNT,
@@ -30,15 +29,23 @@ export function emptyInventory(): InventorySlot[] {
 }
 
 /**
- * Rule 12.2: a new record `{ id, name, inventory, selectedSlot: 0, energy: MAX_ENERGY }` whose inventory has
+ * Rule 12.2: a new record `{ id, name, inventory, selectedSlot: 0, energy, two zero tallies }` whose inventory has
  * slot 0 `hoe` x1, slot 1 `wateringCan` x1, slot 2 STARTER_SEED x STARTER_SEED_COUNT, the rest null. Pure.
  */
-export function starterRecord(playerId: string, name: string): PlayerRecord {
+export function starterRecord(playerId: string, name: string, energy: number): PlayerRecord {
   const inventory = emptyInventory()
   inventory[HOE_SLOT] = { item: 'hoe', count: TOOL_STACK }
   inventory[CAN_SLOT] = { item: 'wateringCan', count: TOOL_STACK }
   inventory[SEED_SLOT] = { item: STARTER_SEED, count: STARTER_SEED_COUNT }
-  return { id: playerId, name, inventory, selectedSlot: STARTER_SELECTED_SLOT, energy: MAX_ENERGY }
+  return {
+    id: playerId,
+    name,
+    inventory,
+    selectedSlot: STARTER_SELECTED_SLOT,
+    energy,
+    today: zeroTally(),
+    thisSeason: zeroTally(),
+  }
 }
 
 /**
@@ -121,12 +128,12 @@ export function moveStack(inventory: InventorySlot[], from: number, to: number):
 }
 
 /**
- * The stack in the present player's selected hotbar slot as a fresh copy `{ item, count }`, or null when the
+ * The stack in the present player's selected hotbar slot as a fresh copy (`copyStack`), or null when the
  * slot is empty or the player is not present. Reads only (callers cannot mutate state through the result).
  */
 export function selectedItem(state: FarmState, playerId: string): ItemStack | null {
   const player = getPlayer(state, playerId)
   if (player === null) return null
   const stack = player.inventory[player.selectedSlot] ?? null
-  return stack === null ? null : { item: stack.item, count: stack.count }
+  return stack === null ? null : copyStack(stack)
 }

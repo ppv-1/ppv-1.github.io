@@ -34,7 +34,8 @@ export function checkJoin(state: FarmState, intent: JoinIntent): RejectReason | 
 
 /**
  * Rule 13.2 effect: record = copy of `intent.record` if not null, else the `absent` record if any, else
- * `starterRecord`; `name = intent.name`; delete `absent[playerId]`; `spawnIndex = lowestFreeSpawn(state)`;
+ * `starterRecord`; `name = intent.name`; energy cut to `settings.energy` (almanac.md rule 14.6);
+ * delete `absent[playerId]`; `spawnIndex = lowestFreeSpawn(state)`;
  * position = `spawnCentre(freeSpawnPoint(...))`, facing 'down', moveX = moveY = 0, asleep false. Appends
  * `playerJoined { t: state.time, playerId, name, restored }` (restored false only for a starter kit).
  */
@@ -46,18 +47,17 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
   if (intent.record !== null) record = copyRecord(intent.record)
   else if (absent !== null) record = copyRecord(absent)
   else {
-    record = starterRecord(id, intent.name)
+    record = starterRecord(id, intent.name, state.settings.energy)
     restored = false
   }
   if (absent !== null) Reflect.deleteProperty(state.absent, id)
   const spawnIndex = lowestFreeSpawn(state)
   const at = spawnCentre(freeSpawnPoint(state, spawnIndex, id))
   setOwn(state.players, id, {
+    ...record,
     id,
     name: intent.name,
-    inventory: record.inventory,
-    selectedSlot: record.selectedSlot,
-    energy: record.energy,
+    energy: Math.min(record.energy, state.settings.energy),
     x: at.x,
     y: at.y,
     facing: 'down',

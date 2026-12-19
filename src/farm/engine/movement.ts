@@ -1,9 +1,10 @@
 // Move intents, facing, blocking and the per-tick grid step (specs/farm/game.md rule 6).
 // Owner: Group C, task FE7. Depends on: constants, common (claimedTile, getPlayer, checkAwakeActor, sortedKeys, ...),
-// map (tileAt, isWalkable). check<X>/apply<X> contract: see the header of economy.ts.
+// map (tileAt, isWalkable), settings (moveSpeedUnits). check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, claimedTile, FACING_OFFSET, getPlayer, isStepping, sortedKeys } from './common.ts'
-import { PLAYER_SPEED, RUN_SPEED, UNITS_PER_TILE } from './constants.ts'
+import { UNITS_PER_TILE } from './constants.ts'
 import { isWalkable, tileAt } from './map.ts'
+import { moveSpeedUnits } from './settings.ts'
 import type { Axis, Facing, FarmState, GameEvent, MoveIntent, Player, RejectReason } from './types.ts'
 
 /** Rule 15.2 `move` row: `unknownPlayer`, `asleep`. */
@@ -118,7 +119,8 @@ export function stepPlayer(state: FarmState, player: Player): void {
   }
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2
-  const speed = player.run ? RUN_SPEED : PLAYER_SPEED
+  // The last tick moves only what is left, so every speed ends exactly on the centre.
+  const speed = moveSpeedUnits(state.settings, player.run)
   if (d.x !== 0) player.x += d.x * Math.min(speed, Math.abs(goal.x * UNITS_PER_TILE + half - player.x))
   else player.y += d.y * Math.min(speed, Math.abs(goal.y * UNITS_PER_TILE + half - player.y))
 }

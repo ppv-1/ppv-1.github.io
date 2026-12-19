@@ -1,16 +1,20 @@
 import { describe, expect, it } from 'vitest'
+import { UPGRADE_LINES } from '../engine/index.ts'
 import {
   CROP_CODES,
   FACING_CODES,
   ITEM_CODES,
+  PACK_SIZES,
   SEASON_CODES,
   decodeCrop,
   decodeFacing,
   decodeItem,
+  decodeRarity,
   decodeSeason,
   encodeCrop,
   encodeFacing,
   encodeItem,
+  encodeRarity,
   encodeSeason,
 } from './codes.ts'
 
@@ -23,12 +27,33 @@ describe('code tables (rule 5)', () => {
       expect(decodeItem(code)).toBe(item)
     })
     expect(new Set(ITEM_CODES).size).toBe(ITEM_CODES.length)
-    expect(ITEM_CODES).toHaveLength(15)
+    expect(ITEM_CODES).toHaveLength(28)
     expect(encodeItem(null)).toBe(0)
     expect(encodeItem('brindlehuskSeed')).toBe(6)
     expect(encodeItem('brindlehusk')).toBe(12)
     expect(encodeItem('hoe')).toBe(1)
     expect(encodeItem('snowknot')).toBe(14)
+  })
+
+  it('AL-AC-21 the almanac items sit at codes 15 to 27 in rule 17.2 order, and the old codes stay', () => {
+    const packs = ['mistcup', 'zestroot', 'hastebloom', 'charmwort', 'echopod', 'gildplum']
+    expect(ITEM_CODES.slice(15)).toEqual(['channel', ...packs.map((c) => `${c}Seed`), ...packs])
+    expect(ITEM_CODES.slice(0, 15)).toEqual([null, 'hoe', 'wateringCan', 'dewbulbSeed', 'sunpodSeed', 'flarecurlSeed', 'brindlehuskSeed', 'duskgourdSeed', 'snowknotSeed', 'dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot'])
+    expect(CROP_CODES.slice(7)).toEqual(packs)
+    expect(CROP_CODES).toHaveLength(13)
+  })
+
+  it('AL-AC-21 rarity code 0 is absent; the others are positions in RARITIES; unknown codes are absent', () => {
+    expect(encodeRarity(undefined)).toBe(0)
+    expect(encodeRarity('common')).toBe(0)
+    expect(['rare', 'epic', 'legendary', 'mythic'].map((r) => encodeRarity(r as 'rare'))).toEqual([1, 2, 3, 4])
+    expect([0, 1, 2, 3, 4].map(decodeRarity)).toEqual([undefined, 'rare', 'epic', 'legendary', 'mythic'])
+    for (const code of [...BAD_CODES, 5]) expect(decodeRarity(code)).toBeUndefined()
+  })
+
+  it('AL-AC-21 pack sizes are in wire order, and the upgrade lines are in the engine order the wire uses', () => {
+    expect(UPGRADE_LINES).toEqual(['hoe', 'wateringCan', 'basket', 'sluice'])
+    expect(PACK_SIZES).toEqual([3, 5, 10])
   })
 
   it('N-AC-1 crop codes are bijective and include brindlehusk at code 4', () => {

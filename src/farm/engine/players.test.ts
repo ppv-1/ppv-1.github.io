@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advance, createFarm, validateIntent } from './farm.ts'
 import { lowestFreeSpawn } from './players.ts'
+import { zeroTally } from './common.ts'
 import { MAX_ENERGY } from './constants.ts'
 import {
   addAbsent,
@@ -25,6 +26,8 @@ describe('join (rule 13.2)', () => {
       inventory: starterSlots(),
       selectedSlot: 0,
       energy: MAX_ENERGY,
+      today: zeroTally(),
+      thisSeason: zeroTally(),
       x: 4500,
       y: 5500,
       facing: 'down',
@@ -100,6 +103,8 @@ describe('join (rule 13.2)', () => {
       inventory: slotsWith({ 0: { item: 'hoe', count: 1 }, 5: { item: 'dewbulb', count: 7 } }),
       selectedSlot: 5,
       energy: 42,
+      today: zeroTally(),
+      thisSeason: zeroTally(),
     })
     const back = advance(state, [joinIntent(20, 'p1', 'Annie')], 30)
     expect(back).toEqual([{ type: 'playerJoined', t: 20, playerId: 'p1', name: 'Annie', restored: true }])
@@ -107,6 +112,22 @@ describe('join (rule 13.2)', () => {
     expect(q.inventory).toEqual(slotsWith({ 0: { item: 'hoe', count: 1 }, 5: { item: 'dewbulb', count: 7 } }))
     expect([q.energy, q.selectedSlot, q.name]).toEqual([42, 5, 'Annie'])
     expect(state.absent).toEqual({})
+  })
+
+  it('AL-AC-35 a record above the farm energy is cut to it; a lower one and a new player are not raised or cut', () => {
+    const state = makeState({ settings: { energy: 150 } })
+    addAbsent(state, 'p2', { energy: 149 })
+    const rich = addAbsent(makeState(), 'p1', { energy: 200 })
+    advance(state, [joinIntent(0, 'p1', 'P', rich), joinIntent(0, 'p2'), joinIntent(0, 'p3')], 10)
+    expect(['p1', 'p2', 'p3'].map((id) => playerOf(state, id).energy)).toEqual([150, 149, 150])
+  })
+
+  it('a join, a leave and a rejoin keep the rarity of every stack', () => {
+    const state = makeState()
+    const inventory = slotsWith({ 4: { item: 'dewbulb', count: 2, rarity: 'epic' } })
+    advance(state, [joinIntent(0, 'p1', 'P', addAbsent(makeState(), 'p1', { inventory }))], 10)
+    advance(state, [{ type: 'leave', t: 10, playerId: 'p1' }, joinIntent(10, 'p1')], 20)
+    expect(playerOf(state, 'p1').inventory).toEqual(inventory)
   })
 
   it('G-AC-41 a given record wins over absent and the join name replaces the record name', () => {
@@ -118,6 +139,8 @@ describe('join (rule 13.2)', () => {
       inventory: slotsWith({ 3: { item: 'sunpod', count: 4 } }),
       selectedSlot: 3,
       energy: 77,
+      today: { earned: 5, tilled: 4, planted: 3, watered: 2, harvested: 1 },
+      thisSeason: { earned: 50, tilled: 40, planted: 30, watered: 20, harvested: 10 },
     }
     const events = advance(state, [joinIntent(0, 'p1', 'New', record)], 10)
     expect(events[0]).toEqual({ type: 'playerJoined', t: 0, playerId: 'p1', name: 'New', restored: true })
@@ -125,6 +148,8 @@ describe('join (rule 13.2)', () => {
     expect([p.name, p.energy, p.selectedSlot]).toEqual(['New', 77, 3])
     expect(p.inventory).toEqual(record.inventory)
     expect(p.inventory).not.toBe(record.inventory)
+    expect([p.today, p.thisSeason]).toEqual([record.today, record.thisSeason])
+    expect(p.today).not.toBe(record.today)
     expect(state.absent).toEqual({})
   })
 

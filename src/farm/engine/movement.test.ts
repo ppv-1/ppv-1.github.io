@@ -1,21 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import { claimedTile, isStepping } from './common.ts'
-import { advance, validateIntent } from './farm.ts'
+import { advance as engineAdvance, validateIntent } from './farm.ts'
 import { facingFor, movePlayers, stepPlayer } from './movement.ts'
-import { PLAYER_SPEED, RUN_SPEED, TICK_MS, UNITS_PER_TILE } from './constants.ts'
+import { MOVE_SPEED_UNITS, RUN_SPEED_UNITS, SETTING_VALUES, TICK_MS, UNITS_PER_TILE } from './constants.ts'
 import { addPlayer, makeState, playerOf, setCrop } from './test-helpers.ts'
-import type { Axis, Facing, FarmState, Intent, TileXY } from './types.ts'
+import type { Axis, Facing, FarmState, Intent, TileXY, WorldSettings } from './types.ts'
 
-const STEP_MS = (UNITS_PER_TILE / PLAYER_SPEED) * TICK_MS
+const SPEEDS = SETTING_VALUES.moveSpeed
+/** Time per tile at normal speed; the times in these tests are written for it. */
+const NORMAL_STEP_MS = 250
 
 function move(t: number, playerId: string, dx: Axis, dy: Axis, run = false): Intent {
   return { type: 'move', t, playerId, dx, dy, run }
 }
 
-/** A farm with p1 on an open soil tile. */
-function at(tile: TileXY = { x: 10, y: 10 }, facing: Facing = 'down') {
-  const state = makeState()
-  return { state, p: addPlayer(state, 'p1', { tile, facing }) }
+/** Fixtures at one move speed. `advance` stretches all times by the speed's time per tile (AL-AC-44). */
+function world(moveSpeed: WorldSettings['moveSpeed']) {
+  const speed = MOVE_SPEED_UNITS[moveSpeed]
+  const stepTicks = Math.ceil(UNITS_PER_TILE / speed)
+  const ticks = (t: number): number => (t * stepTicks) / NORMAL_STEP_MS
+  const farm = () => makeState({ settings: { moveSpeed } })
+  return {
+    speed,
+    stepTicks,
+    farm,
+    /** A farm with p1 on an open soil tile. */
+    at(tile: TileXY = { x: 10, y: 10 }, facing: Facing = 'down') {
+      const state = farm()
+      return { state, p: addPlayer(state, 'p1', { tile, facing }) }
+    },
+    advance: (state: FarmState, log: readonly Intent[], untilMs: number) =>
+      engineAdvance(state, log.map((i) => ({ ...i, t: Math.floor(ticks(i.t)) * TICK_MS })), Math.ceil(ticks(untilMs)) * TICK_MS),
+  }
 }
 
 function centre(tile: TileXY): [number, number] {
@@ -27,13 +43,28 @@ function pos(state: FarmState, id: string): [number, number] {
   return [p.x, p.y]
 }
 
-describe('steps (rules 6.5 to 6.8)', () => {
-  it('a tile is a whole number of ticks: 250 ms', () => {
-    expect(UNITS_PER_TILE % PLAYER_SPEED).toBe(0)
-    expect(STEP_MS).toBe(250)
+describe('time per tile (almanac.md rule 14.13)', () => {
+  it('AL-AC-44 a step takes 40, 25, 20 or 13 ticks and ends exactly on the centre', () => {
+    const ticks = SPEEDS.map((moveSpeed) => {
+      const state = makeState({ settings: { moveSpeed } })
+      const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 }, facing: 'right' })
+      p.moveX = 1
+      let n = 0
+      do {
+        stepPlayer(state, p)
+        n++
+      } while (isStepping(p))
+      expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+      return n
+    })
+    expect(ticks).toEqual([40, 25, 20, 13])
   })
+})
 
-  it('G-AC-26 a held key covers one tile per 250 ms in each direction, with no pause at centres', () => {
+describe.each(SPEEDS)('steps (rules 6.5 to 6.8), %s speed', (moveSpeed) => {
+  const { at, advance, speed } = world(moveSpeed)
+
+  it('G-AC-26 a held key covers one tile per step time in each direction, with no pause at centres', () => {
     const cases: [Facing, Axis, Axis][] = [
       ['right', 1, 0],
       ['left', -1, 0],
@@ -42,9 +73,9 @@ describe('steps (rules 6.5 to 6.8)', () => {
     ]
     for (const [facing, dx, dy] of cases) {
       const { state, p } = at({ x: 10, y: 10 }, facing)
-      advance(state, [move(0, 'p1', dx, dy)], STEP_MS * 4)
-      // 100 ticks plus the units moved when the intent applied.
-      expect([p.x, p.y]).toEqual([10500 + dx * 101 * PLAYER_SPEED, 10500 + dy * 101 * PLAYER_SPEED])
+      advance(state, [move(0, 'p1', dx, dy)], NORMAL_STEP_MS * 4)
+      // Four tiles plus the units moved when the intent applied.
+      expect([p.x, p.y]).toEqual([10500 + dx * (4000 + speed), 10500 + dy * (4000 + speed)])
     }
   })
 
@@ -144,7 +175,22 @@ describe('steps (rules 6.5 to 6.8)', () => {
 })
 
 describe('running (rule 6.11, G-AC-55)', () => {
+  const { at } = world('normal')
+  const advance = engineAdvance
+  const RUN_SPEED = RUN_SPEED_UNITS.normal
   const RUN_TILE_MS = Math.ceil(UNITS_PER_TILE / RUN_SPEED) * TICK_MS
+
+  it('almanac.md 14.13 at every move speed running is never slower than walking, and a tile never takes 125 ms or less', () => {
+    for (const speed of SPEEDS) {
+      const { state, p } = world(speed).at(undefined, 'right')
+      const x = p.x
+      engineAdvance(state, [move(0, 'p1', 1, 0, true)], 10)
+      // The intent and the tick each move the player once.
+      expect(p.x - x).toBe(2 * RUN_SPEED_UNITS[speed])
+      expect(RUN_SPEED_UNITS[speed]).toBeGreaterThanOrEqual(MOVE_SPEED_UNITS[speed])
+      expect(Math.ceil(UNITS_PER_TILE / RUN_SPEED_UNITS[speed]) * TICK_MS).toBeGreaterThan(125)
+    }
+  })
 
   it('a tile takes 14 ticks, with every step ending exactly on a centre', () => {
     expect(RUN_TILE_MS).toBe(140)
@@ -166,7 +212,7 @@ describe('running (rule 6.11, G-AC-55)', () => {
     expect(p.x - x).toBe(RUN_SPEED)
     x = p.x
     advance(state, [move(60, 'p1', 1, 0, false)], 70)
-    expect(p.x - x).toBe(PLAYER_SPEED)
+    expect(p.x - x).toBe(MOVE_SPEED_UNITS.normal)
     advance(state, [move(70, 'p1', 0, 0)], 1000)
     expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
   })
@@ -200,7 +246,9 @@ describe('running (rule 6.11, G-AC-55)', () => {
   })
 })
 
-describe('what blocks a step (rule 6.3)', () => {
+describe.each(SPEEDS)('what blocks a step (rule 6.3), %s speed', (moveSpeed) => {
+  const { at, advance, speed, farm } = world(moveSpeed)
+
   it('G-AC-27 walls, the door and the fence stop a step before it starts', () => {
     const up = at({ x: 4, y: 5 }, 'up')
     advance(up.state, [move(0, 'p1', 0, -1)], 1000)
@@ -257,13 +305,13 @@ describe('what blocks a step (rule 6.3)', () => {
 
   it('G-AC-28 a follower walks in line right behind a leader, whichever id comes first', () => {
     for (const [leader, follower] of [['a', 'b'], ['b', 'a']] as const) {
-      const state = makeState()
+      const state = farm()
       addPlayer(state, leader, { tile: { x: 11, y: 10 }, facing: 'right' })
       addPlayer(state, follower, { tile: { x: 10, y: 10 }, facing: 'right' })
       advance(state, [move(0, leader, 1, 0), move(0, follower, 1, 0)], 2000)
       const gap = playerOf(state, leader).x - playerOf(state, follower).x
       expect(gap).toBeGreaterThanOrEqual(1000)
-      expect(gap).toBeLessThanOrEqual(1000 + 2 * PLAYER_SPEED)
+      expect(gap).toBeLessThanOrEqual(1000 + 2 * speed)
     }
   })
 
@@ -275,7 +323,7 @@ describe('what blocks a step (rule 6.3)', () => {
   })
 
   it('four players walking at random never share a claimed tile or leave the walkable tiles', () => {
-    const state = makeState()
+    const state = farm()
     const ids = ['a', 'b', 'c', 'd']
     ids.forEach((id, i) => addPlayer(state, id, { tile: { x: 9 + (i % 2), y: 1 + (i >> 1) } }))
     const dirs: [Axis, Axis][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]]
@@ -285,7 +333,7 @@ describe('what blocks a step (rule 6.3)', () => {
       const id = ids[next(4)] as string
       // The low bits of this generator repeat quickly, so use the high ones for the direction.
       const [dx, dy] = dirs[Math.floor(next(5000) / 1000)] as [Axis, Axis]
-      advance(state, [move(state.time, id, dx, dy)], state.time + 10 * (1 + next(12)))
+      engineAdvance(state, [move(state.time, id, dx, dy)], state.time + 10 * (1 + next(12)))
       const claimed = ids.map((k) => claimedTile(playerOf(state, k))).map((t) => `${t.x},${t.y}`)
       expect(new Set(claimed).size).toBe(4)
       for (const k of ids) {
@@ -298,6 +346,8 @@ describe('what blocks a step (rule 6.3)', () => {
 })
 
 describe('direction of a move (rule 6.4)', () => {
+  const { at, advance } = world('normal')
+
   it('one component gives that direction; (0,0) keeps the facing', () => {
     for (const current of ['up', 'down', 'left', 'right'] as const) {
       expect(facingFor(current, 0, -1)).toBe('up')

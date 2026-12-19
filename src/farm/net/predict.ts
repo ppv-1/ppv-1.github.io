@@ -1,6 +1,6 @@
 // Local player prediction and correction (specs/farm/sync.md rules 13.3 and 13.4). Pure.
-import { advance, applyTime, claimedTile, TICK_MS, UNITS_PER_TILE } from '../engine/index.ts'
-import type { FarmState, Player } from '../engine/index.ts'
+import { advance, applyTime, claimedTile, createFarm, TICK_MS, UNITS_PER_TILE } from '../engine/index.ts'
+import type { Player, WorldSettings } from '../engine/index.ts'
 import { CORRECTION_MS, PENDING_TTL_MS, SNAP_UNITS } from './constants.ts'
 
 /** A sent `move` the server has not acknowledged yet. `ct` is the client's server-time estimate when sent. */
@@ -28,25 +28,16 @@ export function predictLocal(
   fromTime: number,
   toTime: number,
   others: readonly Player[] = [],
+  /** The farm's own: the move speed decides how far a step goes (almanac.md rule 11.5). */
+  settings?: WorldSettings,
 ): Player {
   const copy: Player = { ...base, inventory: base.inventory.slice() }
   if (base.asleep) return copy
 
-  const scratch: FarmState = {
-    seed: 0,
-    time: fromTime,
-    clockMs: 0,
-    year: 1,
-    season: 'spring',
-    day: 1,
-    gold: 0,
-    rng: 0,
-    plots: {},
-    bin: [],
-    // Moves never touch an inventory, so a shallow copy of the others is enough.
-    players: Object.fromEntries([copy, ...others.map((p) => ({ ...p }))].map((p) => [p.id, p])),
-    absent: {},
-  }
+  const scratch = createFarm(0, settings)
+  scratch.time = fromTime
+  // Moves never touch an inventory, so a shallow copy of the others is enough.
+  scratch.players = Object.fromEntries([copy, ...others.map((p) => ({ ...p }))].map((p) => [p.id, p]))
   const ordered = [...pending].sort((a, b) => a.seq - b.seq)
   let previous = fromTime
   const moves = ordered.map((p) => {

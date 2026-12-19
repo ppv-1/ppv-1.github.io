@@ -1,5 +1,7 @@
 # Farm art spec (Tillwick)
 
+Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
+
 ## Purpose
 
 Every picture in Tillwick is original pixel art kept as text data in the repo and baked into one spritesheet by a script. No downloaded art, no image editor, no npm package. This spec fixes the data format, the full sprite manifest, the atlas the renderer loads and the bake command.
@@ -19,7 +21,7 @@ Every picture in Tillwick is original pixel art kept as text data in the repo an
 
 ### 1. Sizes
 
-1. Tiles are 16 x 16 px. Characters are 16 x 24 px (brief section 4). Larger sprites are whole multiples of 16: tree 32 x 32, house 112 x 64, shop stall 80 x 48, shipping crate 16 x 32 (its open lid rises one tile above the bin tile; the renderer anchors and depth-sorts it by the bin tile's bottom edge).
+1. Tiles are 16 x 16 px. Characters are 16 x 24 px (brief section 4). Larger sprites are whole multiples of 16: tree 32 x 32, house 112 x 64, shop stall 80 x 48, shipping crate and order board 16 x 32 (the crate's open lid and the board's panel rise one tile above their tile; the renderer anchors and depth-sorts them by that tile's bottom edge).
 2. All sprites are drawn at 1x. The renderer scales by an integer (3x or 2x), nearest-neighbour, no mipmaps.
 
 ### 2. Palette and keys
@@ -76,11 +78,16 @@ Anchor is the sprite point placed at the bottom-centre of the object's footprint
 | `house` | 112x64 | 1 | b | 1 | walls `#` x 2..8, y 1..4 (7 x 4 tiles); door `D` (5,4) is drawn at tile column 3, bottom row. A thatched cottage: hipped straw thatch (straw, bark-light strands at hashed heights, never in rows; sun ends on the lit left; a thick rounded eave lip) under a bark-dark ridge roll with a scalloped edge; whitewashed walls (paper, stone-light under the eaves) in a bark-dark timber frame with a brace in each outer bay; small square four-pane windows; a vertical-plank door; a stone footing. No red, no shingle, brick or horizontal-plank pattern (redrawn 2026-12-19: the old red-roofed plank house read as another game's farmhouse) |
 | `shop` | 80x48 | 1 | b | 1 | walls `#` x 12..16, y 1..3 (5 x 3 tiles); counter `S` (14,3) is tile column 2, bottom row, marked by a sign |
 | `bin` | 16x32 | 1 | b | 1 | bin `B` (21,4), north of the crossroads, away from the house; a crate with its lid propped open, so its top 16 px show above a player who stands in front of it |
+| `board` | 16x32 | 1 | b | 1 | order board `Q`: a timber notice board on two posts with five pinned cards; anchored and sorted like the bin |
 | `soil.tilled.dry` | 16x16 | 1 | b | 1 | plot, `watered == false` |
 | `soil.tilled.wet` | 16x16 | 1 | b | 1 | plot, `watered == true`: darker value plus a 3-pixel sheen |
-| `crop.{crop}.{0..3}` | 16x16 | 1 | b | 24 | `cropStage` 0 seed, 1 sprout, 2 growing, 3 ripe (ripe adds fruit or bloom and a sun sparkle pair) |
+| `channel.{dry,wet}.hub` | 16x16 | 1 | b | 2 | every channel tile, drawn first: a closed clay basin; wet = fed (rule 10) |
+| `channel.{dry,wet}.{n,e,s,w}` | 16x16 | 1 | b | 8 | arm over the hub toward each neighbouring channel or pond tile |
+| `channel.grate` | 16x16 | 1 | b | 1 | iron grate drawn last, over a channel laid on path |
+| `crop.{crop}.{0..3}` | 16x16 | 1 | b | 48 | `cropStage` 0 seed, 1 sprout, 2 growing, 3 ripe (ripe adds fruit or bloom and a sun sparkle pair) |
 | `crop.withered` | 16x16 | 1 | b | 1 | any crop with `withered == true` |
-| `item.{itemId}` | 16x16 | 1 | c | 14 | hotbar and panel icons: `hoe`, `wateringCan`, 6 `<crop>Seed`, 6 produce `<crop>` |
+| `item.{itemId}` | 16x16 | 1 | c | 27 | hotbar and panel icons: `hoe`, `wateringCan`, 12 `<crop>Seed`, 12 produce `<crop>`, `channel` (a wet bend). Pack seeds share a band that shop seeds lack: a toothed top and a plum stripe with sun studs |
+| `item.{hoe,wateringCan}.{2,3}` | 16x16 | 1 | c | 4 | the tool at upgrade level 2 (one pumpkin binding, larger head) and 3 (two sun bindings, largest head); level 1 is the plain id |
 | `player.{player}.{facing}.idle` | 16x24 | 1 | b | 16 | standing |
 | `player.{player}.{facing}.walk` | 16x24 | 4 | b | 16 | walk, 120 ms per frame |
 | `player.{player}.{facing}.use` | 16x24 | 3 | b | 16 | tool use: wind-up, strike, settle (90 / 120 / 150 ms) |
@@ -88,13 +95,24 @@ Anchor is the sprite point placed at the bottom-centre of the object's footprint
 | `shadow.large` | 32x8 | 1 | c | 1 | under trees and the bin |
 | `highlight.reach` | 16x16 | 1 | b | 1 | target tile in reach: solid corner brackets |
 | `highlight.far` | 16x16 | 1 | b | 1 | target tile out of reach: dotted outline and centre cross |
+| `highlight.aura` | 16x16 | 1 | b | 1 | soft broken ring on each tile a mistcup or charmwort helps |
 | `icon.{gold,energy,clock,sleep}` | 16x16 | 1 | c | 4 | HUD |
+| `icon.basket.{1..3}` | 16x16 | 1 | c | 3 | harvest upgrade: each level is larger and fuller |
+| `icon.sluice.{1..3}` | 16x16 | 1 | c | 3 | sluice upgrade: the gate stands higher and more water runs |
+| `icon.weather.{clear,rain,storm,bright,frost,snow}` | 16x16 | 1 | c | 6 | disc with loose rays; cloud with upright drops; dark cloud with slanted rain (never lightning); joined star; ice crystal; cloud with flakes (`snow` = rain in winter) |
+| `icon.pack` | 16x16 | 1 | c | 1 | closed mystery packet: the pack band and a question mark |
+| `icon.pennant` | 16x16 | 1 | c | 1 | top earner, ribbons |
+| `rarity.{rare,epic,legendary,mythic}` | 16x16 | 1 | c | 4 | marker in the lower left corner with 1, 2, 3, 4 pips on a square, lozenge, triangle, diamond; drawn at the crop's or item's own position |
+| `ping.{look,cheer}` | 16x16 | 1 | c | 2 | an eye on a pointer; a speech bubble with a burst |
+| `fx.{rain,snow}` | 16x16 | 1 | c | 2 | falling drops, several per sprite |
 
-`{crop}` is `dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`. `{facing}` is `down`, `up`, `left`, `right`. Totals: 150 ids, 242 frames.
+`{crop}` is `dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`, then the pack crops `mistcup`, `zestroot`, `hastebloom`, `charmwort`, `echopod`, `gildplum`. `{facing}` is `down`, `up`, `left`, `right`. Totals: 226 ids, 318 frames.
 
 ### 6. Crop silhouettes
 
 Told apart by shape before colour: dewbulb = round pale bulb under straight upright blades; sunpod = stake with a climbing vine and hanging long pods; flarecurl = wide low bush with hooked red curls; brindlehusk = tall narrow stalk with a streaked cob and tassel; duskgourd = low sprawl of broad leaves round one large gourd; snowknot = tight small knotted ball.
+
+Pack crops: mistcup = open cup on a short stem with a drop above; zestroot = fat forked root half out of the soil; hastebloom = spiral flower on a stem; charmwort = low four-lobed rosette; echopod = two matching pods side by side (two of everything from the seed on); gildplum = small tree with one large fruit. The produce icon is the ripe part itself with an ink outline (`PACK_PARTS` in `art/crops.ts`).
 
 ### 7. Atlas
 
@@ -118,6 +136,12 @@ Told apart by shape before colour: dewbulb = round pale bulb under straight upri
 3. Content: ground, a strip of path, a pond corner with shore overlays, a fence run, one tree, a tilled patch of 6 x 2 tiles with dry and wet soil and crops at several stages (ripe ones of 2 or 3 crops), and one player standing by the patch. The patch and the player are the focal point; no object is cut at a frame edge except the pond, which runs on past it.
 4. Every pixel is opaque and a palette colour. Drop shadows are not alpha: a shade step remaps each colour under the shadow frame's mask to the next darker step of its own material (for example `leaf-mid` to `leaf-dark`).
 
+### 10. Channel pieces
+
+1. A channel is 10 px across (px 3..12): dark lip, lit or shaded lip, 6 px bed (px 5..10), lip, dark lip.
+2. Draw order: hub, then any arms in any order, then the grate if the tile is path. No two arms write the same pixel. An arm opens its side of the hub and runs to the tile edge, so neighbours meet without a gap.
+3. Hub and arms of one tile use the same state. Dry is cracked soil; wet is pond water with light dashes.
+
 ## Acceptance criteria
 
 - A-AC-1 `[unit]` The PNG starts with the 8-byte signature; the first chunk is IHDR with width, height, bit depth 8, colour type 6, interlace 0.
@@ -126,15 +150,17 @@ Told apart by shape before colour: dewbulb = round pale bulb under straight upri
 - A-AC-4 `[unit]` CRC-32 of "123456789" is `0xcbf43926`.
 - A-AC-5 `[unit]` The parser rejects an unknown key, a row of the wrong width and a wrong row or frame count, naming the id.
 - A-AC-6 `[unit]` Every drawing parses: only keys of existing roles, declared size and frame count.
-- A-AC-7 `[unit]` Every manifest id (expanded) is in the atlas with the declared size and frame count; animations exist exactly for multi-frame sprites; the manifest expands to 150 ids and 242 frames.
+- A-AC-7 `[unit]` Every manifest id (expanded) is in the atlas with the declared size and frame count; animations exist exactly for multi-frame sprites; the manifest expands to 226 ids and 318 frames.
 - A-AC-8 `[unit]` No frame lies outside the sheet; no two frame rectangles overlap; the sheet is at most 1024 x 1024.
 - A-AC-9 `[unit]` `ground` and `tree` variants of the four seasons are pairwise different pixel sets; `water.spring` differs from `water.winter`.
 - A-AC-10 `[unit]` The four player variants of every player frame are pairwise different; `left` frames are the mirror of `right`.
 - A-AC-11 `[unit]` Two bakes give byte-identical `sheet.png`, `atlas.json` and `ids.ts`.
 - A-AC-12 `[unit]` `bake.ts --check` exits 0 after a bake to the same folder and 1 after one byte of `atlas.json` changes.
 - A-AC-13 `[unit]` `soil.tilled.wet` differs from `soil.tilled.dry` in mean luminance by at least 25 % and holds at least 3 `water-light` pixels.
-- A-AC-14 `[unit]` The six ripe crops have pairwise different alpha masks (silhouette, not only colour).
+- A-AC-14 `[unit]` The twelve ripe crops have pairwise different alpha masks (silhouette, not only colour), and so do the six pack crops at every stage.
 - A-AC-15 `[unit]` `preview.png` is 160 x 96, every pixel has alpha 255 and a base-palette colour, two bakes give byte-identical files, and `--check` exits 1 after one byte of it changes.
+- A-AC-16 `[unit]` The six weather icons, the four rarity markers, and the three levels of basket, hoe and watering can have pairwise different alpha masks; the three sluice icons differ.
+- A-AC-17 `[unit]` For dry and wet and each of the 16 arm sets, the 6 px bed runs from the hub to each armed edge without a gap, every other side is closed by a lip, and the draw order of the arms does not matter.
 
 ## Task breakdown
 

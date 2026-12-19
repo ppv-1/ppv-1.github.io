@@ -1,14 +1,28 @@
 // Engine state <-> synced schema (specs/farm/sync.md rule 7).
-import { INVENTORY_SLOTS } from '../engine/index.ts'
-import type { Axis, CropState, FarmState, InventorySlot, ItemStack, Player, Plot } from '../engine/index.ts'
+import { DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
+import type {
+  Axis,
+  CropState,
+  FarmState,
+  InventorySlot,
+  ItemStack,
+  Player,
+  Plot,
+  Rarity,
+  UpgradeLevel,
+  UpgradeLine,
+  WorldSettings,
+} from '../engine/index.ts'
 import {
   decodeCrop,
   decodeFacing,
   decodeItem,
+  decodeRarity,
   decodeSeason,
   encodeCrop,
   encodeFacing,
   encodeItem,
+  encodeRarity,
   encodeSeason,
 } from './codes.ts'
 import { BinEntrySchema, PlayerSchema, PlotSchema } from './schema.ts'
@@ -46,12 +60,32 @@ function put<T extends object, K extends keyof T>(target: T, key: K, value: T[K]
   if (target[key] !== value) (target as Writable<T>)[key] = value
 }
 
-/** Writes one plot. A plot without a crop syncs crop 0, days 0, withered false. */
+/** The slice of ArraySchema that syncArray uses. */
+interface SchemaArray {
+  length: number
+  [i: number]: number
+  push(value: number): unknown
+  splice(start: number): unknown
+}
+
+/** Makes `target` hold exactly `values`, assigning only the entries that differ. */
+function syncArray(target: SchemaArray, values: readonly number[]): void {
+  values.forEach((value, i) => {
+    if (i >= target.length) target.push(value)
+    else if (target[i] !== value) target[i] = value
+  })
+  if (target.length > values.length) target.splice(values.length)
+}
+
+const SETTING_KEYS = Object.keys(SETTING_VALUES) as (keyof WorldSettings)[]
+
+/** Writes one plot. A plot without a crop syncs crop 0, days 0, withered false, rarity 0. */
 function writePlot(plot: Plot, target: PlotSchemaType): void {
   put(target, 'watered', plot.watered)
   put(target, 'crop', encodeCrop(plot.crop === null ? null : plot.crop.kind))
   put(target, 'days', plot.crop === null ? 0 : plot.crop.days)
   put(target, 'withered', plot.crop === null ? false : plot.crop.withered)
+  put(target, 'rarity', plot.crop === null ? 0 : encodeRarity(plot.crop.rarity))
 }
 
 /** Writes one present player, its inventory arrays (exactly INVENTORY_SLOTS long) and its member meta. */
@@ -67,17 +101,10 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
   put(target, 'energy', player.energy)
   put(target, 'selectedSlot', player.selectedSlot)
   put(target, 'spawnIndex', player.spawnIndex)
-  for (let i = 0; i < INVENTORY_SLOTS; i++) {
-    const slot = player.inventory[i] ?? null
-    const item = encodeItem(slot === null ? null : slot.item)
-    const count = slot === null ? 0 : slot.count
-    if (i >= target.invItem.length) target.invItem.push(item)
-    else if (target.invItem[i] !== item) target.invItem[i] = item
-    if (i >= target.invCount.length) target.invCount.push(count)
-    else if (target.invCount[i] !== count) target.invCount[i] = count
-  }
-  if (target.invItem.length > INVENTORY_SLOTS) target.invItem.splice(INVENTORY_SLOTS)
-  if (target.invCount.length > INVENTORY_SLOTS) target.invCount.splice(INVENTORY_SLOTS)
+  const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) => player.inventory[i] ?? null)
+  syncArray(target.invItem, slots.map((slot) => encodeItem(slot === null ? null : slot.item)))
+  syncArray(target.invCount, slots.map((slot) => (slot === null ? 0 : slot.count)))
+  syncArray(target.invRarity, slots.map((slot) => (slot === null ? 0 : encodeRarity(slot.rarity))))
   put(target, 'connected', member.connected)
   put(target, 'lastSeq', member.lastSeq)
 }
@@ -97,13 +124,21 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   put(target, 'gold', state.gold)
   put(target, 'timeScale', meta.timeScale)
   put(target, 'hostId', meta.hostId)
+  put(target, 'orderSize', state.orders.size)
+  put(target, 'packDraws', state.packDraws)
+  put(target, 'packBought', state.packBought)
+  syncArray(target.upgrades, UPGRADE_LINES.map((line) => state.upgrades[line]))
+  syncArray(target.orderProgress, state.orders.progress)
+  syncArray(target.ribbons, SEASONS.map((season) => state.ribbons[season]))
+  syncArray(target.settings, SETTING_KEYS.map((key) => (SETTING_VALUES[key] as readonly unknown[]).indexOf(state.settings[key])))
+  syncMap(target.channels, Object.fromEntries(state.channels.map((tile) => [String(tile), 1])), () => 1, () => {})
 
   state.bin.forEach((stack, i) => {
-    const item = encodeItem(stack.item)
+    const fields = { item: encodeItem(stack.item), count: stack.count, rarity: encodeRarity(stack.rarity) }
     const entry = i < target.bin.length ? target.bin[i] : undefined
-    if (entry === undefined) target.bin.push(new BinEntrySchema({ item, count: stack.count }))
-    else if (entry.item !== item || entry.count !== stack.count) {
-      target.bin[i] = new BinEntrySchema({ item, count: stack.count })
+    if (entry === undefined) target.bin.push(new BinEntrySchema(fields))
+    else if (entry.item !== fields.item || entry.count !== fields.count || entry.rarity !== fields.rarity) {
+      target.bin[i] = new BinEntrySchema(fields)
     }
   })
   if (target.bin.length > state.bin.length) target.bin.splice(state.bin.length)
@@ -155,23 +190,59 @@ function int(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : 0
 }
 
+/** An upgrade level 1..3; a wire value outside it reads as level 1. */
+function readLevel(v: unknown): UpgradeLevel {
+  return v === 2 || v === 3 ? v : 1
+}
+
 /** -1, 0 or 1; anything else is 0. */
 function axis(v: unknown): Axis {
   return v === -1 || v === 1 ? v : 0
 }
 
+/** `{ rarity }` for a wire code above common, else `{}`: 'common' is never written (types.ts). */
+function rarityKey(code: unknown): { rarity?: Rarity } {
+  const rarity = decodeRarity(int(code))
+  return rarity === undefined ? {} : { rarity }
+}
+
 function readPlot(entry: PlotSchemaType): Plot {
   const kind = decodeCrop(int(entry.crop))
   const crop: CropState | null =
-    kind === null || kind === undefined ? null : { kind, days: int(entry.days), withered: entry.withered === true }
+    kind === null || kind === undefined
+      ? null
+      : { kind, days: int(entry.days), withered: entry.withered === true, ...rarityKey(entry.rarity) }
   return { watered: entry.watered === true, crop }
+}
+
+/** Each setting is its wire position in its list; a missing or unknown position reads as the default. */
+function readSettings(source: FarmRoomStateType): WorldSettings {
+  return Object.fromEntries(
+    SETTING_KEYS.map((key, i) => {
+      const code = source.settings.at(i)
+      const value = typeof code === 'number' ? SETTING_VALUES[key][code] : undefined
+      return [key, value ?? DEFAULT_SETTINGS[key]]
+    }),
+  ) as unknown as WorldSettings
+}
+
+/** Tile indices of the channel map, ascending; keys that are not tile indices are dropped. */
+function readChannels(source: FarmRoomStateType): number[] {
+  const tiles = new Set<number>()
+  source.channels.forEach((_, key) => {
+    const tile = Number(key)
+    if (Number.isInteger(tile) && tile >= 0 && tile < MAP_W * MAP_H) tiles.add(tile)
+  })
+  return [...tiles].sort((a, b) => a - b)
 }
 
 function readPlayer(id: string, entry: PlayerSchemaType): Player {
   const inventory: InventorySlot[] = []
   for (let i = 0; i < INVENTORY_SLOTS; i++) {
     const item = decodeItem(int(entry.invItem.at(i)))
-    inventory.push(item === null || item === undefined ? null : { item, count: int(entry.invCount.at(i)) })
+    inventory.push(
+      item === null || item === undefined ? null : { item, count: int(entry.invCount.at(i)), ...rarityKey(entry.invRarity.at(i)) },
+    )
   }
   return {
     id,
@@ -187,6 +258,8 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
     run: entry.run === true,
     asleep: entry.asleep === true,
     spawnIndex: int(entry.spawnIndex),
+    today: zeroTally(),
+    thisSeason: zeroTally(),
   }
 }
 
@@ -207,7 +280,7 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
   source.bin.forEach((entry) => {
     const item = decodeItem(int(entry.item))
     // An entry with an unknown or empty item has nothing to show; dropping it keeps the bin well-formed.
-    if (item !== null && item !== undefined) bin.push({ item, count: int(entry.count) })
+    if (item !== null && item !== undefined) bin.push({ item, count: int(entry.count), ...rarityKey(entry.rarity) })
   })
   return {
     seed: int(source.seed),
@@ -222,6 +295,18 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     bin,
     players,
     absent: {},
+    settings: readSettings(source),
+    upgrades: Object.fromEntries(
+      UPGRADE_LINES.map((line, i) => [line, readLevel(source.upgrades.at(i))]),
+    ) as Record<UpgradeLine, UpgradeLevel>,
+    channels: readChannels(source),
+    orders: {
+      size: Math.min(MAX_PLAYERS, Math.max(1, int(source.orderSize))),
+      progress: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => int(source.orderProgress.at(i))),
+    },
+    ribbons: Object.fromEntries(SEASONS.map((season, i) => [season, int(source.ribbons.at(i))])) as FarmState['ribbons'],
+    packDraws: int(source.packDraws),
+    packBought: source.packBought === true,
   }
 }
 

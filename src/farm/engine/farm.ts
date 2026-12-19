@@ -7,12 +7,22 @@
 // `state.time + TICK_MS` and is called before `state.time` is advanced. `state.time = T + TICK_MS` is the last
 // step of a tick.
 import { applyHarvest, applyUseItem, checkHarvest, checkUseItem } from './actions.ts'
-import { sortedKeys, U32_MAX } from './common.ts'
-import { FIRST_YEAR, MAX_TIME, MS_PER_DAY, STARTING_GOLD, TICK_MS } from './constants.ts'
+import { isIntIn, sortedKeys, U32_MAX } from './common.ts'
+import {
+  DEFAULT_SETTINGS,
+  FIRST_YEAR,
+  MAX_GOLD,
+  MAX_TIME,
+  ORDERS_PER_SEASON,
+  STARTING_GOLD,
+  TICK_MS,
+} from './constants.ts'
 import { applySleep, applyWake, checkSleep, checkWake, endDay } from './day-end.ts'
 import { applyBuy, applyShip, checkBuy, checkShip } from './economy.ts'
 import { applyTime, isIntent } from './intents.ts'
 import { anyoneMoving, applyMove, checkMove, movePlayers } from './movement.ts'
+import { applyDeliver, checkDeliver } from './orders.ts'
+import { applyBuyPack, checkBuyPack } from './pack-shop.ts'
 import {
   applyJoin,
   applyLeave,
@@ -23,17 +33,29 @@ import {
   checkMoveItem,
   checkSelectSlot,
 } from './players.ts'
-import type { FarmState, GameEvent, Intent, RejectReason } from './types.ts'
+import { copySettings, isWorldSettings, msPerDay } from './settings.ts'
+import { applyPing, checkPing } from './signals.ts'
+import type { FarmState, GameEvent, Intent, RejectReason, WorldSettings } from './types.ts'
+import { applyUpgrade, checkUpgrade } from './upgrades.ts'
 
 const NO_INTENTS: readonly Intent[] = []
 
 /**
- * Rule 18.1: a new farm. `seed` must be an integer 0..2^32-1, else RangeError. time 0, clockMs 0, FIRST_YEAR,
- * spring, day 1, STARTING_GOLD, `rng = seed >>> 0`, empty plots, bin, players, absent. Pure.
+ * Rule 18.1 and almanac.md rule 14.10: a new farm. `seed` must be an integer 0..2^32-1, `settings` valid and
+ * `startingGold` 0..MAX_GOLD, else RangeError. time 0, clockMs 0, FIRST_YEAR, spring, day 1, `rng = seed >>> 0`, empty
+ * plots, bin, players, absent and channels, every upgrade at level 1, a size-1 board without progress. Pure.
  */
-export function createFarm(seed: number): FarmState {
+export function createFarm(
+  seed: number,
+  settings: Readonly<WorldSettings> = DEFAULT_SETTINGS,
+  startingGold: number = STARTING_GOLD,
+): FarmState {
   if (!Number.isInteger(seed) || seed < 0 || seed > U32_MAX) {
     throw new RangeError(`createFarm: seed must be an integer 0..2^32-1, got ${String(seed)}`)
+  }
+  if (!isWorldSettings(settings)) throw new RangeError('createFarm: invalid world settings')
+  if (!isIntIn(startingGold, 0, MAX_GOLD)) {
+    throw new RangeError(`createFarm: startingGold must be an integer 0..${MAX_GOLD}, got ${String(startingGold)}`)
   }
   return {
     seed,
@@ -42,12 +64,19 @@ export function createFarm(seed: number): FarmState {
     year: FIRST_YEAR,
     season: 'spring',
     day: 1,
-    gold: STARTING_GOLD,
+    gold: startingGold,
     rng: seed >>> 0,
     plots: {},
     bin: [],
     players: {},
     absent: {},
+    settings: copySettings(settings),
+    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1 },
+    channels: [],
+    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
+    ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
+    packDraws: 0,
+    packBought: false,
   }
 }
 
@@ -87,7 +116,7 @@ export function advance(state: FarmState, intents: readonly Intent[], untilMs: n
     if (!anyoneMoving(state) && !everyoneAsleep(state)) {
       const toUntil = Math.ceil((end - state.time) / TICK_MS)
       const toIntent = next < intents.length ? (applyTime((intents[next] as Intent).t) - state.time) / TICK_MS : toUntil
-      const beforeDayEnd = Math.ceil((MS_PER_DAY - state.clockMs) / TICK_MS) - 1
+      const beforeDayEnd = Math.ceil((msPerDay(state.settings) - state.clockMs) / TICK_MS) - 1
       const skip = Math.min(toUntil, toIntent, beforeDayEnd)
       if (skip > 0) {
         state.clockMs += skip * TICK_MS
@@ -123,7 +152,7 @@ export function validateAdvance(state: FarmState, intents: readonly Intent[], un
 
 /**
  * One tick at T = `state.time` (rule 1.1). a: `applyIntent` for each of `due` in order. b: (1)
- * `movement.movePlayers(state)`; (2) `clockMs += TICK_MS`; (3) if `clockMs >= MS_PER_DAY`, `endDay(state, true,
+ * `movement.movePlayers(state)`; (2) `clockMs += TICK_MS`; (3) if `clockMs >= msPerDay(settings)`, `endDay(state, true,
  * events)`; else if at least one player is present and all present players are asleep, `endDay(state, false,
  * events)`. c: `state.time += TICK_MS`. MUTATES `state`; appends to `events`. At `time >= MAX_TIME` it does
  * nothing (rule 17.6c).
@@ -133,7 +162,7 @@ export function runTick(state: FarmState, due: readonly Intent[], events: GameEv
   for (const intent of due) applyIntent(state, intent, events)
   movePlayers(state)
   state.clockMs += TICK_MS
-  if (state.clockMs >= MS_PER_DAY) endDay(state, true, events)
+  if (state.clockMs >= msPerDay(state.settings)) endDay(state, true, events)
   else if (everyoneAsleep(state)) endDay(state, false, events)
   state.time += TICK_MS
 }
@@ -171,13 +200,22 @@ export function applyIntent(state: FarmState, intent: Intent, events: GameEvent[
       return applySleep(state, intent, events)
     case 'wake':
       return applyWake(state, intent, events)
+    case 'deliver':
+      return applyDeliver(state, intent, events)
+    case 'upgrade':
+      return applyUpgrade(state, intent, events)
+    case 'buyPack':
+      return applyBuyPack(state, intent, events)
+    case 'ping':
+      return applyPing(state, intent, events)
   }
 }
 
 /**
  * Rule 15.3: the reason `advance` would give at the current state, or null. Dispatches on `intent.type` to the one
  * check<X> per type: join/leave/selectSlot/moveItem (players.ts), move (movement.ts), useItem/harvest
- * (actions.ts), buy/ship (economy.ts), sleep/wake (day-end.ts). Reads only. Assumes `isIntent(intent)`.
+ * (actions.ts), buy/ship (economy.ts), sleep/wake (day-end.ts), deliver (orders.ts), upgrade (upgrades.ts), buyPack
+ * (pack-shop.ts), ping (signals.ts). Reads only. Assumes `isIntent(intent)`.
  */
 export function validateIntent(state: FarmState, intent: Intent): RejectReason | null {
   switch (intent.type) {
@@ -203,6 +241,14 @@ export function validateIntent(state: FarmState, intent: Intent): RejectReason |
       return checkSleep(state, intent)
     case 'wake':
       return checkWake(state, intent)
+    case 'deliver':
+      return checkDeliver(state, intent)
+    case 'upgrade':
+      return checkUpgrade(state, intent)
+    case 'buyPack':
+      return checkBuyPack(state, intent)
+    case 'ping':
+      return checkPing(state, intent)
   }
 }
 

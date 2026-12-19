@@ -1,6 +1,6 @@
 // Intent shape check and apply time (specs/farm/game.md rules 1.3 and 15.1). Owner: Group C, task FE6.
-// Depends on: constants, common (isIntIn, isSeedId), save (isPlayerRecord).
-import { isIntIn, isSeedId } from './common.ts'
+// Depends on: constants, common (isIntIn, isShopItemId, UPGRADE_LINES), save (isPlayerRecord).
+import { isIntIn, isShopItemId, UPGRADE_LINES } from './common.ts'
 import {
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
@@ -9,6 +9,8 @@ import {
   MAX_NAME_LENGTH,
   MAX_PLAYER_ID_LENGTH,
   MAX_STACK,
+  ORDERS_PER_SEASON,
+  PACK_PRICES,
   TICK_MS,
 } from './constants.ts'
 import { isPlayerRecord } from './save.ts'
@@ -23,13 +25,15 @@ function isAxis(value: unknown): boolean {
 }
 
 /**
- * Rule 15.1, the exact runtime shape check. A non-null, non-array object with a known `type` (the 11 IntentType
+ * Rule 15.1, the exact runtime shape check. A non-null, non-array object with a known `type` (the 15 IntentType
  * values), `t` a safe integer >= 0, `playerId` a string of 1..MAX_PLAYER_ID_LENGTH code units, and per type:
  * `join` name string 1..MAX_NAME_LENGTH and `record` (key present) null or `isPlayerRecord` with
  * `record.id === playerId`; `move` dx, dy each -1, 0 or 1, run a boolean; `selectSlot` slot integer 0..HOTBAR_SLOTS-1;
  * `moveItem` from, to integers 0..INVENTORY_SLOTS-1; `useItem` and `harvest` tx 0..MAP_W-1, ty 0..MAP_H-1
- * integers; `buy` item a SeedId, count integer 1..MAX_STACK; `ship` slot 0..INVENTORY_SLOTS-1, count 1..MAX_STACK
- * integers; `leave`, `sleep`, `wake` nothing more. Extra fields are ignored. Never throws.
+ * integers; `buy` item a SeedId or 'channel', count integer 1..MAX_STACK; `ship` slot 0..INVENTORY_SLOTS-1,
+ * count 1..MAX_STACK integers; `deliver` order 0..ORDERS_PER_SEASON-1, slot and count as `ship`; `upgrade` line an UpgradeLine;
+ * `buyPack` size a PackSize number; `ping` kind 'look' or 'cheer', tx, ty in the map; `leave`, `sleep`, `wake` nothing
+ * more. Extra fields are ignored. Never throws.
  */
 export function isIntent(value: unknown): value is Intent {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -56,9 +60,17 @@ export function isIntent(value: unknown): value is Intent {
     case 'harvest':
       return isIntIn(v.tx, 0, MAP_W - 1) && isIntIn(v.ty, 0, MAP_H - 1)
     case 'buy':
-      return isSeedId(v.item) && isIntIn(v.count, 1, MAX_STACK)
+      return isShopItemId(v.item) && isIntIn(v.count, 1, MAX_STACK)
     case 'ship':
       return isIntIn(v.slot, 0, INVENTORY_SLOTS - 1) && isIntIn(v.count, 1, MAX_STACK)
+    case 'deliver':
+      return isIntIn(v.order, 0, ORDERS_PER_SEASON - 1) && isIntIn(v.slot, 0, INVENTORY_SLOTS - 1) && isIntIn(v.count, 1, MAX_STACK)
+    case 'upgrade':
+      return (UPGRADE_LINES as readonly unknown[]).includes(v.line)
+    case 'buyPack':
+      return typeof v.size === 'number' && Object.hasOwn(PACK_PRICES, v.size)
+    case 'ping':
+      return (v.kind === 'look' || v.kind === 'cheer') && isIntIn(v.tx, 0, MAP_W - 1) && isIntIn(v.ty, 0, MAP_H - 1)
     default:
       return false
   }

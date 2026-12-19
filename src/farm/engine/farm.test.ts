@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { advance, applyIntent, canUseItem, createFarm, playerIds, runTick, validateIntent } from './farm.ts'
 import { applyTime, isIntent } from './intents.ts'
 import { replay } from './replay.ts'
-import { MS_PER_DAY, PLAYER_SPEED, STARTING_GOLD, TICK_MS } from './constants.ts'
-import { addPlayer, eventTypes, joinIntent, makeState, playerOf, starterSlots } from './test-helpers.ts'
-import type { GameEvent, Intent } from './types.ts'
+import { clockOf } from './clock.ts'
+import { zeroTally } from './common.ts'
+import { DEFAULT_SETTINGS, MAX_GOLD, MOVE_SPEED_UNITS, MS_PER_DAY, SETTING_VALUES, STARTING_GOLD, TICK_MS } from './constants.ts'
+import { addPlayer, clockMsAt, eventTypes, joinIntent, makeState, playerOf, starterSlots } from './test-helpers.ts'
+import type { GameEvent, Intent, WorldSettings } from './types.ts'
 
 function soloFarm() {
   const state = createFarm(1)
@@ -20,6 +22,54 @@ describe('createFarm (rule 18.1)', () => {
   })
   it('throws RangeError for a seed outside 0..2^32-1 or not an integer', () => {
     for (const seed of [-1, 2 ** 32, 1.5, Number.NaN, Infinity]) expect(() => createFarm(seed)).toThrow(RangeError)
+  })
+})
+
+describe('world settings in the farm (almanac.md rule 14)', () => {
+  it('AL-AC-31 createFarm(seed) equals createFarm(seed, DEFAULT_SETTINGS, 150) and keeps its own copy', () => {
+    const settings = { ...DEFAULT_SETTINGS }
+    const state = createFarm(7, settings, 150)
+    expect(createFarm(7)).toEqual(state)
+    settings.energy = 200
+    expect(state.settings).toEqual(DEFAULT_SETTINGS)
+    expect(createFarm(7, settings, 1500)).toMatchObject({ gold: 1500, settings })
+  })
+
+  it('createFarm throws RangeError for bad settings or starting gold', () => {
+    expect(() => createFarm(1, { ...DEFAULT_SETTINGS, dayMinutes: 7 } as unknown as WorldSettings)).toThrow(RangeError)
+    for (const gold of [-1, 1.5, Number.NaN, MAX_GOLD + 1]) expect(() => createFarm(1, DEFAULT_SETTINGS, gold)).toThrow(RangeError)
+  })
+
+  it.each(SETTING_VALUES.dayMinutes)('AL-AC-32 a %i-minute day ends after that many real minutes, 01:59 just before', (dayMinutes) => {
+    const state = createFarm(1, { ...DEFAULT_SETTINGS, dayMinutes })
+    const length = dayMinutes * 60000
+    expect(advance(state, [], length - TICK_MS)).toEqual([])
+    expect(clockOf(state)).toMatchObject({ hour: 1, minute: 59 })
+    expect(eventTypes(advance(state, [], length))).toEqual(['dayEnded'])
+    expect([state.day, state.clockMs]).toEqual([2, 0])
+  })
+})
+
+describe('almanac intents without rules yet', () => {
+  it('upgrade, buyPack and deliver are refused at the counter and the board; ping is accepted; nothing changes', () => {
+    const state = makeState({ clockMs: clockMsAt(9, 0), gold: 5000 })
+    addPlayer(state, 'p1', { tile: { x: 15, y: 4 } })
+    const before = JSON.stringify(state)
+    const base = { t: 0, playerId: 'p1' } as const
+    const events: GameEvent[] = []
+    applyIntent(state, { ...base, type: 'upgrade', line: 'hoe' }, events)
+    applyIntent(state, { ...base, type: 'buyPack', size: 3 }, events)
+    applyIntent(state, { ...base, type: 'deliver', order: 0, slot: 2, count: 1 }, events)
+    applyIntent(state, { ...base, type: 'ping', kind: 'look', tx: 1, ty: 1 }, events)
+    expect(events.map((e) => (e.type === 'rejected' ? [e.intent, e.reason] : e.type))).toEqual([
+      ['upgrade', 'notAtShop'],
+      ['buyPack', 'notAtShop'],
+      ['deliver', 'notAtBoard'],
+    ])
+    expect(JSON.stringify(state)).toBe(before)
+    playerOf(state, 'p1').asleep = true
+    expect(validateIntent(state, { ...base, type: 'ping', kind: 'look', tx: 1, ty: 1 })).toBe('asleep')
+    expect(validateIntent(state, { ...base, playerId: 'p2', type: 'ping', kind: 'look', tx: 1, ty: 1 })).toBe('unknownPlayer')
   })
 })
 
@@ -46,7 +96,7 @@ describe('advance timing', () => {
     expect(playerOf(state, 'p1').y).toBe(5500)
     advance(state, [{ type: 'move', run: false, t: 1, playerId: 'p1', dx: 0, dy: 1 }], 20)
     expect(state.time).toBe(20)
-    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * MOVE_SPEED_UNITS.normal)
   })
 
   it('advance with untilMs equal to time runs no tick', () => {
@@ -103,7 +153,7 @@ describe('tick order (rule 1.1)', () => {
     expect(eventTypes(events)).toEqual(['playerJoined', 'rejected'])
     expect(events.map((e) => e.t)).toEqual([0, 0])
     // Joined, then the move started a step, then the simulation phase of the same tick moved the player.
-    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * MOVE_SPEED_UNITS.normal)
   })
 
   it('runTick applies the intents, steps the clock and advances time by TICK_MS', () => {
@@ -187,7 +237,7 @@ describe('dispatcher (rule 15.3)', () => {
 })
 
 describe('isIntent (rule 15.1)', () => {
-  const record = { id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 100 }
+  const record = { id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally() }
   const valid: Intent[] = [
     { type: 'join', t: 0, playerId: 'p1', name: 'Ann', record: null },
     { type: 'leave', t: 5, playerId: 'p1' },
@@ -200,15 +250,20 @@ describe('isIntent (rule 15.1)', () => {
     { type: 'ship', t: 5, playerId: 'p1', slot: 23, count: 1 },
     { type: 'sleep', t: 5, playerId: 'p1' },
     { type: 'wake', t: 5, playerId: 'p1' },
+    { type: 'deliver', t: 5, playerId: 'p1', order: 4, slot: 23, count: 99 },
+    { type: 'upgrade', t: 5, playerId: 'p1', line: 'sluice' },
+    { type: 'buyPack', t: 5, playerId: 'p1', size: 10 },
+    { type: 'ping', t: 5, playerId: 'p1', kind: 'cheer', tx: 39, ty: 27 },
   ]
 
-  it('G-AC-43 accepts one valid example of each of the 11 types, with extra fields ignored', () => {
-    expect(new Set(valid.map((i) => i.type)).size).toBe(11)
+  it('G-AC-43 accepts one valid example of each of the 15 types, with extra fields ignored', () => {
+    expect(new Set(valid.map((i) => i.type)).size).toBe(15)
     for (const intent of valid) {
       expect(isIntent(intent)).toBe(true)
       expect(isIntent({ ...intent, extra: 1 })).toBe(true)
     }
     expect(isIntent({ type: 'join', t: 0, playerId: 'p1', name: 'Ann', record })).toBe(true)
+    for (const item of ['channel', 'gildplumSeed']) expect(isIntent({ type: 'buy', t: 5, playerId: 'p1', item, count: 1 })).toBe(true)
   })
 
   const base = { t: 5, playerId: 'p1' }
@@ -252,6 +307,19 @@ describe('isIntent (rule 15.1)', () => {
     ['ship slot 24', { ...base, type: 'ship', slot: 24, count: 1 }],
     ['ship count 0', { ...base, type: 'ship', slot: 0, count: 0 }],
     ['ship count 100', { ...base, type: 'ship', slot: 0, count: 100 }],
+    ['join record above every farm energy', { ...base, type: 'join', name: 'Ann', record: { ...record, energy: 201 } }],
+    ['join record without a tally', { ...base, type: 'join', name: 'Ann', record: { ...record, today: undefined } }],
+    ['deliver order 5', { ...base, type: 'deliver', order: 5, slot: 0, count: 1 }],
+    ['deliver order -1', { ...base, type: 'deliver', order: -1, slot: 0, count: 1 }],
+    ['deliver slot 24', { ...base, type: 'deliver', order: 0, slot: 24, count: 1 }],
+    ['deliver count 0', { ...base, type: 'deliver', order: 0, slot: 0, count: 0 }],
+    ['upgrade unknown line', { ...base, type: 'upgrade', line: 'constructor' }],
+    ['upgrade line missing', { ...base, type: 'upgrade' }],
+    ['buyPack size 4', { ...base, type: 'buyPack', size: 4 }],
+    ['buyPack size as text', { ...base, type: 'buyPack', size: '3' }],
+    ['ping unknown kind', { ...base, type: 'ping', kind: 'wave', tx: 0, ty: 0 }],
+    ['ping tx 40', { ...base, type: 'ping', kind: 'look', tx: 40, ty: 0 }],
+    ['ping ty 28', { ...base, type: 'ping', kind: 'look', tx: 0, ty: 28 }],
   ]
   for (const [name, value] of invalid) {
     it(`G-AC-43 rejects ${name}`, () => {

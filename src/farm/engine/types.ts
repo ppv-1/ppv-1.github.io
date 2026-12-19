@@ -1,13 +1,78 @@
 // Farm engine data types. Types only: no runtime values. Spec: specs/farm/game.md.
-// Frozen after sign-off; changes need the user's approval.
+// Frozen after sign-off; changes need the user's approval. Almanac update (specs/farm/almanac.md): approved 2026-12-19.
 // All state is plain JSON (structuredClone-safe): no classes, Map, Set, typed arrays or undefined.
 // Every number in state is an integer.
 
 /** The four seasons, in calendar order (constant `SEASONS`). */
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
 
-/** The six crops (table in specs/farm/game.md rule 9). */
-export type CropId = 'dewbulb' | 'sunpod' | 'flarecurl' | 'brindlehusk' | 'duskgourd' | 'snowknot'
+/** The six crops whose seeds the shop sells (table in specs/farm/game.md rule 9). */
+export type ShopCropId = 'dewbulb' | 'sunpod' | 'flarecurl' | 'brindlehusk' | 'duskgourd' | 'snowknot'
+
+/** The six crops whose seeds come only from mystery packs (almanac.md rule 17). */
+export type PackCropId = 'mistcup' | 'zestroot' | 'hastebloom' | 'charmwort' | 'echopod' | 'gildplum'
+
+/** Every crop. */
+export type CropId = ShopCropId | PackCropId
+
+/** What a pack crop does besides selling (almanac.md rule 17.6). */
+export type CropEffect = 'waters' | 'refreshes' | 'hurries' | 'luck' | 'copies'
+
+/** Rarity of a ripe crop and its produce, lowest first (almanac.md rule 15). */
+export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic'
+
+/** Weather of one day (almanac.md rule 2). Worked out from the seed, never stored. */
+export type Weather = 'clear' | 'rain' | 'storm' | 'bright' | 'frost'
+
+/** The four farm-wide upgrade lines (almanac.md rule 4). */
+export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice'
+
+/** Level of an upgrade line. */
+export type UpgradeLevel = 1 | 2 | 3
+
+/** Seeds in a mystery pack. */
+export type PackSize = 3 | 5 | 10
+
+/** How a farm plays; chosen when it is made, then fixed (almanac.md rule 14). */
+export interface WorldSettings {
+  /** Real minutes per day. */ dayMinutes: 6 | 8 | 12 | 16
+  /** Days per season. */ seasonDays: 7 | 14
+  weather: 'off' | 'gentle' | 'full'
+  orders: 'off' | 'easy' | 'normal' | 'hard'
+  /** Morning energy. */ energy: 100 | 150 | 200
+  recap: 'off' | 'topOnly' | 'full'
+  moveSpeed: 'slow' | 'normal' | 'brisk' | 'fast'
+  rarity: 'off' | 'normal' | 'lucky'
+}
+
+/** What one player did today or this season, each 0..MAX_TALLY (almanac.md rule 6). */
+export interface Tally {
+  /** Sell value shipped or delivered. */ earned: number
+  /** Tiles. */ tilled: number
+  /** Tiles. */ planted: number
+  /** Tiles. */ watered: number
+  /** Produce items. */ harvested: number
+}
+
+/** One player's tally in a `dayEnded` event. */
+export interface TallyRow extends Tally {
+  playerId: string
+  name: string
+}
+
+/** Position of an order on the board. */
+export type OrderIndex = 0 | 1 | 2 | 3 | 4
+
+/** One order of a season's board. Computed by `boardOf`, never in state (almanac.md rule 3). */
+export type Order =
+  | { kind: 'deliver'; crop: ShopCropId; amount: number; reward: number }
+  | { kind: 'harvest' | 'bigDay'; amount: number; reward: number }
+
+/** Progress on the current board. */
+export interface OrdersState {
+  /** Players present on the season's first morning, 1..MAX_PLAYERS. */ size: number
+  /** Exactly ORDERS_PER_SEASON entries, each 0..the order's amount. */ progress: number[]
+}
 
 /** Tools never stack, never ship and are never used up. */
 export type ToolId = 'hoe' | 'wateringCan'
@@ -18,14 +83,17 @@ export type SeedId = `${CropId}Seed`
 /** Harvested produce item; its id equals the crop id so the bin and the crop table share keys. */
 export type ProduceId = CropId
 
+/** What `buy` sells: a seed, or the clay channel. */
+export type ShopItemId = SeedId | 'channel'
+
 /** Every item that can sit in an inventory slot. */
-export type ItemId = ToolId | SeedId | ProduceId
+export type ItemId = ToolId | SeedId | ProduceId | 'channel'
 
 /**
  * Static terrain of one map tile (rule 5). Never changes.
  * Walkable: soil, path. Tillable: soil only. Everything else blocks movement.
  */
-export type Terrain = 'soil' | 'path' | 'wall' | 'door' | 'counter' | 'bin' | 'water' | 'tree' | 'fence'
+export type Terrain = 'soil' | 'path' | 'wall' | 'door' | 'counter' | 'bin' | 'water' | 'tree' | 'fence' | 'board'
 
 /** 4-way facing. Map y grows downwards, so 'up' is y - 1. */
 export type Facing = 'up' | 'down' | 'left' | 'right'
@@ -46,18 +114,20 @@ export interface TileXY {
 export interface CropDef {
   /** Crop id; also the produce item id. */ id: CropId
   /** Display name. */ name: string
-  /** Seasons it can be planted and grow in: one or two, in calendar order. */ seasons: readonly Season[]
-  /** Watered days from planting to ripe, 2..6. */ growthDays: number
+  /** Seasons it can be planted and grow in: one or more, in calendar order. */ seasons: readonly Season[]
+  /** Watered days from planting to ripe, 2..8. */ growthDays: number
   /** Watered days from harvest back to ripe for a regrowing crop, or null if harvest removes it. */
   regrowDays: number | null
-  /** Gold per seed at the shop. */ seedPrice: number
-  /** Gold per produce item paid by the bin. */ sellPrice: number
+  /** Gold per seed at the shop; null for a pack crop, which the shop never sells by itself. */ seedPrice: number | null
+  /** Gold per produce item paid by the bin, at common rarity. */ sellPrice: number
+  /** Effect of a pack crop, else null. */ effect: CropEffect | null
 }
 
 /** Items in one slot. count is 1..maxStackOf(item) (tools 1, everything else MAX_STACK). */
 export interface ItemStack {
   /** Item id. */ item: ItemId
   /** How many, integer >= 1. */ count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
 }
 
 /** One inventory slot: null when empty. */
@@ -68,6 +138,7 @@ export interface CropState {
   /** Which crop. */ kind: CropId
   /** Growth days gained, 0..growthDays; ripe when days == growthDays. */ days: number
   /** True once it withered at a season change; only a hoe clears it. */ withered: boolean
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
 }
 
 /**
@@ -88,7 +159,9 @@ export interface PlayerRecord {
   /** Display name, 1..MAX_NAME_LENGTH characters. */ name: string
   /** Exactly INVENTORY_SLOTS slots; slots 0..HOTBAR_SLOTS-1 are the hotbar. */ inventory: InventorySlot[]
   /** Selected hotbar slot, 0..HOTBAR_SLOTS-1. */ selectedSlot: number
-  /** Energy, 0..MAX_ENERGY. */ energy: number
+  /** Energy, 0..the farm's `settings.energy`. */ energy: number
+  /** Done today. */ today: Tally
+  /** Done this season. */ thisSeason: Tally
 }
 
 /** A player who is present on the farm. Fields beyond PlayerRecord are transient (rule 17.3). */
@@ -121,6 +194,13 @@ export interface FarmState {
   players: Record<string, Player>
   /** Records of players who left (or were loaded from a save), keyed by id; restored on rejoin. */
   absent: Record<string, PlayerRecord>
+  /** Fixed world settings. */ settings: WorldSettings
+  /** Farm-wide upgrade levels. */ upgrades: Record<UpgradeLine, UpgradeLevel>
+  /** Tile indices of laid channels, ascending, unique. */ channels: number[]
+  /** Progress on this season's board. */ orders: OrdersState
+  /** Season ribbons earned, 0..MAX_RIBBONS each. */ ribbons: Record<Season, number>
+  /** Seeds drawn from mystery bags so far. */ packDraws: number
+  /** A mystery pack was bought today; cleared at day end. */ packBought: boolean
 }
 
 /** Fields every intent has. */
@@ -177,10 +257,10 @@ export interface HarvestIntent extends IntentBase {
   /** Target row. */ ty: number
 }
 
-/** Buys seeds at the shop counter with the shared gold. */
+/** Buys seeds or channels at the shop counter with the shared gold. */
 export interface BuyIntent extends IntentBase {
   /** Discriminator. */ type: 'buy'
-  /** Seed item. */ item: SeedId
+  /** Seed item or 'channel'. */ item: ShopItemId
   /** How many, 1..MAX_STACK. */ count: number
 }
 
@@ -201,6 +281,34 @@ export interface WakeIntent extends IntentBase {
   /** Discriminator. */ type: 'wake'
 }
 
+/** Hands produce from a slot to a `deliver` order at the board (almanac.md rule 3.5). */
+export interface DeliverIntent extends IntentBase {
+  type: 'deliver'
+  order: OrderIndex
+  /** Source slot, 0..INVENTORY_SLOTS-1. */ slot: number
+  /** 1..MAX_STACK, at most the stack's count; only what the order still needs is taken. */ count: number
+}
+
+/** Buys the next level of an upgrade line at the shop counter (almanac.md rule 4). */
+export interface UpgradeIntent extends IntentBase {
+  type: 'upgrade'
+  line: UpgradeLine
+}
+
+/** Buys the day's mystery pack at the shop counter (almanac.md rule 17). */
+export interface BuyPackIntent extends IntentBase {
+  type: 'buyPack'
+  size: PackSize
+}
+
+/** A co-op signal; changes nothing (almanac.md rule 7). */
+export interface PingIntent extends IntentBase {
+  type: 'ping'
+  kind: 'look' | 'cheer'
+  tx: number
+  ty: number
+}
+
 /** One entry of the farm's intent log. Intents with equal apply time run in log order. */
 export type Intent =
   | JoinIntent
@@ -214,6 +322,10 @@ export type Intent =
   | ShipIntent
   | SleepIntent
   | WakeIntent
+  | DeliverIntent
+  | UpgradeIntent
+  | BuyPackIntent
+  | PingIntent
 
 /** The discriminator values of Intent. */
 export type IntentType = Intent['type']
@@ -246,6 +358,12 @@ export type RejectReason =
   | 'cannotShip'
   | 'notEnoughItems'
   | 'notAtBed'
+  | 'notAtBoard'
+  | 'orderDone'
+  | 'wrongItem'
+  | 'cannotPlace'
+  | 'maxLevel'
+  | 'packSoldOut'
 
 /** Fields every GameEvent has. */
 export interface EventBase {
@@ -301,7 +419,8 @@ export interface PlantedEvent extends TileEventBase {
 export interface HarvestedEvent extends TileEventBase {
   /** Discriminator. */ type: 'harvested'
   /** Crop harvested. */ crop: CropId
-  /** Produce items added, 1 or 2. */ count: number
+  /** Produce items added, 1..4. */ count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
   /** True if the RNG bonus item was added. */ bonus: boolean
   /** True if the crop stays and regrows. */ regrows: boolean
 }
@@ -310,7 +429,7 @@ export interface HarvestedEvent extends TileEventBase {
 export interface BoughtEvent extends EventBase {
   /** Discriminator. */ type: 'bought'
   /** Buyer. */ playerId: string
-  /** Seed item. */ item: SeedId
+  /** Seed item or 'channel'. */ item: ShopItemId
   /** How many. */ count: number
   /** Gold taken from the shared wallet. */ cost: number
 }
@@ -321,6 +440,7 @@ export interface ShippedEvent extends EventBase {
   /** Shipper. */ playerId: string
   /** Produce item. */ item: ProduceId
   /** How many. */ count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
   /** Gold it will pay at day end. */ value: number
 }
 
@@ -340,6 +460,7 @@ export interface WokeEvent extends EventBase {
 export interface ShipLine {
   /** Produce item. */ item: ProduceId
   /** Items shipped. */ count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
   /** count * sellPrice. */ gold: number
 }
 
@@ -353,6 +474,10 @@ export interface DayEndedEvent extends EventBase {
   /** New year. */ year: number
   /** New season. */ season: Season
   /** New day of season. */ day: number
+  /** The new day's weather. */ weather: Weather
+  /** Gold paid back for unfinished deliveries; 0 unless the season changed. */ paidBack: number
+  /** Today's tallies, ascending id (almanac.md rule 6.3). */ tallies: TallyRow[]
+  /** The ended season's tallies on a season change, else null. */ seasonTallies: TallyRow[] | null
 }
 
 /** The season changed at a day end. */
@@ -366,6 +491,59 @@ export interface SeasonChangedEvent extends EventBase {
 export interface WitheredEvent extends EventBase {
   /** Discriminator. */ type: 'withered'
   /** Tile indices of the plots whose crop withered, ascending. */ tiles: number[]
+}
+
+/** Produce was handed to an order. */
+export interface DeliveredEvent extends EventBase {
+  type: 'delivered'
+  playerId: string
+  order: OrderIndex
+  item: ProduceId
+  count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
+  /** Sell value of the items, rarity included. */ value: number
+}
+
+/** An order reached its amount and paid its reward. */
+export interface OrderDoneEvent extends EventBase {
+  type: 'orderDone'
+  order: OrderIndex
+  reward: number
+  /** True if it was the last open order, so the season's ribbon was earned. */ ribbon: boolean
+}
+
+/** The farm bought an upgrade. */
+export interface UpgradedEvent extends EventBase {
+  type: 'upgraded'
+  playerId: string
+  line: UpgradeLine
+  /** The new level. */ level: UpgradeLevel
+  cost: number
+}
+
+/** A channel was laid. */
+export interface ChannelLaidEvent extends TileEventBase {
+  type: 'channelLaid'
+}
+
+/** A channel was lifted back into the bag. */
+export interface ChannelLiftedEvent extends TileEventBase {
+  type: 'channelLifted'
+}
+
+/** A player pinged a tile or cheered. */
+export interface PingedEvent extends TileEventBase {
+  type: 'pinged'
+  kind: 'look' | 'cheer'
+}
+
+/** A mystery pack was bought and opened. */
+export interface PackOpenedEvent extends EventBase {
+  type: 'packOpened'
+  playerId: string
+  size: PackSize
+  /** In draw order. */ seeds: SeedId[]
+  cost: number
 }
 
 /** A well-formed intent was refused; nothing changed. */
@@ -392,14 +570,21 @@ export type GameEvent =
   | DayEndedEvent
   | SeasonChangedEvent
   | WitheredEvent
+  | DeliveredEvent
+  | OrderDoneEvent
+  | UpgradedEvent
+  | ChannelLaidEvent
+  | ChannelLiftedEvent
+  | PingedEvent
+  | PackOpenedEvent
   | RejectedEvent
 
 /** The discriminator values of GameEvent. */
 export type GameEventType = GameEvent['type']
 
-/** Version 1 save (rule 17). Holds the farm and every player record; no transient fields. */
+/** Version 2 save (rule 17, almanac.md rule 10). Holds the farm and every player record; no transient fields. */
 export interface FarmSave {
-  /** Save format version, SAVE_VERSION. */ version: 1
+  /** Save format version, SAVE_VERSION. */ version: 2
   /** FarmState.seed. */ seed: number
   /** FarmState.time. */ time: number
   /** FarmState.clockMs. */ clockMs: number
@@ -411,6 +596,13 @@ export interface FarmSave {
   /** FarmState.plots. */ plots: Record<string, Plot>
   /** FarmState.bin. */ bin: ItemStack[]
   /** Records of present and absent players, ascending by id, ids unique. */ players: PlayerRecord[]
+  settings: WorldSettings
+  upgrades: Record<UpgradeLine, UpgradeLevel>
+  channels: number[]
+  orders: OrdersState
+  ribbons: Record<Season, number>
+  packDraws: number
+  packBought: boolean
 }
 
 /**
@@ -427,10 +619,10 @@ export interface Clock {
   dayMinute: number
 }
 
-/** One seed on sale today. */
+/** One item on sale today. */
 export interface ShopOffer {
-  /** Seed item. */ item: SeedId
-  /** Gold per seed. */ price: number
+  /** Seed item or 'channel'. */ item: ShopItemId
+  /** Gold each. */ price: number
 }
 
 /** Result of replay. */

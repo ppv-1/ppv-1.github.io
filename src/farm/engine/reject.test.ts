@@ -49,8 +49,11 @@ const ALL_REASONS = [
   'cannotShip',
   'notEnoughItems',
   'notAtBed',
+  'notAtBoard',
 ] as const satisfies readonly RejectReason[]
-const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number]>] extends [never] ? true : false = true
+/** No rule gives these yet. U1, O1, C1 and M1 move theirs into ALL_REASONS, each with a case. */
+type Pending = 'maxLevel' | 'orderDone' | 'wrongItem' | 'cannotPlace' | 'packSoldOut'
+const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | Pending>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
 const NEAR: TileXY = { x: 11, y: 10 } // soil in reach of HOME
@@ -203,6 +206,7 @@ const CASES: readonly Case[] = [
     },
   },
   { reason: 'notAtBed', intent: { type: 'sleep', t: T, playerId: 'p1' }, setup: () => {} },
+  { reason: 'notAtBoard', intent: { type: 'deliver', t: T, playerId: 'p1', order: 0, slot: 0, count: 1 }, setup: () => {} },
 ]
 
 describe('rejections (rule 15.3, G-AC-44)', () => {

@@ -18,6 +18,9 @@ export const COUNTER_TILE: TileXY = { x: 14, y: 3 }
 /** The shipping bin (rule 5.2), north of the crossroads, away from the house. `ship` needs it in reach. */
 export const BIN_TILE: TileXY = { x: 21, y: 4 }
 
+/** The quest board (almanac.md rule 3.1), east end of the path in front of the shop. `deliver` needs it in reach. */
+export const BOARD_TILE: TileXY = { x: 16, y: 4 }
+
 /** Rule 5.2 legend. */
 const TERRAIN_OF_CHAR: Readonly<Record<string, Terrain>> = {
   '.': 'soil',
@@ -30,6 +33,7 @@ const TERRAIN_OF_CHAR: Readonly<Record<string, Terrain>> = {
   D: 'door',
   S: 'counter',
   B: 'bin',
+  Q: 'board',
   '~': 'water',
   T: 'tree',
   F: 'fence',
@@ -47,8 +51,8 @@ const SPAWN_TILES: readonly TileXY[] = Array.from({ length: MAX_PLAYERS }, (_, i
 
 /**
  * Rule 5.2: terrain of the MAP_ROWS character at column x, row y; null outside the map or for a non-integer.
- * Legend: `.` soil; `=` and `1`..`4` path; `#` wall; `D` door; `S` counter; `B` bin; `~` water; `T` tree;
- * `F` fence. Pure. (FE3 also checks that DOOR_TILE, COUNTER_TILE and BIN_TILE match MAP_ROWS.)
+ * Legend: `.` soil; `=` and `1`..`4` path; `#` wall; `D` door; `S` counter; `B` bin; `Q` board; `~` water; `T` tree;
+ * `F` fence. Pure. (FE3 also checks that DOOR_TILE, COUNTER_TILE, BIN_TILE and BOARD_TILE match MAP_ROWS.)
  */
 export function tileAt(x: number, y: number): Terrain | null {
   if (!inMap(x, y)) return null

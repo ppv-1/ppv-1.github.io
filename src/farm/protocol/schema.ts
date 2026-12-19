@@ -9,6 +9,8 @@ export const PlotSchema = schema(
     crop: t.uint8().default(0),
     days: t.uint8().default(0),
     withered: t.boolean().default(false),
+    /** RARITIES position; 0 = absent (common). */
+    rarity: t.uint8().default(0),
   },
   'FarmPlot',
 )
@@ -18,6 +20,8 @@ export const BinEntrySchema = schema(
     /** ITEM_CODES. */
     item: t.uint8().default(0),
     count: t.uint32().default(0),
+    /** RARITIES position; 0 = absent (common). */
+    rarity: t.uint8().default(0),
   },
   'FarmBinEntry',
 )
@@ -40,6 +44,8 @@ export const PlayerSchema = schema(
     invItem: t.array('uint8'),
     /** Exactly INVENTORY_SLOTS entries, 0 when empty. */
     invCount: t.array('uint8'),
+    /** Exactly INVENTORY_SLOTS entries, RARITIES positions, 0 for none. */
+    invRarity: t.array('uint8'),
     connected: t.boolean().default(true),
     /** Ack: the highest seq the server has processed for this player's connection. */
     lastSeq: t.uint32().default(0),
@@ -59,6 +65,19 @@ export const FarmRoomState = schema(
     gold: t.uint32().default(0),
     timeScale: t.uint16().default(1),
     hostId: t.string().default(''),
+    /** 4 levels in UPGRADE_LINES order. */
+    upgrades: t.array('uint8'),
+    orderSize: t.uint8().default(1),
+    /** 5 entries. */
+    orderProgress: t.array('uint32'),
+    /** 4 counts in SEASON_CODES order. */
+    ribbons: t.array('uint16'),
+    /** Key String(tile index), value 1; a lifted channel removes its key. */
+    channels: t.map('uint8'),
+    /** 8 positions in each SETTING_VALUES list, in key order. */
+    settings: t.array('uint8'),
+    packDraws: t.uint32().default(0),
+    packBought: t.boolean().default(false),
     /** Engine bin order. */
     bin: t.array(BinEntrySchema),
     /** Key String(tile index); every engine plot. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { advance, createFarm, toSave } from '../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent } from '../engine/index.ts'
-import { applyToSchema, FarmRoomState } from '../protocol/index.ts'
+import { applyToSchema, FarmRoomState, PROTOCOL_VERSION } from '../protocol/index.ts'
 import type { CreateOptions, FarmRoomStateType, JoinOptions, MemberMeta } from '../protocol/index.ts'
 import { createCoopSession } from './coop-session.ts'
 import type { CoopOptions, RoomConnector, RoomHandle } from './coop-session.ts'
@@ -110,7 +110,7 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(host.session.state()).toEqual(createFarm(0))
     expect(host.session.status()).toMatchObject({ phase: 'connecting', roomCode: null, players: [], isHost: true, canRetry: false })
     expect(host.connector.calls[0]?.kind).toBe('create')
-    expect(host.connector.calls[0]?.args[0]).toMatchObject({ v: 5, playerId: HOST, name: 'Ada', save: null })
+    expect(host.connector.calls[0]?.args[0]).toMatchObject({ v: PROTOCOL_VERSION, playerId: HOST, name: 'Ada', save: null })
 
     const guest = make({ kind: 'guest', code: ' ab-c d23 ' })
     expect(guest.connector.calls[0]).toMatchObject({ kind: 'join', args: ['ABCD23', { playerId: GUEST }] })
@@ -154,7 +154,7 @@ describe('createCoopSession (N-AC-27)', () => {
     const mine = { type: 'rejected', t: 110, playerId: HOST, intent: 'useItem', reason: 'outOfReach' }
     const theirs = { type: 'rejected', t: 110, playerId: GUEST, intent: 'useItem', reason: 'outOfReach' }
     handle.emit('events', { t: 110, events: [tilled, theirs, mine] })
-    handle.emit('events', { t: 120, events: [{ type: 'dayEnded', t: 120, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2 }] })
+    handle.emit('events', { t: 120, events: [{ type: 'dayEnded', t: 120, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: null }] })
     handle.emit('events', 'garbage')
     const first = session.frame(10)
     expect(first.map((e: GameEvent) => e.type)).toEqual(['tilled', 'rejected', 'dayEnded'])

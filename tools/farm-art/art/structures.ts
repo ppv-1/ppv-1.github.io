@@ -217,8 +217,48 @@ const BIN = art(T, 2 * T, [
   '',
 ])
 
+/**
+ * Season order board, 16 x 32: a timber notice board on two posts, with a cap rail and five pinned cards
+ * (one per order). The panel sits high, so the cards show above a player who stands in front of it.
+ */
+const BOARD = art(T, 2 * T, [
+  '',
+  '..DDDDDDDDDDDD',
+  '.DbbbbbbbbbbbbD',
+  'DbddddddddddddbD',
+  'DDDDDDDDDDDDDDDD',
+  '.DddddddddddddD',
+  '.DdpRpddpppRpdD',
+  '.DdpppddpppppdD',
+  '.DdpTpddpTTTpdD',
+  '.DdpppddpppppdD',
+  '.DdpTpddpTTppdD',
+  '.DdiiiddiiiiidD',
+  '.DddddddddddddD',
+  '.DdpRpdyRydpRpD',
+  '.DdpppdyyydpppD',
+  '.DdpTpdydydpTpD',
+  '.DdpppdyyydpppD',
+  '.DdiiidbbbdiiiD',
+  '.DddddddddddddD',
+  '.DDDDDDDDDDDDDD',
+  '..DbD......DbD',
+  '..DbD......DbD',
+  '..DbD......DbD',
+  '..DbDDDDDDDDbD',
+  '..DbddddddddbD',
+  '..DbDDDDDDDDbD',
+  '..DbD......DbD',
+  '..DbD......DbD',
+  '..DbD......DbD',
+  '.DDbDD....DDbDD',
+  '.DDDDD....DDDDD',
+  '',
+])
+
 export const STRUCTURES: Readonly<Record<string, Drawing>> = {
   house: [house()],
   shop: [shop()],
   bin: [BIN],
+  board: [BOARD],
 }

@@ -8,7 +8,7 @@ const label = (season: Season, day: number, year: number): string => `${season} 
 const T = 480000
 
 function dayEnded(over: Partial<DayEndedEvent> = {}): DayEndedEvent {
-  return { type: 'dayEnded', t: T, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, ...over }
+  return { type: 'dayEnded', t: T, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: null, ...over }
 }
 
 describe('summarize (FU-AC-35)', () => {

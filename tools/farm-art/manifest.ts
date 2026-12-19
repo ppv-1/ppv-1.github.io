@@ -19,14 +19,24 @@ export const ANCHORS: Readonly<Record<Anchor, { x: number; y: number }>> = {
 }
 
 export const TILE = 16
-export const CROPS = ['dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot'] as const
+export const SHOP_CROPS = ['dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot'] as const
+/** Seeds only from mystery packs (almanac.md rule 17); their packets share a band. */
+export const PACK_CROPS = ['mistcup', 'zestroot', 'hastebloom', 'charmwort', 'echopod', 'gildplum'] as const
+export const CROPS = [...SHOP_CROPS, ...PACK_CROPS] as const
 export const CROP_STAGES = 4
 export const FACINGS = ['down', 'up', 'left', 'right'] as const
 export const TOOLS = ['hoe', 'wateringCan'] as const
-export const ITEM_IDS: readonly string[] = [...TOOLS, ...CROPS.map((c) => `${c}Seed`), ...CROPS]
+export const ITEM_IDS: readonly string[] = [...TOOLS, ...CROPS.map((c) => `${c}Seed`), ...CROPS, 'channel']
 export const SHORE_SIDES = ['n', 'e', 's', 'w', 'ne', 'nw', 'se', 'sw'] as const
 export const FENCE_RAILS = ['n', 'e', 's', 'w'] as const
+export const CHANNEL_PARTS = ['hub', 'n', 'e', 's', 'w'] as const
 export const HUD_ICONS = ['gold', 'energy', 'clock', 'sleep'] as const
+/** Upgrade levels that have their own tool icon; level 1 is the plain `item.{tool}`. */
+export const TOOL_LEVELS = [2, 3] as const
+export const UPGRADE_LEVELS = [1, 2, 3] as const
+/** The engine's five weathers, then rain in winter. */
+export const WEATHER_ICONS = ['clear', 'rain', 'storm', 'bright', 'frost', 'snow'] as const
+export const RARITIES = ['rare', 'epic', 'legendary', 'mythic'] as const
 export const PLAYER_W = 16
 export const PLAYER_H = 24
 export const WALK_FRAMES = 4
@@ -51,11 +61,15 @@ export const MANIFEST: readonly ManifestEntry[] = [
   e('house', 7 * T, 4 * T, 1, 'b'),
   e('shop', 5 * T, 3 * T, 1, 'b'),
   e('bin', T, 2 * T, 1, 'b'),
+  e('board', T, 2 * T, 1, 'b'),
   e('soil.tilled.dry', T, T, 1, 'b'),
   e('soil.tilled.wet', T, T, 1, 'b'),
+  ...['dry', 'wet'].flatMap((s) => CHANNEL_PARTS.map((p) => e(`channel.${s}.${p}`, T, T, 1, 'b'))),
+  e('channel.grate', T, T, 1, 'b'),
   ...CROPS.flatMap((c) => Array.from({ length: CROP_STAGES }, (_, s) => e(`crop.${c}.${s}`, T, T, 1, 'b'))),
   e('crop.withered', T, T, 1, 'b'),
   ...ITEM_IDS.map((id) => e(`item.${id}`, T, T, 1, 'c')),
+  ...TOOLS.flatMap((t) => TOOL_LEVELS.map((l) => e(`item.${t}.${l}`, T, T, 1, 'c'))),
   ...FACINGS.flatMap((f) => [
     e(`player.{player}.${f}.idle`, PLAYER_W, PLAYER_H, 1, 'b'),
     e(`player.{player}.${f}.walk`, PLAYER_W, PLAYER_H, WALK_FRAMES, 'b'),
@@ -65,7 +79,17 @@ export const MANIFEST: readonly ManifestEntry[] = [
   e('shadow.large', 2 * T, 8, 1, 'c'),
   e('highlight.reach', T, T, 1, 'b'),
   e('highlight.far', T, T, 1, 'b'),
+  e('highlight.aura', T, T, 1, 'b'),
   ...HUD_ICONS.map((i) => e(`icon.${i}`, T, T, 1, 'c')),
+  ...['basket', 'sluice'].flatMap((u) => UPGRADE_LEVELS.map((l) => e(`icon.${u}.${l}`, T, T, 1, 'c'))),
+  ...WEATHER_ICONS.map((w) => e(`icon.weather.${w}`, T, T, 1, 'c')),
+  e('icon.pack', T, T, 1, 'c'),
+  e('icon.pennant', T, T, 1, 'c'),
+  ...RARITIES.map((r) => e(`rarity.${r}`, T, T, 1, 'c')),
+  e('ping.look', T, T, 1, 'c'),
+  e('ping.cheer', T, T, 1, 'c'),
+  e('fx.rain', T, T, 1, 'c'),
+  e('fx.snow', T, T, 1, 'c'),
 ]
 
 /** A concrete manifest id with the variant it was expanded with. */

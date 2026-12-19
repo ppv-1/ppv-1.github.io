@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { nextDate } from './clock.ts'
 import {
   DAYS_PER_SEASON,
+  DEFAULT_SETTINGS,
   FIRST_YEAR,
   MAX_BIN_COUNT,
   MAX_GOLD,
@@ -11,7 +12,7 @@ import {
   MAX_YEAR,
   MS_PER_DAY,
   SEASONS,
-  PLAYER_SPEED,
+  MOVE_SPEED_UNITS,
   TICK_MS,
   UNITS_PER_TILE,
 } from './constants.ts'
@@ -134,10 +135,10 @@ describe('saturation at the caps (rule 17.6)', () => {
   })
 
   it('G-AC-54 below MAX_YEAR the year still rolls over', () => {
-    expect(nextDate({ year: MAX_YEAR - 1, season: 'winter', day: DAYS_PER_SEASON })).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
-    expect(nextDate({ year: MAX_YEAR, season: 'winter', day: DAYS_PER_SEASON })).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
-    expect(nextDate({ year: MAX_YEAR, season: 'autumn', day: DAYS_PER_SEASON })).toEqual({ year: MAX_YEAR, season: 'winter', day: 1 })
-    expect(nextDate({ year: FIRST_YEAR, season: 'winter', day: DAYS_PER_SEASON }).year).toBe(FIRST_YEAR + 1)
+    expect(nextDate({ year: MAX_YEAR - 1, season: 'winter', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS)).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
+    expect(nextDate({ year: MAX_YEAR, season: 'winter', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS)).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
+    expect(nextDate({ year: MAX_YEAR, season: 'autumn', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS)).toEqual({ year: MAX_YEAR, season: 'winter', day: 1 })
+    expect(nextDate({ year: FIRST_YEAR, season: 'winter', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS).year).toBe(FIRST_YEAR + 1)
   })
 
   it('G-AC-54 time stops at MAX_TIME: advance runs no tick at or past it and the state stays accepted', () => {
@@ -189,8 +190,8 @@ const FIELD = [
   { x: 4, y: 6 },
   { x: 5, y: 6 },
 ]
-/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at PLAYER_SPEED. */
-const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / PLAYER_SPEED) * TICK_MS
+/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at the normal speed. */
+const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / MOVE_SPEED_UNITS.normal) * TICK_MS
 
 /** Random noise from player B: walking, tools, trades and sleep, mostly rejected, at time t. */
 function noise(rand: (n: number) => number, t: number): Intent[] {

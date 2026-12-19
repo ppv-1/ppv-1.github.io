@@ -138,9 +138,9 @@ describe('save store load', () => {
     const invalid = fakeStore({ [STORAGE_KEYS.save]: badShape })
     expect(createSaveStore(invalid).load()).toEqual({ kind: 'corrupt', raw: badShape })
 
-    const newerRaw = JSON.stringify({ ...sampleSave(), version: 2 })
+    const newerRaw = JSON.stringify({ ...sampleSave(), version: 3 })
     const newer = fakeStore({ [STORAGE_KEYS.save]: newerRaw })
-    expect(createSaveStore(newer).load()).toEqual({ kind: 'newer', raw: newerRaw, version: 2 })
+    expect(createSaveStore(newer).load()).toEqual({ kind: 'newer', raw: newerRaw, version: 3 })
 
     const save = sampleSave()
     const good = fakeStore({ [STORAGE_KEYS.save]: JSON.stringify(save) })

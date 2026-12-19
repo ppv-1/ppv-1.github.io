@@ -3,11 +3,14 @@
 // map (DOOR_TILE, spawnCentre), clock (nextDate), crops (cropDef, growsIn, sellPrice). check<X>/apply<X> contract: see
 // the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
-import { MAX_ENERGY, MAX_GOLD, PASS_OUT_ENERGY, TICK_MS } from './constants.ts'
+import { MAX_GOLD, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
+
+/** almanac.md rule 14.6: passing out gives half of the morning energy. */
+const PASS_OUT_DIVISOR = 2
 
 /** Rule 15.2 `sleep` row: `unknownPlayer`, `asleep`, `notAtBed` (DOOR_TILE not in reach). Reads only. */
 export function checkSleep(state: FarmState, intent: SleepIntent): RejectReason | null {
@@ -57,8 +60,8 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
 /**
  * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
  * MAX_GOLD, bin emptied); 2 grow watered live crops by one day up to growthDays, ascending index; 3 clear every
- * `watered`; 4 energy: present asleep MAX_ENERGY, present awake PASS_OUT_ENERGY (only possible when `forced`),
- * absent MAX_ENERGY; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
+ * `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
+ * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
  * new season; 7 everyone `asleep = false`; 8 present players to `spawnCentre(spawnIndex)`, facing 'down', move 0;
  * 9 append `dayEnded` (passedOut = present awake ids ascending when forced, else []), then `seasonChanged` if
  * the season changed, then `withered { tiles }` (ascending) if any crop withered.
@@ -89,24 +92,25 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
 
   // 4. Restore energy. Passed out = present and awake, recorded before step 7 wakes everyone.
   const passedOut: string[] = []
+  const fullEnergy = state.settings.energy
   for (const id of presentIds) {
     const player = getPlayer(state, id)
     if (player === null) continue
     if (player.asleep) {
-      player.energy = MAX_ENERGY
+      player.energy = fullEnergy
     } else {
-      player.energy = PASS_OUT_ENERGY
+      player.energy = fullEnergy / PASS_OUT_DIVISOR
       if (forced) passedOut.push(id)
     }
   }
   for (const id of sortedKeys(state.absent)) {
     const record = state.absent[id]
-    if (record !== undefined) record.energy = MAX_ENERGY
+    if (record !== undefined) record.energy = fullEnergy
   }
 
   // 5. Advance the date.
   const oldSeason = state.season
-  const date = nextDate(state)
+  const date = nextDate(state, state.settings)
   state.year = date.year
   state.season = date.season
   state.day = date.day
@@ -150,6 +154,11 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     year: state.year,
     season: state.season,
     day: state.day,
+    // Neutral values until weather (W1), orders (O1) and the recap (T1) fill them.
+    weather: 'clear',
+    paidBack: 0,
+    tallies: [],
+    seasonTallies: null,
   })
   if (seasonChanged) events.push({ type: 'seasonChanged', t, season: state.season, year: state.year })
   if (witheredTiles.length > 0) events.push({ type: 'withered', t, tiles: witheredTiles })

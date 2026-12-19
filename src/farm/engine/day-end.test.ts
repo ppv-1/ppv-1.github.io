@@ -119,8 +119,41 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
     const events = runEndDay(state, false)
     expect([state.season, state.day, state.clockMs]).toEqual(['spring', 4, 0])
     expect(events).toEqual([
-      { type: 'dayEnded', t: 5010, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 4 },
+      {
+        type: 'dayEnded',
+        t: 5010,
+        earnings: 0,
+        breakdown: [],
+        passedOut: [],
+        forced: false,
+        year: 1,
+        season: 'spring',
+        day: 4,
+        weather: 'clear',
+        paidBack: 0,
+        tallies: [],
+        seasonTallies: null,
+      },
     ])
+  })
+
+  it('AL-AC-35 energy 200: a sleeper and an absent player wake at 200, a passed-out one at 100', () => {
+    const state = makeState({ settings: { energy: 200 } })
+    addPlayer(state, 'p1', { asleep: true, energy: 3 })
+    addPlayer(state, 'p2', { energy: 3 })
+    addAbsent(state, 'p3', { energy: 3 })
+    runEndDay(state, true)
+    expect([playerOf(state, 'p1').energy, playerOf(state, 'p2').energy, state.absent.p3?.energy]).toEqual([200, 100, 200])
+  })
+
+  it('AL-AC-32 with 14-day seasons crops wither only after day 14', () => {
+    const state = makeState({ day: 7, settings: { seasonDays: 14 } })
+    setCrop(state, 10, 10, { kind: 'dewbulb', days: 1 })
+    expect(eventTypes(runEndDay(state, true))).toEqual(['dayEnded'])
+    expect([state.season, state.day]).toEqual(['spring', 8])
+    state.day = 14
+    expect(eventTypes(runEndDay(state, true))).toEqual(['dayEnded', 'seasonChanged', 'withered'])
+    expect([state.season, state.day]).toEqual(['summer', 1])
   })
 
   it('G-AC-6 day-end order: bin pays first, a watered dewbulb at 2 grows to 3 then withers; event order', () => {

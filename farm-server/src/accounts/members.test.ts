@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFarm, toSave } from '../../../src/farm/engine/index.ts'
+import { createFarm, toSave, zeroTally } from '../../../src/farm/engine/index.ts'
 import type { WorldDoc } from '../../../src/farm/protocol/index.ts'
 import { pkey } from '../test-helpers.ts'
 import { removeMemberFromDoc } from './members.ts'
@@ -12,6 +12,8 @@ function doc(uids: string[], save?: string): WorldDoc {
     inventory: Array.from({ length: 24 }, () => null),
     selectedSlot: 0,
     energy: 50,
+    today: zeroTally(),
+    thisSeason: zeroTally(),
   }))
   const members: WorldDoc['members'] = {}
   uids.forEach((u, i) => {

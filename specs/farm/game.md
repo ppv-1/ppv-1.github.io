@@ -1,5 +1,7 @@
 # Farm engine spec (Tillwick)
 
+Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
+
 Status: signed off by the main session on 2026-12-19. Types: [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts) (frozen on 2026-12-19; a change needs the user's approval). Code slug: `farm`. Display name: Tillwick.
 
 ## Purpose

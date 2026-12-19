@@ -9,10 +9,10 @@ const SAVED =
   '{"version":1,"seed":77,"time":487330,"clockMs":7330,"year":1,"season":"spring","day":2,"gold":150,"rng":77,"plots":{"244":{"watered":false,"crop":{"kind":"dewbulb","days":1,"withered":false}},"245":{"watered":false,"crop":{"kind":"dewbulb","days":0,"withered":false}},"247":{"watered":false,"crop":null}},"bin":[],"players":[{"id":"ana","name":"Ana","inventory":[{"item":"hoe","count":1},{"item":"wateringCan","count":1},{"item":"dewbulbSeed","count":7},null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"selectedSlot":1,"energy":50},{"id":"bo","name":"Bo","inventory":[{"item":"hoe","count":1},{"item":"wateringCan","count":1},{"item":"dewbulbSeed","count":9},null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"selectedSlot":0,"energy":50}]}'
 
 describe('a save from before grid movement', () => {
-  it('loads and saves back to exactly the same data', () => {
+  it('loads and saves back with all its data, plus the version 2 fields', () => {
     const state = fromSave(JSON.parse(SAVED))
     if (state === null) throw new Error('the old save was refused')
-    expect(toSave(state)).toEqual(JSON.parse(SAVED))
+    expect(toSave(state)).toMatchObject({ ...(JSON.parse(SAVED) as object), version: 2 })
   })
 
   it('both players come back on their own tile centres with their things, and can walk', () => {

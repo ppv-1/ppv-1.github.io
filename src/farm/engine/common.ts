@@ -1,10 +1,32 @@
 // Small primitives shared by every module: id and range guards, player lookup, own-key writes, reach test, record copy.
-// Depends on: constants.
-import { CROPS, MAP_H, MAP_W, REACH, UNITS_PER_TILE } from './constants.ts'
-import type { CropId, Facing, FarmState, ItemId, Player, PlayerRecord, SeedId, TileXY, ToolId } from './types.ts'
+// Depends on: constants, rarity (rarityOf, withRarity).
+import { CROPS, MAP_H, MAP_W, MAX_TALLY, REACH, UNITS_PER_TILE, UPGRADE_PRICES } from './constants.ts'
+import { rarityOf, withRarity } from './rarity.ts'
+import type {
+  CropId,
+  Facing,
+  FarmState,
+  ItemId,
+  ItemStack,
+  Player,
+  PlayerRecord,
+  SeedId,
+  ShopCropId,
+  ShopItemId,
+  Tally,
+  TileXY,
+  ToolId,
+  UpgradeLine,
+} from './types.ts'
 
 /** Every crop id, in rule-9 table order (the key order of CROPS). Also every produce id. */
 export const CROP_IDS: readonly CropId[] = Object.keys(CROPS) as CropId[]
+
+/** The crops whose seeds the shop sells, in table order. The others are the pack crops. */
+export const SHOP_CROP_IDS: readonly ShopCropId[] = CROP_IDS.filter((c): c is ShopCropId => CROPS[c].seedPrice !== null)
+
+/** Every upgrade line: hoe, wateringCan, basket, sluice. */
+export const UPGRADE_LINES: readonly UpgradeLine[] = Object.keys(UPGRADE_PRICES) as UpgradeLine[]
 
 /** Both tools. */
 export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan']
@@ -100,15 +122,38 @@ export function playerInReach(player: Player, tx: number, ty: number): boolean {
   return Math.max(Math.abs(tx - p.x), Math.abs(ty - p.y)) <= REACH
 }
 
+/** A new stack with the same item, count and rarity; unknown fields dropped. Pure. */
+export function copyStack(stack: ItemStack): ItemStack {
+  return withRarity({ item: stack.item, count: stack.count }, rarityOf(stack))
+}
+
 /** Deep copy of the PlayerRecord fields of a record or a present player (transient fields dropped). */
 export function copyRecord(record: PlayerRecord): PlayerRecord {
   return {
     id: record.id,
     name: record.name,
-    inventory: record.inventory.map((s) => (s === null ? null : { item: s.item, count: s.count })),
+    inventory: record.inventory.map((s) => (s === null ? null : copyStack(s))),
     selectedSlot: record.selectedSlot,
     energy: record.energy,
+    today: copyTally(record.today),
+    thisSeason: copyTally(record.thisSeason),
   }
+}
+
+/** A new tally of five zeros. */
+export function zeroTally(): Tally {
+  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 }
+}
+
+/** A new object with the five fields only. Pure. */
+function copyTally(tally: Tally): Tally {
+  const { earned, tilled, planted, watered, harvested } = tally
+  return { earned, tilled, planted, watered, harvested }
+}
+
+/** almanac.md rule 6.1: adds `amount` to one field of both tallies, capped at MAX_TALLY. MUTATES `record`. */
+export function addTally(record: PlayerRecord, field: keyof Tally, amount: number): void {
+  for (const tally of [record.today, record.thisSeason]) tally[field] = Math.min(MAX_TALLY, tally[field] + amount)
 }
 
 /** Seed item of a crop: 'dewbulb' gives 'dewbulbSeed'. */
@@ -121,7 +166,7 @@ export function cropOfSeed(seed: SeedId): CropId {
   return seed.slice(0, -'Seed'.length) as CropId
 }
 
-/** Runtime guard: one of the six crop ids (equivalently, a produce id). */
+/** Runtime guard: a crop id (equivalently, a produce id). */
 export function isCropId(value: unknown): value is CropId {
   return typeof value === 'string' && (CROP_IDS as readonly string[]).includes(value)
 }
@@ -136,7 +181,12 @@ export function isSeedId(value: unknown): value is SeedId {
   return typeof value === 'string' && (SEED_IDS as readonly string[]).includes(value)
 }
 
-/** Runtime guard: any item id (tool, seed or produce). */
+/** Runtime guard: what `buy` may name, a seed or 'channel'. Pack seeds pass; the shop refuses them as `notInStock`. */
+export function isShopItemId(value: unknown): value is ShopItemId {
+  return value === 'channel' || isSeedId(value)
+}
+
+/** Runtime guard: any item id (tool, seed, produce or channel). */
 export function isItemId(value: unknown): value is ItemId {
-  return isToolId(value) || isSeedId(value) || isCropId(value)
+  return isToolId(value) || isShopItemId(value) || isCropId(value)
 }

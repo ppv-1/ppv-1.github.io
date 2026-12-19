@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { zeroTally } from '../engine/index.ts'
 import type { Player } from '../engine/index.ts'
 import {
   correctionOffset,
@@ -16,6 +17,8 @@ function player(over: Partial<Player> = {}): Player {
     inventory: Array.from({ length: 24 }, () => null),
     selectedSlot: 0,
     energy: 100,
+    today: zeroTally(),
+    thisSeason: zeroTally(),
     x: 4500,
     y: 5500,
     facing: 'right',
