@@ -1,0 +1,78 @@
+// Inventory panel logic (specs/farm/ui.md rule 8, inventory row): slot views, the pick-then-place reducer and
+// arrow-key focus movement. Pure.
+import { HOTBAR_SLOTS, INVENTORY_SLOTS, ITEM_NAMES } from '../../engine/index.ts'
+import type { FarmState, ItemId } from '../../engine/index.ts'
+
+/** `picked` is the slot chosen first, or null. */
+export interface PickState {
+  picked: number | null
+}
+export type PickAction = { type: 'pick'; slot: number } | { type: 'cancel' }
+/** `move` is the `moveItem` the shell sends (`session.send({ type: 'moveItem', ...move })`), or null. */
+export interface PickResult {
+  state: PickState
+  move: { from: number; to: number } | null
+}
+
+export const PICK_START: PickState = Object.freeze({ picked: null })
+
+/**
+ * A first pick remembers the slot; a pick of another slot gives one move and clears the pick; a pick of the same
+ * slot or `cancel` (Escape) clears it with no move. The engine decides move, merge or swap, and rejects an empty
+ * source itself, so an empty first slot may still be picked.
+ */
+export function pickReduce(state: PickState, action: PickAction): PickResult {
+  if (action.type === 'cancel' || state.picked === action.slot) return { state: PICK_START, move: null }
+  if (state.picked === null) return { state: { picked: action.slot }, move: null }
+  return { state: PICK_START, move: { from: state.picked, to: action.slot } }
+}
+
+/** One of the 24 inventory slots, ready to draw. Empty slots have `item` null, `name` "" and `count` 0. */
+export interface InventorySlotView {
+  /** 0..23. */ slot: number
+  item: ItemId | null
+  name: string
+  count: number
+  /** The count as text when above 1, else "". */ countText: string
+  /** Slots 0..7 (drawn as the first row). */ hotbar: boolean
+  /** The hotbar's selected slot. */ selected: boolean
+  /** The slot held by the current pick. */ picked: boolean
+}
+
+/** All INVENTORY_SLOTS slots of the player in slot order; empty views when the player is absent. */
+export function inventorySlots(state: FarmState, playerId: string, pick: PickState): InventorySlotView[] {
+  const player = state.players[playerId]
+  const views: InventorySlotView[] = []
+  for (let slot = 0; slot < INVENTORY_SLOTS; slot++) {
+    const stack = player?.inventory[slot] ?? null
+    const count = stack?.count ?? 0
+    views.push({
+      slot,
+      item: stack?.item ?? null,
+      name: stack === null ? '' : ITEM_NAMES[stack.item],
+      count,
+      countText: count > 1 ? String(count) : '',
+      hotbar: slot < HOTBAR_SLOTS,
+      selected: player !== undefined && player.selectedSlot === slot,
+      picked: pick.picked === slot,
+    })
+  }
+  return views
+}
+
+export type FocusDirection = 'up' | 'down' | 'left' | 'right'
+
+/** Arrow-key focus across the grid of rows of HOTBAR_SLOTS; stops at the edges (no wrap). */
+export function stepFocus(slot: number, direction: FocusDirection): number {
+  const col = slot % HOTBAR_SLOTS
+  switch (direction) {
+    case 'left':
+      return col === 0 ? slot : slot - 1
+    case 'right':
+      return col === HOTBAR_SLOTS - 1 || slot + 1 >= INVENTORY_SLOTS ? slot : slot + 1
+    case 'up':
+      return slot - HOTBAR_SLOTS < 0 ? slot : slot - HOTBAR_SLOTS
+    case 'down':
+      return slot + HOTBAR_SLOTS >= INVENTORY_SLOTS ? slot : slot + HOTBAR_SLOTS
+  }
+}

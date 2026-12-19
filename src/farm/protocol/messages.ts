@@ -1,0 +1,397 @@
+// Room options, wire messages and their validators (specs/farm/sync.md rules 8, 9, 10, 15.4).
+// The validators, toIntent and pruneSave land in FP3.
+import {
+  CROPS,
+  HOTBAR_SLOTS,
+  INVENTORY_SLOTS,
+  MAP_H,
+  MAP_W,
+  MAX_STACK,
+  SEASONS,
+  fromSave,
+  toSave,
+} from '../engine/index.ts'
+import type {
+  FarmSave,
+  GameEvent,
+  GameEventType,
+  Intent,
+  IntentType,
+  ItemStack,
+  JoinIntent,
+  LeaveIntent,
+  PlayerRecord,
+  Plot,
+  RejectReason,
+} from '../engine/index.ts'
+import { ERR, MAX_SAVE_CHARS, MAX_SEQ, PROTOCOL_VERSION } from './constants.ts'
+import type { ErrCode } from './constants.ts'
+import { cleanName, isPlayerKey } from './identity.ts'
+import type { LocalAction } from './session.ts'
+
+/** Message type names on the wire. */
+export const MSG = {
+  /** Client -> server: ActMessage. */ act: 'act',
+  /** Client -> server, host only: RequestSaveMessage; answered with a `request` snapshot. */ requestSave: 'requestSave',
+  /** Server -> each connected member: EventsMessage. */ events: 'events',
+  /** Server -> host: SnapshotMessage. */ snapshot: 'snapshot',
+  /** Server -> everyone before the room disconnects: EndedMessage. */ ended: 'ended',
+} as const
+
+export type ClientMessageType = typeof MSG.act | typeof MSG.requestSave
+export type ServerMessageType = typeof MSG.events | typeof MSG.snapshot | typeof MSG.ended
+
+/** Options of `client.create(ROOM_NAME, ...)`. */
+export interface CreateOptions {
+  v: number
+  playerId: string
+  name: string
+  save: FarmSave | null
+}
+
+/** Options of `client.joinById(code, ...)`. */
+export interface JoinOptions {
+  v: number
+  playerId: string
+  name: string
+}
+
+/** Discriminator values of LocalAction, in rule 9.1 order. */
+export const LOCAL_ACTION_TYPES = [
+  'move',
+  'selectSlot',
+  'moveItem',
+  'useItem',
+  'harvest',
+  'buy',
+  'ship',
+  'sleep',
+  'wake',
+] as const satisfies readonly LocalAction['type'][]
+
+export type LocalActionType = (typeof LOCAL_ACTION_TYPES)[number]
+
+/** An intent the server builds from a client action: every intent except join and leave. */
+export type ActionIntent = Exclude<Intent, JoinIntent | LeaveIntent>
+
+/** `act` payload. */
+export interface ActMessage {
+  seq: number
+  action: LocalAction
+}
+
+/** `requestSave` payload; ignored by the server. */
+export type RequestSaveMessage = Record<string, never>
+
+/** `events` payload: the step's events after it ran, `rejected` filtered to the receiver. */
+export interface EventsMessage {
+  /** Server time after the step. */ t: number
+  events: GameEvent[]
+}
+
+export type SnapshotReason = 'dayEnd' | 'interval' | 'request' | 'reconnect'
+
+/** `snapshot` payload (host only). */
+export interface SnapshotMessage {
+  reason: SnapshotReason
+  save: FarmSave
+}
+
+export type EndedReason = 'hostLeft' | 'serverError'
+
+/** `ended` payload. */
+export interface EndedMessage {
+  reason: EndedReason
+}
+
+type Obj = Record<string, unknown>
+
+function isObj(v: unknown): v is Obj {
+  return typeof v === 'object' && v !== null && !Array.isArray(v)
+}
+
+function isIntIn(v: unknown, min: number, max: number): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v) && v >= min && v <= max
+}
+
+function isAxis(v: unknown): v is -1 | 0 | 1 {
+  return v === -1 || v === 0 || v === 1
+}
+
+const CROP_IDS: readonly string[] = Object.keys(CROPS)
+const SEED_IDS: readonly string[] = CROP_IDS.map((c) => `${c}Seed`)
+
+/** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
+function parseCommon(v: unknown): { v: number; playerId: string; name: string } | ErrCode {
+  if (!isObj(v)) return ERR.badOptions
+  if (v.v !== PROTOCOL_VERSION) return ERR.version
+  if (!isPlayerKey(v.playerId)) return ERR.badOptions
+  const name = cleanName(v.name)
+  if (name === null) return ERR.badOptions
+  return { v: PROTOCOL_VERSION, playerId: v.playerId, name }
+}
+
+/**
+ * FP3, rule 8.1. In order: not an object -> badOptions; v !== PROTOCOL_VERSION -> version; playerId not
+ * isPlayerKey -> badOptions; cleanName(name) null -> badOptions; save not null and (JSON length >
+ * MAX_SAVE_CHARS or fromSave null) -> badSave. Returns fresh options carrying the cleaned name.
+ */
+export function parseCreateOptions(v: unknown): CreateOptions | ErrCode {
+  const common = parseCommon(v)
+  if (typeof common === 'number') return common
+  const raw = (v as Obj).save
+  if (raw === null) return { ...common, save: null }
+  const save = parseSave(raw)
+  if (save === null) return ERR.badSave
+  return { ...common, save }
+}
+
+/** FP3, rule 8.1. As parseCreateOptions without the save check. */
+export function parseJoinOptions(v: unknown): JoinOptions | ErrCode {
+  return parseCommon(v)
+}
+
+/** A fresh, normalised copy of a save that fits MAX_SAVE_CHARS and that fromSave accepts; else null. */
+function parseSave(raw: unknown): FarmSave | null {
+  let json: string | undefined
+  try {
+    json = JSON.stringify(raw)
+  } catch {
+    // Cycles and BigInt make JSON.stringify throw; such a value is no save.
+    return null
+  }
+  if (json === undefined || json.length > MAX_SAVE_CHARS) return null
+  const state = fromSave(raw)
+  return state === null ? null : toSave(state)
+}
+
+/** The action's fields for its type, freshly copied, or null when any is missing or out of range. */
+function parseAction(a: unknown): LocalAction | null {
+  if (!isObj(a)) return null
+  switch (a.type) {
+    case 'move':
+      return isAxis(a.dx) && isAxis(a.dy) ? { type: 'move', dx: a.dx, dy: a.dy } : null
+    case 'selectSlot':
+      return isIntIn(a.slot, 0, HOTBAR_SLOTS - 1) ? { type: 'selectSlot', slot: a.slot } : null
+    case 'moveItem':
+      return isIntIn(a.from, 0, INVENTORY_SLOTS - 1) && isIntIn(a.to, 0, INVENTORY_SLOTS - 1)
+        ? { type: 'moveItem', from: a.from, to: a.to }
+        : null
+    case 'useItem':
+    case 'harvest':
+      return isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1) ? { type: a.type, tx: a.tx, ty: a.ty } : null
+    case 'buy':
+      return typeof a.item === 'string' && SEED_IDS.includes(a.item) && isIntIn(a.count, 1, MAX_STACK)
+        ? ({ type: 'buy', item: a.item, count: a.count } as LocalAction)
+        : null
+    case 'ship':
+      return isIntIn(a.slot, 0, INVENTORY_SLOTS - 1) && isIntIn(a.count, 1, MAX_STACK)
+        ? { type: 'ship', slot: a.slot, count: a.count }
+        : null
+    case 'sleep':
+    case 'wake':
+      return { type: a.type }
+    default:
+      return null
+  }
+}
+
+/**
+ * FP3, rule 9.1. Object; seq safe integer 1..MAX_SEQ; action.type in LOCAL_ACTION_TYPES with every field
+ * an integer in its game.md rule 15.1 range. Returns a fresh object with only the known fields
+ * (t, playerId and extras dropped); null otherwise.
+ */
+export function parseActMessage(v: unknown): ActMessage | null {
+  if (!isObj(v) || !isIntIn(v.seq, 1, MAX_SEQ)) return null
+  const action = parseAction(v.action)
+  return action === null ? null : { seq: v.seq, action }
+}
+
+/** FP3, rule 9.2. A parsed action plus the acting player and the server's time stamp; passes isIntent. */
+export function toIntent(action: LocalAction, playerId: string, t: number): ActionIntent {
+  return { ...action, t, playerId } as ActionIntent
+}
+
+type FieldKind = 'string' | 'int' | 'bool' | 'crop' | 'seed' | 'season' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines'
+
+const TILE_FIELDS = { playerId: 'string', tx: 'int', ty: 'int' } as const
+
+/** Payload fields of each event type (game.md rule 16); `t` is checked for all. */
+const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, FieldKind>>>> = {
+  playerJoined: { playerId: 'string', name: 'string', restored: 'bool' },
+  playerLeft: { playerId: 'string' },
+  tilled: TILE_FIELDS,
+  watered: TILE_FIELDS,
+  cleared: { ...TILE_FIELDS, crop: 'crop' },
+  planted: { ...TILE_FIELDS, crop: 'crop' },
+  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', bonus: 'bool', regrows: 'bool' },
+  bought: { playerId: 'string', item: 'seed', count: 'int', cost: 'int' },
+  shipped: { playerId: 'string', item: 'crop', count: 'int', value: 'int' },
+  slept: { playerId: 'string' },
+  woke: { playerId: 'string' },
+  dayEnded: {
+    earnings: 'int',
+    breakdown: 'lines',
+    passedOut: 'strings',
+    forced: 'bool',
+    year: 'int',
+    season: 'season',
+    day: 'int',
+  },
+  seasonChanged: { season: 'season', year: 'int' },
+  withered: { tiles: 'ints' },
+  rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
+}
+
+const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
+  join: true,
+  leave: true,
+  move: true,
+  selectSlot: true,
+  moveItem: true,
+  useItem: true,
+  harvest: true,
+  buy: true,
+  ship: true,
+  sleep: true,
+  wake: true,
+}
+
+const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
+  unknownPlayer: true,
+  alreadyPresent: true,
+  farmFull: true,
+  asleep: true,
+  notAsleep: true,
+  sameSlot: true,
+  emptySlot: true,
+  outOfReach: true,
+  noItem: true,
+  notUsable: true,
+  notTillable: true,
+  notTilled: true,
+  alreadyWatered: true,
+  occupied: true,
+  outOfSeason: true,
+  nothingToHarvest: true,
+  noEnergy: true,
+  inventoryFull: true,
+  notAtShop: true,
+  shopClosed: true,
+  notInStock: true,
+  notEnoughGold: true,
+  notAtBin: true,
+  cannotShip: true,
+  notEnoughItems: true,
+  notAtBed: true,
+}
+
+function isInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isSafeInteger(v)
+}
+
+/** The field value copied when it has the kind, else undefined. */
+function copyField(v: unknown, kind: FieldKind): unknown {
+  switch (kind) {
+    case 'string':
+      return typeof v === 'string' ? v : undefined
+    case 'int':
+      return isInt(v) ? v : undefined
+    case 'bool':
+      return typeof v === 'boolean' ? v : undefined
+    case 'crop':
+      return typeof v === 'string' && CROP_IDS.includes(v) ? v : undefined
+    case 'seed':
+      return typeof v === 'string' && SEED_IDS.includes(v) ? v : undefined
+    case 'season':
+      return typeof v === 'string' && (SEASONS as readonly string[]).includes(v) ? v : undefined
+    case 'intent':
+      return typeof v === 'string' && Object.hasOwn(INTENT_TYPES, v) ? v : undefined
+    case 'reason':
+      return typeof v === 'string' && Object.hasOwn(REJECT_REASONS, v) ? v : undefined
+    case 'ints':
+      return Array.isArray(v) && v.every(isInt) ? [...v] : undefined
+    case 'strings':
+      return Array.isArray(v) && v.every((s) => typeof s === 'string') ? [...v] : undefined
+    case 'lines': {
+      if (!Array.isArray(v)) return undefined
+      const out: Obj[] = []
+      for (const line of v) {
+        if (!isObj(line)) return undefined
+        const item = copyField(line.item, 'crop')
+        if (item === undefined || !isInt(line.count) || !isInt(line.gold)) return undefined
+        out.push({ item, count: line.count, gold: line.gold })
+      }
+      return out
+    }
+  }
+}
+
+function parseEvent(e: unknown): GameEvent | null {
+  if (!isObj(e) || typeof e.type !== 'string' || !Object.hasOwn(EVENT_FIELDS, e.type) || !isInt(e.t)) return null
+  const fields = EVENT_FIELDS[e.type as GameEventType]
+  const out: Obj = { type: e.type, t: e.t }
+  for (const [key, kind] of Object.entries(fields)) {
+    const value = copyField(e[key], kind)
+    if (value === undefined) return null
+    out[key] = value
+  }
+  return out as unknown as GameEvent
+}
+
+/** FP3, rule 10.2. An EventsMessage of the right shape, else null. */
+export function parseEventsMessage(v: unknown): EventsMessage | null {
+  if (!isObj(v) || !isInt(v.t) || v.t < 0 || !Array.isArray(v.events)) return null
+  const events: GameEvent[] = []
+  for (const raw of v.events) {
+    const event = parseEvent(raw)
+    if (event === null) return null
+    events.push(event)
+  }
+  return { t: v.t, events }
+}
+
+const SNAPSHOT_REASONS: readonly SnapshotReason[] = ['dayEnd', 'interval', 'request', 'reconnect']
+const ENDED_REASONS: readonly EndedReason[] = ['hostLeft', 'serverError']
+
+/** FP3, rule 10.2. A SnapshotMessage whose save fromSave accepts, else null. */
+export function parseSnapshotMessage(v: unknown): SnapshotMessage | null {
+  if (!isObj(v) || !(SNAPSHOT_REASONS as readonly unknown[]).includes(v.reason)) return null
+  const save = parseSave(v.save)
+  return save === null ? null : { reason: v.reason as SnapshotReason, save }
+}
+
+/** FP3, rule 10.2. An EndedMessage with a known reason, else null. */
+export function parseEndedMessage(v: unknown): EndedMessage | null {
+  if (!isObj(v) || !(ENDED_REASONS as readonly unknown[]).includes(v.reason)) return null
+  return { reason: v.reason as EndedReason }
+}
+
+function copyRecord(r: PlayerRecord): PlayerRecord {
+  return {
+    id: r.id,
+    name: r.name,
+    inventory: r.inventory.map((s) => (s === null ? null : { item: s.item, count: s.count })),
+    selectedSlot: r.selectedSlot,
+    energy: r.energy,
+  }
+}
+
+/**
+ * FP3, rule 15.4. Keeps the player records whose id is among the first `max` entries of `keep`, in the
+ * save's id order. Pure: returns a new save; the result passes fromSave.
+ */
+export function pruneSave(save: FarmSave, keep: readonly string[], max: number): FarmSave {
+  const kept = new Set(keep.slice(0, Math.max(0, max)))
+  const plots: Record<string, Plot> = {}
+  for (const [key, plot] of Object.entries(save.plots)) {
+    plots[key] = { watered: plot.watered, crop: plot.crop === null ? null : { ...plot.crop } }
+  }
+  const bin: ItemStack[] = save.bin.map((e) => ({ item: e.item, count: e.count }))
+  return {
+    ...save,
+    plots,
+    bin,
+    players: save.players.filter((r) => kept.has(r.id)).map(copyRecord),
+  }
+}

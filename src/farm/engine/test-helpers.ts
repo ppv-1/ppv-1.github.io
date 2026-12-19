@@ -1,0 +1,230 @@
+// Hand-built FarmState fixtures for unit tests. They build plain data directly, so a module's tests do not go
+// through the tick loop. Tests only: nothing under src/ outside *.test.ts imports this file.
+// Depends on: constants, common (getPlayer, setOwn).
+import { getPlayer, setOwn } from './common.ts'
+import {
+  DAY_START_MINUTE,
+  FIRST_YEAR,
+  INVENTORY_SLOTS,
+  MAP_W,
+  MAX_ENERGY,
+  MS_PER_GAME_MINUTE,
+  STARTER_SEED,
+  STARTER_SEED_COUNT,
+  STARTING_GOLD,
+  UNITS_PER_TILE,
+} from './constants.ts'
+import type {
+  CropState,
+  Facing,
+  FarmState,
+  GameEvent,
+  GameEventType,
+  InventorySlot,
+  ItemStack,
+  JoinIntent,
+  Player,
+  PlayerRecord,
+  Plot,
+  Season,
+  TileXY,
+} from './types.ts'
+
+/** Spawn tiles of rule 5.2, copied here so fixtures do not depend on map.ts. */
+const SPAWN_TILES: readonly TileXY[] = [
+  { x: 4, y: 5 },
+  { x: 6, y: 5 },
+  { x: 3, y: 5 },
+  { x: 7, y: 5 },
+]
+
+/** Options of `makeState`. Every field defaults to what `createFarm` would set (rule 18.1). */
+export interface StateOptions {
+  /** u32 seed; `rng` starts at `seed >>> 0`. Default 1. */ seed?: number
+  /** Game time ms, multiple of TICK_MS. Default 0. */ time?: number
+  /** Ms since 06:00. Default 0. Use `clockMsAt` for a wall-clock time. */ clockMs?: number
+  /** Default FIRST_YEAR. */ year?: number
+  /** Default 'spring'. */ season?: Season
+  /** Default 1. */ day?: number
+  /** Default STARTING_GOLD. */ gold?: number
+}
+
+/** An empty farm (no plots, bin, players or absent records) at the given seed, date and clock. */
+export function makeState(options: StateOptions = {}): FarmState {
+  const seed = options.seed ?? 1
+  return {
+    seed,
+    time: options.time ?? 0,
+    clockMs: options.clockMs ?? 0,
+    year: options.year ?? FIRST_YEAR,
+    season: options.season ?? 'spring',
+    day: options.day ?? 1,
+    gold: options.gold ?? STARTING_GOLD,
+    rng: seed >>> 0,
+    plots: {},
+    bin: [],
+    players: {},
+    absent: {},
+  }
+}
+
+/** `clockMs` of a wall-clock time of the current day: `clockMsAt(9, 0)` is 72000; hours 0 and 1 are after midnight. */
+export function clockMsAt(hour: number, minute: number): number {
+  const dayMinute = hour * 60 + minute + (hour < DAY_START_MINUTE / 60 ? 24 * 60 : 0)
+  return (dayMinute - DAY_START_MINUTE) * MS_PER_GAME_MINUTE
+}
+
+/** A new array of INVENTORY_SLOTS nulls. */
+export function emptySlots(): InventorySlot[] {
+  return Array.from({ length: INVENTORY_SLOTS }, () => null)
+}
+
+/** The rule-12.2 starter inventory: hoe, watering can, STARTER_SEED x STARTER_SEED_COUNT, the rest null. */
+export function starterSlots(): InventorySlot[] {
+  const slots = emptySlots()
+  slots[0] = { item: 'hoe', count: 1 }
+  slots[1] = { item: 'wateringCan', count: 1 }
+  slots[2] = { item: STARTER_SEED, count: STARTER_SEED_COUNT }
+  return slots
+}
+
+/**
+ * An inventory with the given stacks at the given slots, the rest null. Example: `slotsWith({ 0: { item: 'hoe',
+ * count: 1 } })`.
+ */
+export function slotsWith(stacks: Readonly<Record<number, ItemStack>>): InventorySlot[] {
+  const slots = emptySlots()
+  for (const [slot, stack] of Object.entries(stacks)) slots[Number(slot)] = { item: stack.item, count: stack.count }
+  return slots
+}
+
+/** Centre of a tile in units, `(x * 1000 + 500, y * 1000 + 500)`. */
+export function centreOf(tile: TileXY): { x: number; y: number } {
+  return { x: tile.x * UNITS_PER_TILE + UNITS_PER_TILE / 2, y: tile.y * UNITS_PER_TILE + UNITS_PER_TILE / 2 }
+}
+
+/** Options of `addPlayer`. */
+export interface PlayerOptions {
+  /** Default: the id. */ name?: string
+  /** Default: the lowest spawn index no present player uses. */ spawnIndex?: number
+  /** Tile whose centre the player stands on. Default: the spawn tile of `spawnIndex`. */ tile?: TileXY
+  /** Default: `starterSlots()`. Copied. */ inventory?: InventorySlot[]
+  /** Default MAX_ENERGY. */ energy?: number
+  /** Default 0. */ selectedSlot?: number
+  /** Default 'down'. */ facing?: Facing
+  /** Default false. */ asleep?: boolean
+}
+
+/**
+ * Adds a present player to `state.players` (overwriting one with the same id) standing on a tile centre, with
+ * move 0, and returns the live Player object. Does not touch `absent`.
+ */
+export function addPlayer(state: FarmState, playerId: string, options: PlayerOptions = {}): Player {
+  const used = new Set(Object.values(state.players).map((p) => p.spawnIndex))
+  const spawnIndex = options.spawnIndex ?? [0, 1, 2, 3].find((i) => !used.has(i)) ?? 0
+  const tile = options.tile ?? SPAWN_TILES[spawnIndex] ?? { x: 4, y: 5 }
+  const at = centreOf(tile)
+  const player: Player = {
+    id: playerId,
+    name: options.name ?? playerId,
+    inventory: (options.inventory ?? starterSlots()).map((s) => (s === null ? null : { ...s })),
+    selectedSlot: options.selectedSlot ?? 0,
+    energy: options.energy ?? MAX_ENERGY,
+    x: at.x,
+    y: at.y,
+    facing: options.facing ?? 'down',
+    moveX: 0,
+    moveY: 0,
+    asleep: options.asleep ?? false,
+    spawnIndex,
+  }
+  setOwn(state.players, playerId, player)
+  return player
+}
+
+/** Adds an absent record (starter kit and full energy unless overridden) and returns it. */
+export function addAbsent(state: FarmState, playerId: string, overrides: Partial<PlayerRecord> = {}): PlayerRecord {
+  const record: PlayerRecord = {
+    id: playerId,
+    name: overrides.name ?? playerId,
+    inventory: overrides.inventory ?? starterSlots(),
+    selectedSlot: overrides.selectedSlot ?? 0,
+    energy: overrides.energy ?? MAX_ENERGY,
+  }
+  setOwn(state.absent, playerId, record)
+  return record
+}
+
+/** The present player, or a thrown Error naming the id (keeps tests free of null checks). */
+export function playerOf(state: FarmState, playerId: string): Player {
+  const player = getPlayer(state, playerId)
+  if (player === null) throw new Error(`test fixture: no present player '${playerId}'`)
+  return player
+}
+
+/** Sets the plot at tile (x, y), key `String(y * MAP_W + x)`. Default: tilled, unwatered, no crop. Returns it. */
+export function setPlot(state: FarmState, x: number, y: number, plot: Plot = { watered: false, crop: null }): Plot {
+  const copy: Plot = { watered: plot.watered, crop: plot.crop === null ? null : { ...plot.crop } }
+  setOwn(state.plots, String(y * MAP_W + x), copy)
+  return copy
+}
+
+/** Sets a tilled plot at (x, y) holding `crop` (withered false and days 0 unless given). Returns the plot. */
+export function setCrop(
+  state: FarmState,
+  x: number,
+  y: number,
+  crop: Pick<CropState, 'kind'> & Partial<CropState>,
+  watered = false,
+): Plot {
+  return setPlot(state, x, y, { watered, crop: { kind: crop.kind, days: crop.days ?? 0, withered: crop.withered ?? false } })
+}
+
+/** Sets the shared gold. */
+export function setGold(state: FarmState, gold: number): void {
+  state.gold = gold
+}
+
+/** Sets a present player's energy. */
+export function setEnergy(state: FarmState, playerId: string, energy: number): void {
+  playerOf(state, playerId).energy = energy
+}
+
+/** Sets a present player's selected hotbar slot. */
+export function setSelectedSlot(state: FarmState, playerId: string, slot: number): void {
+  playerOf(state, playerId).selectedSlot = slot
+}
+
+/** Puts a copy of `stack` (or null) into one inventory slot of a present player. */
+export function setSlot(state: FarmState, playerId: string, slot: number, stack: ItemStack | null): void {
+  playerOf(state, playerId).inventory[slot] = stack === null ? null : { item: stack.item, count: stack.count }
+}
+
+/** Fills every empty slot of a present player with `stack` copies, for `inventoryFull` tests. */
+export function fillInventory(state: FarmState, playerId: string, stack: ItemStack): void {
+  const inv = playerOf(state, playerId).inventory
+  for (let i = 0; i < inv.length; i++) if (inv[i] === null) inv[i] = { item: stack.item, count: stack.count }
+}
+
+/** The events of one type, narrowed. Example: `eventsOfType(events, 'rejected')[0].reason`. */
+export function eventsOfType<K extends GameEventType>(
+  events: readonly GameEvent[],
+  type: K,
+): Extract<GameEvent, { type: K }>[] {
+  return events.filter((e): e is Extract<GameEvent, { type: K }> => e.type === type)
+}
+
+/** The list of event types, in order, for compact order assertions. */
+export function eventTypes(events: readonly GameEvent[]): GameEventType[] {
+  return events.map((e) => e.type)
+}
+
+/** A `join` intent with `record: null` unless given. */
+export function joinIntent(t: number, playerId: string, name = playerId, record: PlayerRecord | null = null): JoinIntent {
+  return { type: 'join', t, playerId, name, record }
+}
+
+/** A deep copy through JSON, as a client or server would make one. */
+export function cloneState(state: FarmState): FarmState {
+  return JSON.parse(JSON.stringify(state)) as FarmState
+}

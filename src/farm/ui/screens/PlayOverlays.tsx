@@ -1,0 +1,132 @@
+// The overlays of the play screen (specs/farm/ui.md rule 8). Kept apart from the HUD so their refresh tick
+// re-renders only the open panel, never the HUD.
+import { useEffect, useState } from 'react'
+import { MAX_PLAYERS } from '../../engine/index.ts'
+import type { SeedId } from '../../engine/index.ts'
+import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
+import type { NavAction, NavState } from '../nav.ts'
+import {
+  ControlsPanel,
+  EndedNotice,
+  InventoryPanel,
+  lastSaveText,
+  PausePanel,
+  ShippingPanel,
+  ShopPanel,
+  SleepPrompt,
+  SummaryPanel,
+} from '../panels/index.ts'
+import { inventorySlots, PICK_START } from '../panels/inventory-pick.ts'
+import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
+import type { DaySummary } from '../panels/summarize.ts'
+
+/** Panels showing live farm data re-read the state this often while open, real ms. */
+const PANEL_REFRESH_MS = 250
+const ENDED_FALLBACK_TEXT = 'The farm closed.'
+
+export interface PlayOverlaysProps {
+  session: FarmSession
+  nav: NavState
+  dispatch(action: NavAction): void
+  saveFailed(): boolean
+  summary: DaySummary | null
+  shopResult: string | null
+  shipResult: string | null
+  quantities: Partial<Record<SeedId, number>>
+  /** Co-op players for the pause sheet, else null. */
+  players: readonly SessionPlayer[] | null
+  endedReason: string | null
+  onQuantity(item: SeedId, quantity: number): void
+  /** A buy or ship was sent: the old result line is cleared. */
+  onShopAction(): void
+  onQuit(): void
+  onSummaryClosed(): void
+}
+
+export function PlayOverlays(props: PlayOverlaysProps) {
+  const { session, nav, dispatch } = props
+  const overlay = nav.overlay
+  const [, setTick] = useState(0)
+  // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'pause'
+
+  useEffect(() => {
+    if (!live) return
+    const id = window.setInterval(() => setTick((n) => n + 1), PANEL_REFRESH_MS)
+    return () => window.clearInterval(id)
+  }, [live])
+
+  const close = (): void => dispatch({ type: 'close' })
+  const back = (): void => dispatch({ type: 'back' })
+  const me = session.playerId
+  const state = session.state()
+
+  switch (overlay) {
+    case 'inventory':
+      return (
+        <InventoryPanel
+          slots={inventorySlots(state, me, PICK_START)}
+          onMove={(from, to) => session.send({ type: 'moveItem', from, to })}
+          onClose={close}
+        />
+      )
+    case 'shop':
+      return (
+        <ShopPanel
+          rows={shopRows(state, me, props.quantities)}
+          hoursText={shopHoursText(state)}
+          gold={state.gold}
+          result={props.shopResult}
+          onQuantity={props.onQuantity}
+          onBuy={(item, count) => {
+            props.onShopAction()
+            session.send({ type: 'buy', item, count })
+          }}
+          onClose={close}
+        />
+      )
+    case 'shipping':
+      return (
+        <ShippingPanel
+          data={shipRows(state, me)}
+          result={props.shipResult}
+          onShip={(slot, count) => session.send({ type: 'ship', slot, count })}
+          onClose={close}
+        />
+      )
+    case 'summary':
+      return props.summary === null ? null : <SummaryPanel summary={props.summary} onStart={props.onSummaryClosed} />
+    case 'pause': {
+      const status = session.status()
+      return (
+        <PausePanel
+          mode={session.mode}
+          saveText={lastSaveText(status.savedAt, props.saveFailed(), new Date().getTimezoneOffset())}
+          players={props.players ?? undefined}
+          roomCode={status.roomCode ?? undefined}
+          maxPlayers={MAX_PLAYERS}
+          onResume={close}
+          onControls={() => dispatch({ type: 'open', overlay: 'controls' })}
+          onQuit={props.onQuit}
+          onClose={close}
+        />
+      )
+    }
+    case 'controls':
+      return <ControlsPanel onClose={back} />
+    case 'sleep':
+      return (
+        <SleepPrompt
+          onSleep={() => {
+            session.send({ type: 'sleep' })
+            close()
+          }}
+          onClose={close}
+        />
+      )
+    case 'ended':
+      return <EndedNotice reason={props.endedReason ?? ENDED_FALLBACK_TEXT} onMenu={props.onQuit} />
+    default:
+      return null
+  }
+}

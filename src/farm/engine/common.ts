@@ -1,0 +1,115 @@
+// Small primitives shared by every module: id guards, player lookup, own-key writes, reach test, record copy.
+// Depends on: constants.
+import { CROPS, MAP_H, MAP_W, REACH, UNITS_PER_TILE } from './constants.ts'
+import type { CropId, FarmState, ItemId, Player, PlayerRecord, SeedId, TileXY, ToolId } from './types.ts'
+
+/** Every crop id, in rule-9 table order (the key order of CROPS). Also every produce id. */
+export const CROP_IDS: readonly CropId[] = Object.keys(CROPS) as CropId[]
+
+/** Both tools. */
+export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan']
+
+/** Every seed id, in rule-9 table order. */
+export const SEED_IDS: readonly SeedId[] = CROP_IDS.map((c) => seedOf(c))
+
+/** True for an own key of `record`. Ids are arbitrary strings, so `'constructor'` must not hit the prototype. */
+export function hasOwn(record: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(record, key)
+}
+
+/**
+ * Writes an own enumerable key. Ids are arbitrary strings, and a plain assignment with the key '__proto__' would
+ * replace the prototype instead of adding an entry.
+ */
+export function setOwn<V>(record: Record<string, V>, key: string, value: V): void {
+  Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true })
+}
+
+/** The present player with this id, or null. Reads only. */
+export function getPlayer(state: FarmState, playerId: string): Player | null {
+  return hasOwn(state.players, playerId) ? (state.players[playerId] ?? null) : null
+}
+
+/** The absent record with this id, or null. Reads only. */
+export function getAbsent(state: FarmState, playerId: string): PlayerRecord | null {
+  return hasOwn(state.absent, playerId) ? (state.absent[playerId] ?? null) : null
+}
+
+/** Keys in ascending UTF-16 code-unit order (rule 18.5); the default sort compares code units. */
+export function sortedKeys(record: object): string[] {
+  return Object.keys(record).sort()
+}
+
+/** Plot indices in ascending numeric order (rule 18.5). */
+export function sortedPlotIndices(state: FarmState): number[] {
+  return Object.keys(state.plots)
+    .map(Number)
+    .sort((a, b) => a - b)
+}
+
+/**
+ * The first two checks most intents share (rule 15.2): `unknownPlayer` if the id is not present, else `asleep`
+ * if the player sleeps, else null. Not for `join`, `leave` or `wake`, whose rows differ.
+ */
+export function checkAwakeActor(state: FarmState, playerId: string): 'unknownPlayer' | 'asleep' | null {
+  const player = getPlayer(state, playerId)
+  if (player === null) return 'unknownPlayer'
+  return player.asleep ? 'asleep' : null
+}
+
+/** Tile under a point in units: (floor(x / UNITS_PER_TILE), floor(y / UNITS_PER_TILE)). */
+export function tileOfPoint(x: number, y: number): TileXY {
+  return { x: Math.floor(x / UNITS_PER_TILE), y: Math.floor(y / UNITS_PER_TILE) }
+}
+
+/** True if (tx, ty) lies inside the map. */
+export function inMap(tx: number, ty: number): boolean {
+  return Number.isInteger(tx) && Number.isInteger(ty) && tx >= 0 && ty >= 0 && tx < MAP_W && ty < MAP_H
+}
+
+/** Rule 7: (tx, ty) is within Chebyshev distance REACH of the player's tile. Does not check the map bounds. */
+export function playerInReach(player: Player, tx: number, ty: number): boolean {
+  const p = tileOfPoint(player.x, player.y)
+  return Math.max(Math.abs(tx - p.x), Math.abs(ty - p.y)) <= REACH
+}
+
+/** Deep copy of the PlayerRecord fields of a record or a present player (transient fields dropped). */
+export function copyRecord(record: PlayerRecord): PlayerRecord {
+  return {
+    id: record.id,
+    name: record.name,
+    inventory: record.inventory.map((s) => (s === null ? null : { item: s.item, count: s.count })),
+    selectedSlot: record.selectedSlot,
+    energy: record.energy,
+  }
+}
+
+/** Seed item of a crop: 'dewbulb' gives 'dewbulbSeed'. */
+export function seedOf(crop: CropId): SeedId {
+  return `${crop}Seed`
+}
+
+/** Crop of a seed item: 'dewbulbSeed' gives 'dewbulb'. */
+export function cropOfSeed(seed: SeedId): CropId {
+  return seed.slice(0, -'Seed'.length) as CropId
+}
+
+/** Runtime guard: one of the six crop ids (equivalently, a produce id). */
+export function isCropId(value: unknown): value is CropId {
+  return typeof value === 'string' && (CROP_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: a tool id. */
+export function isToolId(value: unknown): value is ToolId {
+  return typeof value === 'string' && (TOOL_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: a seed id. */
+export function isSeedId(value: unknown): value is SeedId {
+  return typeof value === 'string' && (SEED_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: any item id (tool, seed or produce). */
+export function isItemId(value: unknown): value is ItemId {
+  return isToolId(value) || isSeedId(value) || isCropId(value)
+}

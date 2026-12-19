@@ -1,0 +1,103 @@
+import { describe, expect, it } from 'vitest'
+import type { RenderFrame } from '../../render/index.ts'
+import type { ClockWriter } from '../hud/clock-writer.ts'
+import { createSnapshotGate, HUD_SNAPSHOT_MS, type HudSnapshot } from '../hud/snapshot.ts'
+import { REJECT_MESSAGES } from '../messages.ts'
+import { probe } from '../session/probe.ts'
+import { createSoloSession } from '../session/solo.ts'
+import { memoryStore } from '../session/test-store.ts'
+import { clockText, shortDateLabel, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
+
+const ME = '0123456789abcdef0123456789abcdef'
+
+function harness() {
+  const session = createSoloSession({ playerId: ME, name: 'Ada', start: { kind: 'new', seed: 1 }, store: memoryStore(), nowMs: 0 })
+  const queue: ((time: number) => void)[] = []
+  let time = 0
+  const renders: { camera: RenderFrame['camera']; frame: RenderFrame; hasPlayer: boolean }[] = []
+  const writes: string[] = []
+  const snapshots: HudSnapshot[] = []
+  const infos: LoopFrameInfo[] = []
+  const clock: ClockWriter = { write: (c, d, s) => writes.push(`${c}|${d}|${s}`), attach: () => {} }
+  const loop = startPlayLoop({
+    session,
+    renderer: {
+      widthPx: 1440,
+      heightPx: 900,
+      backend: 'webgl',
+      debugCounts: () => ({ displayObjects: 1, textures: 1 }),
+      render: (frame) => renders.push({ camera: frame.camera, frame, hasPlayer: frame.state.players[ME] !== undefined }),
+    },
+    hovered: () => null,
+    clock,
+    gate: createSnapshotGate(HUD_SNAPSHOT_MS),
+    messages: REJECT_MESSAGES,
+    saveFailed: () => false,
+    onSnapshot: (s) => snapshots.push(s),
+    onFrame: (info) => infos.push(info),
+    requestFrame: (cb) => queue.push(cb),
+    cancelFrame: () => {},
+    now: () => time,
+  })
+  const run = (frames: number, stepMs: number): void => {
+    for (let i = 0; i < frames; i++) {
+      time += stepMs
+      const cb = queue.shift()
+      cb?.(time)
+    }
+  }
+  return { session, loop, run, renders, writes, snapshots, infos, queue }
+}
+
+describe('play loop', () => {
+  it('renders the map centre before the join, then follows the joined player', () => {
+    const h = harness()
+    h.run(1, 0)
+    expect(h.renders[0]?.hasPlayer).toBe(false)
+    h.run(5, 16)
+    const last = h.renders.at(-1)
+    expect(last?.hasPlayer).toBe(true)
+    expect(last?.camera.zoom).toBe(3)
+    expect(Number.isInteger(last?.camera.offsetX)).toBe(true)
+  })
+
+  it('reuses one RenderFrame object and writes the clock only when game time changes', () => {
+    const h = harness()
+    h.run(10, 16)
+    const frames = new Set(h.renders.map((r) => r.frame))
+    expect(frames.size).toBe(1)
+    expect(h.writes[0]).toBe('06:00|Spring 1, year 1|Spr 1, Y1')
+    // A paused session keeps the same time, so nothing more is written.
+    h.session.setPaused('menu', true)
+    const before = h.writes.length
+    h.run(10, 16)
+    expect(h.writes.length).toBe(before)
+  })
+
+  it('publishes HUD snapshots at most once per 100 ms and reports each frame', () => {
+    const h = harness()
+    h.run(60, 16)
+    expect(h.infos).toHaveLength(60)
+    expect(h.snapshots.length).toBeGreaterThan(0)
+    expect(h.snapshots.length).toBeLessThanOrEqual(Math.ceil((60 * 16) / HUD_SNAPSHOT_MS) + 1)
+    expect(h.snapshots.at(-1)?.present).toBe(true)
+  })
+
+  it('sets the probe while running and stops calling anything after stop', () => {
+    const h = harness()
+    h.run(2, 16)
+    expect(probe.camera).not.toBeNull()
+    h.loop.stop()
+    expect(probe.camera).toBeNull()
+    const count = h.renders.length
+    h.run(5, 16)
+    expect(h.renders.length).toBe(count)
+    expect(h.queue.length).toBe(0)
+  })
+
+  it('formats the clock and the short date', () => {
+    const h = harness()
+    expect(clockText(h.session.state())).toBe('06:00')
+    expect(shortDateLabel('autumn', 12, 3)).toBe('Aut 12, Y3')
+  })
+})

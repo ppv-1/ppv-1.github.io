@@ -1,0 +1,505 @@
+# Farm UI and rendering spec (Tillwick)
+
+Status: signed off by the main session on 2026-12-19, with the visual direction (rule 15). Engine: [game.md](game.md) (public API rule 19), types [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts). Session and wire: [sync.md](sync.md). Art: [art.md](art.md). Pages: [site.md](site.md). Look: [design-brief.md](design-brief.md), applied later as rule 15.
+
+## Purpose
+
+Define the screens, overlays, HUD, input, camera, renderer API, solo session loop, save handling and DEV handle of Tillwick, so five builder agents can work in parallel against exact contracts and every behaviour can be checked.
+
+## Scope
+
+`src/farm/render/**` (PixiJS, no React), `src/farm/ui/**` (React shell, pure logic), `src/farm/App.tsx`, `src/farm/main.tsx`, `src/farm/style.css`, `farm/index.html`, and the farm playtest script. The engine, `src/farm/protocol/` and the co-op session are used as they are. Nothing here imports a tet module (site.md rule 3).
+
+## Definitions
+
+| Term | Meaning |
+|---|---|
+| art px | One pixel of the sheet. A tile is `TILE_PX` = 16 art px (art.md rule 1) |
+| backing px | One pixel of the canvas bitmap |
+| zoom | Integer backing px per art px |
+| local player | The player whose id is `session.playerId` (the `farm.playerKey` value) |
+| target | The tile `use` and `interact` act on (rule 7.5) |
+| hovered | The tile under the mouse on the canvas, or null |
+| overlay | A modal panel over the play screen (rule 8) |
+| real now | `performance.now()` ms, read only in `src/farm/ui/` and passed down |
+
+## Rules
+
+### 1. Constants
+
+Each constant is exported by the one module that uses it (named below), so no group waits for another's file. `render/` keeps its own `TILE_PX` copy (it may not import `ui/`); FU-AC-24 checks the two are equal.
+
+| Name | Value | Module | Use |
+|---|---|---|---|
+| `TILE_PX` | 16 | `ui/camera.ts`, `render/sprites.ts` | art px per tile (must equal art.md) |
+| `MAX_FRAME_MS` | 250 | `ui/session/solo.ts` | longest real gap one frame may advance |
+| `MAX_CHUNK_MS` | 1000 | `ui/session/solo.ts` | longest game-time chunk per `advance` call |
+| `MIN_TIME_SCALE`, `MAX_TIME_SCALE` | 1, 1000 | `ui/session/solo.ts` | integers; at 1000 a day lasts 0.48 s |
+| `AUTOSAVE_INTERVAL_MS` | 60000 | `ui/session/solo.ts` | real ms of unpaused play between timer saves |
+| `HUD_SNAPSHOT_MS` | 100 | `ui/hud/snapshot.ts` | minimum real ms between React HUD updates |
+| `TOAST_MS` | 2500 | `ui/hud/snapshot.ts` | life of a message line |
+| `WHEEL_STEP_MS` | 80 | `ui/input/mouse.ts` | minimum gap between two wheel hotbar steps |
+| `MIN_VIEW_TILES_W`, `MIN_VIEW_TILES_H` | 24, 14 | `ui/camera.ts` | tiles always visible at the chosen zoom |
+| `MAX_ZOOM` | 4 | `ui/camera.ts` | |
+| `LOW_ENERGY` | 20 | `ui/hud/snapshot.ts` | energy at or under this is the low state |
+| `EFFECT_MS`, `MAX_EFFECTS` | 400, 16 | `render/effects.ts` | life of a tile effect; pooled effect records |
+| `WALK_FRAME_MS`, `USE_FRAME_MS` | 120, [90, 120, 150] | `render/effects.ts` | art.md manifest timings |
+| `NIGHT_START_MINUTE`, `NIGHT_FULL_MINUTE`, `NIGHT_REDUCED_MINUTE` | 1080, 1559, 1200 | `render/night.ts` | rule 5.6 |
+
+### 2. Identity and storage (`src/farm/ui/storage.ts`, pure with an injected store)
+
+```ts
+export interface KeyValueStore { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void }
+export const STORAGE_KEYS = { playerKey: 'farm.playerKey', name: 'farm.name', save: 'farm.save', backup: 'farm.save.backup' } as const
+export type LoadResult =
+  | { kind: 'none' } | { kind: 'unavailable' }
+  | { kind: 'ok'; state: FarmState; save: FarmSave; label: string }   // label "Spring 3, year 1"
+  | { kind: 'corrupt'; raw: string } | { kind: 'newer'; raw: string; version: number }
+export interface SaveStore { load(): LoadResult; write(save: FarmSave): boolean; replace(save: FarmSave): boolean }
+export function createSaveStore(kv: KeyValueStore | null): SaveStore
+export function loadPlayerKey(kv: KeyValueStore | null, randomHex32: () => string): string
+export function normalizeName(raw: string): string | null
+export function loadName(kv: KeyValueStore | null): string        // DEFAULT_NAME "Farmer" when missing or invalid
+export function saveName(kv: KeyValueStore | null, name: string): boolean
+export function dateLabel(season: Season, day: number, year: number): string
+```
+
+1. `kv` is null when touching `window.localStorage` throws. Every `getItem`/`setItem` is wrapped; nothing in this module throws. Every key written starts with `farm.`.
+2. **playerKey**: a value matching `^[0-9a-f]{32}$` (32 = `MAX_PLAYER_ID_LENGTH`) is kept. Otherwise a new one from `randomHex32` (`crypto.randomUUID()` without dashes in the app) is written and returned. With `kv` null a new key is made per page load. It is the engine `playerId` in solo and co-op.
+3. **name**: `normalizeName` trims, collapses inner whitespace runs to one space, and returns null unless 1..16 UTF-16 code units with no control characters. `farm.name` is written only from the co-op entry field (rule 8.4).
+4. **load** (in order): `getItem` throws → `unavailable`; null → `none`; `JSON.parse` fails → `corrupt`; `version` is an integer above `SAVE_VERSION` → `newer`; `fromSave` returns null → `corrupt`; else `ok`. Load never writes or removes anything, so the raw text stays under `farm.save`.
+5. **write**: `setItem('farm.save', JSON.stringify(save))`; returns false if it throws (quota, blocked). One `setItem` per key is atomic in the browser, so no temp key is needed.
+6. **replace** (starting a new farm over an existing `farm.save`): copies the current raw text, whatever it is, to `farm.save.backup` (overwriting an older backup), then writes. If the backup write fails, nothing is written and it returns false.
+7. **Fresh reads.** The shell reads the store again at the moment New farm, Continue or a co-op Host button is pressed, never a copy made when the menu mounted, so a save written by another tab is seen: New farm then confirms and backs it up, and Continue starts from the newest save. One Host attempt chain backs up at most once: Retry of a failed Host never calls `replace` again.
+
+### 3. Solo session (`src/farm/ui/session/solo.ts`)
+
+The co-op implementation of `FarmSession` belongs to sync.md. Screens use only `FarmSession` and `SessionStatus`; `App` and the pause panel also use `SoloSession` when `mode === 'solo'`.
+
+```ts
+export type PauseReason = 'menu' | 'summary' | 'hidden'
+export interface SoloOptions {
+  playerId: string; name: string
+  start: { kind: 'new'; seed: number } | { kind: 'save'; save: FarmSave }
+  store: SaveStore; nowMs: number
+  wallNow?(): number                   // default Date.now; only for status().savedAt
+}
+export interface SoloSession extends FarmSession {
+  readonly mode: 'solo'
+  setPaused(reason: PauseReason, paused: boolean): void
+  isPaused(): boolean
+  setTimeScale(n: number): void        // RangeError unless an integer MIN_TIME_SCALE..MAX_TIME_SCALE
+  timeScale(): number
+  saveNow(): boolean                   // true when written
+  saveFailed(): boolean                // true after a failed write until the next good one
+  log(): readonly Intent[]             // every intent passed to advance, for replay tests
+}
+export function createSoloSession(options: SoloOptions): SoloSession
+```
+
+1. **Start.** `state = createFarm(seed)` or `fromSave(save)` (the caller passes only `ok` saves). The first intent is `join { t: state.time, playerId, name, record: null }`, so a saved record is restored from `absent` (game.md 13.2). `lastNow = nowMs`, `acc = 0`, time scale 1, not paused.
+2. **send(action)** stamps `{ ...action, t: state.time, playerId }` and appends it to the pending queue. `state.time` is a multiple of `TICK_MS`, so the intent runs at the next tick (game.md 1.3), `t` never decreases and `applyTime(t) >= state.time` holds. `join` and `leave` are not accepted (TypeScript excludes them).
+3. **frame(nowMs)**: `delta = clamp(nowMs - lastNow, 0, MAX_FRAME_MS)`; `lastNow = nowMs`. If paused, `delta = 0`. `acc += delta * timeScale`. Then, while `acc >= TICK_MS`: `chunk = min(floor(acc / TICK_MS) * TICK_MS, MAX_CHUNK_MS)`; `out = advance(state, pending, state.time + chunk)`; pending moves to the log; `acc -= chunk`; append `out` to the frame's events; if `out` holds `dayEnded`, set pause reason `summary`, set `acc = 0`, write a save (rule 3.6) and stop the loop. Return all events of this call in emission order (each event exactly once), or a shared empty array.
+4. Real time to game time: one real ms is `timeScale` game ms. A long frame or a hidden tab advances at most `MAX_FRAME_MS * timeScale` game ms. The session never reads a clock; `nowMs` is passed in.
+5. **Pause**: paused while any reason is set. `menu` is set by the shell while the pause overlay or the Controls overlay opened from it is shown; `summary` is set by the session on `dayEnded` and cleared by the shell when the summary closes; `hidden` is set while `document.visibilityState` is `hidden`. Inventory, shop, shipping and the sleep prompt do not pause (shop hours and the day keep running). Intents sent while paused stay pending and apply after resume.
+6. **Autosave** (`store.write(toSave(state))`): after a frame with `dayEnded`; when the `menu` reason is set; on `saveNow()`; on `dispose()`; and when the unpaused real time since the last write reaches `AUTOSAVE_INTERVAL_MS`. The shell calls `saveNow()` on `pagehide` and on `visibilitychange` to hidden. A failed write sets `saveFailed()` and never throws.
+7. **status()** (the `SessionStatus` of sync.md rule 12): `phase` `running` (or `ended` after dispose), `roomCode` null, `players` = the local player (`connected`, `isHost` and `isLocal` true), `reasonCode` and `reason` null, `savedAt` = wall-clock ms (`Date.now()`, injected as `options.wallNow`, default `Date.now`) of the last good write or null, `isHost` true, `canRetry` false.
+8. **dispose()** writes a save once, then every later call of any method is a no-op returning the last values. "Save and quit" is `dispose()`.
+9. **New farm seed**: `crypto.getRandomValues` u32 in the shell. In DEV only, `?seed=N` (integer 0..4294967295, parsed by `devSeed(search)` in `src/farm/ui/dev-seed.ts`, shell group) replaces it.
+
+### 4. Camera (`src/farm/ui/camera.ts`, pure)
+
+```ts
+export interface CameraView { zoom: number; offsetX: number; offsetY: number; widthPx: number; heightPx: number }
+export function zoomFor(widthPx: number, heightPx: number): number
+export function computeCamera(widthPx: number, heightPx: number, focus: { x: number; y: number } | null): CameraView
+export function artPos(units: number): number                    // round(units * TILE_PX / UNITS_PER_TILE)
+export function screenToTile(camera: CameraView, px: number, py: number): TileXY | null
+```
+
+1. Sizes are canvas backing px: `widthPx = round(cssWidth * dpr)`, same for height. The canvas fills the play screen; HUD sits over it.
+2. `zoomFor = clamp(floor(min(W / (MIN_VIEW_TILES_W * TILE_PX), H / (MIN_VIEW_TILES_H * TILE_PX))), 1, MAX_ZOOM)`.
+3. Map size in backing px: `MW = MAP_W * TILE_PX * zoom`, `MH = MAP_H * TILE_PX * zoom`. Focus = the local player's feet in art px (`artPos(x)`, `artPos(y)`); null (player absent) focuses the map centre.
+4. Per axis: if `MW >= W`, `offsetX = clamp(fx * zoom - floor(W / 2), 0, MW - W)`; else `offsetX = -floor((W - MW) / 2)` (map centred). Same for y, except that its lower bound is `-TOP_OVERSCAN_ROWS * TILE_PX * zoom` and not 0 (`TOP_OVERSCAN_ROWS = 2`, exported by `src/farm/render/camera-type.ts`): the renderer draws that many decorative tree rows above row 0, so at the top of the map the HUD strip lies over them and not over the map (added 2026-12-19 after the second critique). A screen point is `artX * zoom - offsetX`. Every value is an integer; there is no smoothing, so a day-end respawn is a hard cut.
+5. `screenToTile`: `tx = floor((px + offsetX) / (zoom * TILE_PX))`, same for y; null outside the map (the overscan rows are outside it).
+
+| Viewport (dpr 1) | zoom | map px | Player at spawn 0 (4500, 5500) = art (72, 88) | Player at (20000, 14000) = art (320, 224) | Player at (38500, 26500) |
+|---|---|---|---|---|---|
+| 1440 x 900 | min(3.75, 4.01) → 3 | 1920 x 1344 | offset (0, -96) (216-720 clamps to 0; 264-450 clamps to -96) | (240, 222) | (480, 444) (clamped max) |
+| 800 x 700 | min(2.08, 3.12) → 2 | 1280 x 896 | (0, -64) | (240, 98) | (480, 196) |
+| 1000 x 1000 | 2 | 1280 x 896 | x 0; y centred: -52 | (140, -52) | (280, -52) |
+| 1440 x 900 at dpr 1.25 = 1800 x 1125 | min(4.69, 5.02) → 4 | 2560 x 1792 | (0, -128) | (380, 334) | (760, 667) |
+
+### 5. Renderer (`src/farm/render/`)
+
+```ts
+import type { FarmState, GameEvent, TileXY } from '../engine/index.ts'
+export interface Camera { zoom: number; offsetX: number; offsetY: number; widthPx: number; heightPx: number } // same shape as CameraView
+export interface FarmRendererOptions { host: HTMLElement; widthPx: number; heightPx: number; reducedMotion: boolean }
+export interface RenderFrame {
+  state: Readonly<FarmState>; camera: Camera; localPlayerId: string
+  target: TileXY | null          // drawn with highlight.reach
+  hovered: TileXY | null         // drawn with highlight.far when not equal to target
+  nowMs: number                  // real now
+  events: readonly GameEvent[]   // since the previous render call
+}
+export interface RenderCounts { displayObjects: number; textures: number }
+export interface FarmRenderer {
+  readonly canvas: HTMLCanvasElement
+  readonly backend: string                         // 'webgl' expected
+  readonly widthPx: number; readonly heightPx: number
+  resize(widthPx: number, heightPx: number): void
+  setReducedMotion(reduced: boolean): void
+  render(frame: RenderFrame): void                 // once per animation frame
+  reset(): void                                    // forget effects and diff caches (new session)
+  debugCounts(): RenderCounts
+  destroy(): void                                  // idempotent
+}
+export function createFarmRenderer(options: FarmRendererOptions): Promise<FarmRenderer>
+export const LAYERS: readonly ['terrain', 'water', 'plots', 'crops', 'highlight', 'sorted', 'effects', 'night', 'labels']
+export const REQUIRED_SPRITES: readonly string[]   // rule 5.3, expanded ids
+export function missingSprites(frameNames: readonly string[]): string[]
+export function nightLevel(dayMinute: number, reduced: boolean): number
+export function compareSorted(a: SortKey, b: SortKey): number
+```
+
+1. **Boot.** `await app.init({ preference: 'webgl', width, height, resolution: 1, autoDensity: false, antialias: false, roundPixels: true, autoStart: false, sharedTicker: false })`, then `Assets.load` of the atlas of art.md (`src/farm/assets/atlas.json` and `sheet.png`, imported with `?url`), every texture `scaleMode = 'nearest'`, then the canvas is appended and the pools built. If init fails, the factory destroys what it made and rejects. Until the art is baked, `src/farm/render/placeholder.ts` builds one plain texture per required id so the renderer runs (removed by FR5).
+2. **Destroy** removes the canvas, calls `app.destroy({ removeView: true }, { children: true })`, keeps the atlas in `Assets` for the next mount; a second call does nothing. StrictMode mount, unmount, mount leaves one canvas.
+3. **Sprite ids needed** (art.md rule 5 manifest; `missingSprites` returns the absent ones, so art and renderer are checked against each other): `ground.{season}` (2 variants), `path`, `water.{season}` (3 frames), `shore.{season}.{n,e,s,w,ne,nw,se,sw}`, `tree.{season}`, `fence.post`, `fence.rail.{n,e,s,w}`, `house`, `shop`, `bin`, `soil.tilled.dry`, `soil.tilled.wet`, `crop.{crop}.{0..3}` for the 6 crops (`dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`), `crop.withered`, `item.{itemId}` (14, for the harvest pop and the DOM icons), `player.{0..3}.{down,up,left,right}.{idle,walk,use}`, `shadow.small`, `shadow.large`, `highlight.reach`, `highlight.far`. The DOM HUD uses `item.*` and `icon.{gold,energy,clock,sleep}` from the same sheet.
+4. **Layers**, bottom to top, all inside one world container at `scale = zoom`, `position = (-offsetX, -offsetY)`:
+
+| # | Layer | Content | Updates |
+|---|---|---|---|
+| 1 | terrain | Every tile: `ground.{season}` (frame `tileIndex % 2`) under everything except path and water tiles; `path`; fence posts and rails; shore overlays | Baked once per season into one `RenderTexture` of 640 x 448 art px shown by one sprite. Rebuilt only when `state.season` differs from the cached season; the old texture is destroyed |
+| 2 | water | One sprite per water tile, frame `floor(nowMs / 400) % 3` (frame 0 with reduced motion) | Per frame, texture swap only on frame change |
+| 3 | plots | One pooled sprite per soil tile (840), `soil.tilled.dry` or `.wet`, hidden without a plot | Diff (rule 5.7) |
+| 4 | crops | One pooled sprite per soil tile, `crop.<kind>.<cropStage>` or `crop.withered`, hidden without a crop | Diff |
+| 5 | highlight | `highlight.reach` at `target`; `highlight.far` at `hovered` when it is not the target | Per frame |
+| 6 | sorted | Trees, house, shop, bin (with `shadow.large`) and present awake players (with `shadow.small`) | Re-sorted each frame |
+| 7 | effects | Rule 5.5 | Per frame |
+| 8 | night | One white sprite over the view, alpha `nightLevel(dayMinute) * NIGHT_MAX_ALPHA` (value and blend from rule 15) | Per frame |
+| 9 | labels | One `BitmapText` per player (pool of 4) above the head: the player name | Text set only when the name changes |
+
+5. **Players and effects.** Player texture: `player.<spawnIndex>.<facing>.walk` frame `floor(nowMs / WALK_FRAME_MS) % 4` while `moveX` or `moveY` is non-zero, else `.idle`. Asleep players are hidden with their label. On `tilled`, `watered`, `planted`, `cleared` or `harvested` by a present player, that player shows `.use` frames for 90/120/150 ms. Tile effects, pooled `MAX_EFFECTS` records (a 17th recycles the oldest), `EFFECT_MS` each: `harvested` → `item.<crop>` rises 8 art px above the tile and fades; `rejected` of the local player's `useItem` or `harvest` → `highlight.far` on that tile. Other events draw nothing. Reduced motion: the harvest icon does not move (fade only) and the water stays on frame 0. Pure timing and pool logic live in `effects.ts` (no Pixi).
+6. **Night**: `nightLevel(m, false) = clamp((m - 1080) / (1559 - 1080), 0, 1)`; reduced: `m >= 1200 ? 2/3 : 0` (one step, no gradual change).
+7. **Sorting and snapping.** Sort key `{ footY, kind, x, id }`: `footY` in art px (players `artPos(y)`; props the bottom edge of their footprint, e.g. house `5 * 16 = 80`), then props before players, then `x`, then id. Sprites sit at integer art px (anchors from the atlas), so every drawn pixel is an integer backing px. Plot and crop diff: a reusable `Uint8Array(MAP_W * MAP_H)` of codes (0 none, 1 dry, 2 wet; crops `1 + cropIndex * 4 + stage`, withered 25); only changed tiles touch sprites.
+8. **Performance.** After init no `new Sprite`, `Texture`, `Container`, `Graphics` or `BitmapText` except the terrain bake on a season change, which replaces one texture; `debugCounts()` is therefore the same on every frame. `render` calls `app.render()` once, only reads the state, and keeps no reference to it between frames. One `requestAnimationFrame` loop exists, owned by the play screen (rule 11).
+9. `src/farm/render/` imports only `pixi.js`, `src/farm/engine/` and `src/farm/assets/`; never React, storage, the DOM outside its host, or the session.
+
+### 6. Input bindings (`src/farm/ui/input/bindings.ts`, pure)
+
+`event.code` only (layout independent). One table, not rebindable; the Controls overlay lists it.
+
+| Action | Keys | Mouse |
+|---|---|---|
+| `moveUp` / `moveDown` / `moveLeft` / `moveRight` | `KeyW` `ArrowUp` / `KeyS` `ArrowDown` / `KeyA` `ArrowLeft` / `KeyD` `ArrowRight` | |
+| `use` (selected item on the target) | `Space` | Left click on a tile in reach |
+| `interact` (context action, rule 7.6) | `KeyE` | Right click on a tile in reach |
+| `slot1`..`slot8` | `Digit1`..`Digit8`, `Numpad1`..`Numpad8` | Click a hotbar slot |
+| `slotPrev` / `slotNext` | `KeyQ` / `KeyR` | Wheel up / down over the canvas |
+| `inventory` | `KeyI` | |
+| `pause` | `Escape` (also "back" on every overlay and screen) | |
+
+`DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>>`; no code appears in two actions. `keyLabel(code)` gives "W", "Up", "Space", "1", "Num 1", "Esc".
+
+### 7. Input behaviour (`src/farm/ui/input/router.ts` pure, `keys-dom.ts` binder, `mouse.ts` pure; `src/farm/ui/target.ts` pure)
+
+1. The router takes `{ type: 'down' | 'up', code, repeat, ctrlKey, metaKey, altKey, inTextField }` and returns `InputCommand[]`: `{ kind: 'move', dx, dy }`, `use`, `interact`, `{ kind: 'slot', slot }`, `{ kind: 'cycle', dir: -1 | 1 }`, `inventory`, `pause`. It calls `preventDefault` on bound codes it handles.
+2. Ignored (no command, no `preventDefault`): `repeat` downs; downs with Ctrl, Meta or Alt; every event with `inTextField` (target is `input`, `textarea`, `select` or contenteditable); everything while disabled. An `up` of a code that was pressed through the router always releases it.
+3. **Held keys to `move`.** `dx = held(moveRight) - held(moveLeft)`, `dy = held(moveDown) - held(moveUp)`, where `held(a)` is 1 if any code of `a` is down. A `move` command is emitted only when `(dx, dy)` differs from the last one emitted. Opposite keys cancel to 0.
+4. Window `blur`, `visibilitychange` to hidden, and disabling the router release every held code; if the last `move` was non-zero, exactly one `move(0, 0)` is emitted. The router is enabled only on the play screen with no overlay open. While the local player is asleep only `pause` and `interact` pass.
+5. **Target** `chooseTarget(state, playerId, hovered)`: `hovered` when it is non-null and `inReach`; else `targetTile` (the faced tile). `hovered` is set by `mousemove` on the canvas, cleared on `mouseleave` and on any movement key down.
+6. **Context action** `export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'` (in `ui/target.ts`). `contextAction(state, playerId, target): ContextAction` returns `harvest` (target holds a ripe crop), `sleep` (target is the door), `shop` (counter), `ship` (bin), else the first of door, counter, bin that is in reach, else `none`. `interact` then sends `harvest { tx, ty }`, opens the sleep prompt, the shop or shipping overlay; when the local player is asleep it sends `wake`.
+7. `use` sends `useItem` at the target. Slot commands send `selectSlot`; `cycle` sends `selectSlot((selected + dir + 8) % 8)`.
+8. **Mouse** (`mouse.ts`): left button on a tile in reach → `useItem` there; right button → context action on that tile; a click on a tile out of reach sends nothing and shows the `outOfReach` message; `contextmenu` is prevented on the canvas only. Wheel: one `cycle` per event with `deltaY != 0`, then ignored for `WHEEL_STEP_MS`; the wheel is prevented on the canvas (non-passive listener).
+
+### 8. Screens and overlays (`src/farm/ui/nav.ts`, pure)
+
+```ts
+export type ScreenId = 'menu' | 'coop' | 'play'
+export type OverlayId = 'inventory' | 'shop' | 'shipping' | 'summary' | 'pause' | 'controls' | 'sleep' | 'confirmNew' | 'ended'
+export interface NavState { screen: ScreenId; overlay: OverlayId | null; returnTo: OverlayId | null }
+export type NavAction = { type: 'openCoop' } | { type: 'play' } | { type: 'open'; overlay: OverlayId } | { type: 'back' } | { type: 'close' } | { type: 'toMenu' }
+export function navReduce(state: NavState, action: NavAction): NavState
+export function pausesSolo(state: NavState): PauseReason | null
+```
+
+1. Start `{ menu, null, null }`. `openCoop`: menu → coop. `play`: menu or coop → play, overlay null. `toMenu`: from play or coop → menu, overlay null. Unknown transitions return the same object.
+2. `open`: on menu only `controls` and `confirmNew`; on play `inventory`, `shop`, `shipping`, `pause`, `sleep` only when no overlay is open; `controls` from `pause` (sets `returnTo: 'pause'`); `summary` and `ended` from any play state, replacing the open overlay.
+3. `back` (Escape): closes `controls` to `returnTo`; closes any other overlay except `summary` and `ended` (which need their button); on play with no overlay opens `pause`; on coop goes to menu. `close` closes any overlay. The overlay's own key also closes it: `KeyI` inventory, `KeyE` shop and shipping.
+4. `pausesSolo` = `menu` for `pause` and `controls` on play, else null (`summary` is set by the session).
+5. On entering a screen, focus moves to its heading. When an overlay opens, focus moves to its first control and is trapped inside. The two overlays that open by themselves during play, `summary` and `ended`, put focus on the sheet itself (`tabindex="-1"`), and their button ignores activation for `SUMMARY_GUARD_MS` = 600 after opening, so a key press meant for the game cannot dismiss them; after the guard, a fresh (non-repeat) press of Enter or E while focus is on the sheet presses that button. When an overlay closes, focus goes to `document.body`, so Space and Enter never press a button during play; the hotbar buttons are not in the Tab order while no overlay is open (`tabindex="-1"`; they stay clickable). Every overlay is a labelled dialog (`role="dialog"`, `aria-modal`).
+
+| Screen / overlay | Content (structure only) |
+|---|---|
+| menu | Title "Tillwick"; buttons, in this order: Continue (only for a loaded `ok` save, with its date label; the primary button when shown), New farm (primary when there is no Continue), Co-op, Controls; link "All games" `href="../"`. One notice line: `corrupt` "Your saved farm could not be read. It will be kept as a backup if you start a new farm."; `newer` "This farm was saved by a newer version of Tillwick. It will be kept as a backup if you start a new farm."; `unavailable` "This browser blocks saving. Progress ends when you close the page." |
+| confirmNew | Shown by New farm when `farm.save` holds anything. "Start a new farm? The current farm (date label, or 'unreadable') is replaced and kept as a backup." Buttons Replace farm (calls `replace`), Cancel (focused) |
+| coop | Name field (1..16, prefilled from `farm.name`, written on Host or Join); Host: "Host my farm (date)" when a save loads `ok`, "Host a new farm" otherwise or by choice; Join: code field (6 characters, upper-cased, spaces removed, Join enabled at 6 valid characters per sync.md's alphabet; while it is disabled the reason "Enter the 6-character code." shows above it); one fixed-height status row, the only place a connection state is shown: `connecting` "Connecting" (plain text, no warning mark), `waking` "Waking the farm server. This can take up to a minute." plus elapsed `m:ss` updated each second, `error` the message with Retry (repeats the last attempt) ; Back. `running` → `play` |
+| play | Canvas (FarmView), HUD (rule 9) with the room code in co-op, toast line, overlays. If graphics fail to start, the error text shows in place of the canvas and Escape still opens `pause`, so Save and quit or Leave farm stay reachable |
+| inventory | 24 slots, hotbar row first. Pick a slot (click, or Enter/Space on the focused slot), then a second slot sends `moveItem { from, to }` (the engine moves, merges or swaps); the same slot or Escape cancels the pick. Arrow keys move focus across slots |
+| shop | `shopStock` rows: item name, price, quantity 1..99 (stepper and number field), total, Buy. Opening hours line. Buy is disabled with the reason as text when `validateIntent` of that `buy` gives `shopClosed`, `notEnoughGold` or `inventoryFull`. A reason that applies to every row (`shopClosed`) shows once, as the opening hours line under the head with the `tw-warn` mark, not on each row, and opening the sheet shows no toast. Result line: "Bought 3 Dewbulb seeds for 60 gold." or the reject message |
+| shipping | Inventory slots holding produce: name, count, value each, quantity, Ship and Ship all; bin contents with value and `binValue` total; "The bin pays at the end of the day."; empty state when the bin is empty. A reason that applies to every row (for example `notAtBin`) shows once under the sheet head, not on each row |
+| summary | From `dayEnded` (and `seasonChanged`, `withered` of the same frame): breakdown lines (name, count, gold), earnings total, who passed out ("You passed out. You start with 50 energy." for the local player, names for others), new date label, season note "Summer begins. N crops withered." Button "Start <Season> <day>" (for example "Start Spring 2", "Start Summer 1") |
+| pause | Resume, Controls, Save and quit (solo: `dispose`, then `toMenu`) or Leave farm (co-op); last save line; in co-op also the room code with Copy, "N of 4 players", each player's name with its connection word, and the line "The farm keeps running while this menu is open." |
+| controls | The rule 6 table built from `DEFAULT_BINDINGS` with `keyLabel` |
+| sleep | "Go to sleep? The day ends when everyone is asleep." Sleep (sends `sleep`), Not yet |
+| ended | Co-op room ended: reason text from `status().reason`; Back to menu |
+
+6. **Co-op extras.** The HUD strip shows the room code and "N/4"; Copy (`navigator.clipboard.writeText`, then "Copied" for 2 s; on failure the code is selected) sits beside the code in the pause sheet at every width and also in the strip at 900 px and more. The pause sheet lists each player's name and connection word ("here" / "reconnecting"). A banner shows while `phase` is `reconnecting`. While the local player is asleep in co-op, a banner "Waiting for others to sleep (A of N asleep)" with one button that shows the key cap, `E` Get up (sends `wake`); while the banner shows, the action line is hidden, so the action is named once. Phase `ended` opens `ended`.
+
+### 9. HUD (`src/farm/ui/hud/`)
+
+| Element | Source | Update path |
+|---|---|---|
+| Clock `HH:MM` and date label | `clockOf(state)`, `state.season/day/year` | Written to text nodes by the frame loop only when the game minute changes; never React state |
+| Gold | `state.gold` | Snapshot |
+| Energy, `n/100`, low state (`energy <= LOW_ENERGY`: the word "Tired" plus a non-colour marker) | `state.players[me].energy` | Snapshot |
+| Hotbar 8 slots: icon, count when above 1, slot number, selected slot (`aria-pressed`) | `inventory[0..7]`, `selectedSlot`, `ITEM_NAMES` | Snapshot |
+| Context hint: "Space: Till", "E: Harvest Dewbulb", "E: Open shop", or the reject message of the `use` action | `hintFor(state, me, target, context, messages)` using `canUseItem`; `context` = `contextAction(...)` and `messages` = `REJECT_MESSAGES`, both passed in by the caller | Snapshot |
+| Save warning "Not saved: storage is full or blocked" | `saveFailed()` | Snapshot |
+| Toast line | Rule 10 | React, on message |
+
+1. `hudSnapshot(state, playerId, target, context, messages, saveFailed): HudSnapshot` and `sameSnapshot(a, b)` are pure. `createSnapshotGate(HUD_SNAPSHOT_MS)` publishes a snapshot to React at most once per 100 ms and only when it differs. So React commits of the HUD stay at or under 10 per second.
+
+### 10. Messages (`src/farm/ui/messages.ts`)
+
+`REJECT_MESSAGES: Record<RejectReason, string>`. Shown in the toast line above the hotbar for `TOAST_MS` (a new one replaces it) for `rejected` events of the local player, and inline in the shop or shipping panel when the intent came from there.
+
+| Reason | Message | Reason | Message |
+|---|---|---|---|
+| `unknownPlayer` | You are not on the farm right now. | `nothingToHarvest` | Nothing ripe here. |
+| `alreadyPresent` | You are already on this farm. | `noEnergy` | Too tired. Sleep to get your energy back. |
+| `farmFull` | The farm is full. | `inventoryFull` | Your bag is full. |
+| `asleep` | You are asleep. Get up first. | `notAtShop` | Stand next to the counter to buy. |
+| `notAsleep` | You are already awake. | `shopClosed` | The shop is open from 09:00 to 18:00. |
+| `sameSlot` | That is the same slot. | `notInStock` | The shop does not sell that this season. |
+| `emptySlot` | That slot is empty. | `notEnoughGold` | Not enough gold. |
+| `outOfReach` | Too far away. Step closer. | `notAtBin` | Stand next to the bin to ship. |
+| `noItem` | Nothing is selected. | `cannotShip` | Only produce can be shipped. |
+| `notUsable` | That does nothing on the ground. Ship it instead. | `notEnoughItems` | You do not have that many. |
+| `notTillable` | The hoe cannot work this ground. | `notAtBed` | Go to your front door to sleep. |
+| `notTilled` | Till the soil first. | `alreadyWatered` | Already watered today. |
+| `occupied` | Something is already growing here. | `outOfSeason` | That seed does not grow this season. |
+
+### 11. Play screen, FarmView and the frame loop (shell)
+
+1. `FarmView.tsx` props: `reducedMotion`, `onReady(renderer | null)`, `onError(message)`, `onPointer(event: { kind: 'move' | 'leave' | 'down' | 'wheel'; xPx; yPx; button; deltaY })` in backing px, `children` (HUD and overlays). It creates the renderer in a `useEffect` with a `cancelled` flag (a late renderer is destroyed, `onReady` not called), a `ResizeObserver` that calls `resize(round(w * dpr), round(h * dpr))`, and `webglcontextlost` → `onError("Graphics stopped. Reload the page.")`. It draws no frames. `reducedMotion` follows `matchMedia('(prefers-reduced-motion: reduce)')` live.
+2. `src/farm/ui/screens/play-loop.ts`: one `requestAnimationFrame` loop per play screen. Each frame: `events = session.frame(now)`; `target = chooseTarget(...)`; `camera = computeCamera(...)`; `renderer.render(frame)` (one reused `RenderFrame` object); write the clock nodes; offer a snapshot to the gate; pass `events` to toasts and the summary opener; set the probe (rule 12). On `dayEnded` it dispatches `open summary`. It stops on unmount and calls nothing afterwards.
+3. Sessions live in `App` state above the screens; leaving play disposes the session. `App` mirrors `pausesSolo(nav)` and `visibilityState` into `setPaused` for a solo session, and calls `saveNow()` on `pagehide` and on hidden.
+
+### 12. DEV handle (`src/farm/ui/dev.ts`, `src/farm/ui/session/probe.ts`)
+
+`src/farm/main.tsx`: `if (import.meta.env.DEV) { void import('./ui/dev.ts') }`. `probe.ts` holds a mutable record `{ screen, overlay, session, renderer, camera, target }` that `App` and the loop update. `window.__farm` is non-writable, non-configurable, frozen, with getters returning copies:
+
+| Getter | Value |
+|---|---|
+| `screen`, `overlay` | `ScreenId`, `OverlayId` or null |
+| `mode` | `'solo'`, `'coop'` or null |
+| `status` | `structuredClone(session.status())` or null |
+| `state` | `structuredClone(session.state())` or null |
+| `player` | clone of the local `Player` or null |
+| `clock` | `{ ...clockOf(state), year, season, day, time }` or null |
+| `camera`, `target` | copies or null |
+| `timeScale` | solo scale, else 1 |
+| `backend`, `renderCounts` | `renderer.backend`, `renderer.debugCounts()`, or null |
+| `hudCommits` | count of HUD React commits since load |
+
+The one control, `setTimeScale(n)`: throws `RangeError` unless `n` is an integer 1..1000; on a solo session calls `session.setTimeScale(n)` and returns true; with no session or in co-op it changes nothing and returns false. A new session starts at 1.
+
+### 13. Module ownership
+
+| Group (agent, model) | Paths |
+|---|---|
+| farm-render (sonnet) | `src/farm/render/**` |
+| farm-ui-session (opus) | `src/farm/ui/session/**`, `src/farm/ui/storage.ts`, `src/farm/ui/dev.ts` |
+| farm-ui-input (opus) | `src/farm/ui/input/**`, `src/farm/ui/camera.ts`, `src/farm/ui/target.ts` |
+| farm-ui-hud (opus) | `src/farm/ui/hud/**`, `src/farm/ui/panels/**` (including its own `hud/hud.css` and `panels/panels.css`, which use only the tokens of rule 15) |
+| farm-ui-shell (opus) | `src/farm/ui/screens/**`, `src/farm/ui/nav.ts`, `src/farm/ui/messages.ts`, `src/farm/ui/dev-seed.ts`, `src/farm/ui/FarmView.tsx`, `src/farm/App.tsx`, `src/farm/main.tsx`, `src/farm/style.css` (tokens, base, screens), `farm/index.html` |
+| farm-playtest (sonnet) | `playtest/farm-solo.mjs`, `playtest/farm-coop.mjs`, `playtest/farm-site.mjs` |
+
+1. Components are presentational: plain props and callbacks declared in their own file. Only `App.tsx` and the screens touch sessions. Pure modules import neither React, Pixi nor the DOM. `CameraView` (input) and `Camera` (render) are declared separately with the same shape and stay assignable to each other.
+2. Cross-group imports: shell imports every group; hud imports only the types `ContextAction` (`ui/target.ts`) and `RejectReason`; input imports nothing from other groups; session imports only `storage.ts` (its own) and the protocol types. A group whose dependency has not landed writes against the signatures in this spec.
+
+### 14. Accessibility and layout
+
+Keyboard first, mouse supported, no touch, no audio. Every control is reachable with Tab inside its screen or overlay and has a visible focus style. No information is shown by colour alone. Layout holds at 1440 x 900 and 800 x 700 with no page scroll; the canvas fills the play screen.
+
+### 15. Visual direction: "Seed packet", cards floating over the field (decision, 2026-12-19)
+
+Chosen from three built directions (A carved wood frames, B seed packet, C no frames) after captures at 1440x900 and 800x700 and an independent critique. B's printed-matter look is the furthest from the genre's wood-and-parchment look and reads best. Its side column would have cost the integer zoom, so its cards float over the full-screen canvas instead. The HUD layout is deliberately not the genre's (clock and gold top-right, vertical energy bar bottom-right): clock, date, gold and energy sit in one card at the top-left and energy is a horizontal bar with its number. It may move HUD elements but not change the content, behaviour or criteria above.
+
+1. **Tokens** (`:root` in `src/farm/style.css`; hex from design-brief.md section 2; no other colour appears in the shell):
+
+| Token | Value | Use |
+|---|---|---|
+| `--tw-ink` | `#2b2118` | text, every border, hard shadows |
+| `--tw-paper` | `#f1e4c4` | cards, sheets, slots |
+| `--tw-straw` | `#d9b26a` | selected row, hotbar selection band |
+| `--tw-bark` | `#4a3423` | secondary text on paper (labels) |
+| `--tw-bark-mid` | `#6e4c30` | dashed border of a disabled control |
+| `--tw-field` | `#2f5233` | page background behind the canvas, menu and co-op screens |
+| `--tw-accent` | `#d97a2e` | primary button fill (text stays ink) |
+| `--tw-warn` | `#a8344a` | refusal and warning text and borders |
+| `--tw-sun` | `#e8b83a` | focus ring |
+| `--tw-scrim` | `rgba(43, 33, 24, 0.4)` | under every overlay sheet |
+| `--tw-border` | `2px solid var(--tw-ink)` | cards, sheets, slots, buttons |
+| `--tw-shadow` | `3px 3px 0 var(--tw-ink)` | cards and sheets (no blur) |
+
+2. **Shape.** Square corners everywhere (radius 0). No gradients, blur, glow or translucent cards; the scrim is the only transparency. Spacing steps of 4 px. Cards are as wide as their content.
+3. **Type.** One bundled font file, `src/farm/ui/fonts/bitter-variable.ttf` (Bitter, variable weight 100..900, SIL OFL 1.1, licence text beside it), declared once in `src/farm/style.css` as family `Bitter` with `font-display: swap`; stack `'Bitter', Georgia, 'Times New Roman', serif`. Every changing number uses `font-variant-numeric: tabular-nums lining-nums` (class `tw-num`). Sizes at 900 px of width and more / under 900 px: HUD numbers 20 / 16 px weight 700 (the clock 28 / 20 px weight 800, the largest figure on screen); labels 14 / 13 px weight 600; body 16 / 15 px weight 400, line-height 1.45; sheet titles 28 / 22 px weight 800; the menu title 56 / 40 px weight 800. Sentence case, no letter-spacing, no em-dashes, no exclamation marks.
+4. **Shared classes** (defined by the shell group in `src/farm/style.css`, used by every group, so components agree without importing each other's CSS):
+
+| Class | Look |
+|---|---|
+| `tw-card` | paper, `--tw-border`, `--tw-shadow`, padding 12 px (8 px under 900) |
+| `tw-sheet` | overlay sheet: paper, `--tw-border`, shadow `4px 4px 0` ink, width `min(560px, 100vw - 32px)`, max-height `100vh - 32px` with its own scroll, padding 24 px (16 px under 900); centred over `tw-scrim` |
+| `tw-sheet-head` | title left, Close button right, then a 2 px ink rule under both (the printed-label header) |
+| `tw-btn` | paper, `--tw-border`, shadow `2px 2px 0` ink, weight 700, min-height 40 px; pressed: moves 2 px down-right with no shadow |
+| `tw-btn-primary` | as `tw-btn` with the `--tw-accent` fill |
+| `tw-btn[disabled]`, `[aria-disabled="true"]` | paper, `2px dashed var(--tw-bark-mid)`, bark text, no shadow; the reason is plain text directly ABOVE the button |
+| `tw-kbd` | key cap: ink square, paper text, weight 700, min-width 24 px |
+| `tw-rule` | 2 px ink line |
+| `tw-label` | label size, bark colour |
+| `tw-num` | tabular lining numerals |
+| `tw-warn` | `--tw-warn` text with a leading "!" mark in a filled square (never colour alone) |
+| `tw-selected` | straw fill, ink border, plus a filled square marker |
+
+5. **Focus.** `:focus-visible` is `outline: 2px solid var(--tw-sun); outline-offset: 2px` plus `box-shadow: 0 0 0 6px var(--tw-ink)` outside it (a sun ring inside an ink ring), the same on every control. It never doubles as the selected state.
+6. **Play screen.** The canvas covers the whole screen. Two HUD groups float over it (revised 2026-12-19 after the first critique of the built game: a taller status card covered the house, its door and the player at the spawn point).
+   - **Status strip, top-left, one row at every width**, so that only the map's tree line and roof tops lie under it and the house door, the shipping bin and the shop counter stay clear. One `tw-card` as wide as its content, in this order: the clock, the date label, gold with its icon, energy (`n/100` and a horizontal bar of 10 notched cells: filled cells ink, empty cells paper with an ink outline; at or under `LOW_ENERGY` the word "Tired" with the `tw-warn` mark), then in co-op the room code and "N/4", then, while a save has failed, a `tw-warn` chip "Not saved". At 900 px and more: inset 16 px, 52 px tall, the clock at 28 px weight 800, the full date ("Spring 3, year 1"), and Copy beside the room code. Nothing else is placed along the top edge.
+   - **Hotbar strip, bottom-centre:** 8 slots of 52 px (paper, ink border, 48 px icon = 16 art px x 3, slot number top-left at 11 px, count bottom-right at 13 px weight 700). The selected slot is raised 6 px and carries a straw band with its number along the top edge (and `aria-pressed`). Joined to the strip's left end, the **in-hand card**: label "In hand" and the item name (or "Empty hand"). Directly above the strip, the **action line**: one `tw-card` holding a `tw-kbd` key cap and the hint text. The toast line replaces the action line for `TOAST_MS`.
+   - **Banners** (waiting for others to sleep, reconnecting) are one `tw-card` directly above the action line, never along the top.
+7. **Play screen, under 900 px of width.** The same two groups, smaller: the strip is inset 8 px with the clock at 20 px and the short date ("Spr 3, Y1"), and has no Copy button. Hotbar slots are 40 px (32 px icon = 16 art px x 2) and their count is 11 px text set 2 px outside the icon's bottom-right corner, so it covers at most a quarter of the icon; the in-hand card is not shown (the hint names the item).
+8. **Overlays.** Every overlay of rule 8 is one `tw-sheet` with a `tw-sheet-head`; the play screen behind stays visible through the scrim. One primary button per sheet, at most. A refused action shows its reason as `tw-warn` text above the disabled button (rule 15.4), and the shop and shipping sheets keep one result line, not a log. A row keeps its height when a reason appears (the reason line's height is reserved in every row). Lists (stock, inventory slots, bin lines) are rows with an ink rule between them; the picked or chosen row is `tw-selected`.
+9. **Menu and co-op screens.** `--tw-field` page; one centred packet: a `tw-card` 420 px wide (full width minus 32 px under 900) whose top edge is a crimped strip (an 8 px band of repeating 2 px ink ticks on paper), then the title, one line of text, a rule, and the buttons stacked full width, the first one primary (Continue when a save loads, else New farm). "All games" is a plain underlined link under the card in paper colour.
+10. **Sheet icons in the DOM.** Item and HUD icons come from `src/farm/assets/sheet.png` with the frames of `atlas.json`, drawn with `image-rendering: pixelated` at whole multiples of 16 px only (48, 32 or 16).
+11. **Canvas.** Name labels are paper text on an opaque ink plate (alpha 1). When two plates would overlap, the plate of the player higher on the screen (smaller y; ties by player id) moves up until it is 2 px clear of the other; applied in y order for more players. Rows `-TOP_OVERSCAN_ROWS` to -1 repeat the border tree tiles of row 0 (decoration only). The night layer is the `night` role `#2e3a4f`, normal blend, `NIGHT_MAX_ALPHA = 0.6` (raised from 0.45 on 2026-12-19: late night read as dusk). Shadows use alpha 0.35.
+12. **CSS ownership.** `src/farm/style.css` (shell): the font face, tokens, base, the shared classes, screens. `src/farm/ui/hud/hud.css` and `src/farm/ui/panels/panels.css` (hud group): layout of their own components, using only the tokens and shared classes. Nothing from tet's stylesheet, colours or font is used.
+
+## Acceptance criteria
+
+Navigation and messages
+- FU-AC-1 [unit] `navReduce` follows rule 8.1 to 8.3: menu → coop → menu; menu/coop → play; play `back` opens pause; pause → controls → `back` returns to pause; summary replaces an open shop; `back` does not close summary or ended; unknown actions return the same object.
+- FU-AC-2 [unit] Overlays open only per rule 8.2 (inventory over shop is refused; confirmNew on play is refused); `pausesSolo` is `menu` for pause and controls on play and null otherwise.
+- FU-AC-3 [unit] `REJECT_MESSAGES` has exactly the 26 `RejectReason` keys, each non-empty, at most 60 characters, with no "!".
+
+Input and target
+- FU-AC-4 [unit] `DEFAULT_BINDINGS` equals the rule 6 table; no code is in two actions; `keyLabel` covers every bound code.
+- FU-AC-5 [unit] Router: a repeat down gives nothing; Ctrl/Meta/Alt downs and text-field events give nothing and are not prevented; a disabled router gives nothing; `code: 'KeyW'` with `key: 'z'` moves up.
+- FU-AC-6 [unit] Held keys: W, then D, then release W, then A gives `move` (0,-1), (1,-1), (1,0), (0,0) and nothing for repeated states; arrows and WASD combine; blur after that emits nothing more (already 0); blur while moving emits one (0,0).
+- FU-AC-7 [unit] `chooseTarget` returns the hovered tile in reach, else the faced tile; a hovered tile at distance 2 is ignored; a movement key clears hover.
+- FU-AC-8 [unit] `contextAction`: ripe crop → harvest; door/counter/bin target → sleep/shop/ship; facing soil next to the bin → ship; nothing near → none; asleep → interact sends `wake`.
+- FU-AC-9 [unit] Mouse: left click in reach → `useItem` at that tile; right → context; out of reach → no intent and the `outOfReach` message; two wheel events 50 ms apart cycle once; cycle wraps 7 → 0 and 0 → 7.
+
+Camera
+- FU-AC-10 [unit] `zoomFor` gives 3 (1440x900), 2 (800x700), 4 (1800x1125), 1 (300x200), 4 (3840x2160).
+- FU-AC-11 [unit] `computeCamera` matches every cell of the rule 4 table; offsets are integers and the view never shows outside the map on an axis where the map is larger.
+- FU-AC-12 [unit] `screenToTile` of each tile centre's screen point gives that tile at every table viewport; points outside the map give null.
+
+Solo session
+- FU-AC-13 [unit] Random frame gaps of 1..40 ms for 20 000 ms with random sends give `state.time = floor(total / 10) * 10` and a state `JSON.stringify`-equal to `replay(seed, session.log(), state.time)`; each event is returned once.
+- FU-AC-14 [unit] A 5000 ms gap advances 250 ms; a negative gap advances 0; no `advance` call covers more than 1000 ms.
+- FU-AC-15 [unit] At scale 100, ten 16 ms frames advance 16 000 ms; `setTimeScale` throws `RangeError` for 0, 1001, 1.5 and NaN.
+- FU-AC-16 [unit] At scale 1000 the frame holding `dayEnded` stops right after it, the session is paused (`summary`) and later frames do not advance until `setPaused('summary', false)`.
+- FU-AC-17 [unit] `menu` and `hidden` stop the clock; an intent sent while paused applies after resume; a new farm joins the player key with the starter kit; a save restores the record (`playerJoined.restored` true).
+
+Storage and saves
+- FU-AC-18 [unit] `loadPlayerKey` writes one 32-hex key and returns it again; an invalid stored key is replaced; `normalizeName` trims and rejects "", 17 characters and control characters; `loadName` falls back to "Farmer".
+- FU-AC-19 [unit] Autosave writes after `dayEnded`, on `setPaused('menu', true)`, on `saveNow`, once on `dispose`, and after 60 000 ms of unpaused frames, not while paused.
+- FU-AC-20 [unit] A throwing `setItem` gives `write` false and `saveFailed()` true with no exception; the next good write clears it; a null store runs with no exception.
+- FU-AC-21 [unit] `load` gives `none`, `unavailable` (throwing `getItem`), `corrupt` (bad JSON and a `fromSave` null), `newer` (version 2) and `ok` with its label, and never writes; `replace` copies the old raw text to `farm.save.backup` first and writes nothing if that copy fails; every written key starts with `farm.`.
+
+DEV handle
+- FU-AC-22 [playtest] In dev `window.__farm` has the rule 12 getters; assigning to it or changing a returned `state` changes nothing; `setTimeScale(100)` returns true in solo and the game clock runs about 100 times faster; bad values throw.
+- FU-AC-23 [playtest] After `npm run build`, `docs/` holds no `__farm` text and the built farm page has no `window.__farm` (with site ST-AC-10).
+
+Renderer
+- FU-AC-24 [unit] `REQUIRED_SPRITES` expands rule 5.3 to the art.md ids it names; `missingSprites` returns exactly the removed ids of a test list; `TILE_PX` is 16 in `render/sprites.ts` and in `ui/camera.ts`.
+- FU-AC-25 [unit] `LAYERS` order is rule 5.4; `compareSorted` orders by foot y, props before players on a tie, then x, then id; a player at y 5500 sorts after the house.
+- FU-AC-26 [unit] The plot code encoder reports a change for one changed plot or stage and none for an identical state, and does not mutate a deeply frozen state.
+- FU-AC-27 [unit] `nightLevel` is 0 at 1079, 0.5 at about 1320, 1 at 1559; reduced: 0 at 1199 and 2/3 at 1200.
+- FU-AC-28 [unit] Effects: 17 harvests keep 16 records; a record ends at 400 ms; only `harvested`, local `rejected` tile intents and the five tool events create records or `use` frames.
+- FU-AC-29 [playtest] `__farm.backend` is `webgl`; the play screenshot is not black; in dev (StrictMode) five menu ↔ play round trips leave at most one canvas and no console error.
+- FU-AC-30 [playtest] `renderCounts` is equal at 1 s and after 10 s of play that crosses a season change (time scale); the canvas bitmap equals `round(css * dpr)` and `camera.zoom` is an integer.
+
+HUD and panels
+- FU-AC-31 [unit] `hudSnapshot` reads gold, energy, hotbar, selected slot and hint from the selectors; low state at 20 and not at 21; `sameSnapshot` is true for equal values.
+- FU-AC-32 [unit] The gate publishes at most once per 100 ms and only on change; `hintFor` gives the right text for hoe on soil, can on a dry plot, a ripe crop, the door, the closed counter and 0 energy.
+- FU-AC-33 [unit] Inventory pick: pick then target emits one `moveItem`; same slot or Escape emits none.
+- FU-AC-34 [unit] `shopRows` in spring lists `dewbulbSeed` 20 and `sunpodSeed` 40 with disabled reasons for closed, gold and full; quantity clamps to 1..99; `shipRows` lists only produce and totals `binValue`.
+- FU-AC-35 [unit] `summarize(events, state, me)` builds the breakdown, total, passed-out lines, date label and the season note with the withered count.
+- FU-AC-36 [playtest] While walking for 3 s at scale 1, `hudCommits` grows by at most 30 and the clock text changes when the game minute does.
+
+Flows
+- FU-AC-37 [playtest] Menu: no save → no Continue; a save → Continue with the date; a corrupt `farm.save` → the notice, New farm asks to confirm, and after Replace farm `farm.save.backup` holds the old text.
+- FU-AC-38 [playtest] Full solo flow with keys only (`?seed=1`): New farm, till, plant and water one tile; `setTimeScale(1000)` to end the day; Start day; water again each morning at scale 1, until the crop is ripe on day 4; harvest with E; ship at the bin; the day ends; gold is above 150 on the summary and in the HUD; no console error. Screenshot saved.
+- FU-AC-39 [playtest] Reload mid-day after a `pagehide`: Continue restores date, gold and inventory.
+- FU-AC-40 [playtest] Every overlay focuses its first control, traps Tab, closes with Escape (summary and ended with their button only) and returns focus to `body`; Space during play never presses a button.
+- FU-AC-41 [playtest] At 1440x900 and 800x700 the canvas fills the play screen, the HUD elements of rule 9 are visible, the page does not scroll.
+- FU-AC-42 [playtest] Co-op entry with the farm server unreachable shows the error with Retry; Join stays disabled until 6 valid characters; the name field rejects 17 characters.
+
+## Task breakdown
+
+Each task also runs `npm run typecheck`. Tests are co-located.
+
+farm-render (sonnet)
+- [x] FR1 Pure helpers: required sprite list, `missingSprites`, layers, sort, plot encoder, night, effects | `sprites.ts`, `sort.ts`, `encode.ts`, `night.ts`, `effects.ts`, tests | covers: FU-AC-24..28 | check: `npx vitest run src/farm/render` | sonnet
+- [x] FR2 Boot, resize, destroy, placeholder textures, API surface | `index.ts`, `app.ts`, `placeholder.ts` | covers: FU-AC-29 (boot part) | check: `npx tsc --noEmit` | sonnet
+- [x] FR3 Terrain bake per season, water, plots, crops with diffing | `terrain.ts`, `field.ts` | covers: FU-AC-30 (counts) | check: `npx vitest run src/farm/render` | sonnet
+- [x] FR4 Sorted layer, players, labels, highlights, night, effects, debug counts | `actors.ts`, `overlay.ts` | covers: FU-AC-25, 28 | check: `npx vitest run src/farm/render` | sonnet
+- [x] FR5 Load the baked atlas of art.md, drop placeholders, `missingSprites` of the real atlas is empty | `atlas.ts` | covers: FU-AC-24 | check: `npx vitest run src/farm/render` | sonnet
+
+farm-ui-session (opus)
+- [x] FUS1 Storage, identity, name, save store | `storage.ts`, `storage.test.ts` | covers: FU-AC-18, 20, 21 | check: `npx vitest run src/farm/ui/storage.test.ts` | opus
+- [x] FUS2 Solo session: accumulator, chunks, clamp, scale, pause, events, join | `session/solo.ts`, `session/solo.test.ts` | covers: FU-AC-13..17 | check: `npx vitest run src/farm/ui/session` | opus
+- [x] FUS3 Autosave policy, `saveNow`, dispose, status | `session/solo.ts`, `session/autosave.test.ts` | covers: FU-AC-19, 20 | check: `npx vitest run src/farm/ui/session` | opus
+- [x] FUS4 Probe and DEV handle | `session/probe.ts`, `dev.ts`, `dev.test.ts` | covers: FU-AC-22 (shape, in Node with a fake window) | check: `npx vitest run src/farm/ui/dev.test.ts` | opus
+
+farm-ui-input (opus)
+- [x] FUI1 Bindings, labels, router with held-key to `move` | `input/bindings.ts`, `input/router.ts`, tests | covers: FU-AC-4..6 | check: `npx vitest run src/farm/ui/input` | opus
+- [x] FUI2 Camera maths | `camera.ts`, `camera.test.ts` | covers: FU-AC-10..12 | check: `npx vitest run src/farm/ui/camera.test.ts` | opus
+- [x] FUI3 Target, context action, mouse mapper | `target.ts`, `input/mouse.ts`, tests | covers: FU-AC-7..9 | check: `npx vitest run src/farm/ui/target.test.ts src/farm/ui/input` | opus
+- [x] FUI4 DOM key binder (blur, visibility, text fields, listeners removed on dispose) | `input/keys-dom.ts` | covers: FU-AC-5, 6 (DOM part) | check: `npx tsc --noEmit` | opus
+
+farm-ui-hud (opus)
+- [x] FUH1 Snapshot, gate, hint | `hud/snapshot.ts`, `hud/hint.ts`, tests | covers: FU-AC-31, 32 | check: `npx vitest run src/farm/ui/hud` | opus
+- [x] FUH2 HUD components: clock nodes, gold, energy, hotbar, hint, toast, save warning | `hud/Hud.tsx`, `hud/Hotbar.tsx` | covers: FU-AC-36 | check: `npx tsc --noEmit` | opus
+- [x] FUH3 Inventory panel and pick reducer | `panels/inventory-pick.ts`, `panels/InventoryPanel.tsx`, test | covers: FU-AC-33 | check: `npx vitest run src/farm/ui/panels` | opus
+- [x] FUH4 Shop and shipping panels with pure rows | `panels/rows.ts`, `panels/ShopPanel.tsx`, `panels/ShippingPanel.tsx`, test | covers: FU-AC-34 | check: `npx vitest run src/farm/ui/panels` | opus
+- [x] FUH5 Summary, pause, sleep, controls, room strip, waiting banner, ended | `panels/summarize.ts`, `panels/*.tsx`, test | covers: FU-AC-35 | check: `npx vitest run src/farm/ui/panels` | opus
+
+farm-ui-shell (opus)
+- [x] FUX1 Nav reducer, messages, dev seed | `nav.ts`, `messages.ts`, `dev-seed.ts`, tests | covers: FU-AC-1..3 | check: `npx vitest run src/farm/ui/nav.test.ts src/farm/ui/messages.test.ts` | opus
+- [x] FUX2 Page, entry, App skeleton, menu and confirmNew with load states | `farm/index.html`, `main.tsx`, `App.tsx`, `style.css`, `screens/MenuScreen.tsx` | covers: FU-AC-37 | check: `npm run build` | opus
+- [x] FUX3 FarmView, play screen, frame loop, pause wiring, pagehide save | `FarmView.tsx`, `screens/PlayScreen.tsx`, `screens/play-loop.ts` | covers: FU-AC-29, 30, 40, 41 | check: `npx tsc --noEmit` | opus
+- [x] FUX4 Co-op entry, room strip wiring, ended | `screens/CoopScreen.tsx` | covers: FU-AC-42 | check: `npx tsc --noEmit` | opus
+- [x] FUX5 Browser playtest script (farm-playtest agent) | `playtest/farm-solo.mjs` | covers: FU-AC-22, 23, 29, 30, 36..42 | check: `node playtest/farm-solo.mjs` | sonnet
+
+## Assumptions
+
+1. The play canvas fills the play screen and the HUD floats over it, so the camera uses the whole screen; the design phase may change placement only (rule 15).
+2. The camera follows hard with no smoothing or deadzone: at an integer zoom any smoothing makes sub-pixel shimmer, and the map is small.
+3. Inventory, shop, shipping and sleep prompt do not pause solo, as the brief says; only the pause menu, its Controls, the summary and a hidden tab do.
+4. A `dayEnded` pauses solo inside the session, so a high time scale never runs past a summary.
+5. A tile out of reach under the mouse is shown with `highlight.far` and never targeted.
+6. Names in the canvas use a PixiJS v8 dynamic `BitmapText`; tet's no-text rule does not apply here.
+7. `farm.save.backup` keeps only the latest replaced or unreadable save.
+8. One action per key press; holding `use` does not repeat, so a held key cannot drain energy by accident.
+9. Asleep players are drawn hidden (they are inside the house).
+
+## Out of scope
+
+Rebinding, gamepad, touch, audio, settings screen, multiple save slots, save export or import, zoom setting, chat, emotes, minimap, tooltips beyond the hint line, localisation, analytics.
+
+## Open questions and gaps
+
+None open. Resolved at sign-off (2026-12-19):
+
+1. `src/farm/protocol/session.ts` (`FarmSession`, `LocalAction`, `SessionStatus`) is owned by the protocol group (sync.md rule 12, task FP1).
+2. The status field is `savedAt` (sync.md rule 12). There is no save-failure field: in solo `saveFailed()` reports it; in co-op the shell passes `storeSave` to the session, so the shell knows when its own write failed.
+3. Only the host stores co-op snapshots (sync.md rule 12.6). A guest's own solo save is never touched.
+4. `status().reason` is already the player-facing text (`REASON_TEXT`, sync.md rule 14.4). The join-code check is `normalizeRoomCode` of the protocol (sync.md rule 4.2). The co-op name is sent as typed after `normalizeName`; the server cleans it again.
+5. Accepted: `KeyI` only opens the inventory and focus returns to `body`.
+6. Accepted: 4 growth stages (the engine).
+7. The playtest scripts belong to the farm-playtest agent (sonnet), not to the shell group (rule 13).
+8. Done: `eslint.config.js` (`local/boundaries`) keeps `react` under `src/farm/ui/`, `App.tsx` and `main.tsx`, and `pixi.js` under `src/farm/render/`.

@@ -1,0 +1,380 @@
+// The play screen (specs/farm/ui.md rules 7, 8, 11): canvas, HUD, co-op extras and overlays, wired to one
+// FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { MAX_PLAYERS } from '../../engine/index.ts'
+import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
+import type { FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
+import type { FarmRenderer } from '../../render/index.ts'
+import type { CameraView } from '../camera.ts'
+import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
+import { Banner, createClockWriter, Hud } from '../hud/index.ts'
+import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from '../hud/snapshot.ts'
+import { resolveCommand } from '../input/dispatch.ts'
+import { bindKeys } from '../input/keys-dom.ts'
+import { createHoverTracker, createWheelGate, mouseClick } from '../input/mouse.ts'
+import { createInputRouter, type InputCommand } from '../input/router.ts'
+import { REJECT_MESSAGES } from '../messages.ts'
+import type { NavAction, NavState } from '../nav.ts'
+import { boughtText } from '../panels/rows.ts'
+import { summarize, type DaySummary } from '../panels/summarize.ts'
+import { screenToTile } from '../camera.ts'
+import { dateLabel } from '../storage.ts'
+import type { InteractResult } from '../target.ts'
+import { PlayOverlays } from './PlayOverlays.tsx'
+import { startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
+import { isTypingTarget, useReducedMotion } from './dom.ts'
+
+/** How often the co-op room strip and banners re-read the session status, real ms. */
+const COOP_STATUS_MS = 250
+
+export interface PlayScreenProps {
+  session: FarmSession
+  nav: NavState
+  dispatch(action: NavAction): void
+  /** True when the last save write failed (solo `saveFailed()`, co-op host's own write). */
+  saveFailed(): boolean
+  /** Solo "Save and quit", co-op "Leave farm", and the ended notice's "Back to menu". */
+  onQuit(): void
+  /** The summary's "Start day N" was pressed (App resumes a solo session). */
+  onSummaryClosed(): void
+}
+
+interface CoopView {
+  status: SessionStatus
+  /** Local player asleep: players asleep and present, for the waiting banner. */
+  waiting: { asleep: number; total: number } | null
+}
+
+function coopView(session: FarmSession): CoopView {
+  const status = session.status()
+  const state = session.state()
+  const me = state.players[session.playerId]
+  let waiting: CoopView['waiting'] = null
+  if (me?.asleep === true) {
+    const players = Object.values(state.players)
+    waiting = { asleep: players.filter((p) => p.asleep).length, total: players.length }
+  }
+  return { status, waiting }
+}
+
+function sameCoopView(a: CoopView | null, b: CoopView): boolean {
+  return a !== null && JSON.stringify(a) === JSON.stringify(b)
+}
+
+export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSummaryClosed }: PlayScreenProps) {
+  const reducedMotion = useReducedMotion()
+  const [renderer, setRenderer] = useState<FarmRenderer | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [snapshot, setSnapshot] = useState<HudSnapshot | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+  const [summary, setSummary] = useState<DaySummary | null>(null)
+  const [shopResult, setShopResult] = useState<string | null>(null)
+  const [shipResult, setShipResult] = useState<string | null>(null)
+  const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
+  const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
+
+  const [clock] = useState(createClockWriter)
+  const [router] = useState(() => createInputRouter())
+  const [hover] = useState(createHoverTracker)
+  const [wheel] = useState(() => createWheelGate())
+  const headingRef = useRef<HTMLHeadingElement | null>(null)
+  const cameraRef = useRef<CameraView | null>(null)
+  const navRef = useRef(nav)
+  const toastTimer = useRef<number | null>(null)
+  const saveFailedRef = useRef(saveFailed)
+  const me = session.playerId
+
+  useEffect(() => {
+    navRef.current = nav
+    saveFailedRef.current = saveFailed
+  })
+
+  const showToast = useCallback((text: string) => {
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+    setToast(text)
+    toastTimer.current = window.setTimeout(() => {
+      toastTimer.current = null
+      setToast(null)
+    }, TOAST_MS)
+  }, [])
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+    },
+    [],
+  )
+
+  const send = useCallback((action: LocalAction) => session.send(action), [session])
+
+  const applyOutcome = useCallback(
+    (outcome: InteractResult | { kind: 'ui'; command: 'inventory' | 'pause' } | { kind: 'outOfReach' }) => {
+      switch (outcome.kind) {
+        case 'send':
+          session.send(outcome.action)
+          break
+        case 'open':
+          if (outcome.overlay === 'shop') setShopResult(null)
+          if (outcome.overlay === 'shipping') setShipResult(null)
+          dispatch({ type: 'open', overlay: outcome.overlay })
+          break
+        case 'ui':
+          dispatch(outcome.command === 'inventory' ? { type: 'open', overlay: 'inventory' } : { type: 'back' })
+          break
+        case 'outOfReach':
+          showToast(REJECT_MESSAGES.outOfReach)
+          break
+        default:
+          break
+      }
+    },
+    [session, dispatch, showToast],
+  )
+
+  const handleCommands = useCallback(
+    (commands: readonly InputCommand[]) => {
+      for (const command of commands) applyOutcome(resolveCommand(session.state(), me, command, hover.get()))
+    },
+    [session, me, hover, applyOutcome],
+  )
+  const commandsRef = useRef(handleCommands)
+  useEffect(() => {
+    commandsRef.current = handleCommands
+  })
+
+  // Focus the screen heading on entry (rule 8.5).
+  useEffect(() => {
+    headingRef.current?.focus()
+  }, [])
+
+  // Keys go through the pure router; the binder releases held keys on blur and when the tab is hidden.
+  useEffect(() => {
+    const binder = bindKeys({
+      target: window,
+      visibility: document,
+      router,
+      onCommands: (commands) => commandsRef.current(commands),
+      onMovementKey: () => hover.clear(),
+    })
+    return () => {
+      binder.dispose()
+      router.setEnabled(false)
+    }
+  }, [router, hover])
+
+  // The router is enabled only on the play screen with no overlay open (rule 7.4).
+  const ready = renderer !== null
+  useEffect(() => {
+    handleCommands(router.setEnabled(ready && nav.overlay === null))
+  }, [ready, nav.overlay, router, handleCommands])
+
+  // If graphics never started, the router stays off, but Escape must still open pause so Save and quit or Leave
+  // farm stay reachable (rule 8, play row).
+  const failed = error !== null && renderer === null
+  useEffect(() => {
+    if (!failed || nav.overlay !== null) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.code !== 'Escape' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      e.preventDefault()
+      dispatch({ type: 'back' })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [failed, nav.overlay, dispatch])
+
+  // When an overlay closes, focus goes to the body so Space and Enter never press a button (rule 8.5).
+  const hadOverlay = useRef(false)
+  useEffect(() => {
+    if (nav.overlay === null && hadOverlay.current) {
+      const active = document.activeElement
+      if (active instanceof HTMLElement) active.blur()
+    }
+    hadOverlay.current = nav.overlay !== null
+  }, [nav.overlay])
+
+  // Escape is "back" on every overlay; an overlay's own key also closes it (rule 8.3).
+  useEffect(() => {
+    const overlay = nav.overlay
+    if (overlay === null) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.code === 'Escape') {
+        e.preventDefault()
+        dispatch({ type: 'back' })
+        return
+      }
+      if (isTypingTarget(e.target)) return
+      const ownKey = (overlay === 'inventory' && e.code === 'KeyI') || ((overlay === 'shop' || overlay === 'shipping') && e.code === 'KeyE')
+      if (ownKey) {
+        e.preventDefault()
+        dispatch({ type: 'close' })
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [nav.overlay, dispatch])
+
+  // Events of each frame: toasts for the local player's refusals, panel result lines, the day summary.
+  const onEvents = useCallback(
+    (events: readonly GameEvent[], state: FarmState) => {
+      const overlay = navRef.current.overlay
+      for (const event of events) {
+        if (event.type === 'bought' && event.playerId === me) {
+          setShopResult(boughtText(event))
+        } else if (event.type === 'rejected' && event.playerId === me) {
+          const text = REJECT_MESSAGES[event.reason]
+          if (event.intent === 'buy' && overlay === 'shop') setShopResult(text)
+          else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
+          else showToast(text)
+        } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
+          setShipResult(null)
+        }
+      }
+      if (events.some((e) => e.type === 'dayEnded')) {
+        const built = summarize(events, state, me, dateLabel)
+        if (built !== null) {
+          setSummary(built)
+          dispatch({ type: 'open', overlay: 'summary' })
+        }
+      }
+    },
+    [me, dispatch, showToast],
+  )
+  const eventsRef = useRef(onEvents)
+  useEffect(() => {
+    eventsRef.current = onEvents
+  })
+
+  // The one animation-frame loop (rule 11.2).
+  useEffect(() => {
+    if (renderer === null) return
+    const gate = createSnapshotGate(HUD_SNAPSHOT_MS)
+    const loop = startPlayLoop({
+      session,
+      renderer,
+      hovered: () => hover.get(),
+      clock,
+      gate,
+      messages: REJECT_MESSAGES,
+      saveFailed: () => saveFailedRef.current(),
+      onSnapshot: setSnapshot,
+      onFrame: (info: LoopFrameInfo) => {
+        cameraRef.current = info.camera
+        const player = info.state.players[me]
+        router.setAsleep(player?.asleep === true)
+        if (info.events.length > 0) eventsRef.current(info.events, info.state)
+      },
+    })
+    return () => loop.stop()
+  }, [renderer, session, hover, clock, router, me])
+
+  // Co-op: the room strip, banners and the ended notice follow the session status.
+  useEffect(() => {
+    if (session.mode !== 'coop') return
+    let opened = false
+    const read = (): void => {
+      const next = coopView(session)
+      setCoop((prev) => (sameCoopView(prev, next) ? prev : next))
+      const phase = next.status.phase
+      if (!opened && (phase === 'ended' || phase === 'error')) {
+        opened = true
+        dispatch({ type: 'open', overlay: 'ended' })
+      }
+    }
+    read()
+    const id = window.setInterval(read, COOP_STATUS_MS)
+    return () => window.clearInterval(id)
+  }, [session, dispatch])
+
+  const onPointer = useCallback(
+    (event: FarmPointerEvent) => {
+      const camera = cameraRef.current
+      if (camera === null) return
+      switch (event.kind) {
+        case 'move':
+          hover.move(camera, event.xPx, event.yPx)
+          break
+        case 'leave':
+          hover.clear()
+          break
+        case 'down': {
+          if (!router.enabled) return
+          const tile = screenToTile(camera, event.xPx, event.yPx)
+          applyOutcome(mouseClick(session.state(), me, tile, event.button))
+          break
+        }
+        case 'wheel': {
+          if (!router.enabled) return
+          const dir = wheel.wheel(event.deltaY, performance.now())
+          if (dir !== null) handleCommands([{ kind: 'cycle', dir }])
+          break
+        }
+      }
+    },
+    [hover, router, wheel, session, me, applyOutcome, handleCommands],
+  )
+
+  const onSelectSlot = useCallback((slot: number) => send({ type: 'selectSlot', slot }), [send])
+
+  const status = coop?.status ?? null
+  const roomCode = status?.roomCode ?? null
+  const room = roomCode === null || status === null ? null : { code: roomCode, count: status.players.length, max: MAX_PLAYERS }
+
+  return (
+    <main className="tw-play" aria-label="Tillwick farm">
+      <h1 ref={headingRef} tabIndex={-1} className="tw-visually-hidden">
+        Tillwick farm
+      </h1>
+      <FarmView reducedMotion={reducedMotion} onReady={setRenderer} onError={setError} onPointer={onPointer}>
+        {failed ? null : (
+          <Hud
+            snapshot={snapshot}
+            clock={clock}
+            toast={toast}
+            onSelectSlot={onSelectSlot}
+            room={room}
+            overlayOpen={nav.overlay !== null}
+            banner={
+              status?.phase === 'reconnecting' ? (
+                <Banner kind="reconnecting" text={status.reason ?? undefined} />
+              ) : coop?.waiting != null ? (
+                <Banner kind="waiting" asleep={coop.waiting.asleep} total={coop.waiting.total} onWake={() => send({ type: 'wake' })} />
+              ) : null
+            }
+          />
+        )}
+        {error !== null && (
+          <div className="tw-play-message">
+            <div className="tw-card tw-play-error" role="alert">
+              <p className="tw-warn">{error}</p>
+              {failed ? (
+                <p className="tw-label">
+                  <kbd className="tw-kbd">Esc</kbd> Menu
+                </p>
+              ) : null}
+            </div>
+          </div>
+        )}
+        <PlayOverlays
+          session={session}
+          nav={nav}
+          dispatch={dispatch}
+          saveFailed={saveFailed}
+          summary={summary}
+          shopResult={shopResult}
+          shipResult={shipResult}
+          quantities={quantities}
+          players={status?.players ?? null}
+          endedReason={status?.reason ?? null}
+          onQuantity={(item, quantity) => setQuantities((q) => ({ ...q, [item]: quantity }))}
+          onShopAction={() => setShopResult(null)}
+          onQuit={onQuit}
+          onSummaryClosed={() => {
+            dispatch({ type: 'close' })
+            onSummaryClosed()
+          }}
+        />
+      </FarmView>
+    </main>
+  )
+}

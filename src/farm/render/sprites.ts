@@ -1,0 +1,70 @@
+// Sprite ids the renderer needs (specs/farm/ui.md rule 5.3, art.md rule 5) and the names of their frames.
+// Pure data: no Pixi. Frame names follow art.md rule 7: a one-frame sprite is `<id>`, a sprite with n > 1 frames
+// has `<id>.0` .. `<id>.<n-1>`.
+import type { CropId, Facing, ItemId, Season } from '../engine/index.ts'
+
+/** Art px per tile (art.md rule 1). ui/camera.ts keeps its own copy; FU-AC-24 checks they match. */
+export const TILE_PX = 16
+
+export const SEASON_LIST: readonly Season[] = ['spring', 'summer', 'autumn', 'winter']
+/** Table order of game.md rule 9; the plot encoder and the texture tables index crops with it. */
+export const CROP_LIST: readonly CropId[] = ['dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot']
+export const FACINGS: readonly Facing[] = ['down', 'up', 'left', 'right']
+export const SHORE_EDGES = ['n', 'e', 's', 'w'] as const
+export const SHORE_CORNERS = ['ne', 'nw', 'se', 'sw'] as const
+export const FENCE_RAILS = ['n', 'e', 's', 'w'] as const
+export const CROP_STAGE_COUNT = 4
+export const WATER_FRAMES = 3
+export const GROUND_VARIANTS = 2
+export const PLAYER_COUNT = 4
+export const WALK_FRAMES = 4
+export const USE_FRAMES = 3
+
+/** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds and produce. */
+export const ITEM_LIST: readonly ItemId[] = [
+  'hoe',
+  'wateringCan',
+  ...CROP_LIST.map((c) => `${c}Seed` as ItemId),
+  ...CROP_LIST,
+]
+
+function frames(id: string, count: number): string[] {
+  if (count === 1) return [id]
+  return Array.from({ length: count }, (_, i) => `${id}.${i}`)
+}
+
+function build(): string[] {
+  const out: string[] = []
+  for (const s of SEASON_LIST) out.push(...frames(`ground.${s}`, GROUND_VARIANTS))
+  out.push('path')
+  for (const s of SEASON_LIST) out.push(...frames(`water.${s}`, WATER_FRAMES))
+  for (const s of SEASON_LIST) for (const d of [...SHORE_EDGES, ...SHORE_CORNERS]) out.push(`shore.${s}.${d}`)
+  for (const s of SEASON_LIST) out.push(`tree.${s}`)
+  out.push('fence.post')
+  for (const d of FENCE_RAILS) out.push(`fence.rail.${d}`)
+  out.push('house', 'shop', 'bin', 'soil.tilled.dry', 'soil.tilled.wet')
+  for (const c of CROP_LIST) for (let n = 0; n < CROP_STAGE_COUNT; n++) out.push(`crop.${c}.${n}`)
+  out.push('crop.withered')
+  for (const i of ITEM_LIST) out.push(`item.${i}`)
+  for (let p = 0; p < PLAYER_COUNT; p++) {
+    for (const f of FACINGS) {
+      out.push(...frames(`player.${p}.${f}.idle`, 1))
+      out.push(...frames(`player.${p}.${f}.walk`, WALK_FRAMES))
+      out.push(...frames(`player.${p}.${f}.use`, USE_FRAMES))
+    }
+  }
+  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far')
+  return out
+}
+
+/**
+ * Every atlas frame name the renderer draws (ui.md rule 5.3 expanded). Multi-frame sprites list `<id>.<n>`.
+ * The `icon.*` sprites are DOM-only and are not required here.
+ */
+export const REQUIRED_SPRITES: readonly string[] = build()
+
+/** The required frame names that `frameNames` does not contain, in REQUIRED_SPRITES order. */
+export function missingSprites(frameNames: readonly string[]): string[] {
+  const have = new Set(frameNames)
+  return REQUIRED_SPRITES.filter((n) => !have.has(n))
+}

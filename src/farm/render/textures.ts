@@ -1,0 +1,98 @@
+// Typed lookup tables over the texture book, built once so frames never build name strings.
+import type { Texture } from 'pixi.js'
+import type { CropId, Facing, Season } from '../engine/index.ts'
+import type { TextureBook } from './atlas.ts'
+import type { ShoreDir } from './shore.ts'
+import {
+  CROP_LIST,
+  CROP_STAGE_COUNT,
+  FACINGS,
+  FENCE_RAILS,
+  GROUND_VARIANTS,
+  PLAYER_COUNT,
+  SEASON_LIST,
+  SHORE_CORNERS,
+  SHORE_EDGES,
+  USE_FRAMES,
+  WALK_FRAMES,
+  WATER_FRAMES,
+} from './sprites.ts'
+
+export interface PlayerFrames {
+  idle: Texture
+  walk: Texture[]
+  use: Texture[]
+}
+
+export interface Tables {
+  /** [season][variant] */ ground: Texture[][]
+  path: Texture
+  /** [season][frame] */ water: Texture[][]
+  shore: Record<Season, Record<ShoreDir, Texture>>
+  tree: Record<Season, Texture>
+  fencePost: Texture
+  fenceRail: Record<(typeof FENCE_RAILS)[number], Texture>
+  house: Texture
+  shop: Texture
+  bin: Texture
+  soilDry: Texture
+  soilWet: Texture
+  /** [cropIndex][stage] */ crop: Texture[][]
+  withered: Texture
+  item: (name: string) => Texture
+  /** [spawnIndex][facing] */ player: Record<Facing, PlayerFrames>[]
+  shadowSmall: Texture
+  shadowLarge: Texture
+  reach: Texture
+  far: Texture
+}
+
+export function buildTables(book: TextureBook): Tables {
+  const get = (name: string): Texture => {
+    const t = book[name]
+    if (!t) throw new Error(`missing sprite ${name}`)
+    return t
+  }
+  const each = <T>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i))
+  const bySeason = <T>(f: (s: Season) => T): Record<Season, T> =>
+    Object.fromEntries(SEASON_LIST.map((s) => [s, f(s)])) as Record<Season, T>
+  return {
+    ground: SEASON_LIST.map((s) => each(GROUND_VARIANTS, (v) => get(`ground.${s}.${v}`))),
+    path: get('path'),
+    water: SEASON_LIST.map((s) => each(WATER_FRAMES, (f) => get(`water.${s}.${f}`))),
+    shore: bySeason((s) =>
+      Object.fromEntries([...SHORE_EDGES, ...SHORE_CORNERS].map((d) => [d, get(`shore.${s}.${d}`)])),
+    ) as Record<Season, Record<ShoreDir, Texture>>,
+    tree: bySeason((s) => get(`tree.${s}`)),
+    fencePost: get('fence.post'),
+    fenceRail: Object.fromEntries(FENCE_RAILS.map((d) => [d, get(`fence.rail.${d}`)])) as Tables['fenceRail'],
+    house: get('house'),
+    shop: get('shop'),
+    bin: get('bin'),
+    soilDry: get('soil.tilled.dry'),
+    soilWet: get('soil.tilled.wet'),
+    crop: CROP_LIST.map((c: CropId) => each(CROP_STAGE_COUNT, (n) => get(`crop.${c}.${n}`))),
+    withered: get('crop.withered'),
+    item: get,
+    player: each(PLAYER_COUNT, (p) =>
+      Object.fromEntries(
+        FACINGS.map((f) => [
+          f,
+          {
+            idle: get(`player.${p}.${f}.idle`),
+            walk: each(WALK_FRAMES, (n) => get(`player.${p}.${f}.walk.${n}`)),
+            use: each(USE_FRAMES, (n) => get(`player.${p}.${f}.use.${n}`)),
+          },
+        ]),
+      ),
+    ) as Record<Facing, PlayerFrames>[],
+    shadowSmall: get('shadow.small'),
+    shadowLarge: get('shadow.large'),
+    reach: get('highlight.reach'),
+    far: get('highlight.far'),
+  }
+}
+
+export function seasonIndex(season: Season): number {
+  return SEASON_LIST.indexOf(season)
+}

@@ -1,0 +1,145 @@
+// Pure key router of specs/farm/ui.md rule 7.1 to 7.4. It turns key events into game commands and keeps the
+// held movement keys. No DOM and no clock: `keys-dom.ts` feeds it and applies `preventDefault`.
+import { actionOf, type FarmAction } from './bindings.ts'
+
+/** One key event as the router sees it. `code` is `KeyboardEvent.code`. */
+export interface KeyInput {
+  type: 'down' | 'up'
+  code: string
+  repeat: boolean
+  ctrlKey: boolean
+  metaKey: boolean
+  altKey: boolean
+  /** The event target is an input, textarea, select or contenteditable element. */
+  inTextField: boolean
+}
+
+/** `slot` is the hotbar index 0..7 (`Digit1` gives 0), the value `selectSlot` takes. */
+export type InputCommand =
+  | { kind: 'move'; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }
+  | { kind: 'use' }
+  | { kind: 'interact' }
+  | { kind: 'slot'; slot: number }
+  | { kind: 'cycle'; dir: -1 | 1 }
+  | { kind: 'inventory' }
+  | { kind: 'pause' }
+
+export interface KeyResult {
+  commands: InputCommand[]
+  /** The caller must call `event.preventDefault()`: the code is bound and the router handled it. */
+  preventDefault: boolean
+  /** A movement key went down (even while asleep): the caller clears the mouse hover (rule 7.5). */
+  movementDown: boolean
+}
+
+export interface InputRouter {
+  /** Feed one key event. */
+  key(input: KeyInput): KeyResult
+  /** Window blur or tab hidden: release every held code; one `move(0,0)` if the last move was non-zero. */
+  releaseAll(): InputCommand[]
+  /** Enable on the play screen with no overlay open. Disabling releases every held code like `releaseAll`. */
+  setEnabled(enabled: boolean): InputCommand[]
+  /**
+   * The local player fell asleep or woke. While asleep only `pause` and `interact` pass. Falling asleep forgets
+   * the held movement keys without emitting `move(0,0)`: the engine already cleared the move vector on `sleep`,
+   * and a `move` sent while asleep would only be rejected.
+   */
+  setAsleep(asleep: boolean): void
+  readonly enabled: boolean
+}
+
+const MOVE_ACTIONS: ReadonlySet<FarmAction> = new Set(['moveUp', 'moveDown', 'moveLeft', 'moveRight'])
+const SLOT_ACTIONS: readonly FarmAction[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8']
+const NONE: KeyResult = { commands: [], preventDefault: false, movementDown: false }
+
+function commandOf(action: FarmAction): InputCommand | null {
+  switch (action) {
+    case 'use':
+      return { kind: 'use' }
+    case 'interact':
+      return { kind: 'interact' }
+    case 'slotPrev':
+      return { kind: 'cycle', dir: -1 }
+    case 'slotNext':
+      return { kind: 'cycle', dir: 1 }
+    case 'inventory':
+      return { kind: 'inventory' }
+    case 'pause':
+      return { kind: 'pause' }
+    default: {
+      const slot = SLOT_ACTIONS.indexOf(action)
+      return slot >= 0 ? { kind: 'slot', slot } : null
+    }
+  }
+}
+
+/** A new router; starts disabled unless `options.enabled`. */
+export function createInputRouter(options: { enabled?: boolean } = {}): InputRouter {
+  let enabled = options.enabled ?? false
+  let asleep = false
+  // Held codes mapped to their movement action; only codes that went down through the router.
+  const held = new Map<string, FarmAction>()
+  let lastDx: -1 | 0 | 1 = 0
+  let lastDy: -1 | 0 | 1 = 0
+
+  function isHeld(action: FarmAction): number {
+    for (const a of held.values()) if (a === action) return 1
+    return 0
+  }
+
+  function moveIfChanged(): InputCommand[] {
+    const dx = (isHeld('moveRight') - isHeld('moveLeft')) as -1 | 0 | 1
+    const dy = (isHeld('moveDown') - isHeld('moveUp')) as -1 | 0 | 1
+    if (dx === lastDx && dy === lastDy) return []
+    lastDx = dx
+    lastDy = dy
+    return [{ kind: 'move', dx, dy }]
+  }
+
+  function releaseAll(): InputCommand[] {
+    held.clear()
+    return moveIfChanged()
+  }
+
+  function key(input: KeyInput): KeyResult {
+    const action = actionOf(input.code)
+    if (action === null) return NONE
+    if (input.type === 'up') {
+      // An up always releases a code the router saw go down, even in a text field or while disabled.
+      if (!held.has(input.code)) return NONE
+      held.delete(input.code)
+      return { commands: moveIfChanged(), preventDefault: !input.inTextField, movementDown: false }
+    }
+    if (input.repeat || input.ctrlKey || input.metaKey || input.altKey || input.inTextField || !enabled) return NONE
+    const isMove = MOVE_ACTIONS.has(action)
+    if (asleep && action !== 'pause' && action !== 'interact') {
+      return { commands: [], preventDefault: true, movementDown: isMove }
+    }
+    if (isMove) {
+      held.set(input.code, action)
+      return { commands: moveIfChanged(), preventDefault: true, movementDown: true }
+    }
+    const command = commandOf(action)
+    return { commands: command === null ? [] : [command], preventDefault: true, movementDown: false }
+  }
+
+  return {
+    key,
+    releaseAll,
+    setEnabled(next: boolean): InputCommand[] {
+      enabled = next
+      return next ? [] : releaseAll()
+    },
+    setAsleep(next: boolean): void {
+      if (next && !asleep) {
+        held.clear()
+        lastDx = 0
+        lastDy = 0
+      }
+      asleep = next
+    },
+    get enabled(): boolean {
+      return enabled
+    },
+  }
+}

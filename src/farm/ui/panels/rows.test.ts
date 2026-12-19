@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest'
+import { addPlayer, clockMsAt, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
+import { BIN_TILE, COUNTER_TILE } from '../../engine/index.ts'
+import { REJECT_MESSAGES } from '../messages.ts'
+import { boughtText, clampQuantity, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
+
+// Beside the props wherever the map puts them, so a map change does not break these tests.
+const COUNTER_SIDE = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
+const BIN_SIDE = { x: BIN_TILE.x, y: BIN_TILE.y + 1 }
+
+function shopFarm(hour = 10) {
+  const state = makeState({ clockMs: clockMsAt(hour, 0) })
+  addPlayer(state, 'p1', { tile: COUNTER_SIDE, facing: 'up' })
+  return state
+}
+
+describe('shopRows (FU-AC-34)', () => {
+  it('lists the spring stock with prices, enabled when open with gold and room', () => {
+    const rows = shopRows(shopFarm(), 'p1', { dewbulbSeed: 3 })
+    expect(rows).toEqual([
+      { item: 'dewbulbSeed', name: 'Dewbulb seeds', price: 20, quantity: 3, total: 60, disabledReason: null, disabledText: null },
+      { item: 'sunpodSeed', name: 'Sunpod seeds', price: 40, quantity: 1, total: 40, disabledReason: null, disabledText: null },
+    ])
+  })
+
+  it('gives the closed reason as text', () => {
+    const rows = shopRows(shopFarm(7), 'p1', {})
+    expect(rows.map((r) => r.disabledReason)).toEqual(['shopClosed', 'shopClosed'])
+    expect(rows[0]?.disabledText).toBe(REJECT_MESSAGES.shopClosed)
+  })
+
+  it('gives the gold reason', () => {
+    const state = shopFarm()
+    state.gold = 30
+    const rows = shopRows(state, 'p1', { dewbulbSeed: 2 })
+    expect(rows.map((r) => r.disabledReason)).toEqual(['notEnoughGold', 'notEnoughGold'])
+    expect(shopRows(state, 'p1', { dewbulbSeed: 1 })[0]?.disabledReason).toBeNull()
+  })
+
+  it('gives the full-bag reason', () => {
+    const state = shopFarm()
+    setSlot(state, 'p1', 2, { item: 'hoe', count: 1 })
+    fillInventory(state, 'p1', { item: 'hoe', count: 1 })
+    const rows = shopRows(state, 'p1', {})
+    expect(rows.map((r) => r.disabledText)).toEqual([REJECT_MESSAGES.inventoryFull, REJECT_MESSAGES.inventoryFull])
+  })
+
+  it('clamps the quantity to 1..99', () => {
+    const state = shopFarm()
+    state.gold = 999999
+    expect(shopRows(state, 'p1', { dewbulbSeed: 0, sunpodSeed: 150 }).map((r) => r.quantity)).toEqual([1, 99])
+    expect(shopRows(state, 'p1', { dewbulbSeed: Number.NaN, sunpodSeed: 2.7 }).map((r) => r.quantity)).toEqual([1, 2])
+    expect(clampQuantity(-5)).toBe(1)
+    expect(clampQuantity(7, 5)).toBe(5)
+  })
+
+  it('formats the hours and the bought line', () => {
+    expect(shopHoursText(shopFarm())).toBe('Open now, 09:00 to 18:00')
+    expect(shopHoursText(shopFarm(18))).toBe('Closed. Open 09:00 to 18:00')
+    expect(boughtText({ item: 'dewbulbSeed', count: 3, cost: 60 })).toBe('Bought 3 Dewbulb seeds for 60 gold.')
+  })
+})
+
+describe('shipRows (FU-AC-34)', () => {
+  it('lists only produce slots and totals the bin with binValue', () => {
+    const state = makeState()
+    addPlayer(state, 'p1', {
+      tile: BIN_SIDE,
+      facing: 'up',
+      inventory: slotsWith({
+        0: { item: 'hoe', count: 1 },
+        2: { item: 'dewbulbSeed', count: 9 },
+        5: { item: 'dewbulb', count: 3 },
+        9: { item: 'sunpod', count: 2 },
+      }),
+    })
+    state.bin = [{ item: 'dewbulb', count: 2 }, { item: 'flarecurl', count: 1 }]
+    const data = shipRows(state, 'p1')
+    expect(data.rows).toEqual([
+      { slot: 5, item: 'dewbulb', name: 'Dewbulb', count: 3, valueEach: 50, valueAll: 150, disabledReason: null, disabledText: null },
+      { slot: 9, item: 'sunpod', name: 'Sunpod', count: 2, valueEach: 30, valueAll: 60, disabledReason: null, disabledText: null },
+    ])
+    expect(data.bin).toEqual([
+      { item: 'dewbulb', name: 'Dewbulb', count: 2, valueEach: 50, value: 100 },
+      { item: 'flarecurl', name: 'Flarecurl', count: 1, valueEach: 120, value: 120 },
+    ])
+    expect(data.binTotal).toBe(220)
+  })
+
+  it('disables Ship away from the bin and is empty without produce', () => {
+    const state = makeState()
+    addPlayer(state, 'p1', { inventory: slotsWith({ 3: { item: 'dewbulb', count: 1 } }) })
+    expect(shipRows(state, 'p1').rows[0]?.disabledText).toBe(REJECT_MESSAGES.notAtBin)
+    const empty = makeState()
+    addPlayer(empty, 'p1')
+    expect(shipRows(empty, 'p1')).toEqual({ rows: [], bin: [], binTotal: 0 })
+  })
+})
+
+describe('sharedReason (rule 8, shipping row; rule 15.8)', () => {
+  it('gives the reason once when every row has the same one', () => {
+    const a = { disabledText: 'Stand next to the bin to ship.' }
+    expect(sharedReason([a, { ...a }])).toBe('Stand next to the bin to ship.')
+    expect(sharedReason([a])).toBe('Stand next to the bin to ship.')
+  })
+
+  it('gives null for no rows, an enabled row, or different reasons', () => {
+    expect(sharedReason([])).toBeNull()
+    expect(sharedReason([{ disabledText: 'x' }, { disabledText: null }])).toBeNull()
+    expect(sharedReason([{ disabledText: 'x' }, { disabledText: 'y' }])).toBeNull()
+  })
+})

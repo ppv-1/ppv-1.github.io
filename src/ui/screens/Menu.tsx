@@ -43,6 +43,9 @@ export function Menu({ bestText, hint, reducedMotion, onSprint, onVersus, onSett
           </button>
         </nav>
         <p className="muted controls-hint">{hint}</p>
+        <a className="muted all-games" href="../">
+          All games
+        </a>
       </div>
     </main>
   )

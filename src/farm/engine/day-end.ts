@@ -1,0 +1,154 @@
+// Sleep, wake and the day-end procedure (specs/farm/game.md rules 4, 13.3, 15.4). Owner: Group D, task FE10.
+// Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach, sortedKeys, sortedPlotIndices),
+// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (cropDef, growsIn, sellPrice). check<X>/apply<X> contract: see
+// the header of economy.ts.
+import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
+import { MAX_ENERGY, MAX_GOLD, PASS_OUT_ENERGY, TICK_MS } from './constants.ts'
+import { nextDate } from './clock.ts'
+import { cropDef, growsIn, sellPrice } from './crops.ts'
+import { DOOR_TILE, spawnCentre } from './map.ts'
+import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
+
+/** Rule 15.2 `sleep` row: `unknownPlayer`, `asleep`, `notAtBed` (DOOR_TILE not in reach). Reads only. */
+export function checkSleep(state: FarmState, intent: SleepIntent): RejectReason | null {
+  const actor = checkAwakeActor(state, intent.playerId)
+  if (actor !== null) return actor
+  const player = getPlayer(state, intent.playerId)
+  if (player === null) return 'unknownPlayer'
+  return playerInReach(player, DOOR_TILE.x, DOOR_TILE.y) ? null : 'notAtBed'
+}
+
+/** Rule 15.4: `asleep = true`, `moveX = moveY = 0`. Appends `slept { t: state.time, playerId }`. */
+export function applySleep(state: FarmState, intent: SleepIntent, events: GameEvent[]): void {
+  const player = getPlayer(state, intent.playerId)
+  if (player === null) return
+  player.asleep = true
+  player.moveX = 0
+  player.moveY = 0
+  events.push({ type: 'slept', t: state.time, playerId: intent.playerId })
+}
+
+/** Rule 15.2 `wake` row: `unknownPlayer`, `notAsleep`. Reads only. */
+export function checkWake(state: FarmState, intent: WakeIntent): RejectReason | null {
+  const player = getPlayer(state, intent.playerId)
+  if (player === null) return 'unknownPlayer'
+  return player.asleep ? null : 'notAsleep'
+}
+
+/** Rule 15.4: `asleep = false`. Appends `woke { t: state.time, playerId }`. */
+export function applyWake(state: FarmState, intent: WakeIntent, events: GameEvent[]): void {
+  const player = getPlayer(state, intent.playerId)
+  if (player === null) return
+  player.asleep = false
+  events.push({ type: 'woke', t: state.time, playerId: intent.playerId })
+}
+
+/** The plots in ascending tile index, paired with their index (rule 18.5). */
+function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
+  const out: { index: number; plot: Plot }[] = []
+  for (const index of sortedPlotIndices(state)) {
+    const plot = state.plots[String(index)]
+    if (plot !== undefined) out.push({ index, plot })
+  }
+  return out
+}
+
+/**
+ * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
+ * MAX_GOLD, bin emptied); 2 grow watered live crops by one day up to growthDays, ascending index; 3 clear every
+ * `watered`; 4 energy: present asleep MAX_ENERGY, present awake PASS_OUT_ENERGY (only possible when `forced`),
+ * absent MAX_ENERGY; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
+ * new season; 7 everyone `asleep = false`; 8 present players to `spawnCentre(spawnIndex)`, facing 'down', move 0;
+ * 9 append `dayEnded` (passedOut = present awake ids ascending when forced, else []), then `seasonChanged` if
+ * the season changed, then `withered { tiles }` (ascending) if any crop withered.
+ * Called by farm.runTick in the simulation phase BEFORE `state.time` advances, so every event gets
+ * `t = state.time + TICK_MS`. MUTATES `state`.
+ */
+export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): void {
+  const t = state.time + TICK_MS
+  const presentIds = sortedKeys(state.players)
+
+  // 1. Pay the bin.
+  const breakdown: ShipLine[] = state.bin.map((entry) => ({
+    item: entry.item as ShipLine['item'],
+    count: entry.count,
+    gold: entry.count * (sellPrice(entry.item) ?? 0),
+  }))
+  const earnings = breakdown.reduce((sum, line) => sum + line.gold, 0)
+  state.gold = Math.min(MAX_GOLD, state.gold + earnings)
+  state.bin = []
+
+  // 2. Grow watered live crops. 3. Clear watered flags.
+  const plots = plotsInOrder(state)
+  for (const { plot } of plots) {
+    const crop = plot.crop
+    if (crop !== null && !crop.withered && plot.watered && crop.days < cropDef(crop.kind).growthDays) crop.days += 1
+  }
+  for (const { plot } of plots) plot.watered = false
+
+  // 4. Restore energy. Passed out = present and awake, recorded before step 7 wakes everyone.
+  const passedOut: string[] = []
+  for (const id of presentIds) {
+    const player = getPlayer(state, id)
+    if (player === null) continue
+    if (player.asleep) {
+      player.energy = MAX_ENERGY
+    } else {
+      player.energy = PASS_OUT_ENERGY
+      if (forced) passedOut.push(id)
+    }
+  }
+  for (const id of sortedKeys(state.absent)) {
+    const record = state.absent[id]
+    if (record !== undefined) record.energy = MAX_ENERGY
+  }
+
+  // 5. Advance the date.
+  const oldSeason = state.season
+  const date = nextDate(state)
+  state.year = date.year
+  state.season = date.season
+  state.day = date.day
+  state.clockMs = 0
+  const seasonChanged = state.season !== oldSeason
+
+  // 6. Season change withers.
+  const witheredTiles: number[] = []
+  if (seasonChanged) {
+    for (const { index, plot } of plots) {
+      const crop = plot.crop
+      if (crop !== null && !crop.withered && !growsIn(crop.kind, state.season)) {
+        crop.withered = true
+        witheredTiles.push(index)
+      }
+    }
+  }
+
+  // 7. Wake everyone. 8. Spawn.
+  for (const id of presentIds) {
+    const player = getPlayer(state, id)
+    if (player === null) continue
+    player.asleep = false
+    const at = spawnCentre(player.spawnIndex)
+    player.x = at.x
+    player.y = at.y
+    player.facing = 'down'
+    player.moveX = 0
+    player.moveY = 0
+  }
+
+  // 9. Emit.
+  events.push({
+    type: 'dayEnded',
+    t,
+    earnings,
+    breakdown,
+    passedOut,
+    forced,
+    year: state.year,
+    season: state.season,
+    day: state.day,
+  })
+  if (seasonChanged) events.push({ type: 'seasonChanged', t, season: state.season, year: state.year })
+  if (witheredTiles.length > 0) events.push({ type: 'withered', t, tiles: witheredTiles })
+}

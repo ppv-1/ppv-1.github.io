@@ -1,0 +1,142 @@
+// Timing, pooling and event intake of tile effects and tool-use frames (ui.md rule 5.5). Pure: no Pixi, no clock;
+// `nowMs` always comes from the caller.
+import type { GameEvent, TileXY } from '../engine/index.ts'
+
+export const EFFECT_MS = 400
+export const MAX_EFFECTS = 16
+export const WALK_FRAME_MS = 120
+/** Wind-up, strike, settle (art.md manifest). */
+export const USE_FRAME_MS: readonly number[] = [90, 120, 150]
+const WALK_FRAMES = 4
+
+export type EffectKind = 'harvest' | 'reject'
+
+export interface EffectRecord {
+  active: boolean
+  kind: EffectKind
+  tx: number
+  ty: number
+  /** Item id for a harvest pop, '' for a reject. */ item: string
+  startMs: number
+}
+
+export interface Effects {
+  readonly records: EffectRecord[]
+  /** Real ms at which each player's current tool-use animation began. */
+  readonly useStarts: Map<string, number>
+}
+
+export function createEffects(): Effects {
+  return {
+    records: Array.from({ length: MAX_EFFECTS }, () => ({
+      active: false,
+      kind: 'harvest' as EffectKind,
+      tx: 0,
+      ty: 0,
+      item: '',
+      startMs: 0,
+    })),
+    useStarts: new Map(),
+  }
+}
+
+export function resetEffects(fx: Effects): void {
+  for (const r of fx.records) r.active = false
+  fx.useStarts.clear()
+}
+
+/** 0 at the start to 1 at the end; null when the record is not running at `nowMs`. */
+export function effectProgress(rec: EffectRecord, nowMs: number): number | null {
+  if (!rec.active) return null
+  const age = nowMs - rec.startMs
+  if (age < 0) return 0
+  if (age >= EFFECT_MS) return null
+  return age / EFFECT_MS
+}
+
+export function activeEffectCount(fx: Effects, nowMs: number): number {
+  let n = 0
+  for (const r of fx.records) if (effectProgress(r, nowMs) !== null) n++
+  return n
+}
+
+/** Takes a free or finished slot, else recycles the oldest running one. */
+function spawn(fx: Effects, nowMs: number): EffectRecord {
+  let pick = fx.records[0]
+  for (const r of fx.records) {
+    if (effectProgress(r, nowMs) === null) {
+      pick = r
+      break
+    }
+    if (r.startMs < pick.startMs) pick = r
+  }
+  pick.active = true
+  return pick
+}
+
+/** Frame of the use animation: 0..2 while running, -1 when over or never started. */
+export function useFrameAt(startMs: number | undefined, nowMs: number): number {
+  if (startMs === undefined) return -1
+  let age = nowMs - startMs
+  if (age < 0) return -1
+  for (let i = 0; i < USE_FRAME_MS.length; i++) {
+    if (age < USE_FRAME_MS[i]) return i
+    age -= USE_FRAME_MS[i]
+  }
+  return -1
+}
+
+export function useFrame(fx: Effects, playerId: string, nowMs: number): number {
+  return useFrameAt(fx.useStarts.get(playerId), nowMs)
+}
+
+/** Walk frame 0..3 (a 120 ms step). */
+export function walkFrame(nowMs: number): number {
+  return Math.floor(nowMs / WALK_FRAME_MS) % WALK_FRAMES
+}
+
+export interface IngestContext {
+  localPlayerId: string
+  /** The rejected event carries no tile (a gap in the engine types); the tile the player aimed at stands in. */
+  target: TileXY | null
+  nowMs: number
+}
+
+/**
+ * Reads the events since the last render. Only `harvested` and a local `rejected` useItem/harvest create effect
+ * records; tilled, watered, planted, cleared and harvested start the use animation of their player.
+ */
+export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: IngestContext): void {
+  for (const e of events) {
+    switch (e.type) {
+      case 'tilled':
+      case 'watered':
+      case 'planted':
+      case 'cleared':
+        fx.useStarts.set(e.playerId, ctx.nowMs)
+        break
+      case 'harvested': {
+        fx.useStarts.set(e.playerId, ctx.nowMs)
+        const r = spawn(fx, ctx.nowMs)
+        r.kind = 'harvest'
+        r.tx = e.tx
+        r.ty = e.ty
+        r.item = `item.${e.crop}`
+        r.startMs = ctx.nowMs
+        break
+      }
+      case 'rejected':
+        if (e.playerId === ctx.localPlayerId && (e.intent === 'useItem' || e.intent === 'harvest') && ctx.target) {
+          const r = spawn(fx, ctx.nowMs)
+          r.kind = 'reject'
+          r.tx = ctx.target.x
+          r.ty = ctx.target.y
+          r.item = ''
+          r.startMs = ctx.nowMs
+        }
+        break
+      default:
+        break
+    }
+  }
+}

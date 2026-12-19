@@ -22,7 +22,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
   const page = await context.newPage()
   watchErrors(page, 'settings', errors)
-  const url = `http://localhost:${vitePort}/`
+  const url = `http://localhost:${vitePort}/tet/`
   const ready = async () => {
     await waitUntil(() => page.evaluate(() => window.__tet !== undefined), { what: 'dev handle' })
   }

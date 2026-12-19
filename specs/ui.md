@@ -39,6 +39,7 @@ Define the screens, the play-screen layout, the PixiJS v8 playfield (slicing, sn
 3. Sessions (Sprint or Versus) live in React state above the screens (`App`), so a socket survives a visit to `settings`. Leaving to `menu` disposes the session.
 4. Each screen moves focus to its heading on entry. During play, focus is on `document.body` (any focused button is blurred) so Space never activates a button.
 5. The app is for keyboards; no touch controls. Page background `#0d1017`, text `#e6e9f0`, accent `#3ddcc7`, warning `#ff6b6b` (our own palette).
+6. The site holds a second game, so tet is served at `/tet/` and the menu ends with one link, "All games", after the controls hint: `href="../"`, the muted text style and the shared focus ring, no new colour, font or component. This link and the page path are the only changes the second game makes to tet ([farm/site.md](farm/site.md) rule 2, ST-AC-5).
 
 ### 2. Play-screen layout (our own)
 

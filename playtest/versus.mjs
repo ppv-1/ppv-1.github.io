@@ -40,7 +40,7 @@ try {
   relay = await startRelay(relayPort)
   vite = await startVite(vitePort, relayPort)
   browser = await launchEdge()
-  const url = `http://localhost:${vitePort}/`
+  const url = `http://localhost:${vitePort}/tet/`
   const open = async (label) => {
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
     const page = await context.newPage()

@@ -1,0 +1,138 @@
+// The one requestAnimationFrame loop of the play screen (specs/farm/ui.md rule 11.2). No React: the screen
+// starts it with a session and a renderer and stops it on unmount. Each frame advances the session, picks the
+// target, follows the local player with the camera, renders, writes the clock nodes, offers a HUD snapshot to
+// the gate and hands the frame's events back to the screen.
+import { clockOf } from '../../engine/index.ts'
+import type { FarmState, GameEvent, RejectReason, Season, TileXY } from '../../engine/index.ts'
+import type { FarmSession } from '../../protocol/session.ts'
+import type { FarmRenderer, RenderFrame } from '../../render/index.ts'
+import { artPos, computeCamera, type CameraView } from '../camera.ts'
+import type { ClockWriter } from '../hud/clock-writer.ts'
+import { hudSnapshot, type HudSnapshot, type SnapshotGate } from '../hud/snapshot.ts'
+import { probe } from '../session/probe.ts'
+import { dateLabel } from '../storage.ts'
+import { chooseTarget, contextAction } from '../target.ts'
+
+const SHORT_SEASON: Readonly<Record<Season, string>> = { spring: 'Spr', summer: 'Sum', autumn: 'Aut', winter: 'Win' }
+
+/** "Spr 3, Y1": the date of the narrow top strip (rule 15.7). */
+export function shortDateLabel(season: Season, day: number, year: number): string {
+  return `${SHORT_SEASON[season]} ${day}, Y${year}`
+}
+
+/** "06:00" from the engine clock. */
+export function clockText(state: FarmState): string {
+  const { hour, minute } = clockOf(state)
+  return `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
+}
+
+/** What the screen learns after each frame. `events` is the session's array for this frame; do not keep it. */
+export interface LoopFrameInfo {
+  state: FarmState
+  events: readonly GameEvent[]
+  target: TileXY | null
+  camera: CameraView
+  nowMs: number
+}
+
+export interface PlayLoopOptions {
+  session: FarmSession
+  renderer: Pick<FarmRenderer, 'render' | 'widthPx' | 'heightPx' | 'backend' | 'debugCounts'>
+  /** The hovered tile under the mouse, or null. */
+  hovered(): TileXY | null
+  clock: ClockWriter
+  gate: SnapshotGate
+  messages: Readonly<Record<RejectReason, string>>
+  /** True when the last save write failed (solo `saveFailed()`, or the co-op host's own write). */
+  saveFailed(): boolean
+  /** A snapshot the gate let through; the screen puts it in React state. */
+  onSnapshot(snapshot: HudSnapshot): void
+  /** After each rendered frame. */
+  onFrame(info: LoopFrameInfo): void
+  /** Test seams; default to the window's animation frame and `performance.now`. */
+  requestFrame?(callback: (time: number) => void): number
+  cancelFrame?(handle: number): void
+  now?(): number
+}
+
+export interface PlayLoop {
+  /** Stops the loop; nothing is called afterwards. Idempotent. */
+  stop(): void
+}
+
+export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
+  const { session, renderer, clock, gate, messages } = options
+  const requestFrame = options.requestFrame ?? ((cb: (time: number) => void) => window.requestAnimationFrame(cb))
+  const cancelFrame = options.cancelFrame ?? ((h: number) => window.cancelAnimationFrame(h))
+  const now = options.now ?? (() => performance.now())
+  const me = session.playerId
+  let stopped = false
+  let handle = 0
+  let lastTime = -1
+
+  // One RenderFrame object for the whole loop (rule 11.2); its fields are replaced each frame.
+  const frame: RenderFrame = {
+    state: session.state(),
+    camera: computeCamera(renderer.widthPx, renderer.heightPx, null),
+    localPlayerId: me,
+    target: null,
+    hovered: null,
+    nowMs: 0,
+    events: [],
+  }
+
+  function step(): void {
+    if (stopped) return
+    const nowMs = now()
+    const events = session.frame(nowMs)
+    const state = session.state()
+    const hovered = options.hovered()
+    const target = chooseTarget(state, me, hovered)
+    // Before the first tick the join is pending, so the local player may be missing: the camera then
+    // shows the map centre and the HUD draws empty values.
+    const player = state.players[me]
+    const focus = player === undefined ? null : { x: artPos(player.x), y: artPos(player.y) }
+    const camera = computeCamera(renderer.widthPx, renderer.heightPx, focus)
+
+    frame.state = state
+    frame.camera = camera
+    frame.target = target
+    frame.hovered = hovered
+    frame.nowMs = nowMs
+    frame.events = events
+    renderer.render(frame)
+
+    if (state.time !== lastTime) {
+      lastTime = state.time
+      clock.write(clockText(state), dateLabel(state.season, state.day, state.year), shortDateLabel(state.season, state.day, state.year))
+    }
+
+    const snapshot = hudSnapshot(state, me, target, contextAction(state, me, target), messages, options.saveFailed())
+    const published = gate.offer(snapshot, nowMs)
+    if (published !== null) options.onSnapshot(published)
+
+    probe.renderer = renderer
+    probe.camera = camera
+    probe.target = target
+
+    options.onFrame({ state, events, target, camera, nowMs })
+  }
+
+  function tick(): void {
+    if (stopped) return
+    step()
+    if (!stopped) handle = requestFrame(tick)
+  }
+
+  handle = requestFrame(tick)
+  return {
+    stop(): void {
+      if (stopped) return
+      stopped = true
+      cancelFrame(handle)
+      probe.renderer = null
+      probe.camera = null
+      probe.target = null
+    },
+  }
+}

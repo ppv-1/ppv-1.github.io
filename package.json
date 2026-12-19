@@ -7,11 +7,15 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p server",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p server && tsc --noEmit -p farm-server && tsc --noEmit -p tools",
     "test": "vitest run",
     "lint": "eslint .",
     "server:dev": "node --watch server/src/index.ts",
-    "server": "node server/src/index.ts"
+    "server": "node server/src/index.ts",
+    "farm:server:dev": "node --watch farm-server/src/index.ts",
+    "farm:server": "node farm-server/src/index.ts",
+    "host": "node farm-server/src/host.ts",
+    "farm:art": "node tools/farm-art/bake.ts"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -29,6 +33,10 @@
     "vitest": "^5.1.2"
   },
   "dependencies": {
+    "@colyseus/core": "0.18.30",
+    "@colyseus/schema": "5.0.53",
+    "@colyseus/sdk": "0.18.10",
+    "@colyseus/ws-transport": "0.18.5",
     "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

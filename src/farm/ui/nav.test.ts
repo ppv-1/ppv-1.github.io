@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import { NAV_START, navReduce, pausesSolo } from './nav.ts'
+import type { NavAction, NavState, OverlayId } from './nav.ts'
+
+function run(state: NavState, ...actions: NavAction[]): NavState {
+  return actions.reduce(navReduce, state)
+}
+const play: NavState = { screen: 'play', overlay: null, returnTo: null }
+const withOverlay = (overlay: OverlayId): NavState => ({ screen: 'play', overlay, returnTo: null })
+
+describe('navReduce (FU-AC-1)', () => {
+  it('starts on the menu', () => {
+    expect(NAV_START).toEqual({ screen: 'menu', overlay: null, returnTo: null })
+  })
+
+  it('goes menu to coop and back to menu', () => {
+    const coop = navReduce(NAV_START, { type: 'openCoop' })
+    expect(coop).toEqual({ screen: 'coop', overlay: null, returnTo: null })
+    expect(navReduce(coop, { type: 'back' })).toEqual(NAV_START)
+    expect(navReduce(coop, { type: 'toMenu' })).toEqual(NAV_START)
+  })
+
+  it('goes to play from menu and from coop', () => {
+    expect(navReduce(NAV_START, { type: 'play' })).toEqual(play)
+    expect(run(NAV_START, { type: 'openCoop' }, { type: 'play' })).toEqual(play)
+  })
+
+  it('opens pause on back during play, and toMenu leaves play', () => {
+    expect(navReduce(play, { type: 'back' })).toEqual(withOverlay('pause'))
+    expect(navReduce(withOverlay('pause'), { type: 'toMenu' })).toEqual(NAV_START)
+  })
+
+  it('returns from controls to pause', () => {
+    const controls = navReduce(withOverlay('pause'), { type: 'open', overlay: 'controls' })
+    expect(controls).toEqual({ screen: 'play', overlay: 'controls', returnTo: 'pause' })
+    expect(navReduce(controls, { type: 'back' })).toEqual(withOverlay('pause'))
+  })
+
+  it('opens controls on the menu and back closes it', () => {
+    const controls = navReduce(NAV_START, { type: 'open', overlay: 'controls' })
+    expect(controls).toEqual({ screen: 'menu', overlay: 'controls', returnTo: null })
+    expect(navReduce(controls, { type: 'back' })).toEqual(NAV_START)
+  })
+
+  it('lets summary and ended replace an open overlay', () => {
+    expect(navReduce(withOverlay('shop'), { type: 'open', overlay: 'summary' })).toEqual(withOverlay('summary'))
+    const ended = navReduce({ screen: 'play', overlay: 'controls', returnTo: 'pause' }, { type: 'open', overlay: 'ended' })
+    expect(ended).toEqual(withOverlay('ended'))
+  })
+
+  it('does not close summary or ended on back, but close does', () => {
+    for (const overlay of ['summary', 'ended'] as const) {
+      const s = withOverlay(overlay)
+      expect(navReduce(s, { type: 'back' })).toBe(s)
+      expect(navReduce(s, { type: 'close' })).toEqual(play)
+    }
+  })
+
+  it('closes plain overlays on back and on close', () => {
+    for (const overlay of ['inventory', 'shop', 'shipping', 'pause', 'sleep'] as const) {
+      expect(navReduce(withOverlay(overlay), { type: 'back' })).toEqual(play)
+      expect(navReduce(withOverlay(overlay), { type: 'close' })).toEqual(play)
+    }
+  })
+
+  it('returns the same object for transitions the rules do not allow', () => {
+    expect(navReduce(NAV_START, { type: 'back' })).toBe(NAV_START)
+    expect(navReduce(NAV_START, { type: 'close' })).toBe(NAV_START)
+    expect(navReduce(NAV_START, { type: 'toMenu' })).toBe(NAV_START)
+    expect(navReduce(play, { type: 'openCoop' })).toBe(play)
+    expect(navReduce(play, { type: 'play' })).toBe(play)
+    const unknown = { type: 'fly' } as unknown as NavAction
+    expect(navReduce(play, unknown)).toBe(play)
+  })
+})
+
+describe('overlay rules and pausesSolo (FU-AC-2)', () => {
+  it('refuses inventory over shop and confirmNew on play', () => {
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'open', overlay: 'inventory' })).toBe(shop)
+    expect(navReduce(play, { type: 'open', overlay: 'confirmNew' })).toBe(play)
+  })
+
+  it('opens the five plain overlays only over an empty play screen', () => {
+    for (const overlay of ['inventory', 'shop', 'shipping', 'pause', 'sleep'] as const) {
+      expect(navReduce(play, { type: 'open', overlay })).toEqual(withOverlay(overlay))
+    }
+  })
+
+  it('refuses controls on play without pause, and play overlays on the menu and coop', () => {
+    expect(navReduce(play, { type: 'open', overlay: 'controls' })).toBe(play)
+    expect(navReduce(NAV_START, { type: 'open', overlay: 'inventory' })).toBe(NAV_START)
+    expect(navReduce(NAV_START, { type: 'open', overlay: 'summary' })).toBe(NAV_START)
+    const coop = navReduce(NAV_START, { type: 'openCoop' })
+    expect(navReduce(coop, { type: 'open', overlay: 'controls' })).toBe(coop)
+    const menuControls = navReduce(NAV_START, { type: 'open', overlay: 'controls' })
+    expect(navReduce(menuControls, { type: 'open', overlay: 'confirmNew' })).toBe(menuControls)
+  })
+
+  it('pauses solo for pause and controls on play only', () => {
+    expect(pausesSolo(withOverlay('pause'))).toBe('menu')
+    expect(pausesSolo({ screen: 'play', overlay: 'controls', returnTo: 'pause' })).toBe('menu')
+    expect(pausesSolo(play)).toBeNull()
+    for (const overlay of ['inventory', 'shop', 'shipping', 'summary', 'sleep', 'ended'] as const) {
+      expect(pausesSolo(withOverlay(overlay))).toBeNull()
+    }
+    expect(pausesSolo({ screen: 'menu', overlay: 'controls', returnTo: null })).toBeNull()
+    expect(pausesSolo(NAV_START)).toBeNull()
+  })
+})

@@ -1,0 +1,142 @@
+// The play HUD (specs/farm/ui.md rules 9, 15.6, 15.7): one status strip along the top (clock, date, gold, energy,
+// co-op room, the "Not saved" chip), and at the bottom the banner, the action line or toast, and the hotbar strip. The clock and dates are written by the frame loop through `clock`.
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { countHudCommit } from '../session/probe.ts'
+import { ItemIcon } from '../panels/ItemIcon.tsx'
+import type { ClockWriter } from './clock-writer.ts'
+import { Hotbar } from './Hotbar.tsx'
+import { RoomCode } from './RoomCard.tsx'
+import type { HudSnapshot } from './snapshot.ts'
+import './hud.css'
+
+/** Co-op room code and player count shown in the status strip (rules 15.6, 15.7). */
+export interface HudRoomBadge {
+  code: string
+  /** Present players. */ count: number
+  /** Player cap, 4. */ max: number
+}
+
+export interface HudProps {
+  /** The last published snapshot (rule 9); null draws the frame with empty values. */
+  snapshot: HudSnapshot | null
+  /** The writer the frame loop calls; `Hud` attaches its clock, date and short-date nodes to it. */
+  clock: ClockWriter
+  /** The current toast (rule 10), or null. It replaces the action line while set; the caller clears it after TOAST_MS. */
+  toast: string | null
+  /** A hotbar slot was clicked (the caller sends `selectSlot`). */
+  onSelectSlot(slot: number): void
+  /** Co-op only: room code and player count for the strip. Null or absent in solo. */
+  room?: HudRoomBadge | null
+  /** A banner (`Banner`), placed directly above the action line, which it hides so its action is named once (rule 8.6). */
+  banner?: ReactNode
+  /** An overlay is open: the action line is hidden, so a sheet's reason is not repeated under it (rule 8, shop row). */
+  overlayOpen?: boolean
+}
+
+/** Energy bar cells (rule 15.6). */
+const ENERGY_CELLS = 10
+
+const EMPTY_SLOTS = Array.from({ length: 8 }, (_, slot) => ({
+  slot,
+  key: String(slot + 1),
+  item: null,
+  name: '',
+  count: 0,
+  countText: '',
+  selected: false,
+}))
+
+/** Splits "Space: Till" into its key cap and text; a hint without a key gives a null key. */
+function splitHint(hint: string): { key: string | null; text: string } {
+  const match = /^(Space|E): (.+)$/.exec(hint)
+  return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
+}
+
+export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, overlayOpen = false }: HudProps) {
+  const clockRef = useRef<HTMLSpanElement>(null)
+  const dateRef = useRef<HTMLSpanElement>(null)
+  const shortRef = useRef<HTMLSpanElement>(null)
+
+  // The strip renders only once the first snapshot exists, never placeholder zeros (rule 9), so the clock nodes
+  // are attached again when it appears.
+  const ready = snapshot !== null
+  useLayoutEffect(() => {
+    clock.attach({ clock: clockRef.current, date: dateRef.current, shortDate: shortRef.current })
+    return () => clock.attach(null)
+  }, [clock, ready])
+
+  useEffect(() => {
+    countHudCommit()
+  })
+
+  const gold = snapshot?.gold ?? 0
+  const energy = snapshot?.energy ?? 0
+  const maxEnergy = snapshot?.maxEnergy ?? 100
+  const filled = maxEnergy <= 0 ? 0 : Math.ceil((energy / maxEnergy) * ENERGY_CELLS)
+  const hint = splitHint(snapshot?.hint ?? '')
+  const lineText = toast ?? hint.text
+
+  return (
+    <div className="hud">
+      {snapshot === null ? null : (
+      <div className="tw-card hud-status" role="group" aria-label="Farm status">
+        <span className="hud-time">
+          <span ref={clockRef} className="hud-clock tw-num" />
+          <span ref={dateRef} className="hud-date" />
+          <span ref={shortRef} className="hud-short-date" />
+        </span>
+        <span className="hud-part hud-gold">
+          <ItemIcon frame="icon.gold" size={16} />
+          <span className="tw-visually-hidden">Gold</span>
+          <span className="hud-num tw-num">{gold}</span>
+        </span>
+        <span className="hud-part hud-energy">
+          <ItemIcon frame="icon.energy" size={16} />
+          <span className="tw-visually-hidden">Energy</span>
+          <span className="hud-num tw-num">{snapshot?.energyText ?? `0/${maxEnergy}`}</span>
+          <span className="hud-meter" aria-hidden="true">
+            {Array.from({ length: ENERGY_CELLS }, (_, i) => (
+              <span key={i} className={i < filled ? 'hud-cell hud-cell-on' : 'hud-cell'} />
+            ))}
+          </span>
+          {snapshot?.lowEnergy === true ? <span className="tw-warn hud-tired">Tired</span> : null}
+        </span>
+        {room === undefined || room === null ? null : (
+          <span className="hud-part hud-room">
+            <span className="tw-label hud-room-label">Room</span>
+            <RoomCode code={room.code} className="hud-room-wide" inPlay />
+            <span className="hud-num tw-num hud-room-narrow">{room.code}</span>
+            <span className="hud-num tw-num" aria-label={`${room.count} of ${room.max} players`}>
+              {room.count}/{room.max}
+            </span>
+          </span>
+        )}
+        {snapshot?.saveFailed === true ? (
+          <span className="tw-warn hud-chip" role="status" title="Storage is full or blocked">
+            Not saved
+          </span>
+        ) : null}
+      </div>
+      )}
+      <div className="hud-bottom">
+        {banner ?? null}
+        <div
+          className={
+            banner != null ? 'tw-card hud-action hud-action-gone' : lineText === '' || overlayOpen ? 'tw-card hud-action hud-action-empty' : 'tw-card hud-action'
+          }
+          aria-live="polite"
+        >
+          {toast !== null ? (
+            <span className="tw-warn hud-action-text">{toast}</span>
+          ) : (
+            <>
+              {hint.key === null ? null : <kbd className="tw-kbd">{hint.key}</kbd>}
+              <span className="hud-action-text">{hint.text}</span>
+            </>
+          )}
+        </div>
+        <Hotbar slots={snapshot?.hotbar ?? EMPTY_SLOTS} onSelectSlot={onSelectSlot} />
+      </div>
+    </div>
+  )
+}

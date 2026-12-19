@@ -1,0 +1,550 @@
+/* Tillwick shell: font face, tokens, base, shared classes and screens (specs/farm/ui.md rule 15).
+   The HUD and panel layouts live in their own files and use only what is defined here. */
+
+@font-face {
+  font-family: 'Bitter';
+  src: url('./ui/fonts/bitter-variable.ttf') format('truetype');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --tw-ink: #2b2118;
+  --tw-paper: #f1e4c4;
+  --tw-straw: #d9b26a;
+  --tw-bark: #4a3423;
+  --tw-bark-mid: #6e4c30;
+  --tw-field: #2f5233;
+  --tw-accent: #d97a2e;
+  --tw-warn: #a8344a;
+  --tw-sun: #e8b83a;
+  --tw-scrim: rgba(43, 33, 24, 0.4);
+  --tw-border: 2px solid var(--tw-ink);
+  --tw-shadow: 3px 3px 0 var(--tw-ink);
+
+  --tw-font: 'Bitter', Georgia, 'Times New Roman', serif;
+
+  /* Type and spacing steps at 900 px of width and more; the block below swaps them under 900. */
+  --tw-size-clock: 28px;
+  --tw-size-num: 20px;
+  --tw-size-label: 14px;
+  --tw-size-body: 16px;
+  --tw-size-sheet-title: 28px;
+  --tw-size-menu-title: 56px;
+  --tw-pad-card: 12px;
+  --tw-pad-sheet: 24px;
+  --tw-inset: 16px;
+
+  color-scheme: light;
+}
+
+@media (max-width: 899.98px) {
+  :root {
+    --tw-size-clock: 20px;
+    --tw-size-num: 16px;
+    --tw-size-label: 13px;
+    --tw-size-body: 15px;
+    --tw-size-sheet-title: 22px;
+    --tw-size-menu-title: 40px;
+    --tw-pad-card: 8px;
+    --tw-pad-sheet: 16px;
+    --tw-inset: 8px;
+  }
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+  background: var(--tw-field);
+  color: var(--tw-ink);
+  font-family: var(--tw-font);
+  font-size: var(--tw-size-body);
+  font-weight: 400;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--tw-straw);
+  color: var(--tw-ink);
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: 0;
+}
+
+button {
+  cursor: pointer;
+}
+
+input {
+  caret-color: var(--tw-ink);
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 2px;
+}
+
+img {
+  display: block;
+}
+
+/* Rule 15.5: a sun ring inside an ink ring, the same on every control. Never the selected state. */
+:focus-visible {
+  outline: 2px solid var(--tw-sun);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--tw-ink);
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* Headings receive focus on screen entry (rule 8.5); they show no ring for that programmatic focus. */
+[tabindex='-1']:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+/* ---------- Shared classes (rule 15.4) ---------- */
+
+.tw-card {
+  background: var(--tw-paper);
+  border: var(--tw-border);
+  box-shadow: var(--tw-shadow);
+  padding: var(--tw-pad-card);
+  border-radius: 0;
+}
+
+.tw-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: var(--tw-scrim);
+}
+
+.tw-sheet {
+  width: min(560px, 100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: var(--tw-pad-sheet);
+  background: var(--tw-paper);
+  border: var(--tw-border);
+  box-shadow: 4px 4px 0 var(--tw-ink);
+  border-radius: 0;
+  scrollbar-color: var(--tw-bark-mid) var(--tw-paper);
+}
+
+.tw-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  margin-bottom: 16px;
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.tw-sheet-head h2,
+.tw-sheet-title {
+  font-size: var(--tw-size-sheet-title);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.tw-btn,
+.tw-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 16px;
+  background: var(--tw-paper);
+  color: var(--tw-ink);
+  border: var(--tw-border);
+  border-radius: 0;
+  box-shadow: 2px 2px 0 var(--tw-ink);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  transition: transform 60ms ease-out, box-shadow 60ms ease-out;
+}
+
+.tw-btn-primary {
+  background: var(--tw-accent);
+}
+
+/* Hover lifts the button by 1 px onto a deeper shadow; the same for every button, no new colour. */
+.tw-btn:hover,
+.tw-btn-primary:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--tw-ink);
+}
+
+.tw-btn:active,
+.tw-btn-primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+
+.tw-btn:focus-visible,
+.tw-btn-primary:focus-visible {
+  box-shadow: 0 0 0 6px var(--tw-ink);
+}
+
+.tw-btn[disabled],
+.tw-btn[aria-disabled='true'],
+.tw-btn-primary[disabled],
+.tw-btn-primary[aria-disabled='true'] {
+  background: var(--tw-paper);
+  color: var(--tw-bark);
+  border: 2px dashed var(--tw-bark-mid);
+  box-shadow: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+.tw-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  background: var(--tw-ink);
+  color: var(--tw-paper);
+  font-size: var(--tw-size-label);
+  font-weight: 700;
+  line-height: 1;
+  font-family: var(--tw-font);
+}
+
+.tw-rule {
+  display: block;
+  height: 0;
+  margin: 8px 0;
+  border: 0;
+  border-top: 2px solid var(--tw-ink);
+}
+
+.tw-label {
+  color: var(--tw-bark);
+  font-size: var(--tw-size-label);
+  font-weight: 600;
+}
+
+.tw-num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.tw-warn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--tw-warn);
+  font-weight: 600;
+}
+
+.tw-warn::before {
+  content: '!';
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.15em;
+  height: 1.15em;
+  background: var(--tw-warn);
+  color: var(--tw-paper);
+  font-size: 0.85em;
+  font-weight: 800;
+  line-height: 1;
+  transform: translateY(0.1em);
+}
+
+.tw-selected {
+  position: relative;
+  background: var(--tw-straw);
+  border: var(--tw-border);
+}
+
+.tw-selected::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  background: var(--tw-ink);
+  pointer-events: none;
+}
+
+/* Text fields: printed boxes on paper. */
+.tw-input {
+  display: block;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px 12px;
+  background: var(--tw-paper);
+  border: var(--tw-border);
+  box-shadow: inset 2px 2px 0 var(--tw-straw);
+  border-radius: 0;
+  color: var(--tw-ink);
+}
+
+.tw-input:focus-visible {
+  box-shadow: 0 0 0 6px var(--tw-ink);
+}
+
+.tw-input::placeholder {
+  color: var(--tw-bark-mid);
+}
+
+.tw-input[aria-invalid='true'] {
+  border-color: var(--tw-warn);
+}
+
+.tw-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Menu and co-op screens (rule 15.9) ---------- */
+
+.tw-screen {
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px 16px;
+  background: var(--tw-field);
+}
+
+.tw-packet {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  padding: 0;
+}
+
+.tw-packet-crimp {
+  height: 8px;
+  border-bottom: 2px solid var(--tw-ink);
+  background: repeating-linear-gradient(90deg, var(--tw-ink) 0 2px, var(--tw-paper) 2px 6px);
+}
+
+.tw-packet-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 24px 24px;
+}
+
+@media (max-width: 899.98px) {
+  .tw-packet {
+    width: calc(100vw - 32px);
+  }
+
+  .tw-packet-body {
+    padding: 16px;
+  }
+}
+
+.tw-menu-title {
+  font-size: var(--tw-size-menu-title);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.tw-screen-title {
+  font-size: var(--tw-size-sheet-title);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.tw-packet .tw-rule {
+  margin: 4px 0;
+}
+
+.tw-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tw-stack > .tw-btn,
+.tw-stack > .tw-btn-primary {
+  width: 100%;
+}
+
+.tw-sheet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tw-btn-sub {
+  font-weight: 600;
+  font-size: var(--tw-size-label);
+  color: var(--tw-bark);
+}
+
+.tw-btn-primary .tw-btn-sub {
+  color: var(--tw-ink);
+}
+
+.tw-notice {
+  font-size: var(--tw-size-label);
+}
+
+.tw-screen-link {
+  color: var(--tw-paper);
+  font-weight: 600;
+}
+
+.tw-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.tw-field-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.tw-field-row > .tw-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.tw-code-input {
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums lining-nums;
+  font-weight: 700;
+}
+
+.tw-help {
+  font-size: var(--tw-size-label);
+  color: var(--tw-bark);
+}
+
+/* One fixed-height status row, so the packet never jumps while connecting (rule 8, coop). */
+.tw-status-row {
+  min-height: 64px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  font-size: var(--tw-size-label);
+}
+
+.tw-status-row:empty {
+  visibility: hidden;
+}
+
+.tw-status-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* ---------- Play screen ---------- */
+
+.tw-play {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--tw-field);
+}
+
+.tw-view {
+  position: absolute;
+  inset: 0;
+}
+
+.tw-view-canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.tw-view-canvas canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+}
+
+.tw-play-message {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+
+/* Shown in place of the canvas when graphics fail; Escape still opens the menu (rule 8, play row). */
+.tw-play-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+}
+
+.tw-play-error p {
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tw-btn,
+  .tw-btn-primary {
+    transition: none;
+  }
+}

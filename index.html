@@ -2,12 +2,81 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23f6d03c'/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tet</title>
+    <title>Two small games</title>
+    <!-- Neutral mark: two plain squares, one per game, in the frame's own greys (site.md rule 4.3). -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231f1f1f'/%3E%3Crect x='2' y='5' width='5' height='5' fill='%23e9e7e1'/%3E%3Crect x='9' y='5' width='5' height='5' fill='%23e9e7e1'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="/src/site/landing.css" />
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
+    <main class="shelf">
+      <h1>Two small games</h1>
+      <ul class="games">
+        <li>
+          <a class="entry tet" href="tet/">
+            <!-- A still board drawn in CSS squares: a T piece above its ghost, a stack with an open well. -->
+            <span class="tet-preview" aria-hidden="true">
+              <span class="tet-board">
+                <i class="m m-t" style="grid-area: 2 / 5"></i>
+                <i class="m m-t" style="grid-area: 3 / 4"></i>
+                <i class="m m-t" style="grid-area: 3 / 5"></i>
+                <i class="m m-t" style="grid-area: 3 / 6"></i>
+                <i class="m m-t ghost" style="grid-area: 5 / 5"></i>
+                <i class="m m-t ghost" style="grid-area: 6 / 4"></i>
+                <i class="m m-t ghost" style="grid-area: 6 / 5"></i>
+                <i class="m m-t ghost" style="grid-area: 6 / 6"></i>
+                <i class="m m-i" style="grid-area: 7 / 1"></i>
+                <i class="m m-i" style="grid-area: 8 / 1"></i>
+                <i class="m m-i" style="grid-area: 9 / 1"></i>
+                <i class="m m-i" style="grid-area: 10 / 1"></i>
+                <i class="m m-o" style="grid-area: 9 / 2"></i>
+                <i class="m m-o" style="grid-area: 9 / 3"></i>
+                <i class="m m-o" style="grid-area: 10 / 2"></i>
+                <i class="m m-o" style="grid-area: 10 / 3"></i>
+                <i class="m m-z" style="grid-area: 7 / 3"></i>
+                <i class="m m-z" style="grid-area: 7 / 4"></i>
+                <i class="m m-z" style="grid-area: 8 / 4"></i>
+                <i class="m m-z" style="grid-area: 8 / 5"></i>
+                <i class="m m-j" style="grid-area: 9 / 4"></i>
+                <i class="m m-j" style="grid-area: 10 / 4"></i>
+                <i class="m m-j" style="grid-area: 10 / 5"></i>
+                <i class="m m-j" style="grid-area: 10 / 6"></i>
+                <i class="m m-s" style="grid-area: 8 / 6"></i>
+                <i class="m m-s" style="grid-area: 8 / 7"></i>
+                <i class="m m-s" style="grid-area: 9 / 5"></i>
+                <i class="m m-s" style="grid-area: 9 / 6"></i>
+                <i class="m m-t" style="grid-area: 7 / 8"></i>
+                <i class="m m-t" style="grid-area: 8 / 8"></i>
+                <i class="m m-t" style="grid-area: 9 / 8"></i>
+                <i class="m m-t" style="grid-area: 8 / 9"></i>
+                <i class="m m-l" style="grid-area: 9 / 9"></i>
+                <i class="m m-l" style="grid-area: 10 / 7"></i>
+                <i class="m m-l" style="grid-area: 10 / 8"></i>
+                <i class="m m-l" style="grid-area: 10 / 9"></i>
+              </span>
+            </span>
+            <span class="label">
+              <span class="name">tet</span>
+              <span class="line">Stack blocks fast.</span>
+              <span class="modes">Solo sprint. 1v1 versus.</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a class="entry till" href="farm/">
+            <span class="crimp" aria-hidden="true"></span>
+            <span class="till-preview">
+              <img src="/src/farm/assets/preview.png" width="320" height="192" alt="A pixel farm: crop rows beside a dirt path, a pond, a tree and a farmer" />
+            </span>
+            <span class="label">
+              <span class="name">Tillwick</span>
+              <span class="line">Grow a small farm, alone or with friends.</span>
+              <span class="modes">Solo. Co-op for 1 to 4.</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+      <footer>Both games run in the browser, with nothing to install.</footer>
+    </main>
   </body>
 </html>

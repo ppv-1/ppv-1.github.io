@@ -1,12 +1,15 @@
-# tet
+# tet and Tillwick
 
-Source of truth for every session and agent in this repo. Read it first. Keep it under ~200 lines; detail goes in `specs/` and is linked from here.
+Source of truth for every session and agent in this repo. Read it first. Keep it under ~200 lines; detail goes in `specs/` (tet) and `specs/farm/` (Tillwick) and is linked from here.
 
 ## Project
 
-tet is an original browser block-stacking game with two modes: **40-Line Sprint** (single player, clear 40 lines as fast as possible) and **Versus** (real-time 1v1 over WebSocket, rooms by code, you win when the opponent tops out). It uses standard falling-block genre mechanics only.
+One GitHub Pages site with two original browser games and a landing page that offers both ([site spec](specs/farm/site.md)).
 
-**Original-IP rule (hard).** Never use the names, logos, UI layout, colours, sounds or art of TETR.IO or Tetris. The visual identity comes from our own asset, `assets/tetrimino.png`. Build only what the specs say: no accounts, ranked play, replays UI, chat, bots or extra modes.
+- **tet** (`/tet/`): block stacking with two modes, **40-Line Sprint** (single player, clear 40 lines as fast as possible) and **Versus** (real-time 1v1 over WebSocket, rooms by code, you win when the opponent tops out). Standard falling-block genre mechanics only.
+- **Tillwick** (`/farm/`; the code slug is always `farm`): a top-down farming and life sim, solo in the browser or co-op for 1 to 4 players on one shared farm through Colyseus, joined by room code. Genre mechanics only: till, plant, water, harvest, sell, days, seasons.
+
+**Original-IP rule (hard).** tet: never use the names, logos, UI layout, colours, sounds or art of TETR.IO or Tetris; its identity comes from our own asset, `assets/tetrimino.png`. Tillwick: never use the names, characters, places, item names, map layouts, UI layout, art, sprites, music or text of Stardew Valley or any other farming game, and never imitate its look; none of those names may appear in shipped code, the UI or `docs/`. The two games share nothing visual. Build only what the specs say: no accounts, ranked play, replays UI, chat, bots or extra modes; for Tillwick also no NPCs, town, fishing, foraging, combat, crafting or audio.
 
 ## Commands
 
@@ -14,15 +17,17 @@ tet is an original browser block-stacking game with two modes: **40-Line Sprint*
 |---|---|
 | Client dev server | `npm run dev` |
 | Production build (writes `docs/`, the GitHub Pages folder) | `npm run build` |
-| Typecheck client and server | `npm run typecheck` |
+| Typecheck client, tet server, farm server and tools | `npm run typecheck` |
 | Unit tests, one run | `npm test` |
 | Lint (also enforces the dependency rules below) | `npm run lint` |
 | Server dev, restarts on change | `npm run server:dev` |
 | Server, one run | `npm run server` |
-| Browser playtests (installed Edge; each script starts and stops its own servers on free ports) | `node playtest/sprint.mjs`, `node playtest/versus.mjs`, `node playtest/settings.mjs`, and after a build `node playtest/production.mjs` |
+| Farm server (Colyseus, port 2567): dev, one run | `npm run farm:server:dev`, `npm run farm:server` |
+| Production host: gateway, tet relay and farm server on `PORT` | `npm run host` |
+| Bake the farm spritesheet (`-- --check` fails if it is stale) | `npm run farm:art` |
+| Browser playtests (installed Edge; each script starts and stops its own servers on free ports) | `node playtest/sprint.mjs`, `node playtest/versus.mjs`, `node playtest/settings.mjs`, `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`, and after a build `node playtest/production.mjs`, `node playtest/farm-site.mjs` |
 
-Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmit -p server` (server).
-The server runs TypeScript directly on Node 24 (type stripping). There is no server build step.
+Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmit -p server`, `-p farm-server`, `-p tools`. Both servers and the art tools run TypeScript directly on Node 24 (type stripping). There is no server build step, so no decorators.
 
 ## Architecture
 
@@ -33,15 +38,24 @@ The server runs TypeScript directly on Node 24 (type stripping). There is no ser
 | `src/net/` | WebSocket client and `protocol.ts` (wire types shared with the server) | `src/engine/` |
 | `src/ui/`, `src/main.tsx`, `src/App.tsx`, `src/style.css`, `index.html` | React shell: menus, HUD, screens, settings, key capture (`input/`), loop helpers (`loop/`), session controllers (`session/`), dev handle (`dev.ts`, DEV builds only) | engine, render, net |
 | `server/` | Node + `ws` relay: rooms by code, shared seed, relays inputs and garbage | `src/net/protocol.ts`, `src/engine/` |
-| `playtest/` | Playwright scripts for the browser playtest, and the test-only autoplayer | `src/engine/` (shape data and constants only); otherwise it drives the running app |
-| Root config (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `server/tsconfig.json`) | Main session only. Agents ask before changing it. | n/a |
+| `src/farm/engine/` | Tillwick's pure rules: `types.ts`, clock, map, crops, inventory, economy, day end, save, replay | nothing outside itself, no package |
+| `src/farm/protocol/` | Colyseus schema, message types, validators, state converters, `FarmSession` types (shared with the farm server) | farm engine, `@colyseus/schema` |
+| `src/farm/render/` | PixiJS farm view | farm engine, `src/farm/assets/`, `pixi.js` |
+| `src/farm/net/` | Colyseus client, connection states, prediction, interpolation, co-op session | farm engine, protocol, `@colyseus/sdk` |
+| `src/farm/ui/`, `src/farm/main.tsx`, `src/farm/App.tsx`, `src/farm/style.css`, `farm/index.html` | Tillwick's React shell: screens, HUD, panels, input, camera, solo session, DEV handle, the bundled font (`ui/fonts/`) | anything under `src/farm/`, React |
+| `farm-server/` | Colyseus room and server, the path gateway, the production host | farm engine, protocol, `@colyseus/*`, `ws`; `server/src/relay.ts` (host only) |
+| `tools/farm-art/`, generated `src/farm/assets/` | Pixel art as data and the bake script | Node built-ins |
+| `index.html`, `src/site/`, `tet/index.html` | Landing page (static HTML and CSS, no script); tet's page | no code from either game; by URL only, each game's font files and `src/farm/assets/preview.png` |
+| `playtest/` | Playwright scripts for the browser playtests, and tet's test-only autoplayer | `src/engine/` (shape data and constants only); otherwise it drives the running app |
+| Root config (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `server/tsconfig.json`, `farm-server/tsconfig.json`, `tools/tsconfig.json`, `render.yaml`, `.env.production`, `.mcp.json`, `.gitignore`) and this file | Main session only. Agents ask before changing it. | n/a |
 
 Dependency rules:
-- **engine imports nothing from render, ui, net or server**, and never imports `pixi.js`, `react` or DOM APIs.
-- `pixi.js` is imported only under `src/render/`. React is imported only under `src/ui/`.
-- PixiJS renders the playfield only, mounted in one React component.
+- **Each engine imports nothing outside its own folder**, and never imports `pixi.js`, `react` or DOM APIs.
+- `pixi.js` is imported only under `src/render/` and `src/farm/render/`. React is imported only under `src/ui/` and `src/farm/ui/` (plus each game's `App.tsx` and `main.tsx`).
+- PixiJS renders the playfield only, mounted in one React component per game.
+- The two games never import each other. ESLint resolves every import and enforces all of the above (`local/boundaries` in `eslint.config.js`).
 
-Specs: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs/versus.md), [protocol](specs/protocol.md), [ui](specs/ui.md). Task list: [PLAN](specs/PLAN.md). `docs/` is build output: never write specs or notes there.
+Specs, tet: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs/versus.md), [protocol](specs/protocol.md), [ui](specs/ui.md), [PLAN](specs/PLAN.md). Specs, Tillwick: [game](specs/farm/game.md), [sync](specs/farm/sync.md), [ui](specs/farm/ui.md), [art](specs/farm/art.md), [site](specs/farm/site.md), [PLAN](specs/farm/PLAN.md) (tasks, agents and the paths each owns). `docs/` is build output: never write specs or notes there.
 
 ## Engine invariants
 
@@ -51,6 +65,7 @@ Specs: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs/vers
 - **Inputs are timestamped events** (`InputEvent`). DAS, ARR and SDF are resolved inside the engine from key-down and key-up events, so a recorded log replays exactly.
 - **Rendering only reads state.** Render and UI never mutate `GameState`. Effects are driven by the `GameEvent`s that `advance` returns.
 - `src/engine/types.ts` is **frozen after Phase 1**. Changing it needs the user's approval.
+- **Tillwick's engine (`src/farm/engine/`) follows the same rules**, with 10 ms ticks, timestamped intents (`Intent`) and integers only in `FarmState`. `src/farm/engine/types.ts` is frozen since 2026-12-19.
 
 ## Code conventions
 
@@ -89,6 +104,7 @@ Token cost is a goal. Every delegated agent gets an explicit model. Never let on
 - Escalate one tier (haiku → sonnet → opus) only after 2 failed attempts at the same task. Record each escalation.
 - Brief each agent with what it needs: the relevant spec, `src/engine/types.ts`, and the paths it owns. Never the whole conversation or repo.
 - Prefer one agent per directory over one per file. No verifier agent for work a test already covers.
+- Tillwick (user decisions, 2026-12-19): its UI, art and design work goes to **opus** agents that load the design skills first; and the build is swarmed, many agents in parallel, each owning a disjoint path set listed in `specs/farm/PLAN.md` (still one writer per path).
 
 ## Skills and agents
 
@@ -103,6 +119,10 @@ Load the skill before the work it covers.
 | Key capture, DAS/ARR, buffered input, rebinding | `input-systems` |
 | Line-clear flash, shake | `game-feel` |
 | Browser verification | `web-game-playtest`, with `playwright` driving installed Edge (`channel: 'msedge'`). Never download a browser. |
+| Tillwick UI, HUD and the landing page | `website-design`, `impeccable`, `no-ai-slop`, `game-ui-ux` (opus) |
+| Tillwick art, camera, saves | `create-game-assets`, `camera-systems`, `save-systems` |
+| Design variants; design critique | `design-explorer` and `design-critic` agents, model opus |
+| Design and gameplay review in a real browser | `anthropic-skills:chrome-browser` (Claude in Chrome, localhost pages only); Playwright MCP on installed Edge |
 | Read-only code review | `feature-dev:code-reviewer` agent, model opus |
 | Read-only repo search | `Explore` agent, model haiku |
 
@@ -117,6 +137,7 @@ All of these pass, with the real command output shown:
 3. `npm run build` succeeds.
 4. Browser playtest on the dev server: a finished 40-line sprint (screenshot); two tabs in one room with garbage sent both ways (screenshot of both boards); no console errors.
 5. Every command in this file runs as written, and this file matches the code.
+6. Tillwick: `npm run typecheck` covers the farm server and tools; `npm test` also covers growth per day, watering, season wither, energy, buy and sell maths, the versioned save round trip, determinism replay, intent validation and the 4-player cap; the build has the three pages and `grep -riE "stardew|pelican town|junimo|harvest moon" docs/` finds nothing; `node playtest/farm-solo.mjs` and `node playtest/farm-coop.mjs` exit 0 with 0 console errors.
 
 ## Do-not-touch list
 
@@ -124,7 +145,7 @@ All of these pass, with the real command output shown:
 - `skills-lock.json` (only to add pins the user approved).
 - `.claude/settings*.json`.
 - `.agents/skills/` content that is already pinned.
-- `src/engine/types.ts` after Phase 1 (frozen; needs approval).
+- `src/engine/types.ts` after Phase 1 and `src/farm/engine/types.ts` since 2026-12-19 (frozen; need approval).
 
 ## Known gaps and decisions log
 
@@ -133,21 +154,18 @@ One line per decision or gap, with its date.
 - 2026-12-18 GAP: `assets/tetrimino.png` is 372×30 px with **12** slots of 31 px, not 11 square cells. Slots 8 and 9 are the same grey; slot 10 is the dark-grey tile; slot 11 is the ✕.
 - 2026-12-18 DECISION (user): slice 30×30 squares at y = 0. Slots 0–10 start at x = 31·i; the ✕ starts at x = 342. Map: 0–6 → Z, L, O, S, I, J, T; 7 line-clear flash; 8 garbage; 9 unused; 10 topped-out board; 11 top-out marker. The ghost is the piece texture at low alpha.
 - 2026-12-18 GAP: `vite.config.ts` builds into `docs/` with `emptyOutDir: true` (GitHub Pages). A build would delete specs kept under `docs/`. DECISION (user): keep the build config; specs and the plan live in `specs/`.
-- 2026-12-18 GAP: `pixijs` is installed in `.claude/skills/` but has no pin in `skills-lock.json`. `workflow-authoring` is built in and has no pin. Left as found.
-- 2026-12-18 GAP: `.claude/` is git-ignored through `.git/info/exclude`, so subagent files and skill links are local only. `.agents/skills/` is tracked.
+- 2026-12-18 GAP: `pixijs` is installed in `.claude/skills/` but has no pin in `skills-lock.json`. `workflow-authoring` is built in and has no pin. Left as found. GAP: `.claude/` is git-ignored through `.git/info/exclude`, so subagent files and skill links are local only. `.agents/skills/` is tracked.
 - 2026-12-18 DECISION (user): extra dev dependencies approved: `eslint`, `@eslint/js`, `typescript-eslint`, `@types/node`, and `playwright` (for `web-game-playtest`, driving installed Edge; no browser download).
 - 2026-12-18 NOTE: `npm audit` reports advisories in dev-only packages that come with vite (`nanoid`, `postcss`). Runtime dependencies report 0. Left unchanged.
 - 2026-12-18 GAP: `spec-driven-development` and `incremental-implementation` (addyosmani/agent-skills@57d90c8) are not installed. They repeat the workflow rules above and tell the agent to commit every slice. DECISION (user): not installed.
 - 2026-12-18 GAP: `agent-browser` (vercel-labs/agent-browser@ed013c7) is flagged and not installed. Its real instructions load from the installed binary at run time, it handles cookies and credentials, and its postinstall downloads a binary with no checksum. DECISION (user): not installed.
 - 2026-12-18 NOTE: browsers stop animation frames in hidden tabs. The two-tab versus playtest must use separate visible pages. Pixi uses `preference: 'webgl'` so headless screenshots are not black.
 - 2026-12-18 DECISION: new lock pins use the same hash as the existing 83 entries (sha256 over sorted `path \0 length \0 content`, CRLF normalised), checked against all 83.
-- 2026-12-18 DECISION: the server runs with `node --watch` on Node 24 type stripping. No `tsx` or `ts-node`.
-- 2026-12-18 DECISION: tests are co-located with the code so the one-writer-per-directory rule holds.
+- 2026-12-18 DECISION: the server runs with `node --watch` on Node 24 type stripping. No `tsx` or `ts-node`. DECISION: tests are co-located with the code so the one-writer-per-directory rule holds.
 - 2026-12-18 DECISION: Phase 1 specs, `src/engine/types.ts` and `specs/PLAN.md` are written. Every rule choice the requirements left open is listed under Assumptions in each spec.
 - 2026-12-18 DECISION (user): specs and plan approved as written. `src/engine/types.ts` is now frozen. The Sprint restart keeps its 1 s countdown. The asset keeps its file name.
 - 2026-12-18 DECISION: Versus model: each client simulates its own game and streams its input log through the relay; the opponent replays it for the mini view. The server never simulates (specs/protocol.md).
-- 2026-12-18 DECISION: the mino strip is imported with `?inline`, so the asset's file name never appears in a shipped URL or in `docs/`.
-- 2026-12-18 GAP: the asset's file name contains a third-party trademark word. `assets/` is do-not-touch, so it keeps its name unless the user asks for a rename.
+- 2026-12-18 DECISION: the mino strip is imported with `?inline`, so the asset's file name never appears in a shipped URL or in `docs/`. GAP: the asset's file name contains a third-party trademark word. `assets/` is do-not-touch, so it keeps its name unless the user asks for a rename.
 - 2026-12-18 NOTE: Phase 2 done by four builders in one pass each, no escalation. Main-session check: typecheck, lint clean; 280 tests pass in 31 files.
 - 2026-12-18 DECISION: on a Versus result the room and result panel is drawn over the frozen boards (versus.md 7.2); nav still moves to `versus-room` (ui.md rule 1).
 - 2026-12-18 DECISION: `playtest/` may import `src/engine/` for shape data. Its autoplayer sends real key presses, is never imported by `src/` and never ships. Screenshots go to `playtest/out/` (git-ignored there).
@@ -155,10 +173,29 @@ One line per decision or gap, with its date.
 - 2026-12-18 GAP: not checked in a browser: hidden-tab behaviour (S-AC-24, V-AC-33, P-AC-28), dpr 1.25 (U-AC-9), shake and flash timing (U-AC-20), frame rate under garbage (U-AC-23), React render rate (U-AC-46), closing a page mid-match (V-AC-30), the Swap button. Pure logic behind them has unit tests.
 - 2026-12-18 DECISION (user): narrow layout fixed. Under 900 px of width the stats become a compact strip above the playfield, which fits the viewport with no page scroll (ui.md 2.1, U-AC-50). Checked at 800x700 in Sprint and Versus: 27 px cell, canvas bottom at 682 of 700. Not checked: other narrow sizes, and the panels, dialogs and focus in that layout.
 - 2026-12-18 GAP: template leftovers are still in the repo because they were not ours to delete: the `README.md` text and `public/vite.svg` (copied into `docs/`, no longer linked).
-- 2026-12-18 NOTE: the build warns that the main chunk is over 500 kB (PixiJS). Left as is.
-- 2026-12-18 NOTE: GitHub Pages can host the client only. Versus needs the `ws` server running somewhere reachable.
+- 2026-12-18 NOTE: the build warns that the main chunk is over 500 kB (PixiJS). Left as is. NOTE: GitHub Pages can host the client only. Versus needs the `ws` server running somewhere reachable.
 - 2026-12-18 DECISION (user): the relay runs on Render's free plan from `render.yaml` at `wss://tet-relay.onrender.com`. `.env.production` gives that address to production builds as `VITE_WS_URL`; dev still uses `ws://localhost:8787`. The free service stops after 15 minutes idle and takes about a minute to wake.
 - 2026-12-18 DECISION (user): all 12 findings of a design critique are fixed (ui.md rule 15, U-AC-51 to 55): stats sit under the hold box, one Versus result card, one Ready label, reasons for disabled controls, a controls hint on the menu. Check: 326 tests, 4 playtests exit 0. Not checked: keyboard focus order in the new layouts, 200% zoom, hover states.
 - 2026-12-19 DECISION (user): skill `no-ai-slop` installed (claudiusararu/unslop-ui-skill@f954aaf, vetted by opus, pinned). Its Layer 2 style, imagery, icon-library and mobile-menu rules are not used here.
 - 2026-12-19 DECISION (user): shell identity comes from the minos (ui.md rule 16): colours sampled from the strip, square corners, a wordmark built from squares, bundled font Chakra Petch (OFL, `src/ui/fonts/`). Two React Bits components (MIT + Commons Clause) are adapted in `src/ui/bits/`, with no npm dependency.
 - 2026-12-19 NOTE (user ran it): `npx shadcn@latest mcp init --client claude` wrote `.mcp.json` and added the dev dependency `shadcn`. No `components.json` or Tailwind; nothing in `src/` uses it.
+- 2026-12-19 DECISION (user): engine skills for other stacks are removed from `.agents/skills/`, `.claude/skills/` and `skills-lock.json`: 16 `godot-*`, 9 `unity-*`, 6 `unreal-*`, 8 `roblox-*`, 3 `threejs-*`, 2 `phaser-*`, `bevy-ecs`, `defold-core`, `love2d-core`, `ebitengine-game`, `pygame-core` (35 pins left). Genre and topic skills are kept. Other pinned skills still name them in "see also" lines; those files are left unedited so their hashes still match.
+- 2026-12-19 DECISION (user): Playwright MCP is added to `.mcp.json` (project scope), pinned at `@playwright/mcp@0.0.88` (Microsoft), with `--browser msedge` (installed Edge), `--isolated` (in-memory profile) and `--output-dir playtest/out`. Its 25 default tools include no browser install. Its tools load in the next session after the project server is approved.
+- 2026-12-19 DECISION (user): the scope widens from one game to two. The second is an original co-op farming sim (slug `farm`); its detail lives in `specs/farm/`.
+- 2026-12-19 DECISION (user): approved dependencies: Colyseus (server, schema, client SDK, its testing package if needed), Playwright MCP, and one OFL-licensed font file from its official source. Anything else: stop and ask.
+- 2026-12-19 DECISION (user): farm art is drawn in code: original pixel art kept as data plus a script that bakes a spritesheet. No downloaded art. No audio in this version.
+- 2026-12-19 DECISION (user): farm UI and design work goes to opus agents that load the design skills first. For that work this overrides the sonnet row above.
+- 2026-12-19 DECISION (user): the main session makes the open choices (name, site structure, hosting, design direction), signs off every phase itself and logs each choice with its reason.
+- 2026-12-19 DECISION (user): "swarm it": more agents in parallel. Phases overlap where one does not block another; each agent owns a disjoint path set.
+- 2026-12-19 NOTE: farm Phase 0. Exact pins: `@colyseus/core` 0.18.30, `@colyseus/schema` 5.0.53, `@colyseus/ws-transport` 0.18.5, `@colyseus/sdk` 0.18.10. The `colyseus` bundle and `@colyseus/testing` are not installed; tests boot a real server in-process. A spike proved Colyseus runs on Node 24 type stripping with the schema builder API (no decorators, no build step). Playwright MCP stays at 0.0.88. Agents: research haiku, spike sonnet. No escalation. 326 tests before any change. `npm audit` now also lists dev-server advisories in `vite`, `rollup` and `terser` (dev only; runtime 0); left unchanged.
+- 2026-12-19 DECISION: the name is "Tillwick", chosen from Loamstead, Tillwick and Dewfold: no game with that title was found, "till" names the first verb, and Loamstead has a near-title.
+- 2026-12-19 DECISION: the site is a Vite multi-page build (`/`, `/tet/`, `/farm/`), not one app with a picker: separate documents keep each game's CSS and font apart without touching tet's stylesheet. tet's old URL `/` now shows the landing and tet is one click away; `tet.*` storage carries over (site.md rules 1, 2).
+- 2026-12-19 DECISION: Colyseus runs inside the existing `tet-relay` Render service behind a path gateway (`/farm`), not as a second free service. One service can use at most 744 h of the 750 h monthly pool, so it can never be suspended; two share the pool and a suspension would take tet's Versus down too. Same URL; `VITE_FARM_URL` is new. Nothing deploys until the user pushes (site.md rule 5).
+- 2026-12-19 DECISION: the crop `copperhusk` was renamed `brindlehusk` before the type freeze; a web check found the old name on an item in another game's mod.
+- 2026-12-19 NOTE: farm Phase 1. Specs `game` (with the types), `sync`, `ui`, `art` by opus agents, `site` by the main session; each spec lists its resolved open choices. `src/farm/engine/types.ts` frozen. No escalation.
+- 2026-12-19 DECISION (farm Phase 2): the look is "Seed packet" with its cards floating over a full-screen field (ui.md rule 15; landing in site.md rule 4.7). Three directions were built (opus `design-explorer` x3), captured in Chrome at both sizes and critiqued (opus `design-critic`): wood frames sit too close to the genre's stock look, bare outlined text fails contrast, and the packet's side column cost the integer zoom, so the cards float instead. Clock, gold and energy share one top-left card with a horizontal energy bar, on purpose unlike the genre's HUD. No escalation.
+- 2026-12-19 NOTE: Tillwick's font is Bitter, variable weight 100..900: `src/farm/ui/fonts/bitter-variable.ttf` (328,636 bytes, sha256 `ef2b9a71...16d4a7`), unmodified from `google/fonts` `ofl/bitter/Bitter[wght].ttf`, with its `OFL.txt` beside it (SIL OFL 1.1, Copyright 2011 The Bitter Project Authors, Reserved Font Name "Bitter Pro").
+- 2026-12-19 NOTE: farm Phases 3 and 4. Opus: engine, protocol, UI session, input, HUD, panels, shell, preview art, landing. Sonnet: renderer, farm server, gateway, net client, playtest scripts. No escalation. Sign-off run: typecheck and lint clean, 1060 tests in 107 files, the build with three pages, `farm-solo` and `farm-coop` exit 0.
+- 2026-12-19 NOTE: farm Phase 5. Opus code reviews (x3) and design critiques (x2, two loops); owners fixed test-first, no escalation. Final run: 1085 tests in 113 files; all 8 playtest scripts exit 0 with 0 console errors; every command above starts. Detail and the not-verified list: `specs/farm/PLAN.md`.
+- 2026-12-19 DECISION (farm Phase 5, from the critiques): the HUD is one status strip at every width (a taller card covered the house and the player at spawn); the camera may scroll up over 2 decorative tree rows so the strip never covers the map; the shipping bin stands at (21,4) by the crossroads and the house is a thatched timber-frame cottage (a red-roofed house with the bin by its door read as another game's farm); `NIGHT_MAX_ALPHA` is 0.6.
+- 2026-12-19 NOTE: the Claude in Chrome review is done (`specs/farm/PLAN.md` V3; captures in `playtest/out/farm-review/chrome/`). The display is 1280x672 CSS px, so Chrome captures use same-origin frames at the exact CSS size, scaled. It found one bug, fixed as sync.md rule 9.6: a `move` that the rate limiter refuses is kept and applied at the next step, so a refused stop no longer leaves the farmer walking. GAP: the font file comes from `google/fonts`, not the designer's own repository; the shared server has no global cap on rooms or connections.

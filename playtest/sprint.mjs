@@ -26,7 +26,7 @@ try {
   watchErrors(page, 'sprint', errors)
   const hosts = new Set()
   watchHosts(page, hosts)
-  await page.goto(`http://localhost:${vitePort}/?seed=${SEED}`)
+  await page.goto(`http://localhost:${vitePort}/tet/?seed=${SEED}`)
   await waitUntil(() => page.evaluate(() => window.__tet !== undefined), { what: 'dev handle' })
   check('menu screen', (await tet(page, 'screen')) === 'menu')
   // U-AC-56: the bundled font is loaded, and no request leaves the page's own host (the relay is not used here).

@@ -1,0 +1,141 @@
+// Plain row data for the shop and shipping panels (specs/farm/ui.md rule 8). Pure.
+import {
+  ITEM_NAMES,
+  MAX_STACK,
+  SHOP_CLOSE_MINUTE,
+  SHOP_OPEN_MINUTE,
+  binValue,
+  isShopOpen,
+  sellPrice,
+  shopStock,
+  validateIntent,
+} from '../../engine/index.ts'
+import type { BoughtEvent, FarmState, ItemId, ProduceId, RejectReason, SeedId } from '../../engine/index.ts'
+import { REJECT_MESSAGES } from '../messages.ts'
+
+export const MIN_QUANTITY = 1
+export const MAX_QUANTITY = MAX_STACK
+
+/** A typed quantity clamped to 1..`max` (default 99): non-numbers give 1, fractions round down. */
+export function clampQuantity(value: number, max: number = MAX_QUANTITY): number {
+  if (!Number.isFinite(value)) return MIN_QUANTITY
+  return Math.min(Math.max(Math.floor(value), MIN_QUANTITY), Math.max(MIN_QUANTITY, max))
+}
+
+/** One seed on sale. `disabledText` non-null means Buy is disabled and the text is shown next to it. */
+export interface ShopRow {
+  item: SeedId
+  /** "Dewbulb seeds". */ name: string
+  /** Gold per seed. */ price: number
+  /** The requested quantity clamped to 1..99. */ quantity: number
+  /** price * quantity. */ total: number
+  /** `validateIntent` of `buy { item, count: quantity }`, or null when Buy is enabled. */
+  disabledReason: RejectReason | null
+  /** `REJECT_MESSAGES[disabledReason]`, or null. */
+  disabledText: string | null
+}
+
+/** Today's stock in shop order. `quantities` holds the panel's typed values per seed (missing gives 1). */
+export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<SeedId, number>>>): ShopRow[] {
+  return shopStock(state).map(({ item, price }) => {
+    const quantity = clampQuantity(quantities[item] ?? MIN_QUANTITY)
+    const reason = validateIntent(state, { type: 'buy', t: state.time, playerId, item, count: quantity })
+    return {
+      item,
+      name: ITEM_NAMES[item],
+      price,
+      quantity,
+      total: price * quantity,
+      disabledReason: reason,
+      disabledText: reason === null ? null : REJECT_MESSAGES[reason],
+    }
+  })
+}
+
+function hhmm(dayMinute: number): string {
+  const h = Math.floor(dayMinute / 60) % 24
+  const m = dayMinute % 60
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
+}
+
+/** The opening hours line: "Open now, 09:00 to 18:00" or "Closed. Open 09:00 to 18:00". */
+export function shopHoursText(state: FarmState): string {
+  const hours = `${hhmm(SHOP_OPEN_MINUTE)} to ${hhmm(SHOP_CLOSE_MINUTE)}`
+  return isShopOpen(state) ? `Open now, ${hours}` : `Closed. Open ${hours}`
+}
+
+/** The result line after a buy: "Bought 3 Dewbulb seeds for 60 gold." */
+export function boughtText(event: Pick<BoughtEvent, 'item' | 'count' | 'cost'>): string {
+  return `Bought ${event.count} ${ITEM_NAMES[event.item]} for ${event.cost} gold.`
+}
+
+/** One inventory slot holding produce. Ship sends `ship { slot, count }`; Ship all uses `count`. */
+export interface ShipRow {
+  /** Inventory slot, 0..23. */ slot: number
+  item: ProduceId
+  name: string
+  /** Items in the slot. */ count: number
+  /** Gold per item at day end. */ valueEach: number
+  /** count * valueEach. */ valueAll: number
+  /** `validateIntent` of `ship { slot, count: 1 }`, or null when Ship is enabled. */
+  disabledReason: RejectReason | null
+  disabledText: string | null
+}
+
+/** One bin entry, in bin order. */
+export interface BinLine {
+  item: ProduceId
+  name: string
+  count: number
+  valueEach: number
+  /** count * valueEach. */ value: number
+}
+
+export interface ShipPanelData {
+  /** Produce slots of the player, in slot order. Empty when they hold no produce. */ rows: ShipRow[]
+  /** The bin's contents. Empty array: show the empty state. */ bin: BinLine[]
+  /** `binValue(state)`: what the bin pays at day end. */ binTotal: number
+}
+
+// sellPrice is null exactly for tools and seeds (game.md rule 19).
+function isProduce(item: ItemId): item is ProduceId {
+  return sellPrice(item) !== null
+}
+
+export function shipRows(state: FarmState, playerId: string): ShipPanelData {
+  const rows: ShipRow[] = []
+  const player = state.players[playerId]
+  player?.inventory.forEach((stack, slot) => {
+    if (stack === null || !isProduce(stack.item)) return
+    const valueEach = sellPrice(stack.item) ?? 0
+    const reason = validateIntent(state, { type: 'ship', t: state.time, playerId, slot, count: 1 })
+    rows.push({
+      slot,
+      item: stack.item,
+      name: ITEM_NAMES[stack.item],
+      count: stack.count,
+      valueEach,
+      valueAll: valueEach * stack.count,
+      disabledReason: reason,
+      disabledText: reason === null ? null : REJECT_MESSAGES[reason],
+    })
+  })
+  const bin: BinLine[] = []
+  // The bin only ever holds produce (game.md rule 11.3); the guard narrows ItemStack's wider item type.
+  for (const { item, count } of state.bin) {
+    if (!isProduce(item)) continue
+    const valueEach = sellPrice(item) ?? 0
+    bin.push({ item, name: ITEM_NAMES[item], count, valueEach, value: valueEach * count })
+  }
+  return { rows, bin, binTotal: binValue(state) }
+}
+
+/**
+ * The refusal text shared by every row (for example `notAtBin`), shown once under the sheet head instead of on each
+ * row (rule 8, shipping row). Null when there are no rows, one row is enabled, or the rows differ.
+ */
+export function sharedReason(rows: readonly { disabledText: string | null }[]): string | null {
+  const first = rows[0]?.disabledText ?? null
+  if (first === null) return null
+  return rows.every((row) => row.disabledText === first) ? first : null
+}

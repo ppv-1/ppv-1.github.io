@@ -1,0 +1,138 @@
+// The React-facing HUD snapshot and its rate gate (specs/farm/ui.md rule 9). Pure: times are passed in.
+import { HOTBAR_SLOTS, ITEM_NAMES, MAX_ENERGY } from '../../engine/index.ts'
+import type { FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
+import { hintFor } from './hint.ts'
+import type { ContextAction } from '../target.ts'
+
+/** Minimum real ms between two HUD snapshots published to React. */
+export const HUD_SNAPSHOT_MS = 100
+/** Life of a toast message line, real ms. */
+export const TOAST_MS = 2500
+/** Energy at or under this is the low ("Tired") state. */
+export const LOW_ENERGY = 20
+
+/** One hotbar slot, ready to draw. Empty slots have `item` null, `name` "" and `count` 0. */
+export interface HotbarSlotView {
+  /** 0..7. */ slot: number
+  /** The key label shown on the slot, "1".."8". */ key: string
+  item: ItemId | null
+  /** `ITEM_NAMES[item]`, or "" when empty (use for the accessible label and the `item.*` sprite lookup). */
+  name: string
+  count: number
+  /** The count as text when above 1, else "" (rule 9: tools and single items show no number). */
+  countText: string
+  /** True on the selected slot (`aria-pressed`). */
+  selected: boolean
+}
+
+/** Everything the HUD shows except the clock (frame loop) and the toast (its own path). */
+export interface HudSnapshot {
+  /** False when the local player is not present; the other fields are then zero or empty. */
+  present: boolean
+  gold: number
+  energy: number
+  maxEnergy: number
+  /** "n/100". */ energyText: string
+  /** `energy <= LOW_ENERGY`: show "Tired" plus a non-colour marker. */ lowEnergy: boolean
+  /** Always HOTBAR_SLOTS entries. */ hotbar: readonly HotbarSlotView[]
+  selectedSlot: number
+  /** `hintFor` text, "" for none. */ hint: string
+  /** Show "Not saved: storage is full or blocked". */ saveFailed: boolean
+}
+
+function slotView(slot: number, item: ItemId | null, count: number, selected: boolean): HotbarSlotView {
+  return {
+    slot,
+    key: String(slot + 1),
+    item,
+    name: item === null ? '' : ITEM_NAMES[item],
+    count,
+    countText: count > 1 ? String(count) : '',
+    selected,
+  }
+}
+
+export function hudSnapshot(
+  state: FarmState,
+  playerId: string,
+  target: TileXY | null,
+  context: ContextAction,
+  messages: Readonly<Record<RejectReason, string>>,
+  saveFailed: boolean,
+): HudSnapshot {
+  const player = state.players[playerId]
+  const hotbar: HotbarSlotView[] = []
+  for (let i = 0; i < HOTBAR_SLOTS; i++) {
+    const stack = player?.inventory[i] ?? null
+    hotbar.push(slotView(i, stack?.item ?? null, stack?.count ?? 0, player !== undefined && player.selectedSlot === i))
+  }
+  const energy = player?.energy ?? 0
+  return {
+    present: player !== undefined,
+    gold: state.gold,
+    energy,
+    maxEnergy: MAX_ENERGY,
+    energyText: `${energy}/${MAX_ENERGY}`,
+    lowEnergy: player !== undefined && energy <= LOW_ENERGY,
+    hotbar,
+    selectedSlot: player?.selectedSlot ?? 0,
+    hint: hintFor(state, playerId, target, context, messages),
+    saveFailed,
+  }
+}
+
+function sameSlot(a: HotbarSlotView, b: HotbarSlotView): boolean {
+  return a.slot === b.slot && a.item === b.item && a.count === b.count && a.selected === b.selected
+}
+
+/** True when the two snapshots would render the same HUD. */
+export function sameSnapshot(a: HudSnapshot, b: HudSnapshot): boolean {
+  if (
+    a.present !== b.present ||
+    a.gold !== b.gold ||
+    a.energy !== b.energy ||
+    a.maxEnergy !== b.maxEnergy ||
+    a.lowEnergy !== b.lowEnergy ||
+    a.selectedSlot !== b.selectedSlot ||
+    a.hint !== b.hint ||
+    a.saveFailed !== b.saveFailed ||
+    a.hotbar.length !== b.hotbar.length
+  ) {
+    return false
+  }
+  return a.hotbar.every((slot, i) => {
+    const other = b.hotbar[i]
+    return other !== undefined && sameSlot(slot, other)
+  })
+}
+
+export interface SnapshotGate {
+  /**
+   * Offer the frame's snapshot at real time `nowMs`. Returns it when it should be published to React (the first
+   * offer, or it differs from the last published one and at least `minIntervalMs` passed since that publish);
+   * otherwise null. A change held back by the interval is published by a later offer.
+   */
+  offer(snapshot: HudSnapshot, nowMs: number): HudSnapshot | null
+  /** The last published snapshot, or null. */
+  last(): HudSnapshot | null
+  /** Forget the last publish (new session). */
+  reset(): void
+}
+
+export function createSnapshotGate(minIntervalMs: number): SnapshotGate {
+  let published: HudSnapshot | null = null
+  let publishedAt = 0
+  return {
+    offer(snapshot, nowMs) {
+      if (published !== null && (nowMs - publishedAt < minIntervalMs || sameSnapshot(published, snapshot))) return null
+      published = snapshot
+      publishedAt = nowMs
+      return snapshot
+    },
+    last: () => published,
+    reset() {
+      published = null
+      publishedAt = 0
+    },
+  }
+}

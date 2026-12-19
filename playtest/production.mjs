@@ -33,7 +33,7 @@ try {
   watchErrors(page, 'production', errors)
   const hosts = new Set()
   watchHosts(page, hosts)
-  await page.goto(`http://localhost:${port}/?seed=1`)
+  await page.goto(`http://localhost:${port}/tet/?seed=1`)
   await page.getByRole('button', { name: /40-Line Sprint/ }).waitFor({ timeout: 15_000 })
   // U-AC-56 on the built bundle: the font files ship with it; only the own host and the relay may be contacted.
   const fonts = await fontState(page)

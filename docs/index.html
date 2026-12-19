@@ -2,13 +2,81 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23f6d03c'/%3E%3C/svg%3E" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>tet</title>
-    <script type="module" crossorigin src="/assets/index-CPN5B-cL.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-CK2pK7RF.css">
+    <title>Two small games</title>
+    <!-- Neutral mark: two plain squares, one per game, in the frame's own greys (site.md rule 4.3). -->
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%231f1f1f'/%3E%3Crect x='2' y='5' width='5' height='5' fill='%23e9e7e1'/%3E%3Crect x='9' y='5' width='5' height='5' fill='%23e9e7e1'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" crossorigin href="/assets/landing-BiyrhPJZ.css">
   </head>
   <body>
-    <div id="root"></div>
+    <main class="shelf">
+      <h1>Two small games</h1>
+      <ul class="games">
+        <li>
+          <a class="entry tet" href="tet/">
+            <!-- A still board drawn in CSS squares: a T piece above its ghost, a stack with an open well. -->
+            <span class="tet-preview" aria-hidden="true">
+              <span class="tet-board">
+                <i class="m m-t" style="grid-area: 2 / 5"></i>
+                <i class="m m-t" style="grid-area: 3 / 4"></i>
+                <i class="m m-t" style="grid-area: 3 / 5"></i>
+                <i class="m m-t" style="grid-area: 3 / 6"></i>
+                <i class="m m-t ghost" style="grid-area: 5 / 5"></i>
+                <i class="m m-t ghost" style="grid-area: 6 / 4"></i>
+                <i class="m m-t ghost" style="grid-area: 6 / 5"></i>
+                <i class="m m-t ghost" style="grid-area: 6 / 6"></i>
+                <i class="m m-i" style="grid-area: 7 / 1"></i>
+                <i class="m m-i" style="grid-area: 8 / 1"></i>
+                <i class="m m-i" style="grid-area: 9 / 1"></i>
+                <i class="m m-i" style="grid-area: 10 / 1"></i>
+                <i class="m m-o" style="grid-area: 9 / 2"></i>
+                <i class="m m-o" style="grid-area: 9 / 3"></i>
+                <i class="m m-o" style="grid-area: 10 / 2"></i>
+                <i class="m m-o" style="grid-area: 10 / 3"></i>
+                <i class="m m-z" style="grid-area: 7 / 3"></i>
+                <i class="m m-z" style="grid-area: 7 / 4"></i>
+                <i class="m m-z" style="grid-area: 8 / 4"></i>
+                <i class="m m-z" style="grid-area: 8 / 5"></i>
+                <i class="m m-j" style="grid-area: 9 / 4"></i>
+                <i class="m m-j" style="grid-area: 10 / 4"></i>
+                <i class="m m-j" style="grid-area: 10 / 5"></i>
+                <i class="m m-j" style="grid-area: 10 / 6"></i>
+                <i class="m m-s" style="grid-area: 8 / 6"></i>
+                <i class="m m-s" style="grid-area: 8 / 7"></i>
+                <i class="m m-s" style="grid-area: 9 / 5"></i>
+                <i class="m m-s" style="grid-area: 9 / 6"></i>
+                <i class="m m-t" style="grid-area: 7 / 8"></i>
+                <i class="m m-t" style="grid-area: 8 / 8"></i>
+                <i class="m m-t" style="grid-area: 9 / 8"></i>
+                <i class="m m-t" style="grid-area: 8 / 9"></i>
+                <i class="m m-l" style="grid-area: 9 / 9"></i>
+                <i class="m m-l" style="grid-area: 10 / 7"></i>
+                <i class="m m-l" style="grid-area: 10 / 8"></i>
+                <i class="m m-l" style="grid-area: 10 / 9"></i>
+              </span>
+            </span>
+            <span class="label">
+              <span class="name">tet</span>
+              <span class="line">Stack blocks fast.</span>
+              <span class="modes">Solo sprint. 1v1 versus.</span>
+            </span>
+          </a>
+        </li>
+        <li>
+          <a class="entry till" href="farm/">
+            <span class="crimp" aria-hidden="true"></span>
+            <span class="till-preview">
+              <img src="data:image/png;base64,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" width="320" height="192" alt="A pixel farm: crop rows beside a dirt path, a pond, a tree and a farmer" />
+            </span>
+            <span class="label">
+              <span class="name">Tillwick</span>
+              <span class="line">Grow a small farm, alone or with friends.</span>
+              <span class="modes">Solo. Co-op for 1 to 4.</span>
+            </span>
+          </a>
+        </li>
+      </ul>
+      <footer>Both games run in the browser, with nothing to install.</footer>
+    </main>
   </body>
 </html>

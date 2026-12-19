@@ -1,0 +1,67 @@
+// The end-of-day summary (specs/farm/ui.md rule 8, summary row). No Close button: only "Start <Season> <day>" closes it.
+import type { DaySummary } from './summarize.ts'
+import { ItemIcon } from './ItemIcon.tsx'
+import { useState } from 'react'
+import { createOpenGuard } from './open-guard.ts'
+import { Sheet } from './Sheet.tsx'
+
+export interface SummaryPanelProps {
+  summary: DaySummary
+  /** "Start Spring 2": the caller closes the summary and resumes. No Close button, no Escape. */ onStart(): void
+}
+
+export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
+  // The summary opens by itself mid-play: a game key or click right after cannot dismiss it unread (rule 8.5).
+  const [guard] = useState(() => createOpenGuard(performance.now()))
+  return (
+    <Sheet
+      title="The day is over"
+      focusSheet
+      onSheetKey={(event) => {
+        if (!guard.keyActivates(event, performance.now())) return
+        // The same key-down must not reach the game once the sheet closes (it would interact at the door).
+        event.preventDefault()
+        event.stopPropagation()
+        onStart()
+      }}
+    >
+      {summary.forced ? <p className="pnl-meta">It got too late. The day ended at 02:00.</p> : null}
+      <h3 className="pnl-sub">Shipped</h3>
+      {summary.lines.length === 0 ? (
+        <p className="pnl-empty">Nothing was shipped today.</p>
+      ) : (
+        <ul className="pnl-list">
+          {summary.lines.map((line) => (
+            <li key={line.item} className="pnl-row pnl-bin-row">
+              <ItemIcon frame={`item.${line.item}`} size={16} />
+              <span className="pnl-name">
+                {line.name} <span className="tw-label">x <span className="tw-num">{line.count}</span></span>
+              </span>
+              <span className="tw-num pnl-gold">{line.gold} gold</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="pnl-total">
+        <span>Earned</span>
+        <span className="tw-num">{summary.total} gold</span>
+      </p>
+      {summary.passedOut.map((line) => (
+        <p key={line} className="tw-warn pnl-line">
+          {line}
+        </p>
+      ))}
+      {summary.seasonNote === null ? null : <p className="pnl-line pnl-strong">{summary.seasonNote}</p>}
+      <p className="pnl-line">
+        Next morning: <span className="pnl-strong">{summary.dateLabel}</span>
+      </p>
+      <div className="pnl-actions">
+        <button type="button" className="tw-btn tw-btn-primary" onClick={() => {
+          if (guard.accepts(performance.now())) onStart()
+        }}>
+          {summary.buttonText}
+        </button>
+      </div>
+    </Sheet>
+  )
+}

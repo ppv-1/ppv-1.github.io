@@ -1,0 +1,31 @@
+// Player-facing text for every engine reject reason (specs/farm/ui.md rule 10).
+import type { RejectReason } from '../engine/index.ts'
+
+export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.freeze({
+  unknownPlayer: 'You are not on the farm right now.',
+  alreadyPresent: 'You are already on this farm.',
+  farmFull: 'The farm is full.',
+  asleep: 'You are asleep. Get up first.',
+  notAsleep: 'You are already awake.',
+  sameSlot: 'That is the same slot.',
+  emptySlot: 'That slot is empty.',
+  outOfReach: 'Too far away. Step closer.',
+  noItem: 'Nothing is selected.',
+  notUsable: 'That does nothing on the ground. Ship it instead.',
+  notTillable: 'The hoe cannot work this ground.',
+  notTilled: 'Till the soil first.',
+  occupied: 'Something is already growing here.',
+  nothingToHarvest: 'Nothing ripe here.',
+  noEnergy: 'Too tired. Sleep to get your energy back.',
+  inventoryFull: 'Your bag is full.',
+  notAtShop: 'Stand next to the counter to buy.',
+  shopClosed: 'The shop is open from 09:00 to 18:00.',
+  notInStock: 'The shop does not sell that this season.',
+  notEnoughGold: 'Not enough gold.',
+  notAtBin: 'Stand next to the bin to ship.',
+  cannotShip: 'Only produce can be shipped.',
+  notEnoughItems: 'You do not have that many.',
+  notAtBed: 'Go to your front door to sleep.',
+  alreadyWatered: 'Already watered today.',
+  outOfSeason: 'That seed does not grow this season.',
+})

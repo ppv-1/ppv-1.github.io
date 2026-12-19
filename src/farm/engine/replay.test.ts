@@ -1,0 +1,244 @@
+// G-AC-45, G-AC-46: determinism. The same seed and intent log give the same state, events and hash, in one call,
+// in chunks, through a JSON clone or through `replay`. G-AC-53: purity of every source file of this folder.
+import { describe, expect, it } from 'vitest'
+import { MS_PER_DAY, TICK_MS } from './constants.ts'
+import { advance, createFarm } from './farm.ts'
+import { hashState } from './hash.ts'
+import { applyTime } from './intents.ts'
+import { replay } from './replay.ts'
+import { cloneState, eventsOfType, eventTypes, joinIntent } from './test-helpers.ts'
+import type { FarmState, GameEvent, Intent, IntentType } from './types.ts'
+
+const SEED = 1
+const A = 'ana' // spawn 0, (4,5): reaches the door and the soil (4,6)
+const B = 'bo' // spawn 1, (6,5): reaches the door and the soil (6,6)
+const HOE = 0
+const CAN = 1
+const SEEDS = 2
+
+/** The day-end tick runs at the sleep time, so the next day starts one tick later. */
+const DAY2 = 90000 + TICK_MS
+const DAY3 = DAY2 + 1000 + TICK_MS
+const DAY4 = DAY3 + 1000 + TICK_MS
+/** Day 4 runs to its forced end at 02:00; the log stops a little into day 5. */
+const UNTIL = DAY4 + MS_PER_DAY + 5000
+
+function move(t: number, playerId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1): Intent {
+  return { type: 'move', t, playerId, dx, dy }
+}
+function use(t: number, playerId: string, tx: number, ty: number): Intent {
+  return { type: 'useItem', t, playerId, tx, ty }
+}
+function select(t: number, playerId: string, slot: number): Intent {
+  return { type: 'selectSlot', t, playerId, slot }
+}
+function sleep(t: number, playerId: string): Intent {
+  return { type: 'sleep', t, playerId }
+}
+
+/**
+ * A two-player co-op log over four days with every intent type: till, water and plant on day 1; bo walks to the
+ * counter and buys; ana sleeps, wakes and sleeps again; bo leaves and rejoins on day 2; both harvest on day 4,
+ * ana walks to the bin and ships; day 4 ends by force. Moves: 40 units per tick, so 200 ticks cross 8 tiles.
+ */
+function coopLog(): Intent[] {
+  return [
+    joinIntent(0, A, 'Ana'),
+    joinIntent(0, B, 'Bo'),
+    use(10, A, 4, 6),
+    use(10, B, 6, 6),
+    select(20, A, CAN),
+    select(20, B, SEEDS),
+    use(30, A, 4, 6),
+    use(30, B, 6, 6),
+    select(40, A, SEEDS),
+    select(40, B, CAN),
+    use(50, A, 4, 6),
+    use(50, B, 6, 6),
+    { type: 'moveItem', t: 60, playerId: A, from: SEEDS, to: 3 },
+    { type: 'moveItem', t: 70, playerId: A, from: 3, to: SEEDS },
+    { type: 'wake', t: 80, playerId: B },
+    move(100, B, 1, 0),
+    move(2100, B, 0, -1),
+    move(2500, B, 0, 0),
+    { type: 'buy', t: 80000, playerId: B, item: 'sunpodSeed', count: 2 },
+    move(80010, B, 0, 1),
+    move(80310, B, -1, 0),
+    move(82310, B, 0, 0),
+    sleep(85000, A),
+    { type: 'wake', t: 86000, playerId: A },
+    sleep(90000, A),
+    sleep(90000, B),
+    // Day 2
+    select(DAY2 + 10, A, CAN),
+    use(DAY2 + 20, A, 4, 6),
+    use(DAY2 + 20, B, 6, 6),
+    { type: 'leave', t: DAY2 + 100, playerId: B },
+    joinIntent(DAY2 + 200, B, 'Bo'),
+    sleep(DAY2 + 1000, A),
+    sleep(DAY2 + 1000, B),
+    // Day 3
+    use(DAY3 + 20, A, 4, 6),
+    use(DAY3 + 20, B, 6, 6),
+    sleep(DAY3 + 1000, A),
+    sleep(DAY3 + 1000, B),
+    // Day 4: both crops are ripe.
+    { type: 'harvest', t: DAY4 + 10, playerId: A, tx: 4, ty: 6 },
+    { type: 'harvest', t: DAY4 + 10, playerId: B, tx: 6, ty: 6 },
+    move(DAY4 + 20, A, 1, 0), // 425 ticks: spawn (4,5) to (21,5), below the bin
+    move(DAY4 + 4270, A, 0, 0),
+    { type: 'ship', t: DAY4 + 4350, playerId: A, slot: 3, count: 1 },
+    select(DAY4 + 4360, A, HOE),
+  ]
+}
+
+/** Advances a fresh farm in chunks of `chunk` ms, passing each chunk exactly the intents that apply in it. */
+function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, chunk: number): { state: FarmState; events: GameEvent[] } {
+  const state = createFarm(seed)
+  const events: GameEvent[] = []
+  let next = 0
+  while (state.time < untilMs) {
+    const end = Math.min(state.time + chunk, untilMs)
+    const start = next
+    while (next < log.length && applyTime((log[next] as Intent).t) < end) next++
+    events.push(...advance(state, log.slice(start, next), end))
+  }
+  return { state, events }
+}
+
+describe('the co-op log', () => {
+  it('uses every intent type, two players and four day ends, and its actions succeed', () => {
+    const log = coopLog()
+    const types = new Set<IntentType>(log.map((i) => i.type))
+    expect([...types].sort()).toEqual(
+      ['buy', 'harvest', 'join', 'leave', 'move', 'moveItem', 'selectSlot', 'ship', 'sleep', 'useItem', 'wake'].sort(),
+    )
+    const { state, events } = replay(SEED, log, UNTIL)
+    expect(eventsOfType(events, 'rejected').map((e) => [e.playerId, e.reason])).toEqual([[B, 'notAsleep']])
+    const days = eventsOfType(events, 'dayEnded')
+    expect(days.map((d) => [d.day, d.forced])).toEqual([
+      [2, false],
+      [3, false],
+      [4, false],
+      [5, true],
+    ])
+    expect(days[3]?.earnings).toBe(50)
+    expect(eventsOfType(events, 'bought')).toEqual([{ type: 'bought', t: 80000, playerId: B, item: 'sunpodSeed', count: 2, cost: 80 }])
+    expect(eventsOfType(events, 'harvested').map((e) => [e.playerId, e.crop])).toEqual([
+      [A, 'dewbulb'],
+      [B, 'dewbulb'],
+    ])
+    expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([50])
+    expect(eventsOfType(events, 'playerJoined').map((e) => e.restored)).toEqual([false, false, true])
+    expect(eventTypes(events).filter((t) => t === 'woke')).toHaveLength(1)
+    expect(state.day).toBe(5)
+    expect(state.gold).toBe(150 - 80 + 50)
+    expect(Object.keys(state.players).sort()).toEqual([A, B])
+  })
+})
+
+describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
+  it('G-AC-45 determinism replay: the log replayed twice gives equal states, events and hashState', () => {
+    const first = replay(SEED, coopLog(), UNTIL)
+    const second = replay(SEED, coopLog(), UNTIL)
+    expect(JSON.stringify(second.state)).toBe(JSON.stringify(first.state))
+    expect(second.events).toEqual(first.events)
+    expect(hashState(second.state)).toBe(hashState(first.state))
+  })
+
+  it('G-AC-46 advancing in chunks of 10, 170 and 100000 ms equals one advance', () => {
+    const whole = replay(SEED, coopLog(), UNTIL)
+    for (const chunk of [10, 170, 100000]) {
+      const chunked = advanceInChunks(SEED, coopLog(), UNTIL, chunk)
+      expect(JSON.stringify(chunked.state)).toBe(JSON.stringify(whole.state))
+      expect(chunked.events).toEqual(whole.events)
+      expect(hashState(chunked.state)).toBe(hashState(whole.state))
+    }
+  })
+
+  it('G-AC-46 a JSON clone taken mid-log continues identically', () => {
+    const log = coopLog()
+    const mid = DAY3 + 500
+    const original = createFarm(SEED)
+    const before = log.filter((i) => applyTime(i.t) < mid)
+    const after = log.filter((i) => applyTime(i.t) >= mid)
+    const firstEvents = advance(original, before, mid)
+    const clone = cloneState(original)
+    const a = advance(original, after, UNTIL)
+    const b = advance(clone, after, UNTIL)
+    expect(b).toEqual(a)
+    expect(JSON.stringify(clone)).toBe(JSON.stringify(original))
+    expect([...firstEvents, ...a]).toEqual(replay(SEED, log, UNTIL).events)
+  })
+
+  it('G-AC-45 a log recorded live in uneven steps replays through replay to the same hash', () => {
+    const log = coopLog()
+    const live = createFarm(SEED)
+    const recorded: Intent[] = []
+    let next = 0
+    let step = 0
+    while (live.time < UNTIL) {
+      step++
+      const end = Math.min(live.time + TICK_MS * (1 + ((step * 37) % 900)), UNTIL)
+      const batch: Intent[] = []
+      while (next < log.length && applyTime((log[next] as Intent).t) < end) batch.push(log[next++] as Intent)
+      advance(live, batch, end)
+      recorded.push(...batch)
+    }
+    expect(hashState(replay(SEED, recorded, UNTIL).state)).toBe(hashState(live))
+  })
+
+  it('G-AC-45 a different seed or one changed intent gives a different hash', () => {
+    const base = hashState(replay(SEED, coopLog(), UNTIL).state)
+    expect(hashState(replay(SEED + 1, coopLog(), UNTIL).state)).not.toBe(base)
+    const changed = coopLog().map((i) => (i.type === 'buy' ? { ...i, count: 1 } : i))
+    expect(hashState(replay(SEED, changed, UNTIL).state)).not.toBe(base)
+    const moved = coopLog().map((i) => (i.type === 'useItem' && i.playerId === B && i.t === 10 ? { ...i, tx: 7 } : i))
+    expect(hashState(replay(SEED, moved, UNTIL).state)).not.toBe(base)
+  })
+})
+
+/** Source text of every non-test module of this folder, read through Vite so the test needs no Node import. */
+const SOURCES: Record<string, string> = import.meta.glob(['./*.ts', '!./*.test.ts'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+})
+
+const FORBIDDEN: readonly RegExp[] = [
+  /Date\.now/,
+  /performance\./,
+  /Math\.random/,
+  /\bsetTimeout\b/,
+  /\bsetInterval\b/,
+  /\bwindow\b/,
+  /\bdocument\b/,
+]
+
+describe('purity (rule 18, G-AC-53)', () => {
+  it('G-AC-53 reads every source file of the folder', () => {
+    const names = Object.keys(SOURCES).sort()
+    for (const name of ['./farm.ts', './index.ts', './replay.ts', './save.ts', './types.ts', './test-helpers.ts']) {
+      expect(names).toContain(name)
+    }
+    expect(names.some((n) => n.endsWith('.test.ts'))).toBe(false)
+    for (const text of Object.values(SOURCES)) expect(text.length).toBeGreaterThan(0)
+    expect(SOURCES['./farm.ts']).toContain('export function advance')
+  })
+
+  it('G-AC-53 no source file uses a clock, a timer, the DOM or Math.random', () => {
+    for (const [name, text] of Object.entries(SOURCES)) {
+      for (const pattern of FORBIDDEN) expect(pattern.test(text), `${name} matches ${String(pattern)}`).toBe(false)
+    }
+  })
+
+  it('G-AC-53 no source file imports from outside the folder or a package', () => {
+    const specifier = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"]([^'"]+)['"]/g
+    for (const [name, text] of Object.entries(SOURCES)) {
+      for (const match of text.matchAll(specifier)) {
+        const target = match[1] ?? ''
+        expect(/^\.\/[\w.-]+\.ts$/.test(target), `${name} imports '${target}'`).toBe(true)
+      }
+    }
+  })
+})

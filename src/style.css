@@ -502,6 +502,14 @@ input[type='range']:disabled::-moz-range-thumb {
   font-size: var(--fs-small);
 }
 
+/* The way back to the landing (ui.md rule 1.6): a plain muted link, nothing new. */
+.all-games {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: -1.5rem;
+  font-size: var(--fs-small);
+}
+
 .pixel-shimmer {
   position: absolute;
   inset: 0;

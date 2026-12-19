@@ -1,0 +1,84 @@
+// Screen and overlay navigation of Tillwick (specs/farm/ui.md rule 8). Pure: one reducer, no React or DOM.
+import type { PauseReason } from './session/solo.ts'
+
+export type ScreenId = 'menu' | 'coop' | 'play'
+export type OverlayId =
+  | 'inventory'
+  | 'shop'
+  | 'shipping'
+  | 'summary'
+  | 'pause'
+  | 'controls'
+  | 'sleep'
+  | 'confirmNew'
+  | 'ended'
+export interface NavState {
+  screen: ScreenId
+  overlay: OverlayId | null
+  returnTo: OverlayId | null
+}
+export type NavAction =
+  | { type: 'openCoop' }
+  | { type: 'play' }
+  | { type: 'open'; overlay: OverlayId }
+  | { type: 'back' }
+  | { type: 'close' }
+  | { type: 'toMenu' }
+
+/** Rule 8.1: the app starts on the menu with nothing open. */
+export const NAV_START: NavState = Object.freeze({ screen: 'menu', overlay: null, returnTo: null })
+
+/** Overlays the play screen opens only over an empty screen (rule 8.2). */
+const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'pause', 'sleep']
+const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'confirmNew']
+/** These need their own button; Escape does not close them (rule 8.3). */
+const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'ended']
+
+function to(screen: ScreenId, overlay: OverlayId | null = null, returnTo: OverlayId | null = null): NavState {
+  return { screen, overlay, returnTo }
+}
+
+function open(state: NavState, overlay: OverlayId): NavState {
+  if (state.screen === 'menu') {
+    return state.overlay === null && MENU_OVERLAYS.includes(overlay) ? to('menu', overlay) : state
+  }
+  if (state.screen !== 'play') return state
+  if (overlay === 'summary' || overlay === 'ended') return to('play', overlay)
+  if (overlay === 'controls') return state.overlay === 'pause' ? to('play', 'controls', 'pause') : state
+  return state.overlay === null && PLAY_PLAIN_OVERLAYS.includes(overlay) ? to('play', overlay) : state
+}
+
+function back(state: NavState): NavState {
+  const { overlay } = state
+  if (overlay === 'controls') return to(state.screen, state.returnTo)
+  if (overlay !== null) return BUTTON_ONLY_OVERLAYS.includes(overlay) ? state : to(state.screen)
+  if (state.screen === 'play') return to('play', 'pause')
+  if (state.screen === 'coop') return to('menu')
+  return state
+}
+
+/** Rule 8.1 to 8.3. A transition the rules do not allow returns the same object, so callers can skip a render. */
+export function navReduce(state: NavState, action: NavAction): NavState {
+  switch (action.type) {
+    case 'openCoop':
+      return state.screen === 'menu' ? to('coop') : state
+    case 'play':
+      return state.screen === 'menu' || state.screen === 'coop' ? to('play') : state
+    case 'toMenu':
+      return state.screen === 'play' || state.screen === 'coop' ? to('menu') : state
+    case 'open':
+      return open(state, action.overlay)
+    case 'back':
+      return back(state)
+    case 'close':
+      return state.overlay === null ? state : to(state.screen)
+    default:
+      return state
+  }
+}
+
+/** Rule 8.4: the shell's `menu` pause reason. `summary` is set by the session itself, `hidden` by visibility. */
+export function pausesSolo(state: NavState): PauseReason | null {
+  if (state.screen !== 'play') return null
+  return state.overlay === 'pause' || state.overlay === 'controls' ? 'menu' : null
+}

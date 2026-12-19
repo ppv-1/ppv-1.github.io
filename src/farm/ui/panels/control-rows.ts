@@ -1,0 +1,37 @@
+// Rows of the Controls sheet (specs/farm/ui.md rules 6 and 8), built from DEFAULT_BINDINGS with keyLabel. Pure.
+import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
+import type { FarmAction } from '../input/bindings.ts'
+
+export interface ControlRow {
+  label: string
+  /** Groups of key labels; each group is one alternative. */ keys: readonly string[][]
+  mouse: string
+}
+
+function keysOf(action: FarmAction): string[][] {
+  return DEFAULT_BINDINGS[action].map((code) => [keyLabel(code)])
+}
+
+/** The eight slot actions collapse into one row: "1 to 8", "Num 1 to Num 8". */
+function slotKeys(): string[][] {
+  const first = DEFAULT_BINDINGS.slot1
+  const last = DEFAULT_BINDINGS.slot8
+  return first.map((code, i) => [keyLabel(code), keyLabel(last[i] ?? code)])
+}
+
+/** One row per action; the eight slot actions share one row. */
+export function controlRows(): ControlRow[] {
+  return [
+    { label: 'Walk up', keys: keysOf('moveUp'), mouse: '' },
+    { label: 'Walk down', keys: keysOf('moveDown'), mouse: '' },
+    { label: 'Walk left', keys: keysOf('moveLeft'), mouse: '' },
+    { label: 'Walk right', keys: keysOf('moveRight'), mouse: '' },
+    { label: 'Use the item in hand', keys: keysOf('use'), mouse: 'Left click a tile in reach' },
+    { label: 'Harvest, sleep, shop, ship', keys: keysOf('interact'), mouse: 'Right click a tile in reach' },
+    { label: 'Pick a hotbar slot', keys: slotKeys(), mouse: 'Click a hotbar slot' },
+    { label: 'Previous slot', keys: keysOf('slotPrev'), mouse: 'Wheel up over the field' },
+    { label: 'Next slot', keys: keysOf('slotNext'), mouse: 'Wheel down over the field' },
+    { label: 'Open the bag', keys: keysOf('inventory'), mouse: '' },
+    { label: 'Pause, or go back', keys: keysOf('pause'), mouse: '' },
+  ]
+}

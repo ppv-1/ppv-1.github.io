@@ -1,0 +1,1 @@
+import{T as c,a as i}from"./index-oWahb0W_.js";class t extends c{static create(e){const{dynamic:r,textureOptions:s,...a}=e;return new t({...s,source:new i(a),dynamic:r??!1})}resize(e,r,s){return this.source.resize(e,r,s),this}}export{t as R};

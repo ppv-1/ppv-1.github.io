@@ -1,5 +1,7 @@
-# Render Blueprint for the Versus relay (server/). The client is served by GitHub Pages from docs/.
-# The relay runs TypeScript directly on Node 24 (type stripping), so there is no build step.
+# Render Blueprint for the game servers. The client is served by GitHub Pages from docs/.
+# One service runs both: tet's Versus relay (server/) and Tillwick's Colyseus server (farm-server/),
+# behind a path gateway (/farm goes to Colyseus, everything else to the relay). See specs/farm/site.md rule 5.
+# Both run TypeScript directly on Node 24 (type stripping), so there is no build step.
 services:
   - type: web
     name: tet-relay
@@ -9,7 +11,7 @@ services:
     # Rooms live in memory: one instance only.
     numInstances: 1
     buildCommand: npm install --omit=dev
-    startCommand: node server/src/index.ts
+    startCommand: node farm-server/src/host.ts
     autoDeploy: true
     envVars:
       - key: NODE_VERSION

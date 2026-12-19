@@ -1,0 +1,33 @@
+import { describe, expect, it } from 'vitest'
+import type { RejectReason } from '../engine/index.ts'
+import { REJECT_MESSAGES } from './messages.ts'
+
+// The closed set of engine/types.ts, listed here so a new reason fails this test until it has a message.
+const REASONS: readonly RejectReason[] = [
+  'unknownPlayer', 'alreadyPresent', 'farmFull', 'asleep', 'notAsleep', 'sameSlot', 'emptySlot', 'outOfReach',
+  'noItem', 'notUsable', 'notTillable', 'notTilled', 'alreadyWatered', 'occupied', 'outOfSeason',
+  'nothingToHarvest', 'noEnergy', 'inventoryFull', 'notAtShop', 'shopClosed', 'notInStock', 'notEnoughGold',
+  'notAtBin', 'cannotShip', 'notEnoughItems', 'notAtBed',
+]
+
+describe('REJECT_MESSAGES (FU-AC-3)', () => {
+  it('has exactly the 26 reject reasons', () => {
+    expect(REASONS).toHaveLength(26)
+    expect(Object.keys(REJECT_MESSAGES).sort()).toEqual([...REASONS].sort())
+  })
+
+  it('gives each a short plain sentence with no exclamation mark or em-dash', () => {
+    for (const reason of REASONS) {
+      const text = REJECT_MESSAGES[reason]
+      expect(text.length).toBeGreaterThan(0)
+      expect(text.length).toBeLessThanOrEqual(60)
+      expect(text).not.toMatch(/[!\u2014]/)
+    }
+  })
+
+  it('uses the spec texts', () => {
+    expect(REJECT_MESSAGES.noEnergy).toBe('Too tired. Sleep to get your energy back.')
+    expect(REJECT_MESSAGES.shopClosed).toBe('The shop is open from 09:00 to 18:00.')
+    expect(REJECT_MESSAGES.notUsable).toBe('That does nothing on the ground. Ship it instead.')
+  })
+})

@@ -1,0 +1,425 @@
+/* Overlay sheet layout (specs/farm/ui.md rules 15.8 and 15.10). Tokens and shared classes only. */
+
+.pnl-sheet {
+  box-sizing: border-box;
+  overflow-y: auto;
+}
+
+.pnl-sheet:focus {
+  outline: none;
+}
+
+.pnl-small {
+  width: min(440px, calc(100vw - 32px));
+}
+
+.pnl-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.pnl-title {
+  margin: 0;
+  font-size: var(--tw-size-sheet-title);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.pnl-close {
+  flex: none;
+  padding: 0 12px;
+}
+
+.pnl-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--tw-size-body);
+  line-height: 1.45;
+}
+
+.pnl-body p {
+  margin: 0;
+}
+
+.pnl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--tw-bark);
+}
+
+.pnl-strong {
+  font-weight: 700;
+  color: var(--tw-ink);
+}
+
+.pnl-sub {
+  margin: 4px 0 0;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--tw-bark);
+}
+
+.pnl-empty {
+  color: var(--tw-bark);
+}
+
+.pnl-line {
+  font-size: 16px;
+}
+
+/* Lists: rows with an ink rule between them */
+.pnl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--tw-ink);
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.pnl-row {
+  display: grid;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.pnl-row + .pnl-row {
+  border-top: 2px solid var(--tw-ink);
+}
+
+.pnl-shop-row {
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  row-gap: 4px;
+}
+
+/* The reason line has its own row above the stepper and Buy, reserved even when empty, so a refusal never
+   squeezes the name column or changes the row's height (rule 15.8). */
+.pnl-shop-row > * {
+  grid-row: 2;
+}
+
+.pnl-shop-row > .pnl-row-reason {
+  grid-row: 1;
+  grid-column: 2 / -1;
+  justify-self: end;
+}
+
+/* Two buttons and a reason do not fit beside the stepper, so they take their own line. */
+.pnl-ship-row {
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+}
+
+.pnl-ship-row .pnl-act {
+  grid-column: 2 / -1;
+}
+
+.pnl-bin-row {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  padding: 4px 0;
+}
+
+.pnl-player-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 4px 0;
+}
+
+.pnl-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pnl-bin-row .pnl-name,
+.pnl-player-row .pnl-name {
+  display: block;
+}
+
+.pnl-gold {
+  font-weight: 700;
+}
+
+.pnl-act {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.pnl-btns {
+  display: flex;
+  gap: 8px;
+}
+
+.pnl-act .tw-btn,
+.pnl-btns .tw-btn {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.pnl-reason {
+  min-height: 1.45em;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.pnl-shared-reason {
+  font-size: 14px;
+}
+
+.pnl-result {
+  min-height: 1.45em;
+  font-weight: 600;
+}
+
+/* With no result the line takes no room, so the next heading sits 16 px under the list (12 gap + 4 margin). It stays
+   in the tree, empty, so the live region still announces the next result. */
+.pnl-result:empty {
+  min-height: 0;
+  margin-top: -12px;
+}
+
+.pnl-total {
+  display: flex;
+  justify-content: space-between;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+/* Quantity stepper */
+.pnl-qty {
+  display: inline-flex;
+  align-items: stretch;
+}
+
+.pnl-step {
+  width: 32px;
+  min-height: 40px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.pnl-qty-input {
+  box-sizing: border-box;
+  width: 48px;
+  min-height: 40px;
+  margin: 0 4px;
+  padding: 0 4px;
+  border: var(--tw-border);
+  border-radius: 0;
+  background: var(--tw-paper);
+  color: var(--tw-ink);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.pnl-qty-input::-webkit-outer-spin-button,
+.pnl-qty-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Buttons */
+.pnl-actions {
+  display: flex;
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.pnl-actions .tw-btn,
+.pnl-stack .tw-btn {
+  padding: 0 16px;
+}
+
+.pnl-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Icons (rule 15.10) */
+.pnl-icon {
+  display: inline-block;
+  flex: none;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+  vertical-align: middle;
+}
+
+/* Inventory grid */
+.pnl-inv {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pnl-inv-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pnl-inv-hotbar {
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.pnl-inv-slots {
+  display: grid;
+  grid-template-columns: repeat(8, 52px);
+  gap: 8px;
+}
+
+.pnl-slot {
+  position: relative;
+  box-sizing: border-box;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: var(--tw-border);
+  border-radius: 0;
+  background: var(--tw-paper);
+  color: var(--tw-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pnl-slot-count {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 1px 3px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  background: var(--tw-ink);
+  color: var(--tw-paper);
+}
+
+/* The hotbar's selected slot: an ink bar along the bottom edge (shape, not colour). */
+.pnl-slot-hand::after,
+.pnl-legend-hand {
+  content: '';
+  display: block;
+  width: 20px;
+  height: 4px;
+  background: var(--tw-ink);
+}
+
+.pnl-slot-hand::after {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+}
+
+.pnl-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* Controls table */
+.pnl-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.pnl-table th,
+.pnl-table td {
+  padding: 6px 8px 6px 0;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.pnl-table thead th {
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.pnl-table tbody tr + tr > * {
+  border-top: 2px solid var(--tw-ink);
+}
+
+.pnl-table tbody th {
+  font-weight: 600;
+}
+
+.pnl-keys {
+  white-space: nowrap;
+}
+
+.pnl-or {
+  color: var(--tw-bark);
+  font-size: 14px;
+}
+
+.pnl-mouse {
+  color: var(--tw-bark);
+  font-size: 14px;
+}
+
+.pnl-room-code {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+@media (max-width: 899.98px) {
+  .pnl-line {
+    font-size: 15px;
+  }
+
+  .pnl-sub,
+  .pnl-meta {
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 600px) {
+  .pnl-shop-row,
+  .pnl-ship-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+
+  .pnl-shop-row > *,
+  .pnl-shop-row > .pnl-row-reason {
+    grid-row: auto;
+  }
+
+  .pnl-shop-row > .pnl-row-reason {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+
+  .pnl-qty {
+    grid-column: 2;
+  }
+
+  .pnl-act {
+    grid-column: 1 / -1;
+    align-items: flex-start;
+  }
+
+  .pnl-inv-slots {
+    grid-template-columns: repeat(8, 40px);
+    gap: 4px;
+  }
+
+  .pnl-slot {
+    width: 40px;
+    height: 40px;
+  }
+}

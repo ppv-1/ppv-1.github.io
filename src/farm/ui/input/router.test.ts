@@ -1,0 +1,146 @@
+import { describe, expect, it } from 'vitest'
+import { createInputRouter, type InputRouter, type KeyInput } from './router.ts'
+
+function down(code: string, extra: Partial<KeyInput> = {}): KeyInput {
+  return { type: 'down', code, repeat: false, ctrlKey: false, metaKey: false, altKey: false, inTextField: false, ...extra }
+}
+function up(code: string, extra: Partial<KeyInput> = {}): KeyInput {
+  return { ...down(code, extra), type: 'up' }
+}
+function on(): InputRouter {
+  return createInputRouter({ enabled: true })
+}
+
+describe('router filters (FU-AC-5)', () => {
+  it('a repeat down gives nothing and is not prevented', () => {
+    const r = on()
+    expect(r.key(down('Space', { repeat: true }))).toEqual({ commands: [], preventDefault: false, movementDown: false })
+  })
+
+  it('Ctrl, Meta and Alt downs and text-field events give nothing and are not prevented', () => {
+    const r = on()
+    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }, { inTextField: true }]) {
+      const res = r.key(down('KeyW', extra))
+      expect(res.commands).toEqual([])
+      expect(res.preventDefault).toBe(false)
+    }
+    expect(r.key(up('KeyW', { inTextField: true })).preventDefault).toBe(false)
+  })
+
+  it('a disabled router gives nothing', () => {
+    const r = createInputRouter()
+    expect(r.enabled).toBe(false)
+    expect(r.key(down('KeyW')).commands).toEqual([])
+    expect(r.key(down('Space')).commands).toEqual([])
+    expect(r.key(down('Space')).preventDefault).toBe(false)
+  })
+
+  it('reads code, not key: KeyW moves up whatever the layout letter', () => {
+    const r = on()
+    const input = { ...down('KeyW'), key: 'z' }
+    expect(r.key(input).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+  })
+
+  it('unbound codes are ignored and not prevented', () => {
+    expect(on().key(down('KeyZ'))).toEqual({ commands: [], preventDefault: false, movementDown: false })
+  })
+
+  it('maps each discrete action and prevents the bound code', () => {
+    const r = on()
+    expect(r.key(down('Space'))).toEqual({ commands: [{ kind: 'use' }], preventDefault: true, movementDown: false })
+    expect(r.key(down('KeyE')).commands).toEqual([{ kind: 'interact' }])
+    expect(r.key(down('Digit1')).commands).toEqual([{ kind: 'slot', slot: 0 }])
+    expect(r.key(down('Numpad8')).commands).toEqual([{ kind: 'slot', slot: 7 }])
+    expect(r.key(down('KeyQ')).commands).toEqual([{ kind: 'cycle', dir: -1 }])
+    expect(r.key(down('KeyR')).commands).toEqual([{ kind: 'cycle', dir: 1 }])
+    expect(r.key(down('KeyI')).commands).toEqual([{ kind: 'inventory' }])
+    expect(r.key(down('Escape')).commands).toEqual([{ kind: 'pause' }])
+  })
+
+  it('while asleep only pause and interact pass', () => {
+    const r = on()
+    r.setAsleep(true)
+    expect(r.key(down('KeyW')).commands).toEqual([])
+    expect(r.key(down('KeyW')).movementDown).toBe(true)
+    expect(r.key(down('Space')).commands).toEqual([])
+    expect(r.key(down('Digit2')).commands).toEqual([])
+    expect(r.key(down('KeyE')).commands).toEqual([{ kind: 'interact' }])
+    expect(r.key(down('Escape')).commands).toEqual([{ kind: 'pause' }])
+    r.setAsleep(false)
+    expect(r.key(down('KeyD')).commands).toEqual([{ kind: 'move', dx: 1, dy: 0 }])
+  })
+
+  it('falling asleep forgets held keys without a move, so waking and pressing again moves', () => {
+    const r = on()
+    r.key(down('KeyW'))
+    r.setAsleep(true)
+    expect(r.releaseAll()).toEqual([])
+    r.setAsleep(false)
+    expect(r.key(up('KeyW')).commands).toEqual([])
+    expect(r.key(down('KeyW')).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+  })
+})
+
+describe('held keys to move (FU-AC-6)', () => {
+  it('W, D, release W, A gives (0,-1), (1,-1), (1,0), (0,0)', () => {
+    const r = on()
+    expect(r.key(down('KeyW')).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+    expect(r.key(down('KeyD')).commands).toEqual([{ kind: 'move', dx: 1, dy: -1 }])
+    expect(r.key(up('KeyW')).commands).toEqual([{ kind: 'move', dx: 1, dy: 0 }])
+    expect(r.key(down('KeyA')).commands).toEqual([{ kind: 'move', dx: 0, dy: 0 }])
+  })
+
+  it('emits nothing for a repeated state', () => {
+    const r = on()
+    r.key(down('KeyW'))
+    expect(r.key(down('ArrowUp')).commands).toEqual([])
+    expect(r.key(up('ArrowUp')).commands).toEqual([])
+    expect(r.key(down('KeyW', { repeat: true })).commands).toEqual([])
+  })
+
+  it('arrows and WASD combine', () => {
+    const r = on()
+    expect(r.key(down('ArrowLeft')).commands).toEqual([{ kind: 'move', dx: -1, dy: 0 }])
+    expect(r.key(down('KeyS')).commands).toEqual([{ kind: 'move', dx: -1, dy: 1 }])
+    expect(r.key(down('KeyA')).commands).toEqual([])
+    expect(r.key(up('ArrowLeft')).commands).toEqual([])
+    expect(r.key(up('KeyA')).commands).toEqual([{ kind: 'move', dx: 0, dy: 1 }])
+  })
+
+  it('blur after the sequence emits nothing more; blur while moving emits one (0,0)', () => {
+    const r = on()
+    r.key(down('KeyW'))
+    r.key(down('KeyD'))
+    r.key(up('KeyW'))
+    r.key(down('KeyA'))
+    expect(r.releaseAll()).toEqual([])
+    const r2 = on()
+    r2.key(down('KeyW'))
+    r2.key(down('KeyD'))
+    expect(r2.releaseAll()).toEqual([{ kind: 'move', dx: 0, dy: 0 }])
+    expect(r2.releaseAll()).toEqual([])
+    // Keys released after the blur do nothing; a fresh press moves again.
+    expect(r2.key(up('KeyW')).commands).toEqual([])
+    expect(r2.key(down('KeyW')).commands).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+  })
+
+  it('disabling releases held keys once; an up while disabled still releases', () => {
+    const r = on()
+    r.key(down('KeyD'))
+    expect(r.setEnabled(false)).toEqual([{ kind: 'move', dx: 0, dy: 0 }])
+    expect(r.setEnabled(false)).toEqual([])
+    expect(r.setEnabled(true)).toEqual([])
+    r.key(down('KeyS'))
+    // An up in a text field of a code pressed through the router releases it (text fields are never prevented).
+    expect(r.key(up('KeyS', { inTextField: true }))).toEqual({
+      commands: [{ kind: 'move', dx: 0, dy: 0 }],
+      preventDefault: false,
+      movementDown: false,
+    })
+  })
+
+  it('a movement key down reports movementDown for hover clearing', () => {
+    expect(on().key(down('ArrowDown')).movementDown).toBe(true)
+    expect(on().key(down('Space')).movementDown).toBe(false)
+  })
+})
