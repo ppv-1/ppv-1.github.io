@@ -1,7 +1,8 @@
 // Browser playtest of the BUILT bundle (ui.md U-AC-43). Run after `npm run build`.
 // Serves docs/ with the project's own `vite preview`. Run: node playtest/production.mjs [--headed]. Exit 0 = pass.
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import path from 'node:path'
+import { walk } from './farm-helpers.mjs'
 import { finish, fontState, freePort, launchEdge, litShare, ROOT, shot, outPath, sleep, startPreview, waitUntil, watchErrors, watchHosts } from './lib.mjs'
 
 const errors = []
@@ -10,12 +11,6 @@ const check = (name, ok, detail = '') => {
   checks.push({ name, ok, detail })
   if (!ok) console.error(`FAILED: ${name} ${detail}`)
 }
-
-const walk = (dir) =>
-  readdirSync(dir).flatMap((name) => {
-    const full = path.join(dir, name)
-    return statSync(full).isDirectory() ? walk(full) : [full]
-  })
 
 const port = await freePort()
 let preview = null
