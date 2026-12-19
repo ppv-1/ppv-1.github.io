@@ -1,9 +1,9 @@
 // The account overlays of the menu (specs/farm/ui.md rule 16.2). App owns what each of them does.
 import { useEffect } from 'react'
-import type { AccountErrorKind, Accounts, AccountsState } from '../../account/types.ts'
+import type { AccountErrorKind, Accounts, AccountsState, WorldRow } from '../../account/types.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import { worldMaking } from './worlds-view.ts'
-import { AccountSheet, DeleteAccountSheet, NewWorldSheet, OpenFriendsSheet, SignInSheet, UploadSheet } from '../panels/index.ts'
+import { AccountSheet, DeleteAccountSheet, DeleteWorldSheet, NewWorldSheet, OpenFriendsSheet, SignInSheet, UploadSheet } from '../panels/index.ts'
 
 export interface AccountOverlaysProps {
   nav: NavState
@@ -12,10 +12,12 @@ export interface AccountOverlaysProps {
   state: AccountsState
   /** The date of the farm in this browser, or null without a readable one. */ saveLabel: string | null
   /** The world picked for "Open to friends". */ shareName: string | null
+  /** The world picked for Delete or Leave. */ deleteRow: WorldRow | null
   suggestedWorld: string
   /** These resolve to null when it worked, else to the text to show. */
   onCreateWorld(name: string): Promise<string | null>
   onShare(): Promise<string | null>
+  onDeleteWorld(): Promise<string | null>
   onUpload(): Promise<string | null>
   onDeleteAccount(): Promise<AccountErrorKind | null>
   /** A sheet was closed: whatever it started must not take over the screen any more. */
@@ -65,6 +67,10 @@ export function AccountOverlays(props: AccountOverlaysProps) {
       return <NewWorldSheet initialName={props.suggestedWorld} onCreate={props.onCreateWorld} onClose={back} />
     case 'openFriends':
       return props.shareName === null ? null : <OpenFriendsSheet worldName={props.shareName} onConfirm={props.onShare} onClose={back} />
+    case 'deleteWorld':
+      return props.deleteRow === null ? null : (
+        <DeleteWorldSheet worldName={props.deleteRow.name} shared={props.deleteRow.memberCount > 1} onConfirm={props.onDeleteWorld} onClose={back} />
+      )
     case 'upload':
       return saveLabel === null ? null : (
         <UploadSheet
@@ -81,4 +87,4 @@ export function AccountOverlays(props: AccountOverlaysProps) {
   }
 }
 
-const ACCOUNT_ONLY: ReadonlySet<string> = new Set(['account', 'deleteAccount', 'newWorld', 'openFriends', 'upload'])
+const ACCOUNT_ONLY: ReadonlySet<string> = new Set(['account', 'deleteAccount', 'newWorld', 'openFriends', 'deleteWorld', 'upload'])

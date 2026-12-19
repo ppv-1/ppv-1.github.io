@@ -144,6 +144,8 @@ export interface Accounts {
   signOut(): Promise<Result<null>>
   /** Rule 8: cloud data first, then the account, then the browser copies. Can take a minute while the server wakes. */
   deleteAccount(): Promise<Result<null>>
+  /** Rule 8a: deletes the world, or leaves it to its other members; then the browser copy. */
+  deleteWorld(id: string): Promise<Result<null>>
   token(): Promise<string>
   refresh(): Promise<void>
   createSolo(name: string, memberName: string, save: FarmSave): Promise<Result<SoloWorld>>

@@ -7,7 +7,8 @@
 //   S3  two members press "Open <world>" at the same moment: one room.
 //   S4  two contexts of one account play one solo world: the second write shows the conflict dialog; picking works.
 //   S5  provider ports closed: a guest still plays; signed-out pages make no provider request before "Sign in".
-//   S6  delete the account: signed out, documents and user gone.
+//       Then the owner leaves the world: it goes on for the member, and the owner can still make a new one.
+//   S6  delete one world: document gone, other world kept. Delete the account: signed out, documents and user gone.
 // Screenshots of S1-S4: playtest/out/farm-accounts/.
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
@@ -343,6 +344,27 @@ try {
     check('S3: and the member bag is still intact', same(memberBagS3, bagMember))
     await shot(a, 's3-owner')
     await shot(b, 's3-member')
+
+    // The owner leaves the shared world while the member plays it; its slot stays taken but unreadable for the owner.
+    await leaveCoop(a)
+    const leave = await waitWorld(a, 'Leave', 'Shared')
+    await shot(a, 's3-menu-with-leave')
+    await leave.click()
+    await shot(a, 's3-leave-sheet')
+    await dialog(a).getByRole('button', { name: 'Leave world' }).click()
+    await a.getByText('You left Shared.').waitFor({ timeout: 30_000 })
+    check('S3: the world left the owner\'s list', (await worldButton(a, 'Open', 'Shared').count()) === 0)
+    const left = (await worldsOf(uidB))[0]?.data()
+    check('S3: the member now owns the world alone and plays on', left?.ownerUid === uidB && left.memberUids.length === 1 && (await farm(b, 'screen')) === 'play')
+    await a.getByRole('button', { name: 'New world' }).click()
+    await a.getByLabel('World name').fill('After')
+    await a.getByRole('button', { name: 'Create world' }).click()
+    await toPlay(a, 'S3 former owner in a new world')
+    // Expected (accounts.md, Known limits): the rules refuse the former owner a look at the slot of the world they left.
+    const refused = errors.filter((e) => e.startsWith('[S2-owner]') && / 403 /.test(e))
+    check('S3: the only refusal is the one read of the left world\'s slot', refused.length === 2 && refused.some((e) => /documents:batchGet/.test(e)), refused.join(' | '))
+    for (const e of refused) errors.splice(errors.indexOf(e), 1)
+    check('S3: the former owner can still make a world', (await worldsOf(uidA)).length === 1)
     await A.context.close()
     await B.context.close()
   }
@@ -425,6 +447,21 @@ try {
     await saveAndQuit(page)
     const uid = await uidOf(account.email)
     check('S6: the account owns a world document before deletion', (await worldsOf(uid)).length === 1)
+    await page.getByRole('button', { name: 'New world' }).click()
+    await page.getByLabel('World name').fill('Mistake')
+    await page.getByRole('button', { name: 'Create world' }).click()
+    await toPlay(page, 'S6 second world in play')
+    await pause(page)
+    await saveAndQuit(page)
+    await (await waitWorld(page, 'Delete', 'Mistake')).click()
+    await shot(page, 's6-delete-sheet')
+    check('S6: the delete sheet opens with focus on Cancel', (await page.evaluate(() => document.activeElement?.textContent)) === 'Cancel')
+    await dialog(page).getByRole('button', { name: 'Delete world' }).click()
+    await page.getByText('Mistake was deleted.').waitFor({ timeout: 30_000 })
+    const kept = await worldsOf(uid)
+    check('S6: only that world is gone, in the cloud and in the browser', kept.length === 1 && kept[0].data().name === 'Gone' && (await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('farm.world.')))).length === 1)
+    await page.setViewportSize({ width: 700, height: 700 })
+    await shot(page, 's6-after-world-delete-narrow')
     await accountButton(page).click()
     await dialog(page).getByRole('button', { name: 'Delete account' }).click()
     await dialog(page).getByRole('button', { name: 'Delete my account' }).click()

@@ -27,6 +27,7 @@ export interface MenuAccount {
   onPlay(row: WorldRow): void
   onOpen(row: WorldRow): void
   onShare(row: WorldRow): void
+  onDelete(row: WorldRow): void
   onRefresh(): void
   /** The account could not be loaded: try again. */
   onStart(): void
@@ -161,6 +162,7 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
               onPlay={account.onPlay}
               onOpen={account.onOpen}
               onShare={account.onShare}
+              onDelete={account.onDelete}
               onNew={() => open('newWorld')}
               onRefresh={signedIn ? account.onRefresh : account.onStart}
             />

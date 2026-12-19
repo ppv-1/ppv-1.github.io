@@ -43,6 +43,7 @@ export interface WorldRowView {
   /** Why it cannot be opened, or null. */ blocked: string | null
   action: 'play' | 'open' | null
   canShare: boolean
+  /** Leave: the other members keep the world. Null: only this browser's copy is known. */ removal: 'delete' | 'leave' | null
 }
 
 const BLOCKED_TEXT = {
@@ -62,6 +63,7 @@ export function worldRowView(row: WorldRow, nowMs: number, tz: TzOffset): WorldR
     action: ok ? (row.kind === 'solo' ? 'play' : 'open') : null,
     // Sharing needs the cloud copy, so a row known only from this browser cannot offer it.
     canShare: ok && row.kind === 'solo' && row.isOwner && row.source === 'cloud',
+    removal: row.source !== 'cloud' ? null : row.memberCount > 1 ? 'leave' : 'delete',
   }
 }
 

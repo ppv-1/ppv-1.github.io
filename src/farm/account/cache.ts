@@ -39,7 +39,8 @@ export interface WorldCache {
   get(id: string, playerId: string): CacheEntry | null
   /** True when the copy was stored. */
   put(id: string, entry: CacheEntry): boolean
-  remove(id: string): void
+  /** The backup stays unless `backupToo`. */
+  remove(id: string, backupToo?: boolean): void
   putBackup(id: string, backup: BackupEntry): boolean
   getBackup(id: string): BackupEntry | null
   /** Removes every copy (and backup) of one account. */
@@ -141,8 +142,9 @@ export function createWorldCache(kv: KeyValue | null): WorldCache {
       }
       return ok
     },
-    remove(id) {
+    remove(id, backupToo = false) {
       drop(entryKey(id))
+      if (backupToo) drop(entryKey(id) + BACKUP_SUFFIX)
       writeIndex(readIndex().filter((x) => x !== id))
     },
     putBackup(id, backup) {
