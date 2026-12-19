@@ -12,7 +12,7 @@ import {
   MAX_YEAR,
   MS_PER_DAY,
   SEASONS,
-  PLAYER_SPEED,
+  MOVE_SPEED_UNITS,
   TICK_MS,
   UNITS_PER_TILE,
 } from './constants.ts'
@@ -144,14 +144,14 @@ describe('saturation at the caps (rule 17.6)', () => {
   it('G-AC-54 time stops at MAX_TIME: advance runs no tick at or past it and the state stays accepted', () => {
     const state = makeState({ time: MAX_TIME - 2 * TICK_MS, clockMs: 1000 })
     addPlayer(state, 'p', { facing: 'right' })
-    advance(state, [{ type: 'move', t: state.time, playerId: 'p', dx: 1, dy: 0 }], MAX_TIME + 5000)
+    advance(state, [{ type: 'move', run: false, t: state.time, playerId: 'p', dx: 1, dy: 0 }], MAX_TIME + 5000)
     expect(state.time).toBe(MAX_TIME)
     expect(state.clockMs).toBe(1000 + 2 * TICK_MS)
     expect(playerOf(state, 'p').x).toBe(4500 + 3 * 40) // starting the step, then 2 ticks
     expect(accepted(state)).toBe(true)
     const frozen = JSON.stringify(state)
     // Intents due at or after MAX_TIME pass validation but are never applied.
-    const events = advance(state, [joinIntent(MAX_TIME, 'q'), { type: 'move', t: MAX_TIME + 10, playerId: 'p', dx: 0, dy: 0 }], MAX_TIME + MS_PER_DAY)
+    const events = advance(state, [joinIntent(MAX_TIME, 'q'), { type: 'move', run: false, t: MAX_TIME + 10, playerId: 'p', dx: 0, dy: 0 }], MAX_TIME + MS_PER_DAY)
     expect(events).toEqual([])
     expect(JSON.stringify(state)).toBe(frozen)
     const tickEvents: GameEvent[] = []
@@ -190,8 +190,8 @@ const FIELD = [
   { x: 4, y: 6 },
   { x: 5, y: 6 },
 ]
-/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at PLAYER_SPEED. */
-const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / PLAYER_SPEED) * TICK_MS
+/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at the normal speed. */
+const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / MOVE_SPEED_UNITS.normal) * TICK_MS
 
 /** Random noise from player B: walking, tools, trades and sleep, mostly rejected, at time t. */
 function noise(rand: (n: number) => number, t: number): Intent[] {
@@ -200,7 +200,7 @@ function noise(rand: (n: number) => number, t: number): Intent[] {
   for (let i = 0; i < count; i++) {
     switch (rand(7)) {
       case 0:
-        out.push({ type: 'move', t, playerId: B, dx: (rand(3) - 1) as -1 | 0 | 1, dy: (rand(3) - 1) as -1 | 0 | 1 })
+        out.push({ type: 'move', run: false, t, playerId: B, dx: (rand(3) - 1) as -1 | 0 | 1, dy: (rand(3) - 1) as -1 | 0 | 1 })
         break
       case 1:
         out.push({ type: 'selectSlot', t, playerId: B, slot: rand(8) })
@@ -248,11 +248,11 @@ function playDay(state: FarmState, rand: (n: number) => number): GameEvent[] {
       { type: 'useItem', t, playerId: A, tx: tile.x, ty: tile.y },
     )
   }
-  step([...work, ...noise(rand, t), { type: 'move', t, playerId: A, dx: 1, dy: 0 }], t + TICK_MS)
+  step([...work, ...noise(rand, t), { type: 'move', run: false, t, playerId: A, dx: 1, dy: 0 }], t + TICK_MS)
   t = state.time
   step([...noise(rand, t)], t + WALK_MS - TICK_MS)
   t = state.time
-  const ships: Intent[] = [{ type: 'move', t, playerId: A, dx: 0, dy: 0 }]
+  const ships: Intent[] = [{ type: 'move', run: false, t, playerId: A, dx: 0, dy: 0 }]
   const a = state.players[A]
   if (a !== undefined && state.day === startDay) {
     Object.assign(a, tileCentre({ x: BIN_TILE.x, y: BIN_TILE.y + 1 }))
@@ -262,12 +262,12 @@ function playDay(state: FarmState, rand: (n: number) => number): GameEvent[] {
       }
     })
   }
-  step([...ships, ...noise(rand, t), { type: 'move', t, playerId: A, dx: -1, dy: 0 }], t + TICK_MS)
+  step([...ships, ...noise(rand, t), { type: 'move', run: false, t, playerId: A, dx: -1, dy: 0 }], t + TICK_MS)
   t = state.time
   step([], t + WALK_MS)
   t = state.time
   if (a !== undefined && state.players[A] === a) Object.assign(a, spawnCentre(0))
-  step([{ type: 'move', t, playerId: A, dx: 0, dy: 0 }, { type: 'sleep', t, playerId: A }, ...noise(rand, t)], t + TICK_MS)
+  step([{ type: 'move', run: false, t, playerId: A, dx: 0, dy: 0 }, { type: 'sleep', t, playerId: A }, ...noise(rand, t)], t + TICK_MS)
   // Run to the end of the day, forced if B is awake.
   if (eventsOfType(events, 'dayEnded').length === 0) step([], state.time + (MS_PER_DAY - state.clockMs))
   return events

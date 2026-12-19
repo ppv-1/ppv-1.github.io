@@ -6,6 +6,7 @@ export type FarmAction =
   | 'moveDown'
   | 'moveLeft'
   | 'moveRight'
+  | 'run'
   | 'use'
   | 'interact'
   | 'slot1'
@@ -27,6 +28,7 @@ export const FARM_ACTIONS: readonly FarmAction[] = [
   'moveDown',
   'moveLeft',
   'moveRight',
+  'run',
   'use',
   'interact',
   'slot1',
@@ -48,6 +50,7 @@ export const DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>> =
   moveDown: ['KeyS', 'ArrowDown'],
   moveLeft: ['KeyA', 'ArrowLeft'],
   moveRight: ['KeyD', 'ArrowRight'],
+  run: ['ShiftLeft', 'ShiftRight'],
   use: ['Space'],
   interact: ['KeyE'],
   slot1: ['Digit1', 'Numpad1'],
@@ -78,11 +81,13 @@ const SPECIAL_LABELS: Readonly<Record<string, string>> = {
   ArrowDown: 'Down',
   ArrowLeft: 'Left',
   ArrowRight: 'Right',
+  ShiftLeft: 'Shift',
+  ShiftRight: 'Shift',
   Space: 'Space',
   Escape: 'Esc',
 }
 
-/** Short label of a key code: "W", "Up", "Space", "1", "Num 1", "Esc". An unknown code is returned as is. */
+/** Short label of a key code: "W", "Up", "Shift", "Space", "1", "Num 1", "Esc". An unknown code is returned as is. */
 export function keyLabel(code: string): string {
   const special = SPECIAL_LABELS[code]
   if (special !== undefined) return special

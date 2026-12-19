@@ -22,7 +22,7 @@ describe('a save from before grid movement', () => {
     advance(state, [joinIntent(t, 'ana', 'Ana'), joinIntent(t, 'bo', 'Bo')], t + 10)
     expect([playerOf(state, 'ana').x, playerOf(state, 'bo').x]).toEqual([4500, 6500])
     expect(playerOf(state, 'ana').inventory[2]).toEqual({ item: 'dewbulbSeed', count: 7 })
-    const go = { type: 'move', t: t + 10, playerId: 'ana', dx: 0 } as const
+    const go = { type: 'move', run: false, t: t + 10, playerId: 'ana', dx: 0 } as const
     advance(state, [{ ...go, dy: 1 }, { ...go, dy: 0 }], t + 1000)
     expect(playerOf(state, 'ana').y).toBe(6500)
   })

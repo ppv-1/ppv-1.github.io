@@ -22,13 +22,14 @@ export function checkSleep(state: FarmState, intent: SleepIntent): RejectReason 
   return playerInReach(player, DOOR_TILE.x, DOOR_TILE.y) ? null : 'notAtBed'
 }
 
-/** Rule 15.4: `asleep = true`, `moveX = moveY = 0`. Appends `slept { t: state.time, playerId }`. */
+/** Rule 15.4: `asleep = true`, `moveX = moveY = 0`, `run = false`. Appends `slept { t: state.time, playerId }`. */
 export function applySleep(state: FarmState, intent: SleepIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
   if (player === null) return
   player.asleep = true
   player.moveX = 0
   player.moveY = 0
+  player.run = false
   events.push({ type: 'slept', t: state.time, playerId: intent.playerId })
 }
 
@@ -145,6 +146,7 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     player.facing = 'down'
     player.moveX = 0
     player.moveY = 0
+    player.run = false
   }
 
   // 9. Emit.

@@ -25,8 +25,8 @@ describe('the last move wins under the rate limit (N-AC-33)', () => {
   it('still stops the player when the stop is refused', async () => {
     const room = await h.create(1)
     await waitForPlayer(room, 1)
-    const last = fillWindow(room, { type: 'move', dx: 0, dy: 1 })
-    act(room, last + 1, { type: 'move', dx: 0, dy: 0 }) // refused
+    const last = fillWindow(room, { type: 'move', run: false, dx: 0, dy: 1 })
+    act(room, last + 1, { type: 'move', run: false, dx: 0, dy: 0 }) // refused
     await waitFor('ack of the refused stop', () => me(room).lastSeq === last + 1)
     await waitFor('the stop to apply', () => me(room).moveY === 0)
     await sleep(400) // the step in progress finishes
@@ -36,15 +36,24 @@ describe('the last move wins under the rate limit (N-AC-33)', () => {
     expect(me(room).y).toBe(y)
   }, TEST_TIMEOUT_MS)
 
+  it('keeps run on a refused move', async () => {
+    const room = await h.create(1)
+    await waitForPlayer(room, 1)
+    const last = fillWindow(room, { type: 'move', run: false, dx: 0, dy: 1 })
+    act(room, last + 1, { type: 'move', run: true, dx: 0, dy: 1 }) // refused
+    await waitFor('the run to reach the synced state', () => me(room).run)
+    expect(me(room).moveY).toBe(1)
+  }, TEST_TIMEOUT_MS)
+
   it('keeps an accepted newer move over a refused older one', async () => {
     const room = await h.create(1)
     await waitForPlayer(room, 1)
     // The 30 sends fill the window; the 31st is refused. A later window then accepts a newer move.
-    const last = fillWindow(room, { type: 'move', dx: 0, dy: 1 })
-    act(room, last + 1, { type: 'move', dx: 0, dy: 0 }) // refused, deferred
+    const last = fillWindow(room, { type: 'move', run: false, dx: 0, dy: 1 })
+    act(room, last + 1, { type: 'move', run: false, dx: 0, dy: 0 }) // refused, deferred
     await waitFor('ack of the refused move', () => me(room).lastSeq === last + 1)
     await sleep(1100) // a new rate window
-    act(room, last + 2, { type: 'move', dx: 0, dy: 1 }) // accepted, newer
+    act(room, last + 2, { type: 'move', run: false, dx: 0, dy: 1 }) // accepted, newer
     await waitFor('ack of the accepted move', () => me(room).lastSeq === last + 2)
     expect(me(room).moveX).toBe(0)
     expect(me(room).moveY).toBe(1)
@@ -53,7 +62,7 @@ describe('the last move wins under the rate limit (N-AC-33)', () => {
   it('changes nothing for a refused act that is not a move', async () => {
     const room = await h.create(1)
     await waitForPlayer(room, 1)
-    const last = fillWindow(room, { type: 'move', dx: 0, dy: 1 })
+    const last = fillWindow(room, { type: 'move', run: false, dx: 0, dy: 1 })
     act(room, last + 1, { type: 'selectSlot', slot: 5 }) // refused
     await waitFor('ack of the refused act', () => me(room).lastSeq === last + 1)
     expect(me(room).selectedSlot).toBe(1)

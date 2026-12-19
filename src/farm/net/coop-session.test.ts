@@ -139,12 +139,12 @@ describe('createCoopSession (N-AC-27)', () => {
     session.send({ type: 'selectSlot', slot: 1 })
     expect(handle.sent).toHaveLength(0)
     handle.setState(farmWith([HOST]))
-    session.send({ type: 'move', dx: 1, dy: 0 })
-    session.send({ type: 'move', dx: 1, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 })
     session.send({ type: 'selectSlot', slot: 2 })
-    session.send({ type: 'move', dx: 0, dy: 0 })
-    session.send({ type: 'move', dx: 0, dy: 0 })
-    session.send({ type: 'move', dx: 1, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 0, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 0, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 })
     expect(handle.acts().map((a) => [a.seq, a.action.type])).toEqual([[1, 'move'], [2, 'move'], [3, 'selectSlot'], [4, 'move'], [5, 'move']])
   })
 
@@ -285,18 +285,18 @@ describe('connection handling (N-AC-26, N-AC-27, N-AC-28)', () => {
 
   it('another close gives reconnecting, then running again on a new handle', async () => {
     const { session, handle, connector } = await running()
-    session.send({ type: 'move', dx: 1, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 })
     handle.drop(1006)
     expect(session.status()).toMatchObject({ phase: 'reconnecting', reasonCode: 'reconnecting' })
     expect(connector.calls[1]).toMatchObject({ kind: 'reconnect', args: ['ABC234:tok'] })
-    session.send({ type: 'move', dx: 0, dy: 1 })
+    session.send({ type: 'move', run: false, dx: 0, dy: 1 })
     expect(handle.acts()).toHaveLength(1)
     const next = new FakeHandle('ABC234', 'ABC234:tok2')
     await connector.settle(1, next)
     next.setState(farmWith([HOST]))
     session.frame(10)
     expect(session.status().phase).toBe('running')
-    session.send({ type: 'move', dx: 1, dy: 0 })
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 })
     expect(next.acts().map((a) => a.seq)).toEqual([2])
     handle.drop(1006)
     expect(session.status().phase).toBe('running')
@@ -318,8 +318,8 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
     clock.now = 0
     handle.setState(base)
     session.frame(0)
-    session.send({ type: 'move', dx: 1, dy: 0 }) // turns
-    session.send({ type: 'move', dx: 1, dy: 0 }) // walks
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 }) // turns
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 }) // walks
     clock.now = 100
     session.frame(100)
     const first = session.state()

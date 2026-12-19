@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, MS_PER_DAY, MS_PER_GAME_MINUTE, PLAYER_SPEED, SETTING_VALUES } from './constants.ts'
+import { DEFAULT_SETTINGS, MS_PER_DAY, MS_PER_GAME_MINUTE, SETTING_VALUES } from './constants.ts'
 import { copySettings, isWorldSettings, moveSpeedUnits, msPerDay, msPerGameMinute } from './settings.ts'
 
 describe('world settings (almanac.md rule 14)', () => {
@@ -30,7 +30,7 @@ describe('world settings (almanac.md rule 14)', () => {
     expect(minutes).toEqual([300, 400, 600, 800])
     expect(msPerGameMinute(DEFAULT_SETTINGS)).toBe(MS_PER_GAME_MINUTE)
     expect(msPerDay(DEFAULT_SETTINGS)).toBe(MS_PER_DAY)
-    expect(moveSpeedUnits(DEFAULT_SETTINGS)).toBe(PLAYER_SPEED)
+    expect(moveSpeedUnits(DEFAULT_SETTINGS)).toBe(40)
     expect(SETTING_VALUES.moveSpeed.map((moveSpeed) => moveSpeedUnits({ ...DEFAULT_SETTINGS, moveSpeed }))).toEqual([25, 40, 50, 80])
   })
 })

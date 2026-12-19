@@ -24,7 +24,7 @@ const DAY4 = DAY3 + 1000 + TICK_MS
 const UNTIL = DAY4 + MS_PER_DAY + 5000
 
 function move(t: number, playerId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1): Intent {
-  return { type: 'move', t, playerId, dx, dy }
+  return { type: 'move', run: false, t, playerId, dx, dy }
 }
 function use(t: number, playerId: string, tx: number, ty: number): Intent {
   return { type: 'useItem', t, playerId, tx, ty }
