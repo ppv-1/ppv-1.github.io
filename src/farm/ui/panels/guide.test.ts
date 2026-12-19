@@ -6,8 +6,18 @@ const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.
 const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the nine sections in order, Crops last', () => {
-    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Crops'])
+  it('has the ten sections in order, Crops last', () => {
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels', 'Crops'])
+  })
+
+  it('explains channels with the constants, the frost and the held key', () => {
+    const text = section('Water channels')?.text.join(' ') ?? ''
+    expect(text).toContain('30 gold')
+    expect(text).toContain('for 2 energy')
+    expect(text).toContain('up to 12 tiles')
+    expect(text).toContain('28 tiles for 800 gold, then 52 for 2500')
+    expect(text).toContain('never lifts a channel')
+    expect(section('Weather')?.text.join(' ')).toContain('channels are frozen that day and water nothing')
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {

@@ -1,11 +1,12 @@
 // Tile actions: tools, planting and harvest, with their energy costs (specs/farm/game.md rules 8 and 10), over the
-// swath of the upgrade level (almanac.md rules 4.3 to 4.6).
+// swath of the upgrade level (almanac.md rules 4.3 to 4.6), and laying and lifting water channels (rules 5.2, 5.3).
 // Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
-// isSeedId, cropOfSeed), channels (hasChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
+// isSeedId, cropOfSeed), channels (hasChannel, canHoldChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
 // cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
-import { hasChannel } from './channels.ts'
+import { canHoldChannel, hasChannel } from './channels.ts'
 import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
+  ENERGY_CHANNEL,
   ENERGY_HARVEST,
   ENERGY_HOE,
   ENERGY_PLANT,
@@ -62,12 +63,18 @@ function swathCost(state: FarmState, line: SwathLine, n: number): number {
 }
 
 /** Energy cost of `useItem` with this item: hoe ENERGY_HOE, wateringCan ENERGY_WATER, a seed ENERGY_PLANT,
- * produce null (not usable). Pure. */
+ * a channel ENERGY_CHANNEL, produce null (not usable). Lifting a channel with the hoe costs ENERGY_CHANNEL instead. Pure. */
 export function useItemCost(item: ItemId): number | null {
   if (item === 'hoe') return ENERGY_HOE
   if (item === 'wateringCan') return ENERGY_WATER
   if (isSeedId(item)) return ENERGY_PLANT
+  if (item === 'channel') return ENERGY_CHANNEL
   return null
+}
+
+/** almanac.md rule 5.3: the hoe on a channel lifts it instead of tilling. */
+function lifts(state: FarmState, item: ItemId, tx: number, ty: number): boolean {
+  return item === 'hoe' && hasChannel(state, tileIndex(tx, ty))
 }
 
 /** The target part of the `useItem` row: why `item` cannot work on this one tile, or null. */
@@ -85,6 +92,10 @@ function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): Rej
     if (plot === null) return 'notTilled'
     if (plot.crop !== null) return 'occupied'
     if (!growsIn(cropOfSeed(item), state.season)) return 'outOfSeason'
+  } else if (item === 'channel') {
+    const tile = tileIndex(tx, ty)
+    if (!canHoldChannel(tile) || hasChannel(state, tile)) return 'cannotPlace'
+    if (plot !== null && plot.crop !== null) return 'occupied'
   }
   return null
 }
@@ -93,7 +104,8 @@ function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): Rej
  * Rule 15.2 `useItem` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `noItem` (selected slot empty),
  * `notUsable` (produce); hoe: `notTillable` (not soil with no plot, and not a plot with a withered crop);
  * can: `notTilled` (no plot), `alreadyWatered`; seed: `notTilled` (no plot), `occupied` (crop not null),
- * `outOfSeason`; then `noEnergy` (cost > energy). Answers for the target only. Reads only.
+ * `outOfSeason`; channel: `cannotPlace`, `occupied` (any crop); then `noEnergy` (cost > energy). The hoe on a channel:
+ * `noEnergy`, `inventoryFull` (almanac.md rule 10.1). Answers for the target only. Reads only.
  */
 export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -104,6 +116,10 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
   if (!playerInReach(player, tx, ty)) return 'outOfReach'
   const stack = player.inventory[player.selectedSlot] ?? null
   if (stack === null) return 'noItem'
+  if (lifts(state, stack.item, tx, ty)) {
+    if (ENERGY_CHANNEL > player.energy) return 'noEnergy'
+    return canAdd(player.inventory, 'channel', 1) ? null : 'inventoryFull'
+  }
   const cost = useItemCost(stack.item)
   if (cost === null) return 'notUsable'
   const reason = tileReason(state, stack.item, tx, ty)
@@ -113,22 +129,42 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
 }
 
 /**
- * The tiles `useItem` changes once `checkUseItem` passed: a seed the target only, a tool the valid tiles of its swath,
+ * The tiles `useItem` changes once `checkUseItem` passed: a seed or a channel (laid or lifted) the target only, a tool the valid tiles of its swath,
  * dropped from the end until the player can pay (almanac.md rules 4.3, 4.4). Reads only.
  */
 export function useTiles(state: FarmState, player: Player, tx: number, ty: number): TileXY[] {
   const item = player.inventory[player.selectedSlot]?.item
-  if (item !== 'hoe' && item !== 'wateringCan') return [{ x: tx, y: ty }]
+  if ((item !== 'hoe' && item !== 'wateringCan') || lifts(state, item, tx, ty)) return [{ x: tx, y: ty }]
   const tiles = swath(state, player, item, tx, ty).filter((p) => tileReason(state, item, p.x, p.y) === null)
   while (swathCost(state, item, tiles.length) > player.energy) tiles.pop()
   return tiles
+}
+
+/** almanac.md rule 5.2: one channel from the selected slot onto the tile; a tilled plot there goes away. Appends `channelLaid`. */
+function layChannel(state: FarmState, player: Player, { playerId, tx, ty }: UseItemIntent, events: GameEvent[]): void {
+  const tile = tileIndex(tx, ty)
+  delete state.plots[String(tile)]
+  state.channels = [...state.channels, tile].sort((a, b) => a - b)
+  removeFromSlot(player.inventory, player.selectedSlot, 1)
+  player.energy -= ENERGY_CHANNEL
+  events.push({ type: 'channelLaid', t: state.time, playerId, tx, ty })
+}
+
+/** almanac.md rule 5.3: the channel goes back to the bag; soil becomes a plot, path stays path. Appends `channelLifted`. */
+function liftChannel(state: FarmState, player: Player, { playerId, tx, ty }: UseItemIntent, events: GameEvent[]): void {
+  const tile = tileIndex(tx, ty)
+  state.channels = state.channels.filter((c) => c !== tile)
+  addItems(player.inventory, 'channel', 1)
+  if (tileAt(tx, ty) === 'soil') state.plots[String(tile)] = { watered: isWet(weatherToday(state)), crop: null }
+  player.energy -= ENERGY_CHANNEL
+  events.push({ type: 'channelLifted', t: state.time, playerId, tx, ty })
 }
 
 /**
  * Rule 8 table effect with the selected item on each of `useTiles`, one event per tile; energy -= cost. Hoe on soil:
  * new plot `{ watered, crop: null }`, watered only on a wet day (almanac.md rule 2.1), `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can:
  * `watered = true`, `watered`; seed: `crop = { kind, days: 0, withered: false }`, seed count - 1 (null at 0),
- * `planted { crop }`. Events carry `t: state.time, playerId, tx, ty`.
+ * `planted { crop }`; channel: `layChannel`; hoe on a channel: `liftChannel`. Events carry `t: state.time, playerId, tx, ty`.
  */
 export function applyUseItem(state: FarmState, intent: UseItemIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
@@ -137,6 +173,8 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
   if (item === undefined) return
   const { playerId } = intent
   const t = state.time
+  if (lifts(state, item, intent.tx, intent.ty)) return liftChannel(state, player, intent, events)
+  if (item === 'channel') return layChannel(state, player, intent, events)
   const tiles = useTiles(state, player, intent.tx, intent.ty)
   for (const { x: tx, y: ty } of tiles) {
     const plot = plotAt(state, tx, ty)

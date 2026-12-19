@@ -242,6 +242,24 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500, dry)).toEqual(whole)
   })
 
+  it('AL-AC-19 a log that buys, lays and lifts channels replays equally, in one call and in chunks', () => {
+    const extra: Intent[] = [
+      { type: 'buy', t: 80000, playerId: B, item: 'channel', count: 2 }, // slot 4, after the sunpod seeds
+      select(80001, B, 4),
+      use(80011, B, 14, 5),
+      select(80100, B, HOE),
+      use(80110, B, 14, 5),
+      select(80120, B, 4),
+      use(80130, B, 13, 5),
+    ]
+    const log = [...coopLog(), ...extra].sort((a, b) => a.t - b.t)
+    const whole = replay(SEED, log, UNTIL, undefined, 1500)
+    expect(eventsOfType(whole.events, 'channelLaid').map((e) => e.tx)).toEqual([14, 13])
+    expect(eventsOfType(whole.events, 'channelLifted').map((e) => e.tx)).toEqual([14])
+    expect(whole.state.channels).toHaveLength(1)
+    for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500)).toEqual(whole)
+  })
+
   it('G-AC-45 a different seed or one changed intent gives a different hash', () => {
     const base = hashState(replay(SEED, coopLog(), UNTIL).state)
     expect(hashState(replay(SEED + 1, coopLog(), UNTIL).state)).not.toBe(base)

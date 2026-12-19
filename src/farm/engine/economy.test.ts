@@ -103,6 +103,7 @@ describe('shop (rule 11.2)', () => {
     expect(shopStock(state)).toEqual([
       { item: 'dewbulbSeed', price: 20 },
       { item: 'sunpodSeed', price: 40 },
+      { item: 'channel', price: 30 },
     ])
     expect(checkBuy(state, buy('flarecurlSeed', 1))).toBe('notInStock')
   })
@@ -114,21 +115,23 @@ describe('shop (rule 11.2)', () => {
       { item: 'sunpodSeed', price: 40 },
       { item: 'flarecurlSeed', price: 45 },
       { item: 'brindlehuskSeed', price: 30 },
+      { item: 'channel', price: 30 },
     ])
     state.season = 'winter'
     expect(shopStock(state)).toEqual([
       { item: 'duskgourdSeed', price: 60 },
       { item: 'snowknotSeed', price: 15 },
+      { item: 'channel', price: 30 },
     ])
     expect(checkBuy(state, buy('dewbulbSeed', 1))).toBe('notInStock')
     expect(checkBuy(state, buy('snowknotSeed', 1))).toBeNull()
   })
 
-  it('almanac.md 17.13 pack seeds and channels are not in stock, in any season', () => {
+  it('almanac.md 17.13 pack seeds are not in stock, in any season', () => {
     const state = shopState()
     for (const season of SEASONS) {
       state.season = season
-      for (const item of ['mistcupSeed', 'gildplumSeed', 'channel'] as const) expect(checkBuy(state, buy(item, 1))).toBe('notInStock')
+      for (const item of ['mistcupSeed', 'gildplumSeed'] as const) expect(checkBuy(state, buy(item, 1))).toBe('notInStock')
     }
   })
 

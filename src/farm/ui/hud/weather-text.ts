@@ -44,7 +44,8 @@ export function weatherNote(kind: Weather, season: Season): string {
     case 'bright':
       return `${today} Each harvest has a ${BRIGHT_BONUS_PERCENT} % chance of one extra item.`
     case 'clear':
-    case 'frost':
       return `${today} Dry plots need the ${ITEM_NAMES.wateringCan}.`
+    case 'frost':
+      return `${today} Channels are frozen and water nothing. Dry plots need the ${ITEM_NAMES.wateringCan}.`
   }
 }

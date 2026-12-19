@@ -31,7 +31,7 @@ const NOTE = {
   snow: 'Snow today. Every plot is watered.',
   storm: 'Storm today. Every plot is watered, and crops grow 2 days tonight.',
   bright: 'Bright today. Each harvest has a 30 % chance of one extra item.',
-  frost: 'Frost today. Dry plots need the Watering can.',
+  frost: 'Frost today. Channels are frozen and water nothing. Dry plots need the Watering can.',
 }
 const { check, failed } = createChecks()
 const errors = []

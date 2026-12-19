@@ -1,12 +1,12 @@
 // Tool upgrades as plain data and text for the shop, hotbar, bag, guide and notices (specs/farm/almanac.md rules 4, 7.3, 9.2). Pure.
-import { ITEM_NAMES, SWATH_MAX_ENERGY, SWATH_WIDTH, upgradePrice, validateIntent } from '../../engine/index.ts'
+import { ITEM_NAMES, SLUICE_REACH, SWATH_MAX_ENERGY, SWATH_WIDTH, upgradePrice, validateIntent } from '../../engine/index.ts'
 import type { FarmState, ItemId, RejectReason, UpgradedEvent, UpgradeLevel, UpgradeLine } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 
-export type ToolLine = keyof typeof SWATH_MAX_ENERGY
+export type ToolLine = keyof typeof SWATH_MAX_ENERGY | 'sluice'
 
-/** The lines the shop shows. The sluice joins with the water channels. */
-export const TOOL_LINES: readonly ToolLine[] = ['hoe', 'wateringCan', 'basket']
+/** The lines the shop shows. */
+export const TOOL_LINES: readonly ToolLine[] = ['hoe', 'wateringCan', 'basket', 'sluice']
 
 export const UPGRADE_NAMES: Readonly<Record<UpgradeLine, string>> = {
   hoe: ITEM_NAMES.hoe,
@@ -17,6 +17,7 @@ export const UPGRADE_NAMES: Readonly<Record<UpgradeLine, string>> = {
 
 /** "3 tiles wide, at most 8 energy". */
 export function effectText(line: ToolLine, level: UpgradeLevel): string {
+  if (line === 'sluice') return `water runs ${SLUICE_REACH[level - 1]} tiles`
   const width = SWATH_WIDTH[level - 1]
   const energy = SWATH_MAX_ENERGY[line][level - 1]
   return width === 1 ? `1 tile, ${energy} energy` : `${width} tiles wide, at most ${energy} energy`
@@ -48,7 +49,7 @@ export function upgradeRows(state: FarmState, playerId: string): UpgradeRow[] {
     return {
       line,
       name: UPGRADE_NAMES[line],
-      frame: line === 'basket' ? `icon.basket.${level}` : itemFrame(line, state.upgrades),
+      frame: line === 'basket' || line === 'sluice' ? `icon.${line}.${level}` : itemFrame(line, state.upgrades),
       level,
       effect: price === null ? `Now: ${effectText(line, level)}` : `Next: ${effectText(line, next)}`,
       price,

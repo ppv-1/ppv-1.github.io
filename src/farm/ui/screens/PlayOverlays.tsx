@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { SeedId, UpgradeLevel } from '../../engine/index.ts'
+import type { ShopItemId, UpgradeLevel } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
@@ -24,7 +24,7 @@ import {
 } from '../panels/index.ts'
 import { inventorySlots } from '../panels/inventory-pick.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
-import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
+import { channelRow, shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
 import type { DaySummary } from '../panels/summarize.ts'
 import { upgradeRows } from '../panels/upgrades.ts'
 
@@ -41,7 +41,7 @@ export interface PlayOverlaysProps {
   shopResult: string | null
   shipResult: string | null
   boardResult: string | null
-  quantities: Partial<Record<SeedId, number>>
+  quantities: Partial<Record<ShopItemId, number>>
   /** Co-op players for the pause sheet, else null. */
   players: readonly SessionPlayer[] | null
   endedReason: string | null
@@ -49,7 +49,7 @@ export interface PlayOverlaysProps {
   /** The first-steps memory and its saving setter, for the guide's tips switch. */
   tips: TipsMemory
   onTips(next: TipsMemory): void
-  onQuantity(item: SeedId, quantity: number): void
+  onQuantity(item: ShopItemId, quantity: number): void
   /** A buy, upgrade or ship was sent: the old result line is cleared. */
   onShopAction(): void
   onQuit(): void
@@ -87,6 +87,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       return (
         <ShopPanel
           rows={shopRows(state, me, props.quantities)}
+          channelRow={channelRow(state, me, props.quantities)}
           hoursText={shopHoursText(state)}
           gold={state.gold}
           result={props.shopResult}

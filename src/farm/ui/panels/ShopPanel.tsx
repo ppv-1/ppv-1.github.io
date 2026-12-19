@@ -14,11 +14,12 @@ export interface ShopPanelProps {
   /** One result line: `boughtText(event)` or a reject message; null for none. */ result: string | null
   /** The typed quantity of a row changed (already clamped to 1..99). */ onQuantity(item: ShopItemId, quantity: number): void
   /** Buy pressed: the caller sends `buy { item, count }`. */ onBuy(item: ShopItemId, count: number): void
+  /** `channelRow(state, me, quantities)`: shown under the heading "Channels"; null hides the section. */ channelRow?: ShopRow | null
   /** The other parts of the shop, under the seeds. */ children?: ReactNode
   onClose(): void
 }
 
-export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, children, onClose }: ShopPanelProps) {
+export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, channelRow = null, children, onClose }: ShopPanelProps) {
   // A closed shop refuses every row for the same reason: the hours line says it once, the rows stay quiet (rule 8,
   // shop row). Row-specific reasons (gold, a full bag) stay on their rows.
   const closed = sharedReason(rows) !== null && rows[0]?.disabledReason === 'shopClosed'
@@ -35,42 +36,63 @@ export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, ch
       ) : (
         <ul className="pnl-list">
           {rows.map((row) => (
-            <li key={row.item} className="pnl-row pnl-shop-row">
-              <ItemIcon frame={`item.${row.item}`} size={32} />
-              <span className="pnl-name">
-                <span className="pnl-strong">{row.name}</span>
-                <span className="tw-label">
-                  <span className="tw-num">{row.price}</span> gold each
-                </span>
-                <span className="tw-label">{row.facts}</span>
-              </span>
-              <QuantityField value={row.quantity} max={MAX_QUANTITY} itemName={row.name} onChange={(n) => onQuantity(row.item, n)} />
-              {/* Always present, on its own line above the controls, so a refused row keeps its height (rule 15.8). */}
-              <span className={row.disabledText === null || closed ? 'pnl-reason pnl-row-reason' : 'tw-warn pnl-reason pnl-row-reason'}>
-                {closed ? '' : (row.disabledText ?? '')}
-              </span>
-              <span className="pnl-act">
-                <button
-                  type="button"
-                  className="tw-btn"
-                  aria-disabled={row.disabledReason !== null}
-                  onClick={() => {
-                    if (row.disabledReason === null) onBuy(row.item, row.quantity)
-                  }}
-                >
-                  <span>
-                    Buy for <span className="tw-num">{row.total}</span>
-                  </span>
-                </button>
-              </span>
-            </li>
+            <ShopRowItem key={row.item} row={row} closed={closed} onQuantity={onQuantity} onBuy={onBuy} />
           ))}
         </ul>
+      )}
+      {channelRow !== null && (
+        <section>
+          <h3 className="pnl-sub">Channels</h3>
+          <ul className="pnl-list">
+            <ShopRowItem row={channelRow} closed={closed} onQuantity={onQuantity} onBuy={onBuy} />
+          </ul>
+        </section>
       )}
       {children}
       <p className="pnl-result" aria-live="polite">
         {result ?? ''}
       </p>
     </Sheet>
+  )
+}
+
+interface ShopRowItemProps {
+  row: ShopRow
+  closed: boolean
+  onQuantity(item: ShopItemId, quantity: number): void
+  onBuy(item: ShopItemId, count: number): void
+}
+
+function ShopRowItem({ row, closed, onQuantity, onBuy }: ShopRowItemProps) {
+  return (
+    <li className="pnl-row pnl-shop-row">
+      <ItemIcon frame={`item.${row.item}`} size={32} />
+      <span className="pnl-name">
+        <span className="pnl-strong">{row.name}</span>
+        <span className="tw-label">
+          <span className="tw-num">{row.price}</span> gold each
+        </span>
+        <span className="tw-label">{row.facts}</span>
+      </span>
+      <QuantityField value={row.quantity} max={MAX_QUANTITY} itemName={row.name} onChange={(n) => onQuantity(row.item, n)} />
+      {/* Always present, on its own line above the controls, so a refused row keeps its height (rule 15.8). */}
+      <span className={row.disabledText === null || closed ? 'pnl-reason pnl-row-reason' : 'tw-warn pnl-reason pnl-row-reason'}>
+        {closed ? '' : (row.disabledText ?? '')}
+      </span>
+      <span className="pnl-act">
+        <button
+          type="button"
+          className="tw-btn"
+          aria-disabled={row.disabledReason !== null}
+          onClick={() => {
+            if (row.disabledReason === null) onBuy(row.item, row.quantity)
+          }}
+        >
+          <span>
+            Buy for <span className="tw-num">{row.total}</span>
+          </span>
+        </button>
+      </span>
+    </li>
   )
 }
