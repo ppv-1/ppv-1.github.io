@@ -30,7 +30,7 @@ Dependencies, exact: `firebase@13.5.1` (client, loaded on demand), `firebase-adm
 
 ### 1. Constants
 
-`src/farm/protocol/constants.ts`: `MAX_WORLDS_PER_ACCOUNT` 10, `MAX_WORLD_MEMBERS` 12, `MAX_WORLD_GUEST_RECORDS` 4, `MAX_WORLD_NAME_LENGTH` 24, `WORLD_SAVE_INTERVAL_MS` 60000, `WORLD_SAVE_RETRY_MS` 10000, `WORLD_LEASE_MS` 90000, `ACCOUNT_PROTOCOL_VERSION` 4.
+`src/farm/protocol/constants.ts`: `MAX_WORLDS_PER_ACCOUNT` 10, `MAX_WORLD_MEMBERS` 12, `MAX_WORLD_GUEST_RECORDS` 4, `MAX_WORLD_NAME_LENGTH` 24, `WORLD_SAVE_INTERVAL_MS` 60000, `WORLD_SAVE_RETRY_MS` 10000, `WORLD_LEASE_MS` 90000, `ACCOUNT_PROTOCOL_VERSION` 6.
 
 ### 2. Accounts and player ids
 
@@ -49,8 +49,8 @@ Firestore collection `worlds`, one document per world (`WorldDoc`), plus `live: 
 
 ### 4. Server identity
 
-1. A signed-in client sends `v: 4` (`ACCOUNT_PROTOCOL_VERSION`) and `token`. A server without accounts therefore answers `version`, and never makes a stray room for it.
-2. `v: 3` (`PROTOCOL_VERSION`) with an account `playerId` is refused with `ERR.auth`, both on create and join.
+1. A signed-in client sends `v: 6` (`ACCOUNT_PROTOCOL_VERSION`) and `token`. A server without accounts therefore answers `version`, and never makes a stray room for it.
+2. `v: 5` (`PROTOCOL_VERSION`) with an account `playerId` is refused with `ERR.auth`, both on create and join.
 3. With a token the server verifies signature, audience, issuer, expiry and that the account still exists, then derives the `playerId`. A refused token, or a claimed `playerId` that differs from the derived one, gives `ERR.auth`. A provider that cannot be reached gives `ERR.cloudDown`.
 4. The check runs on create and again on join. A reconnect inside the 30 s window uses the Colyseus seat token.
 

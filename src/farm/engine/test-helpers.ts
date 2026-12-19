@@ -150,6 +150,7 @@ export function addPlayer(state: FarmState, playerId: string, options: PlayerOpt
     facing: options.facing ?? 'down',
     moveX: 0,
     moveY: 0,
+    run: false,
     asleep: options.asleep ?? false,
     spawnIndex,
   }

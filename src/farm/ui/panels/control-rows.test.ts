@@ -19,6 +19,10 @@ describe('controlRows', () => {
     ])
   })
 
+  it('lists Shift once for both Shift keys', () => {
+    expect(controlRows().find((row) => row.label.startsWith('Run'))?.keys).toEqual([['Shift']])
+  })
+
   it('says that use and interact repeat while held', () => {
     const held = controlRows().filter((row) => row.label.endsWith('(hold to repeat)'))
     expect(held).toHaveLength(2)

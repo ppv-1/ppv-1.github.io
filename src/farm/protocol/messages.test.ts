@@ -94,7 +94,7 @@ describe('parseCreateOptions and parseJoinOptions (N-AC-4)', () => {
 })
 
 const ACTIONS = [
-  { type: 'move', dx: -1, dy: 1 },
+  { type: 'move', run: true, dx: -1, dy: 1 },
   { type: 'selectSlot', slot: 7 },
   { type: 'moveItem', from: 0, to: 23 },
   { type: 'useItem', tx: 39, ty: 27 },
@@ -141,10 +141,12 @@ describe('parseActMessage (N-AC-5)', () => {
 
   it('N-AC-5 rejects each out-of-range or non-integer field', () => {
     const bad: unknown[] = [
-      { type: 'move', dx: 2, dy: 0 },
-      { type: 'move', dx: 0, dy: -2 },
-      { type: 'move', dx: 0.5, dy: 0 },
-      { type: 'move', dx: 0 },
+      { type: 'move', run: false, dx: 2, dy: 0 },
+      { type: 'move', run: false, dx: 0, dy: -2 },
+      { type: 'move', run: false, dx: 0.5, dy: 0 },
+      { type: 'move', run: false, dx: 0 },
+      { type: 'move', dx: 0, dy: 1 },
+      { type: 'move', run: 1, dx: 0, dy: 1 },
       { type: 'selectSlot', slot: 8 },
       { type: 'selectSlot', slot: -1 },
       { type: 'selectSlot', slot: 1.5 },
@@ -347,6 +349,10 @@ describe('server message validators (N-AC-9)', () => {
       { t: 1, events: [{ type: 'toString', t: 0 }] },
     ]
     const row = { playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5 }
+    // A saved world can hold 12 members and 16 more records, and all of them can have a row.
+    const rows = (n: number) => ({ t: 1, events: [{ ...day, tallies: Array(n).fill(row) }] })
+    expect(parseEventsMessage(rows(28))).not.toBeNull()
+    expect(parseEventsMessage(rows(29))).toBeNull()
     const event = (type: string, fields: object) => ({ t: 1, events: [{ type, t: 0, ...fields }] })
     bad.push(
       event('harvested', { playerId: KEY, tx: 4, ty: 6, crop: 'sunpod', count: 1, rarity: 'common', bonus: false, regrows: false }),

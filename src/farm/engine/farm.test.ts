@@ -4,7 +4,7 @@ import { applyTime, isIntent } from './intents.ts'
 import { replay } from './replay.ts'
 import { clockOf } from './clock.ts'
 import { zeroTally } from './common.ts'
-import { DEFAULT_SETTINGS, MAX_GOLD, MS_PER_DAY, PLAYER_SPEED, SETTING_VALUES, STARTING_GOLD, TICK_MS } from './constants.ts'
+import { DEFAULT_SETTINGS, MAX_GOLD, MOVE_SPEED_UNITS, MS_PER_DAY, SETTING_VALUES, STARTING_GOLD, TICK_MS } from './constants.ts'
 import { addPlayer, clockMsAt, eventTypes, joinIntent, makeState, playerOf, starterSlots } from './test-helpers.ts'
 import type { GameEvent, Intent, WorldSettings } from './types.ts'
 
@@ -92,9 +92,9 @@ describe('advance timing', () => {
     const state = createFarm(1)
     advance(state, [joinIntent(0, 'p1')], 10)
     expect(playerOf(state, 'p1').y).toBe(5500)
-    advance(state, [{ type: 'move', t: 1, playerId: 'p1', dx: 0, dy: 1 }], 20)
+    advance(state, [{ type: 'move', run: false, t: 1, playerId: 'p1', dx: 0, dy: 1 }], 20)
     expect(state.time).toBe(20)
-    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * MOVE_SPEED_UNITS.normal)
   })
 
   it('advance with untilMs equal to time runs no tick', () => {
@@ -112,7 +112,7 @@ describe('advance validation (rule 1.2)', () => {
     ['untilMs < time', [], 40],
     ['NaN untilMs', [], Number.NaN],
     ['infinite untilMs', [], Infinity],
-    ['an intent failing isIntent', [{ type: 'move', t: 60, playerId: 'p1', dx: 2, dy: 0 } as unknown as Intent], 100],
+    ['an intent failing isIntent', [{ type: 'move', run: false, t: 60, playerId: 'p1', dx: 2, dy: 0 } as unknown as Intent], 100],
     ['applyTime(t) < time', [joinIntent(40, 'p1')], 100],
   ]
   for (const [name, intents, until] of bad) {
@@ -145,13 +145,13 @@ describe('tick order (rule 1.1)', () => {
     const state = createFarm(1)
     const events = advance(
       state,
-      [joinIntent(0, 'p1'), { type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 1 }, joinIntent(0, 'p1')],
+      [joinIntent(0, 'p1'), { type: 'move', run: false, t: 0, playerId: 'p1', dx: 0, dy: 1 }, joinIntent(0, 'p1')],
       10,
     )
     expect(eventTypes(events)).toEqual(['playerJoined', 'rejected'])
     expect(events.map((e) => e.t)).toEqual([0, 0])
     // Joined, then the move started a step, then the simulation phase of the same tick moved the player.
-    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * MOVE_SPEED_UNITS.normal)
   })
 
   it('runTick applies the intents, steps the clock and advances time by TICK_MS', () => {
@@ -167,8 +167,8 @@ describe('tick order (rule 1.1)', () => {
     const log: Intent[] = [
       joinIntent(0, 'p1'),
       joinIntent(3000, 'p2'),
-      { type: 'move', t: 5000, playerId: 'p1', dx: 1, dy: 1 },
-      { type: 'move', t: 5333, playerId: 'p1', dx: 0, dy: 0 },
+      { type: 'move', run: false, t: 5000, playerId: 'p1', dx: 1, dy: 1 },
+      { type: 'move', run: false, t: 5333, playerId: 'p1', dx: 0, dy: 0 },
       { type: 'selectSlot', t: 90001, playerId: 'p2', slot: 2 },
       { type: 'leave', t: 200000, playerId: 'p2' },
     ]
@@ -203,8 +203,8 @@ describe('dispatcher (rule 15.3)', () => {
 
   it('validateIntent gives the reason advance would give, and null for a valid intent', () => {
     const state = soloFarm()
-    expect(validateIntent(state, { type: 'move', t: 10, playerId: 'p1', dx: 1, dy: 0 })).toBeNull()
-    expect(validateIntent(state, { type: 'move', t: 10, playerId: 'zz', dx: 1, dy: 0 })).toBe('unknownPlayer')
+    expect(validateIntent(state, { type: 'move', run: false, t: 10, playerId: 'p1', dx: 1, dy: 0 })).toBeNull()
+    expect(validateIntent(state, { type: 'move', run: false, t: 10, playerId: 'zz', dx: 1, dy: 0 })).toBe('unknownPlayer')
     expect(validateIntent(state, joinIntent(10, 'p1'))).toBe('alreadyPresent')
     const events = advance(state, [joinIntent(10, 'p1')], 20)
     expect(events).toEqual([{ type: 'rejected', t: 10, playerId: 'p1', intent: 'join', reason: 'alreadyPresent' }])
@@ -239,7 +239,7 @@ describe('isIntent (rule 15.1)', () => {
   const valid: Intent[] = [
     { type: 'join', t: 0, playerId: 'p1', name: 'Ann', record: null },
     { type: 'leave', t: 5, playerId: 'p1' },
-    { type: 'move', t: 5, playerId: 'p1', dx: -1, dy: 1 },
+    { type: 'move', run: false, t: 5, playerId: 'p1', dx: -1, dy: 1 },
     { type: 'selectSlot', t: 5, playerId: 'p1', slot: 7 },
     { type: 'moveItem', t: 5, playerId: 'p1', from: 0, to: 23 },
     { type: 'useItem', t: 5, playerId: 'p1', tx: 39, ty: 27 },
@@ -284,10 +284,12 @@ describe('isIntent (rule 15.1)', () => {
     ['join record undefined', { ...base, type: 'join', name: 'Ann', record: undefined }],
     ['join record invalid', { ...base, type: 'join', name: 'Ann', record: { id: 'p1' } }],
     ['join record id mismatch', { ...base, type: 'join', name: 'Ann', record: { ...record, id: 'p2' } }],
-    ['move dx 2', { ...base, type: 'move', dx: 2, dy: 0 }],
-    ['move dy -2', { ...base, type: 'move', dx: 0, dy: -2 }],
-    ['move dx 0.5', { ...base, type: 'move', dx: 0.5, dy: 0 }],
-    ['move dy missing', { ...base, type: 'move', dx: 0 }],
+    ['move dx 2', { ...base, type: 'move', run: false, dx: 2, dy: 0 }],
+    ['move dy -2', { ...base, type: 'move', run: false, dx: 0, dy: -2 }],
+    ['move dx 0.5', { ...base, type: 'move', run: false, dx: 0.5, dy: 0 }],
+    ['move run missing', { ...base, type: 'move', dx: 0, dy: 0 }],
+    ['move run 1', { ...base, type: 'move', dx: 0, dy: 0, run: 1 }],
+    ['move dy missing', { ...base, type: 'move', run: false, dx: 0 }],
     ['selectSlot -1', { ...base, type: 'selectSlot', slot: -1 }],
     ['selectSlot 8', { ...base, type: 'selectSlot', slot: 8 }],
     ['moveItem from 24', { ...base, type: 'moveItem', from: 24, to: 0 }],

@@ -83,7 +83,7 @@ interface Case {
 
 const T = 0
 const CASES: readonly Case[] = [
-  { reason: 'unknownPlayer', intent: { type: 'move', t: T, playerId: 'ghost', dx: 1, dy: 0 }, setup: () => {} },
+  { reason: 'unknownPlayer', intent: { type: 'move', run: false, t: T, playerId: 'ghost', dx: 1, dy: 0 }, setup: () => {} },
   { reason: 'alreadyPresent', intent: joinIntent(T, 'p1'), setup: () => {} },
   {
     reason: 'farmFull',
@@ -94,7 +94,7 @@ const CASES: readonly Case[] = [
   },
   {
     reason: 'asleep',
-    intent: { type: 'move', t: T, playerId: 'p1', dx: 1, dy: 0 },
+    intent: { type: 'move', run: false, t: T, playerId: 'p1', dx: 1, dy: 0 },
     setup: (s) => {
       addPlayer(s, 'p1', { tile: HOME, asleep: true, spawnIndex: 0 })
     },

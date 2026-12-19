@@ -67,7 +67,7 @@ export function guideSections(): GuideSection[] {
     {
       title: 'Energy',
       text: [
-        `You wake with ${MAX_ENERGY} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Each cost is for one tile. Walking, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
+        `You wake with ${MAX_ENERGY} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Each cost is for one tile. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
       ],
       steps: [],
     },
