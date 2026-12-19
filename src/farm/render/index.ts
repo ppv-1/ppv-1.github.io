@@ -7,7 +7,7 @@ import { createActors } from './actors.ts'
 import { bootApplication } from './app.ts'
 import { loadAtlas } from './atlas.ts'
 import type { Camera } from './camera-type.ts'
-import { createEffects, ingestEvents, resetEffects } from './effects.ts'
+import { createEffects, ingestEvents } from './effects.ts'
 import { createField } from './field.ts'
 import { LAYERS } from './layers.ts'
 import { createEffectSprites, createHighlights, createNight } from './overlay.ts'
@@ -57,7 +57,6 @@ export interface FarmRenderer {
   resize(widthPx: number, heightPx: number): void
   setReducedMotion(reduced: boolean): void
   render(frame: RenderFrame): void
-  reset(): void
   debugCounts(): RenderCounts
   destroy(): void
 }
@@ -126,7 +125,6 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
       },
       setReducedMotion(r) {
         reduced = r
-        water.forget()
       },
       render(frame) {
         if (destroyed) return
@@ -139,19 +137,10 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         field.update(state)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
         highlights.update(frame.target, frame.hovered)
-        actors.update(state, camera, nowMs, fx, reduced)
+        actors.update(state, camera, nowMs, fx)
         effectSprites.update(fx, nowMs, reduced)
         night.update(clockOf(state).dayMinute, reduced, camera)
         app.render()
-      },
-      reset() {
-        if (destroyed) return
-        resetEffects(fx)
-        field.forget()
-        water.forget()
-        terrain.forget()
-        overscan.forget()
-        actors.forget()
       },
       debugCounts() {
         return {

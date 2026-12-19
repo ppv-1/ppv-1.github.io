@@ -49,8 +49,7 @@ export interface Actors {
   readonly sorted: Container
   /** Screen-space container (not scaled with the world). */
   readonly labels: Container
-  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, reduced: boolean): void
-  forget(): void
+  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects): void
 }
 
 interface PlayerSlot {
@@ -152,10 +151,6 @@ export function createActors(tables: Tables): Actors {
   return {
     sorted,
     labels,
-    forget() {
-      lastSeason = null
-      for (const s of slots) s.name = null
-    },
     update(state, camera, nowMs, fx) {
       if (state.season !== lastSeason) {
         const tex = tables.tree[state.season]

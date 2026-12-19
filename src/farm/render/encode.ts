@@ -23,15 +23,9 @@ export function createFieldCodes(): { plots: Uint8Array; crops: Uint8Array; chan
   }
 }
 
-/** Forget the cache so the next encode reports every tile. */
-export function forgetField(codes: { plots: Uint8Array; crops: Uint8Array }): void {
-  codes.plots.fill(CODE_UNKNOWN)
-  codes.crops.fill(CODE_UNKNOWN)
-}
-
 /**
  * Updates the code arrays from the state and writes the indices of tiles whose plot or crop code changed to
- * `changed`. Returns how many. The first call after creation or `forgetField` reports every tile.
+ * `changed`. Returns how many. The first call after creation reports every tile.
  */
 export function encodeField(
   state: Readonly<FarmState>,

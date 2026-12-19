@@ -31,7 +31,6 @@ export interface WaterLayer {
   readonly container: Container
   /** Texture swaps only; reduced motion holds frame 0. */
   update(season: Season, nowMs: number, reduced: boolean): void
-  forget(): void
 }
 
 export function createWaterLayer(tables: Tables): WaterLayer {
@@ -75,10 +74,6 @@ export function createWaterLayer(tables: Tables): WaterLayer {
         lastFrame = frame
       }
     },
-    forget() {
-      lastSeason = null
-      lastFrame = -1
-    },
   }
 }
 
@@ -86,7 +81,6 @@ export interface OverscanGround {
   /** Ground under the decorative tree rows above row 0; drawn below the terrain layer. */
   readonly container: Container
   update(season: Season): void
-  forget(): void
 }
 
 /** Plain sprites (80 of them) rather than a bigger bake, so the terrain texture stays the map's 640 x 448. */
@@ -108,9 +102,6 @@ export function createOverscanGround(tables: Tables): OverscanGround {
       for (const g of grounds) setTexture(g.sprite, tables.ground[si][g.variant])
       cached = season
     },
-    forget() {
-      cached = null
-    },
   }
 }
 
@@ -119,7 +110,6 @@ export interface TerrainLayer {
   readonly sprite: Sprite
   /** Bakes again only when the season differs from the cached one. */
   update(season: Season): void
-  forget(): void
   /** Display objects of the detached bake pool, for `debugCounts`. */
   readonly bakeRoot: Container
   hasTexture(): boolean
@@ -179,9 +169,6 @@ export function createTerrainLayer(renderer: Renderer, tables: Tables): TerrainL
       texture?.destroy(true)
       texture = next
       cachedSeason = season
-    },
-    forget() {
-      cachedSeason = null
     },
     hasTexture: () => texture !== null,
     destroy() {
