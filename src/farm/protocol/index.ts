@@ -8,7 +8,6 @@
 //   identity.ts  | FP2  player key, names, room codes (rules 3, 4)
 //   messages.ts  | FP1 types, FP3 validators, toIntent, pruneSave (rules 8, 9, 10, 15.4)
 //   convert.ts   | FP1 types, FP4 converters (rule 7)
-//   stub.ts      | FP1  internal placeholder for unimplemented bodies (not exported)
 export * from './constants.ts'
 export * from './codes.ts'
 export * from './schema.ts'
