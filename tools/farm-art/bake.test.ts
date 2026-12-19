@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { afterAll, describe, expect, it } from 'vitest'
 import { ATLAS_FILE } from './atlas.ts'
 import { expandManifest, frameNames } from './manifest.ts'
-import { bake } from './pipeline.ts'
+import { bake, diffOutputs, writeOutputs } from './pipeline.ts'
 import { MAX_SHEET } from './pack.ts'
 
 const result = bake()
@@ -76,6 +76,23 @@ describe('bake', () => {
     bytes[bytes.length - 2] = bytes[bytes.length - 2] === 0x20 ? 0x21 : 0x20
     writeFileSync(atlasPath, bytes)
     expect(run('--check')).toBe(1)
+  })
+
+  it('--check ignores CRLF in text outputs but still sees real changes', () => {
+    const crlfDir = mkdtempSync(join(tmpdir(), 'farm-art-crlf-'))
+    try {
+      writeOutputs(crlfDir, result)
+      for (const name of ['atlas.json', 'ids.ts']) {
+        const path = join(crlfDir, name)
+        writeFileSync(path, readFileSync(path, 'utf8').replace(/\n/g, '\r\n'))
+      }
+      expect(diffOutputs(crlfDir, result)).toEqual([])
+      const idsPath = join(crlfDir, 'ids.ts')
+      writeFileSync(idsPath, `${readFileSync(idsPath, 'utf8')}// stale\r\n`)
+      expect(diffOutputs(crlfDir, result)).toEqual(['ids.ts'])
+    } finally {
+      rmSync(crlfDir, { recursive: true, force: true })
+    }
   })
 
   it('ids.ts lists every id and the palette', () => {
