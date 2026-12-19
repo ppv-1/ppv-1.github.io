@@ -88,7 +88,7 @@ export function guideSections(): GuideSection[] {
     {
       title: 'Upgrades',
       text: [
-        'The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what your next press works on.',
+        `The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
         ...TOOL_LINES.map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${UPGRADE_PRICES[line][0]} gold. Level 3 is ${effectText(line, 3)}, for ${UPGRADE_PRICES[line][1]} gold.`),
       ],
       steps: [],

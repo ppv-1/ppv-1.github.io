@@ -51,10 +51,11 @@ function swath(state: FarmState, player: Player, line: SwathLine, tx: number, ty
   return tiles
 }
 
-/** almanac.md rule 4.4: energy for `n` tiles. */
+/** almanac.md rule 4.4: energy for `n` tiles, the lowest among the owned levels that reach that many. */
 function swathCost(state: FarmState, line: SwathLine, n: number): number {
   const base = BASE_ENERGY[line]
-  return Math.min(n * base, SWATH_MAX_ENERGY[line][state.upgrades[line] - 1] ?? base)
+  const owned = SWATH_MAX_ENERGY[line].slice(0, state.upgrades[line])
+  return Math.min(n * base, ...owned.filter((_, i) => (SWATH_WIDTH[i] ?? 0) >= n))
 }
 
 /** Energy cost of `useItem` with this item: hoe ENERGY_HOE, wateringCan ENERGY_WATER, a seed ENERGY_PLANT,

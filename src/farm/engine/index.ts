@@ -28,7 +28,7 @@
 //   day-end.ts    | D | FE10  sleep, wake, endDay
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
 export { replay } from './replay.ts'
-export { actionTiles } from './swath.ts'
+export { actionTiles, harvestTiles, useItemTiles } from './swath.ts'
 export { upgradePrice } from './upgrades.ts'
 export { hashState } from './hash.ts'
 export { claimedTile, isStepping, SHOP_CROP_IDS, UPGRADE_LINES, zeroTally } from './common.ts'

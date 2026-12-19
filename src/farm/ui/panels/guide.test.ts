@@ -17,7 +17,7 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Energy')?.text[0]).toContain('You wake with 100 energy. Tilling costs 4, watering 2, planting 1 and harvesting 1.')
     expect(section('Energy')?.text[0]).toContain('Each cost is for one tile.')
     expect(section('Upgrades')?.text).toEqual([
-      'The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what your next press works on.',
+      'The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what Space works on or, on a ripe crop, what E harvests.',
       'Hoe: level 2 is 3 tiles wide, at most 8 energy, for 300 gold. Level 3 is 5 tiles wide, at most 10 energy, for 1500 gold.',
       'Watering can: level 2 is 3 tiles wide, at most 4 energy, for 500 gold. Level 3 is 5 tiles wide, at most 5 energy, for 2500 gold.',
       'Harvest basket: level 2 is 3 tiles wide, at most 2 energy, for 400 gold. Level 3 is 5 tiles wide, at most 3 energy, for 2000 gold.',

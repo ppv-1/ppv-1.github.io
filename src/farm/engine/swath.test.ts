@@ -4,7 +4,7 @@ import { ENERGY_HARVEST, ENERGY_HOE, ENERGY_WATER, MAX_STACK, SWATH_MAX_ENERGY, 
 import { advance, canUseItem, validateIntent } from './farm.ts'
 import { plotAt, tileIndex } from './map.ts'
 import { nextInt } from './rng.ts'
-import { actionTiles } from './swath.ts'
+import { actionTiles, harvestTiles, useItemTiles } from './swath.ts'
 import { addPlayer, cloneState, fillInventory, makeState, playerOf, setCrop, setEnergy, setPlot, setSlot } from './test-helpers.ts'
 import type { Facing, FarmState, GameEvent, TileXY, UpgradeLevel, UpgradeLine } from './types.ts'
 
@@ -122,6 +122,8 @@ describe('swath order and width (AL-AC-10)', () => {
     playerOf(state, 'p1').selectedSlot = CAN_SLOT
     prepareRow(state, 'basket', 2)
     expect(xy(actionTiles(state, 'p1', 10, 11))).toEqual([[10, 11], [9, 11]])
+    expect(xy(harvestTiles(state, 'p1', 10, 11))).toEqual([[10, 11], [9, 11]])
+    expect(xy(useItemTiles(state, 'p1', 10, 11))).toEqual([[10, 11]])
     fillInventory(state, 'p1', { item: 'hoe', count: 1 })
     expect(xy(actionTiles(state, 'p1', 10, 11))).toEqual([[10, 11]]) // no room: the level 1 can
   })
@@ -146,13 +148,16 @@ describe('swath energy (AL-AC-11)', () => {
     expect(playerOf(state, 'p1').energy).toBe(0)
   })
 
-  it('AL-AC-11 for every line, level, n and energy: the most tiles it can pay for, never above the level 1 cost', () => {
+  it('AL-AC-11 for every line, level, n and energy: the most tiles it can pay for, never above the cost at a lower level', () => {
+    // Written out, so a wrong formula cannot agree with itself: the cost of 1 to 5 tiles at level 3.
+    const costs = { hoe: [4, 8, 8, 10, 10], wateringCan: [2, 4, 4, 5, 5], basket: [1, 2, 2, 3, 3] }
     const base = { hoe: ENERGY_HOE, wateringCan: ENERGY_WATER, basket: ENERGY_HARVEST }
     for (const line of ['hoe', 'wateringCan', 'basket'] as const) {
       const type = line === 'basket' ? 'harvest' : 'useItem'
       for (const level of LEVELS) {
         const width = SWATH_WIDTH[level - 1] ?? 0
-        const costOf = (n: number): number => Math.min(n * base[line], SWATH_MAX_ENERGY[line][level - 1] ?? 0)
+        const costOf = (n: number): number => costs[line][n - 1] ?? 0
+        expect(costOf(width)).toBe(SWATH_MAX_ENERGY[line][level - 1])
         for (let energy = 0; energy <= 12; energy++) {
           const state = farmWith(line, level)
           prepareRow(state, line)
@@ -167,6 +172,12 @@ describe('swath energy (AL-AC-11)', () => {
           const spent = energy - playerOf(state, 'p1').energy
           expect(spent).toBe(costOf(n))
           expect(spent).toBeLessThanOrEqual(n * base[line])
+          for (const lower of LEVELS.filter((l) => l < level && n > 0 && (SWATH_WIDTH[l - 1] ?? 0) >= n)) {
+            const old = farmWith(line, lower)
+            prepareRow(old, line, n)
+            act(old, type, 10, 11)
+            expect(spent).toBeLessThanOrEqual(100 - playerOf(old, 'p1').energy)
+          }
         }
       }
     }
@@ -198,12 +209,13 @@ describe('wide harvest (AL-AC-12)', () => {
     prepareRow(state, 'basket')
     setCrop(state, 9, 11, { kind: 'sunpod', days: 4 })
     fullBag(state, 50)
-    setEnergy(state, 'p1', 2) // two tiles at base 1: the sunpod must not use one up
+    setEnergy(state, 'p1', 2) // pays for three tiles (rule 4.4): the sunpod must not use one up
     const rng = { rng: state.rng }
     nextInt(rng, 100)
     nextInt(rng, 100)
+    nextInt(rng, 100)
     const events = act(state, 'harvest', 10, 11)
-    expect(eventTiles(events, 'harvested')).toEqual([[10, 11], [11, 11]])
+    expect(eventTiles(events, 'harvested')).toEqual([[10, 11], [11, 11], [8, 11]])
     expect(state.rng).toBe(rng.rng)
     expect(playerOf(state, 'p1').energy).toBe(0)
     expect(plotAt(state, 9, 11)?.crop).toEqual({ kind: 'sunpod', days: 4, withered: false })
