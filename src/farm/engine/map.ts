@@ -1,7 +1,7 @@
 // Fixed farm map, terrain, tile indices, spawn points, player tile, reach and target tile
 // (specs/farm/game.md rules 5 and 7). Owner: Group A, task FE3.
-// Depends on: constants, common (tileOfPoint, playerInReach, getPlayer, inMap, hasOwn).
-import { getPlayer, hasOwn, inMap, playerInReach, tileOfPoint } from './common.ts'
+// Depends on: constants, common (tileOfPoint, playerInReach, getPlayer, inMap).
+import { getPlayer, inMap, playerInReach, tileOfPoint } from './common.ts'
 import { MAP_ROWS, MAP_W, MAX_PLAYERS, REACH, UNITS_PER_TILE } from './constants.ts'
 import type { Facing, FarmState, Player, Plot, Terrain, TileXY } from './types.ts'
 
@@ -61,7 +61,7 @@ const FACING_OFFSET: Readonly<Record<Facing, TileXY>> = {
 export function tileAt(x: number, y: number): Terrain | null {
   if (!inMap(x, y)) return null
   const ch = MAP_ROWS[y]?.[x]
-  return ch !== undefined && hasOwn(TERRAIN_OF_CHAR, ch) ? (TERRAIN_OF_CHAR[ch] ?? null) : null
+  return ch !== undefined && Object.hasOwn(TERRAIN_OF_CHAR, ch) ? (TERRAIN_OF_CHAR[ch] ?? null) : null
 }
 
 /** `y * MAP_W + x`. Pure; no range check. Plot keys are `String(tileIndex(x, y))`. */
@@ -109,7 +109,7 @@ export function spawnCentre(spawnIndex: number): UnitPoint {
 export function plotAt(state: FarmState, x: number, y: number): Plot | null {
   if (!inMap(x, y)) return null
   const key = String(tileIndex(x, y))
-  return hasOwn(state.plots, key) ? (state.plots[key] ?? null) : null
+  return Object.hasOwn(state.plots, key) ? (state.plots[key] ?? null) : null
 }
 
 /** Definitions: the tile of the player's feet centre, `common.tileOfPoint(player.x, player.y)`. Pure. */

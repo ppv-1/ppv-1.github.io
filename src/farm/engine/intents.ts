@@ -1,6 +1,6 @@
 // Intent shape check and apply time (specs/farm/game.md rules 1.3 and 15.1). Owner: Group C, task FE6.
-// Depends on: constants, common (hasOwn, isSeedId), save (isPlayerRecord).
-import { hasOwn, isSeedId } from './common.ts'
+// Depends on: constants, common (isIntIn, isSeedId), save (isPlayerRecord).
+import { isIntIn, isSeedId } from './common.ts'
 import {
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
@@ -13,10 +13,6 @@ import {
 } from './constants.ts'
 import { isPlayerRecord } from './save.ts'
 import type { Intent } from './types.ts'
-
-function isIntIn(value: unknown, min: number, max: number): boolean {
-  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
-}
 
 function isStringOfLength(value: unknown, min: number, max: number): boolean {
   return typeof value === 'string' && value.length >= min && value.length <= max
@@ -46,7 +42,7 @@ export function isIntent(value: unknown): value is Intent {
     case 'wake':
       return true
     case 'join': {
-      if (!isStringOfLength(v.name, 1, MAX_NAME_LENGTH) || !hasOwn(v, 'record')) return false
+      if (!isStringOfLength(v.name, 1, MAX_NAME_LENGTH) || !Object.hasOwn(v, 'record')) return false
       const record = v.record
       return record === null || (isPlayerRecord(record) && record.id === v.playerId)
     }

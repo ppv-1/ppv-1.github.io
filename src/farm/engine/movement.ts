@@ -83,18 +83,22 @@ function freeDistance(step: number, collidesAt: (d: number) => boolean): number 
   return free
 }
 
+/**
+ * True if some present, awake player holds a non-zero move vector (the only per-tick work besides the clock).
+ * `advance` skips idle ticks on it and `movePlayers` steps on it, so the two can never disagree. Allocates nothing.
+ */
+export function anyoneMoving(state: FarmState): boolean {
+  for (const id in state.players) {
+    const p = state.players[id]
+    if (p !== undefined && !p.asleep && (p.moveX !== 0 || p.moveY !== 0)) return true
+  }
+  return false
+}
+
 /** Rule 1.1.b(1): `stepPlayer` for every present, awake player in ascending id order. MUTATES state. */
 export function movePlayers(state: FarmState): void {
   // Idle ticks must allocate nothing (a day is 48000 ticks), so sort the ids only when someone moves.
-  let moving = false
-  for (const id in state.players) {
-    const p = state.players[id]
-    if (p !== undefined && !p.asleep && (p.moveX !== 0 || p.moveY !== 0)) {
-      moving = true
-      break
-    }
-  }
-  if (!moving) return
+  if (!anyoneMoving(state)) return
   for (const id of sortedKeys(state.players)) {
     const p = state.players[id]
     if (p !== undefined) stepPlayer(p)

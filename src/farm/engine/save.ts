@@ -1,7 +1,7 @@
 // Save, load, validation and migration (specs/farm/game.md rule 17). Owner: Group B, task FE11.
-// Depends on: constants, common (id guards, copyRecord, getPlayer, getAbsent, setOwn), map (tileAt for plot
-// keys), crops (cropDef, growsIn), inventory (maxStackOf).
-import { copyRecord, getAbsent, getPlayer, isCropId, isItemId, setOwn } from './common.ts'
+// Depends on: constants, common (id and range guards, U32_MAX, copyRecord, getPlayer, getAbsent, setOwn), map
+// (tileAt for plot keys), crops (cropDef, growsIn), inventory (maxStackOf).
+import { copyRecord, getAbsent, getPlayer, isCropId, isIntIn, isItemId, setOwn, U32_MAX } from './common.ts'
 import {
   DAYS_PER_SEASON,
   FIRST_YEAR,
@@ -37,19 +37,11 @@ import type {
   Season,
 } from './types.ts'
 
-/** Largest u32, the range of `seed` and `rng`. */
-const U32_MAX = 0xffffffff
-
 /** A non-null, non-array object whose prototype is Object.prototype or null (what JSON.parse makes). */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const proto: unknown = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
-}
-
-/** A safe integer in lo..hi inclusive. */
-function isIntIn(value: unknown, lo: number, hi: number): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= lo && value <= hi
 }
 
 /** A string of lo..hi UTF-16 code units. */
@@ -63,7 +55,7 @@ function isSeason(value: unknown): value is Season {
 
 /** An own data property of `obj`, or undefined when missing (never reads the prototype chain). */
 function field(obj: Record<string, unknown>, key: string): unknown {
-  return Object.prototype.hasOwnProperty.call(obj, key) ? obj[key] : undefined
+  return Object.hasOwn(obj, key) ? obj[key] : undefined
 }
 
 function isSlot(value: unknown): value is InventorySlot {

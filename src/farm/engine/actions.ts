@@ -1,8 +1,8 @@
 // Tile actions: tools, planting and harvest, with their energy costs (specs/farm/game.md rules 8 and 10).
-// Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach, hasOwn,
-// isSeedId, cropOfSeed), map (tileAt, isTillable, tileIndex), crops (growsIn, isRipe, cropDef), inventory
+// Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
+// isSeedId, cropOfSeed), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe, cropDef), inventory
 // (addItems, canAdd, removeFromSlot), rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
-import { checkAwakeActor, cropOfSeed, getPlayer, hasOwn, isSeedId, playerInReach } from './common.ts'
+import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
   ENERGY_HARVEST,
   ENERGY_HOE,
@@ -13,9 +13,9 @@ import {
 } from './constants.ts'
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
-import { isTillable, tileAt, tileIndex } from './map.ts'
+import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
 import { nextInt } from './rng.ts'
-import type { FarmState, GameEvent, HarvestIntent, ItemId, Player, Plot, RejectReason, UseItemIntent } from './types.ts'
+import type { FarmState, GameEvent, HarvestIntent, ItemId, RejectReason, UseItemIntent } from './types.ts'
 
 /** Percent scale of the harvest bonus draw (rule 8: `nextInt(100)`). */
 const PERCENT = 100
@@ -31,17 +31,6 @@ export function useItemCost(item: ItemId): number | null {
   return null
 }
 
-/** The live plot at (tx, ty), or null when untilled. Reads only. */
-function plotOf(state: FarmState, tx: number, ty: number): Plot | null {
-  const key = String(tileIndex(tx, ty))
-  return hasOwn(state.plots, key) ? (state.plots[key] ?? null) : null
-}
-
-/** First failing reach check shared by both tile actions; assumes the actor passed `checkAwakeActor`. */
-function reachReason(player: Player, tx: number, ty: number): 'outOfReach' | null {
-  return playerInReach(player, tx, ty) ? null : 'outOfReach'
-}
-
 /**
  * Rule 15.2 `useItem` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `noItem` (selected slot empty),
  * `notUsable` (produce); hoe: `notTillable` (not soil with no plot, and not a plot with a withered crop);
@@ -54,13 +43,12 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
   const player = getPlayer(state, intent.playerId)
   if (player === null) return 'unknownPlayer'
   const { tx, ty } = intent
-  const reach = reachReason(player, tx, ty)
-  if (reach !== null) return reach
+  if (!playerInReach(player, tx, ty)) return 'outOfReach'
   const stack = player.inventory[player.selectedSlot] ?? null
   if (stack === null) return 'noItem'
   const cost = useItemCost(stack.item)
   if (cost === null) return 'notUsable'
-  const plot = plotOf(state, tx, ty)
+  const plot = plotAt(state, tx, ty)
   if (stack.item === 'hoe') {
     const terrain = tileAt(tx, ty)
     const freshSoil = plot === null && terrain !== null && isTillable(terrain)
@@ -93,7 +81,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
   if (cost === null) return
   const { tx, ty, playerId } = intent
   const t = state.time
-  const plot = plotOf(state, tx, ty)
+  const plot = plotAt(state, tx, ty)
   if (stack.item === 'hoe') {
     if (plot === null) {
       state.plots[String(tileIndex(tx, ty))] = { watered: false, crop: null }
@@ -127,9 +115,8 @@ export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectRea
   if (actor !== null) return actor
   const player = getPlayer(state, intent.playerId)
   if (player === null) return 'unknownPlayer'
-  const reach = reachReason(player, intent.tx, intent.ty)
-  if (reach !== null) return reach
-  const plot = plotOf(state, intent.tx, intent.ty)
+  if (!playerInReach(player, intent.tx, intent.ty)) return 'outOfReach'
+  const plot = plotAt(state, intent.tx, intent.ty)
   if (plot === null || plot.crop === null || !isRipe(plot.crop)) return 'nothingToHarvest'
   if (ENERGY_HARVEST > player.energy) return 'noEnergy'
   if (!canAdd(player.inventory, plot.crop.kind, HARVEST_YIELD)) return 'inventoryFull'
@@ -146,7 +133,7 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   const player = getPlayer(state, intent.playerId)
   if (player === null) return
   const { tx, ty, playerId } = intent
-  const plot = plotOf(state, tx, ty)
+  const plot = plotAt(state, tx, ty)
   if (plot === null || plot.crop === null) return
   const kind = plot.crop.kind
   let bonus = nextInt(state, PERCENT) < HARVEST_BONUS_PERCENT

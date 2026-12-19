@@ -1,4 +1,4 @@
-// Small primitives shared by every module: id guards, player lookup, own-key writes, reach test, record copy.
+// Small primitives shared by every module: id and range guards, player lookup, own-key writes, reach test, record copy.
 // Depends on: constants.
 import { CROPS, MAP_H, MAP_W, REACH, UNITS_PER_TILE } from './constants.ts'
 import type { CropId, FarmState, ItemId, Player, PlayerRecord, SeedId, TileXY, ToolId } from './types.ts'
@@ -12,9 +12,12 @@ export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan']
 /** Every seed id, in rule-9 table order. */
 export const SEED_IDS: readonly SeedId[] = CROP_IDS.map((c) => seedOf(c))
 
-/** True for an own key of `record`. Ids are arbitrary strings, so `'constructor'` must not hit the prototype. */
-export function hasOwn(record: object, key: string): boolean {
-  return Object.prototype.hasOwnProperty.call(record, key)
+/** Largest u32, the range of `seed` and `rng`. */
+export const U32_MAX = 0xffffffff
+
+/** A safe integer in lo..hi inclusive. */
+export function isIntIn(value: unknown, lo: number, hi: number): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= lo && value <= hi
 }
 
 /**
@@ -25,14 +28,14 @@ export function setOwn<V>(record: Record<string, V>, key: string, value: V): voi
   Object.defineProperty(record, key, { value, enumerable: true, writable: true, configurable: true })
 }
 
-/** The present player with this id, or null. Reads only. */
+/** The present player with this id, or null. Own keys only: an id like `'constructor'` must not hit the prototype. */
 export function getPlayer(state: FarmState, playerId: string): Player | null {
-  return hasOwn(state.players, playerId) ? (state.players[playerId] ?? null) : null
+  return Object.hasOwn(state.players, playerId) ? (state.players[playerId] ?? null) : null
 }
 
 /** The absent record with this id, or null. Reads only. */
 export function getAbsent(state: FarmState, playerId: string): PlayerRecord | null {
-  return hasOwn(state.absent, playerId) ? (state.absent[playerId] ?? null) : null
+  return Object.hasOwn(state.absent, playerId) ? (state.absent[playerId] ?? null) : null
 }
 
 /** Keys in ascending UTF-16 code-unit order (rule 18.5); the default sort compares code units. */
