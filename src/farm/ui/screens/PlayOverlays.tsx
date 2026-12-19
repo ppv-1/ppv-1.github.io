@@ -1,11 +1,13 @@
 // The overlays of the play screen (specs/farm/ui.md rule 8). Kept apart from the HUD so their refresh tick
 // re-renders only the open panel, never the HUD.
 import { useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
 import type { SeedId } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import {
+  cloudSaveLine,
   ControlsPanel,
   EndedNotice,
   InventoryPanel,
@@ -36,6 +38,7 @@ export interface PlayOverlaysProps {
   /** Co-op players for the pause sheet, else null. */
   players: readonly SessionPlayer[] | null
   endedReason: string | null
+  /** The sheet of overlay `conflict`; App owns the saved world behind it (rule 16.5). */ conflictSheet: ReactNode
   onQuantity(item: SeedId, quantity: number): void
   /** A buy or ship was sent: the old result line is cleared. */
   onShopAction(): void
@@ -98,10 +101,16 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       return props.summary === null ? null : <SummaryPanel summary={props.summary} onStart={props.onSummaryClosed} />
     case 'pause': {
       const status = session.status()
+      const failed = props.saveFailed()
+      const tzOffset = new Date().getTimezoneOffset()
+      const save =
+        status.cloud === undefined
+          ? { text: lastSaveText(status.savedAt, failed, tzOffset), warn: failed }
+          : cloudSaveLine(status.cloud, session.mode, failed, tzOffset)
       return (
         <PausePanel
           mode={session.mode}
-          saveText={lastSaveText(status.savedAt, props.saveFailed(), new Date().getTimezoneOffset())}
+          save={save}
           players={props.players ?? undefined}
           roomCode={status.roomCode ?? undefined}
           maxPlayers={MAX_PLAYERS}
@@ -126,6 +135,8 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       )
     case 'ended':
       return <EndedNotice reason={props.endedReason ?? ENDED_FALLBACK_TEXT} onMenu={props.onQuit} />
+    case 'conflict':
+      return props.conflictSheet
     default:
       return null
   }

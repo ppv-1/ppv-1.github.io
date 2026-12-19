@@ -86,10 +86,15 @@ export function loadOrCreatePlayerKey(storage: KeyStorage, randomBytes: (n: numb
  * bidi/zero-width marks, collapses whitespace, trims, cuts to MAX_NAME_LENGTH code units (no trailing lone high surrogate), trims; empty -> null.
  */
 export function cleanName(v: unknown): string | null {
+  return cleanText(v, MAX_NAME_LENGTH)
+}
+
+/** The rule-3.3 cleaning with another length cap. */
+export function cleanText(v: unknown, maxLength: number): string | null {
   if (typeof v !== 'string') return null
   let name = stripControls(v.replace(INVISIBLE_MARKS, '')).replace(WHITESPACE_RUN, ' ').trim()
-  if (name.length > MAX_NAME_LENGTH) {
-    name = name.slice(0, MAX_NAME_LENGTH)
+  if (name.length > maxLength) {
+    name = name.slice(0, maxLength)
     const last = name.charCodeAt(name.length - 1)
     if (last >= 0xd800 && last <= 0xdbff) name = name.slice(0, -1)
     name = name.trim()

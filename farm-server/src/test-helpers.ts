@@ -64,7 +64,7 @@ export class Harness {
   track(room: FarmRoomClient): FarmRoomClient {
     room.reconnection.enabled = false
     // Without a handler the SDK warns about every server message type; tests that care register their own.
-    for (const type of [MSG.events, MSG.snapshot, MSG.ended]) room.onMessage(type, () => undefined)
+    for (const type of [MSG.events, MSG.snapshot, MSG.ended, MSG.cloud]) room.onMessage(type, () => undefined)
     this.rooms.push(room)
     return room
   }

@@ -63,6 +63,7 @@ class FakeConnector implements RoomConnector {
     return new Promise<RoomHandle>((resolve, reject) => { this.deferred.push({ resolve, reject }) })
   }
   create(o: CreateOptions): Promise<RoomHandle> { return this.next('create', o) }
+  openWorld(): Promise<string> { return Promise.reject(new Error('not used by these tests')) }
   join(code: string, o: JoinOptions): Promise<RoomHandle> { return this.next('join', code, o) }
   reconnect(token: string): Promise<RoomHandle> { return this.next('reconnect', token) }
   after(ms: number, fn: () => void): void { this.timers.push({ ms, fn }) }

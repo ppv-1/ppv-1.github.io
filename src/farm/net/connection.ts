@@ -21,7 +21,24 @@ export interface ConnState {
   reason: StatusReason | null
 }
 
-export type ConnError = { kind: 'unreachable' } | { kind: 'full' | 'notFound' | 'version' | 'badSave' | 'duplicate' | 'unknown' }
+export type ConnError =
+  | { kind: 'unreachable' }
+  | {
+      kind:
+        | 'full'
+        | 'notFound'
+        | 'version'
+        | 'badSave'
+        | 'duplicate'
+        | 'auth'
+        | 'notMember'
+        | 'accountsOff'
+        | 'worldLimit'
+        | 'memberLimit'
+        | 'newerSave'
+        | 'cloudDown'
+        | 'unknown'
+    }
 
 export type ConnInput =
   | { type: 'start'; now: number }
@@ -46,6 +63,14 @@ export const REASON_TEXT: Readonly<Record<StatusReason, string>> = {
   hostLeft: 'The host left, so the farm closed.',
   serverShutdown: 'The farm server restarted.',
   serverError: 'The farm closed after a server error.',
+  auth: 'Your sign-in was not accepted. Sign out, sign in and try again.',
+  notMember: 'You are not a member of that world.',
+  accountsOff: 'The farm server has no cloud saves right now. Sign out to play co-op without one.',
+  worldLimit: 'You already own 10 worlds.',
+  memberLimit: 'That world already has 12 members.',
+  newerSave: 'This world was saved by a newer version of Tillwick. Reload the page. The save is untouched.',
+  cloudDown: 'The cloud save could not be reached. Try again in a minute.',
+  worldLost: 'Another farm server took over this world. Open it again to go on.',
   unknown: 'Something went wrong joining the farm.',
 }
 
@@ -169,6 +194,15 @@ export function classifyError(e: unknown): ConnError {
   if (code === ERR.badSave) return { kind: 'badSave' }
   if (code === ERR.duplicate) return { kind: 'duplicate' }
   if (code === ERR.full) return { kind: 'full' }
+  // Another server process holds the world for up to one lease; asking again later works (accounts.md rule 5.3).
+  if (code === ERR.worldBusy) return { kind: 'unreachable' }
+  if (code === ERR.auth) return { kind: 'auth' }
+  if (code === ERR.notMember) return { kind: 'notMember' }
+  if (code === ERR.accountsOff) return { kind: 'accountsOff' }
+  if (code === ERR.worldLimit) return { kind: 'worldLimit' }
+  if (code === ERR.memberLimit) return { kind: 'memberLimit' }
+  if (code === ERR.newerSave) return { kind: 'newerSave' }
+  if (code === ERR.cloudDown) return { kind: 'cloudDown' }
   if (code >= 4100 && code <= 4199) return { kind: 'unknown' }
   if (code >= 500 && code <= 599) return { kind: 'unreachable' }
   return { kind: 'unknown' }

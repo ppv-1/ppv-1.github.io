@@ -2,25 +2,53 @@ name: Deploy Pages
 on:
   workflow_dispatch:   # manual only, no push trigger
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # Builds the site here instead of uploading the committed docs/, so the Firebase web values live in the repository's
+  # Actions secrets and never in git. They are still readable in the deployed page, as every browser key is.
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+      VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+      VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+    steps:
+      - name: Check that the Firebase values are all set, or all absent (accounts off)
+        run: |
+          set=0
+          for v in "$VITE_FIREBASE_API_KEY" "$VITE_FIREBASE_AUTH_DOMAIN" "$VITE_FIREBASE_PROJECT_ID"; do
+            if [ -n "$v" ]; then set=$((set + 1)); fi
+          done
+          case $set in
+            3) echo "Accounts: on" ;;
+            0) echo "::warning::No Firebase values are set, so this site is deployed with accounts off" ;;
+            *) echo "::error::Set all three VITE_FIREBASE_* secrets, or none"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: docs
       - id: deployment
         uses: actions/deploy-pages@v4

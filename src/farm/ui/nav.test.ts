@@ -108,3 +108,36 @@ describe('overlay rules and pausesSolo (FU-AC-2)', () => {
     expect(pausesSolo(NAV_START)).toBeNull()
   })
 })
+
+describe('account overlays (FU-AC-43)', () => {
+  const onMenu = (overlay: OverlayId): NavState => ({ screen: 'menu', overlay, returnTo: null })
+
+  it('opens each over the empty menu only, and back closes it', () => {
+    for (const overlay of ['signIn', 'account', 'newWorld', 'openFriends', 'upload', 'conflict'] as const) {
+      const opened = navReduce(NAV_START, { type: 'open', overlay })
+      expect(opened).toEqual(onMenu(overlay))
+      expect(navReduce(opened, { type: 'back' })).toEqual(NAV_START)
+      expect(navReduce(onMenu('controls'), { type: 'open', overlay })).toEqual(onMenu('controls'))
+      if (overlay !== 'conflict') expect(navReduce(play, { type: 'open', overlay })).toBe(play)
+    }
+  })
+
+  it('reaches deleteAccount only from account, and back returns there', () => {
+    expect(navReduce(NAV_START, { type: 'open', overlay: 'deleteAccount' })).toBe(NAV_START)
+    const confirm = navReduce(onMenu('account'), { type: 'open', overlay: 'deleteAccount' })
+    expect(confirm).toEqual({ screen: 'menu', overlay: 'deleteAccount', returnTo: 'account' })
+    expect(navReduce(confirm, { type: 'back' })).toEqual(onMenu('account'))
+    expect(navReduce(confirm, { type: 'close' })).toEqual(NAV_START)
+  })
+
+  it('opens a conflict over play but not over the summary, pauses, and ignores Escape', () => {
+    const conflict = navReduce(withOverlay('shop'), { type: 'open', overlay: 'conflict' })
+    expect(conflict).toEqual(withOverlay('conflict'))
+    expect(pausesSolo(conflict)).toBe('menu')
+    expect(navReduce(conflict, { type: 'open', overlay: 'conflict' })).toBe(conflict)
+    expect(navReduce(conflict, { type: 'back' })).toBe(conflict)
+    expect(navReduce(conflict, { type: 'close' })).toEqual(play)
+    const summary = withOverlay('summary')
+    expect(navReduce(summary, { type: 'open', overlay: 'conflict' })).toBe(summary)
+  })
+})

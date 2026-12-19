@@ -5,7 +5,9 @@ import { createFarm } from '../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Player } from '../engine/index.ts'
 import {
   buildFarmState,
+  ACCOUNT_PROTOCOL_VERSION,
   normalizeRoomCode,
+  parseCloudMessage,
   parseEndedMessage,
   parseEventsMessage,
   parseSnapshotMessage,
@@ -14,6 +16,8 @@ import {
   roomMembers,
 } from '../protocol/index.ts'
 import type {
+  CloudMessage,
+  CloudStatus,
   CreateOptions,
   FarmRoomStateType,
   FarmSession,
@@ -23,6 +27,7 @@ import type {
   SessionPlayer,
   SessionStatus,
   StatusReason,
+  WorldChoice,
 } from '../protocol/index.ts'
 import { createClock, observe, serverNow } from './clock.ts'
 import { ATTEMPT_TIMEOUT_MS, INTERP_DELAY_MS, SAVE_FLUSH_TIMEOUT_MS } from './constants.ts'
@@ -36,6 +41,8 @@ import type { Offset, PendingMove } from './predict.ts'
 
 /** Close code the server uses when it shuts down (Colyseus). */
 const CLOSE_SERVER_SHUTDOWN = 4001
+/** Rule 5.1: opens that are followed by a join of a room which has closed by then. */
+const MAX_WORLD_OPEN_TRIES = 3
 
 /** One joined room, as the session sees it. The SDK wrapper and the test fake both implement it. */
 export interface RoomHandle {
@@ -52,7 +59,7 @@ export interface RoomHandle {
   leave(): void
   /** Called after every decoded state change, including the first. */
   onPatch(listener: () => void): void
-  onMessage(type: 'events' | 'snapshot' | 'ended', listener: (payload: unknown) => void): void
+  onMessage(type: 'events' | 'snapshot' | 'ended' | 'cloud', listener: (payload: unknown) => void): void
   /** Called once when the socket closes, with its close code, for any reason (also after `leave`). */
   onClose(listener: (code: number) => void): void
 }
@@ -61,6 +68,11 @@ export interface RoomHandle {
 export interface RoomConnector {
   /** Resolves when the room is created and joined; rejects with the SDK error. */
   create(options: CreateOptions): Promise<RoomHandle>
+  /**
+   * POST to the farm server's world route: resolves with the room code of the saved world (made, opened, or already
+   * running); rejects with `{ code, message }` for a refusal, or any other error when the server cannot be reached.
+   */
+  openWorld(options: CreateOptions): Promise<string>
   join(code: string, options: JoinOptions): Promise<RoomHandle>
   reconnect(token: string): Promise<RoomHandle>
   /** Runs `fn` once after `ms` real ms. The one timer service, so the session itself stays timer-free. */
@@ -71,7 +83,10 @@ export interface CoopOptions {
   url: string
   playerId: string
   name: string
-  role: { kind: 'host'; save: FarmSave | null } | { kind: 'guest'; code: string }
+  /** `world`: a signed-in player opens or creates a saved world; the server holds the save, so there is no host. */
+  role: { kind: 'host'; save: FarmSave | null } | { kind: 'guest'; code: string } | { kind: 'world'; world: WorldChoice }
+  /** A current id token. Needed for a `world` role, and sent by a signed-in guest; fetched fresh for each attempt. */
+  token?(): Promise<string>
   /** Host only; the UI writes its one save. */
   storeSave(save: FarmSave): void
   /** Real ms, default performance.now. */
@@ -103,6 +118,7 @@ class CoopSession implements FarmSession {
   private endedReason: StatusReason | null = null
   private roomCode: string | null = null
   private savedAt: number | null = null
+  private cloudMsg: CloudMessage | null = null
 
   private seq = 0
   private lastMove: { dx: number; dy: number } | null = null
@@ -179,8 +195,18 @@ class CoopSession implements FarmSession {
       reason: reasonCode === null ? null : REASON_TEXT[reasonCode],
       savedAt: this.savedAt,
       isHost: this.isHostRole,
+      ...this.cloudField(phase),
       canRetry: phase === 'error',
     }
+  }
+
+  /** Rule 7.5: the cloud state of a saved world; offline while the connection itself is down. */
+  private cloudField(phase: SessionPhase): { cloud: CloudStatus } | Record<string, never> {
+    const known = this.cloudMsg
+    if (phase === 'reconnecting' && (known !== null || this.opts.role.kind === 'world')) {
+      return { cloud: { state: 'offline', at: known?.at ?? null } }
+    }
+    return known === null ? {} : { cloud: { state: known.state, at: known.at } }
   }
 
   dispose(): void {
@@ -225,17 +251,22 @@ class CoopSession implements FarmSession {
     const id = this.attemptId
     this.attemptStartedAt = now
     const role = this.opts.role
-    const base = { v: PROTOCOL_VERSION, playerId: this.opts.playerId, name: this.opts.name }
     let promise: Promise<RoomHandle>
     try {
       if (effect === 'reconnect') {
         if (this.token === null) throw new Error('no reconnection token')
         promise = this.connector.reconnect(this.token)
-      } else if (role.kind === 'host') {
-        promise = this.connector.create({ ...base, save: role.save })
+      } else if (role.kind === 'world') {
+        promise = this.openWorld(id, role.world)
+      } else if (role.kind === 'guest' && this.opts.token !== undefined) {
+        promise = this.joinSigned(id, normalizeRoomCode(role.code) ?? role.code)
       } else {
-        const code = normalizeRoomCode(role.code) ?? role.code
-        promise = this.connector.join(code, base)
+        const base = { v: PROTOCOL_VERSION, playerId: this.opts.playerId, name: this.opts.name }
+        if (role.kind === 'host') {
+          promise = this.connector.create({ ...base, save: role.save })
+        } else {
+          promise = this.connector.join(normalizeRoomCode(role.code) ?? role.code, base)
+        }
       }
     } catch (e) {
       promise = Promise.reject(e)
@@ -244,6 +275,47 @@ class CoopSession implements FarmSession {
       (handle) => this.onConnected(id, handle),
       (error: unknown) => this.onConnectFailed(id, error),
     )
+  }
+
+  /** A fresh token for one attempt; a failed fetch counts as unreachable (classifyError sees no close code). */
+  private async freshToken(): Promise<string> {
+    const get = this.opts.token
+    if (get === undefined) throw new Error('no token source')
+    return get()
+  }
+
+  /** Throws when the attempt was disposed or replaced while a token was being fetched. */
+  private async freshTokenFor(id: number): Promise<string> {
+    const token = await this.freshToken()
+    if (this.disposed || id !== this.attemptId) throw new Error('attempt abandoned')
+    return token
+  }
+
+  private async joinSigned(id: number, code: string): Promise<RoomHandle> {
+    const token = await this.freshTokenFor(id)
+    return this.connector.join(code, { v: ACCOUNT_PROTOCOL_VERSION, playerId: this.opts.playerId, name: this.opts.name, token })
+  }
+
+  /**
+   * Rule 5.1: ask the server for the world's room code (a lost race is an ordinary answer, not an HTTP error), then
+   * join that room. A room that closed in between is asked for again, a few times.
+   */
+  private async openWorld(id: number, world: WorldChoice): Promise<RoomHandle> {
+    for (let tries = 1; ; tries += 1) {
+      if (this.disposed || id !== this.attemptId) throw new Error('attempt abandoned')
+      const token = await this.freshTokenFor(id)
+      const common = { v: ACCOUNT_PROTOCOL_VERSION, playerId: this.opts.playerId, name: this.opts.name, token }
+      const answer = await this.connector.openWorld({ ...common, save: null, world })
+      if (this.disposed || id !== this.attemptId) throw new Error('attempt abandoned')
+      const code = normalizeRoomCode(answer)
+      if (code === null) throw new Error('the server answered with a bad room code')
+      try {
+        return await this.connector.join(code, { ...common, token: await this.freshTokenFor(id) })
+      } catch (joinError) {
+        // The room closed between the two calls: open again, a few times.
+        if (classifyError(joinError).kind !== 'notFound' || tries >= MAX_WORLD_OPEN_TRIES) throw joinError
+      }
+    }
   }
 
   private checkAttemptTimeout(nowMs: number): void {
@@ -281,6 +353,11 @@ class CoopSession implements FarmSession {
     })
     handle.onMessage('snapshot', (raw) => {
       if (this.handle === handle) this.onSnapshot(raw)
+    })
+    handle.onMessage('cloud', (raw) => {
+      if (this.handle !== handle) return
+      const msg = parseCloudMessage(raw)
+      if (msg !== null) this.cloudMsg = msg
     })
     handle.onMessage('ended', (raw) => {
       if (this.handle !== handle) return

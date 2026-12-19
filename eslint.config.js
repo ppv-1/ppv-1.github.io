@@ -56,8 +56,16 @@ const ZONES = [
     allowDirs: ['src/farm/engine/', 'src/farm/protocol/', 'src/farm/net/'],
     allowPackages: ['@colyseus/sdk', '@colyseus/schema'],
   },
+  // The provider SDK is imported by one client file and one server file (specs/farm/accounts.md rule 10).
+  {
+    dir: 'src/farm/account/firebase.ts',
+    allowDirs: ['src/farm/engine/', 'src/farm/protocol/', 'src/farm/account/'],
+    allowPackages: ['firebase'],
+  },
+  { dir: 'src/farm/account/', allowDirs: ['src/farm/engine/', 'src/farm/protocol/', 'src/farm/account/'], allowPackages: [] },
   { dir: 'src/farm/', allowDirs: ['src/farm/'], allowPackages: ['react', 'react-dom'] },
   { dir: 'src/site/', allowDirs: ['src/site/'], allowPackages: [] },
+  { dir: 'farm-server/src/accounts/firebase.ts', allowDirs: FARM_SERVER_DIRS, allowPackages: ['firebase-admin'], allowNode: true },
   {
     dir: 'farm-server/',
     allowDirs: FARM_SERVER_DIRS,

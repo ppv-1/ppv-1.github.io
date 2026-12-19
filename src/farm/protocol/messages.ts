@@ -24,10 +24,19 @@ import type {
   Plot,
   RejectReason,
 } from '../engine/index.ts'
-import { ERR, MAX_SAVE_CHARS, MAX_SEQ, PROTOCOL_VERSION } from './constants.ts'
+import {
+  ACCOUNT_PROTOCOL_VERSION,
+  ERR,
+  MAX_SAVE_CHARS,
+  MAX_SEQ,
+  MAX_TOKEN_CHARS,
+  MAX_WORLD_NAME_LENGTH,
+  PROTOCOL_VERSION,
+} from './constants.ts'
 import type { ErrCode } from './constants.ts'
-import { cleanName, isPlayerKey } from './identity.ts'
+import { cleanName, cleanText, isPlayerKey } from './identity.ts'
 import type { LocalAction } from './session.ts'
+import { isAccountPlayerId, isWorldId } from './world.ts'
 
 /** Message type names on the wire. */
 export const MSG = {
@@ -35,6 +44,7 @@ export const MSG = {
   /** Client -> server, host only, no payload; answered with a `request` snapshot. */ requestSave: 'requestSave',
   /** Server -> each connected member: EventsMessage. */ events: 'events',
   /** Server -> host: SnapshotMessage. */ snapshot: 'snapshot',
+  /** Server -> every member of a saved world: CloudMessage. */ cloud: 'cloud',
   /** Server -> everyone before the room disconnects: EndedMessage. */ ended: 'ended',
 } as const
 
@@ -44,13 +54,22 @@ export interface CreateOptions {
   playerId: string
   name: string
   save: FarmSave | null
+  /** Account only: the provider's id token. */ token?: string
+  /** Account only, and then required: the saved world to run. `save` must be null. */ world?: WorldChoice
 }
+
+/**
+ * Open a saved world by id, or make a new co-op one with this name. `key` is 32 random hex characters, the same for
+ * every retry of one create, so a lost answer never makes a second world.
+ */
+export type WorldChoice = { open: string } | { create: string; key: string }
 
 /** Options of `client.joinById(code, ...)`. */
 export interface JoinOptions {
   v: number
   playerId: string
   name: string
+  /** Account only: the provider's id token. */ token?: string
 }
 
 /** Discriminator values of LocalAction, in rule 9.1 order. */
@@ -89,11 +108,17 @@ export interface SnapshotMessage {
   save: FarmSave
 }
 
-export type EndedReason = 'hostLeft' | 'serverError'
+export type EndedReason = 'hostLeft' | 'serverError' | 'worldLost'
 
 /** `ended` payload. */
 export interface EndedMessage {
   reason: EndedReason
+}
+
+/** `cloud` payload: how the server's last write of the world went. `at` = wall-clock ms of the last good one. */
+export interface CloudMessage {
+  state: 'saved' | 'saving' | 'failed'
+  at: number | null
 }
 
 type Obj = Record<string, unknown>
@@ -114,13 +139,33 @@ const CROP_IDS: readonly string[] = Object.keys(CROPS)
 const SEED_IDS: readonly string[] = CROP_IDS.map((c) => `${c}Seed`)
 
 /** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
-function parseCommon(v: unknown): { v: number; playerId: string; name: string } | ErrCode {
+function parseCommon(v: unknown): JoinOptions | ErrCode {
   if (!isObj(v)) return ERR.badOptions
-  if (v.v !== PROTOCOL_VERSION) return ERR.version
+  // The account version exists only with a token; without one it is just an unknown version.
+  const signedIn = v.v === ACCOUNT_PROTOCOL_VERSION && v.token !== undefined
+  if (v.v !== PROTOCOL_VERSION && !signedIn) return ERR.version
   if (!isPlayerKey(v.playerId)) return ERR.badOptions
   const name = cleanName(v.name)
   if (name === null) return ERR.badOptions
-  return { v: PROTOCOL_VERSION, playerId: v.playerId, name }
+  if (!signedIn) {
+    // An account's player id without its token is an impersonation attempt (specs/farm/accounts.md rule 4.2).
+    if (isAccountPlayerId(v.playerId)) return ERR.auth
+    return { v: PROTOCOL_VERSION, playerId: v.playerId, name }
+  }
+  if (typeof v.token !== 'string' || v.token === '' || v.token.length > MAX_TOKEN_CHARS) return ERR.auth
+  return { v: ACCOUNT_PROTOCOL_VERSION, playerId: v.playerId, name, token: v.token }
+}
+
+/** World names follow the rules of player names, with their own length. */
+export function cleanWorldName(v: unknown): string | null {
+  return cleanText(v, MAX_WORLD_NAME_LENGTH)
+}
+
+function parseWorldChoice(v: unknown): WorldChoice | null {
+  if (!isObj(v)) return null
+  if (v.open !== undefined) return isWorldId(v.open) && v.create === undefined ? { open: v.open } : null
+  const name = cleanWorldName(v.create)
+  return name === null || !isPlayerKey(v.key) ? null : { create: name, key: v.key }
 }
 
 /**
@@ -132,6 +177,11 @@ export function parseCreateOptions(v: unknown): CreateOptions | ErrCode {
   const common = parseCommon(v)
   if (typeof common === 'number') return common
   const raw = (v as Obj).save
+  if (common.token !== undefined) {
+    // The server loads a saved world itself and never takes a client's copy (accounts.md rule 5.2).
+    const world = parseWorldChoice((v as Obj).world)
+    return world === null || raw !== null ? ERR.badOptions : { ...common, save: null, world }
+  }
   if (raw === null) return { ...common, save: null }
   const save = parseSave(raw)
   if (save === null) return ERR.badSave
@@ -344,7 +394,7 @@ export function parseEventsMessage(v: unknown): EventsMessage | null {
 }
 
 const SNAPSHOT_REASONS: readonly SnapshotReason[] = ['dayEnd', 'interval', 'request', 'reconnect']
-const ENDED_REASONS: readonly EndedReason[] = ['hostLeft', 'serverError']
+const ENDED_REASONS: readonly EndedReason[] = ['hostLeft', 'serverError', 'worldLost']
 
 /** FP3, rule 10.2. A SnapshotMessage whose save fromSave accepts, else null. */
 export function parseSnapshotMessage(v: unknown): SnapshotMessage | null {
@@ -357,6 +407,13 @@ export function parseSnapshotMessage(v: unknown): SnapshotMessage | null {
 export function parseEndedMessage(v: unknown): EndedMessage | null {
   if (!isObj(v) || !(ENDED_REASONS as readonly unknown[]).includes(v.reason)) return null
   return { reason: v.reason as EndedReason }
+}
+
+/** A CloudMessage of the right shape, else null. */
+export function parseCloudMessage(v: unknown): CloudMessage | null {
+  if (!isObj(v) || (v.state !== 'saved' && v.state !== 'saving' && v.state !== 'failed')) return null
+  if (v.at !== null && !isInt(v.at)) return null
+  return { state: v.state, at: v.at }
 }
 
 function copyRecord(r: PlayerRecord): PlayerRecord {

@@ -37,6 +37,8 @@
     "@colyseus/schema": "5.0.53",
     "@colyseus/sdk": "0.18.10",
     "@colyseus/ws-transport": "0.18.5",
+    "firebase": "13.5.1",
+    "firebase-admin": "14.7.0",
     "pixi.js": "^8.23.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

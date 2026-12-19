@@ -1,9 +1,10 @@
 // The play screen (specs/farm/ui.md rules 7, 8, 11): canvas, HUD, co-op extras and overlays, wired to one
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
 import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
-import type { FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
+import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
@@ -24,8 +25,8 @@ import { PlayOverlays } from './PlayOverlays.tsx'
 import { startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 import { isTypingTarget, useReducedMotion } from './dom.ts'
 
-/** How often the co-op room strip and banners re-read the session status, real ms. */
-const COOP_STATUS_MS = 250
+/** How often the co-op room strip, the banners and the cloud chip re-read the session status, real ms. */
+const STATUS_MS = 250
 
 export interface PlayScreenProps {
   session: FarmSession
@@ -37,6 +38,8 @@ export interface PlayScreenProps {
   onQuit(): void
   /** The summary's "Start day N" was pressed (App resumes a solo session). */
   onSummaryClosed(): void
+  /** The sheet of overlay `conflict` (rule 16.5). */
+  conflictSheet: ReactNode
 }
 
 interface CoopView {
@@ -61,7 +64,7 @@ function sameCoopView(a: CoopView | null, b: CoopView): boolean {
   return a !== null && JSON.stringify(a) === JSON.stringify(b)
 }
 
-export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSummaryClosed }: PlayScreenProps) {
+export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSummaryClosed, conflictSheet }: PlayScreenProps) {
   const reducedMotion = useReducedMotion()
   const [renderer, setRenderer] = useState<FarmRenderer | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -72,6 +75,7 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
+  const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
 
   const [clock] = useState(createClockWriter)
   const [router] = useState(() => createInputRouter())
@@ -282,9 +286,20 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
       }
     }
     read()
-    const id = window.setInterval(read, COOP_STATUS_MS)
+    const id = window.setInterval(read, STATUS_MS)
     return () => window.clearInterval(id)
   }, [session, dispatch])
+
+  // A saved solo world: the HUD chip follows the cloud copy. The browser farm has no cloud status and needs no timer.
+  const followsCloud = soloCloud !== null
+  useEffect(() => {
+    if (!followsCloud) return
+    const id = window.setInterval(() => {
+      const next = session.status().cloud ?? null
+      setSoloCloud((prev) => (prev !== null && next !== null && prev.state === next.state && prev.at === next.at ? prev : next))
+    }, STATUS_MS)
+    return () => window.clearInterval(id)
+  }, [session, followsCloud])
 
   const onPointer = useCallback(
     (event: FarmPointerEvent) => {
@@ -333,6 +348,8 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
             toast={toast}
             onSelectSlot={onSelectSlot}
             room={room}
+            cloud={status === null ? soloCloud : (status.cloud ?? null)}
+            mode={session.mode}
             overlayOpen={nav.overlay !== null}
             banner={
               status?.phase === 'reconnecting' ? (
@@ -366,6 +383,7 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
           quantities={quantities}
           players={status?.players ?? null}
           endedReason={status?.reason ?? null}
+          conflictSheet={conflictSheet}
           onQuantity={(item, quantity) => setQuantities((q) => ({ ...q, [item]: quantity }))}
           onShopAction={() => setShopResult(null)}
           onQuit={onQuit}

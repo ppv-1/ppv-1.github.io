@@ -2,6 +2,8 @@
 // and the farm server (path /farm), so one free Render service carries both games.
 import { pathToFileURL } from 'node:url'
 import { startRelay } from '../../server/src/relay.ts'
+import { loadAccountsFromEnv } from './accounts/config.ts'
+import type { AccountsBackend } from './accounts/types.ts'
 import { startGateway } from './gateway.ts'
 import { startFarmServer } from './server.ts'
 
@@ -15,6 +17,8 @@ export interface HostOptions {
   port: number
   /** Interface of the public listener. Omitted: all interfaces. */
   listenHost?: string
+  /** The account provider; omitted: accounts are off. */
+  accounts?: AccountsBackend | null
 }
 
 export interface Host {
@@ -26,7 +30,7 @@ export async function startHost(options: HostOptions): Promise<Host> {
   const relay = await startRelay({ port: 0 })
   let farm: Awaited<ReturnType<typeof startFarmServer>> | null = null
   try {
-    farm = await startFarmServer({ port: 0, host: LOCALHOST })
+    farm = await startFarmServer({ port: 0, host: LOCALHOST, accounts: options.accounts ?? null })
     const gateway = await startGateway({
       port: options.port,
       relayPort: relay.port,
@@ -61,7 +65,10 @@ export async function startHost(options: HostOptions): Promise<Host> {
 }
 
 if (process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const host = await startHost({ port: Number(process.env.PORT ?? DEFAULT_HOST_PORT) })
+  const host = await startHost({
+    port: Number(process.env.PORT ?? DEFAULT_HOST_PORT),
+    accounts: await loadAccountsFromEnv(process.env),
+  })
   console.log(`host listening on port ${host.port}`)
   const stop = (): void => {
     host.close().then(

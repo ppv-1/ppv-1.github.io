@@ -184,7 +184,7 @@ describe('classifyError (N-AC-26)', () => {
 
 describe('REASON_TEXT', () => {
   it('has a non-empty text for every reason', () => {
-    expect(Object.keys(REASON_TEXT)).toHaveLength(13)
+    expect(Object.keys(REASON_TEXT)).toHaveLength(21)
     for (const text of Object.values(REASON_TEXT)) expect(text.length).toBeGreaterThan(5)
     expect(REASON_TEXT.waking).toBe('Waking the farm server. This can take a minute.')
     expect(REASON_TEXT.reconnecting).toBe('Connection lost. Reconnecting\u2026')

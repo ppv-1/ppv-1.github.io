@@ -1,16 +1,24 @@
 // Tillwick's shell (specs/farm/ui.md rules 2, 3, 8, 11.3, 12): navigation, storage and the player key,
-// session creation and disposal, solo pause reasons, the save on page hide, and the DEV probe.
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+// session creation and disposal, solo pause reasons, the save on page hide, and the DEV probe. Accounts and saved
+// worlds: rule 16.
+import { useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react'
+import { ACCOUNT_ERROR_TEXT, createBrowserAccounts } from './account/index.ts'
+import type { AccountErrorKind, Accounts, Conflict, SoloWorld, WorldRow } from './account/types.ts'
 import { createFarm, toSave } from './engine/index.ts'
 import type { FarmSave } from './engine/index.ts'
 import { createCoopSession, resolveFarmUrl } from './net/index.ts'
+import type { CoopOptions } from './net/index.ts'
 import type { FarmSession } from './protocol/session.ts'
 import { devSeed } from './ui/dev-seed.ts'
 import { NAV_START, navReduce, pausesSolo } from './ui/nav.ts'
+import { ConflictSheet } from './ui/panels/index.ts'
+import { AccountOverlays } from './ui/screens/AccountOverlays.tsx'
 import { CoopScreen, type CoopAttempt } from './ui/screens/CoopScreen.tsx'
 import { MenuScreen } from './ui/screens/MenuScreen.tsx'
 import { beginHostChain, chainSaveWriter, continueStep, newFarmStep, type HostChain } from './ui/screens/start-flow.ts'
 import { PlayScreen } from './ui/screens/PlayScreen.tsx'
+import { createStoreGate, leaveWorld, prepareShare, type StoreGate } from './ui/screens/world-session.ts'
+import { atWorldLimit, copyWorldName, suggestedWorldName } from './ui/screens/worlds-view.ts'
 import { isSoloSession, probe } from './ui/session/probe.ts'
 import { createSoloSession } from './ui/session/solo.ts'
 import { createSaveStore, loadName, loadPlayerKey, saveName } from './ui/storage.ts'
@@ -20,7 +28,19 @@ interface Env {
   kv: KeyValueStore | null
   store: SaveStore
   playerKey: string
+  accounts: Accounts
 }
+
+/** The saved solo world being played, or waiting for an answer to its conflict. */
+interface ActiveWorld {
+  world: SoloWorld
+  gate: StoreGate
+}
+
+/** How often a running solo world is asked whether its cloud copy conflicts, real ms. */
+const CONFLICT_POLL_MS = 500
+const FARM_URL = resolveFarmUrl(import.meta.env.VITE_FARM_URL)
+const NO_FARM_TEXT = 'The farm in this browser could not be read, so nothing was copied.'
 
 /** `window.localStorage`, or null when touching it throws (rule 2.1). */
 function openStorage(): KeyValueStore | null {
@@ -48,29 +68,96 @@ function newSeed(): number {
   return out[0] ?? 0
 }
 
-function createEnv(): Env {
+function createEnv(accounts: Accounts | undefined): Env {
   const kv = openStorage()
-  return { kv, store: createSaveStore(kv), playerKey: loadPlayerKey(kv, randomHex32) }
+  return {
+    kv,
+    store: createSaveStore(kv),
+    playerKey: loadPlayerKey(kv, randomHex32),
+    accounts: accounts ?? createBrowserAccounts({ kv, farmUrl: FARM_URL }),
+  }
 }
 
-export function App() {
-  const [env] = useState(createEnv)
+/** `worldKey` is made once per Host press and kept for Retry, so a lost answer never makes a second world. */
+function coopRole(attempt: CoopAttempt, chain: HostChain | null, worldKey: string): CoopOptions['role'] {
+  switch (attempt.kind) {
+    case 'host':
+      return { kind: 'host', save: chain?.hostSave ?? null }
+    case 'join':
+      return { kind: 'guest', code: attempt.code }
+    case 'newWorld':
+      return { kind: 'world', world: { create: attempt.worldName, key: worldKey } }
+    case 'world':
+      return { kind: 'world', world: { open: attempt.id } }
+  }
+}
+
+/** `accounts` is a test seam; the page renders `<App />` and gets the browser's own. */
+export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
+  const [env] = useState(() => createEnv(injected))
+  const { accounts } = env
+  const account = useSyncExternalStore(accounts.subscribe, accounts.getState)
   const [nav, dispatch] = useReducer(navReduce, NAV_START)
   const [load, setLoad] = useState<LoadResult>(() => env.store.load())
   const [session, setSession] = useState<FarmSession | null>(null)
   const [coopStartedAt, setCoopStartedAt] = useState(0)
   const sessionRef = useRef<FarmSession | null>(null)
   // The last Host or Join and, for Host, its backup chain, so Retry repeats it without a second backup (rule 2.7).
-  const lastAttempt = useRef<{ name: string; attempt: CoopAttempt; chain: HostChain | null } | null>(null)
+  const lastAttempt = useRef<{ name: string; attempt: CoopAttempt; chain: HostChain | null; worldKey: string } | null>(null)
   // The co-op host's own save writes (sync.md rule 12.6); a guest never writes.
   const coopSaveFailed = useRef(false)
+  /** Changes with the session, so the play screen of a replaced session starts clean. */
+  const [sessionKey, setSessionKey] = useState(0)
+  const activeWorld = useRef<ActiveWorld | null>(null)
+  const [conflict, setConflict] = useState<{ name: string; conflict: Conflict } | null>(null)
+  /** The last write of a world that was just left; the next open waits for it (rule 16.4). */
+  const leaving = useRef<Promise<void>>(Promise.resolve())
+  /** Counts the player's starts, so the answer to an open that was left behind is dropped. */
+  const openSeq = useRef(0)
+  const [openingId, setOpeningId] = useState<string | null>(null)
+  const [sharing, setSharing] = useState<WorldRow | null>(null)
+  /** Name of the saved co-op world being opened from the list. */
+  const [openingWorld, setOpeningWorld] = useState<string | null>(null)
+  /** Name of a copy that has not succeeded yet: a retry under the same name cannot make a second world. */
+  const copyName = useRef<{ uid: string; name: string } | null>(null)
+  const [accountNotice, setAccountNotice] = useState<{ text: string; warn: boolean } | null>(null)
 
   const replaceSession = useCallback((next: FarmSession | null) => {
     sessionRef.current?.dispose()
     sessionRef.current = next
     probe.session = next
     setSession(next)
+    setSessionKey((n) => n + 1)
   }, [])
+
+  // StrictMode runs this twice; the second start would only repeat the first.
+  const accountsStarted = useRef(false)
+  useEffect(() => {
+    if (accountsStarted.current) return
+    accountsStarted.current = true
+    accounts.start()
+  }, [accounts])
+
+  /** Starts a new open (or none), which makes every earlier one stale. */
+  const beginOpen = useCallback((id: string | null): number => {
+    setOpeningId(id)
+    setAccountNotice(null)
+    openSeq.current += 1
+    return openSeq.current
+  }, [])
+  const abandonOpen = useCallback(() => {
+    setOpeningId(null)
+    openSeq.current += 1
+  }, [])
+
+  /** After the session is disposed: its last save is written by then. */
+  const leaveActiveWorld = useCallback(() => {
+    const active = activeWorld.current
+    activeWorld.current = null
+    setConflict(null)
+    if (active !== null) leaving.current = leaveWorld(active.world)
+    void leaving.current.then(() => accounts.refresh())
+  }, [accounts])
 
   // Dispose whatever is running when the page itself unmounts.
   useEffect(
@@ -78,6 +165,8 @@ export function App() {
       sessionRef.current?.dispose()
       sessionRef.current = null
       probe.session = null
+      activeWorld.current?.world.close()
+      activeWorld.current = null
     },
     [],
   )
@@ -114,13 +203,15 @@ export function App() {
 
   const toMenu = useCallback(() => {
     replaceSession(null)
+    leaveActiveWorld()
     coopSaveFailed.current = false
     setLoad(env.store.load())
     dispatch({ type: 'toMenu' })
-  }, [env, replaceSession])
+  }, [env, replaceSession, leaveActiveWorld])
 
   const startSolo = useCallback(
     (start: { kind: 'new'; seed: number } | { kind: 'save'; save: FarmSave }) => {
+      beginOpen(null)
       const solo = createSoloSession({
         playerId: env.playerKey,
         name: loadName(env.kv),
@@ -131,7 +222,7 @@ export function App() {
       replaceSession(solo)
       dispatch({ type: 'play' })
     },
-    [env, replaceSession],
+    [env, replaceSession, beginOpen],
   )
 
   const onNewFarm = useCallback(
@@ -161,15 +252,20 @@ export function App() {
   }, [env, startSolo])
 
   const connectCoop = useCallback(
-    (name: string, attempt: CoopAttempt, chain: HostChain | null) => {
-      lastAttempt.current = { name, attempt, chain }
+    (name: string, attempt: CoopAttempt, chain: HostChain | null, worldKey: string) => {
+      // Hosting the farm of this browser stays a guest's business, whoever is signed in.
+      const { phase, user: known } = accounts.getState()
+      // Without the provider there is no token, so a remembered user still joins as a guest.
+      const user = attempt.kind === 'host' || phase !== 'signedIn' ? null : known
+      lastAttempt.current = { name, attempt, chain, worldKey }
       coopSaveFailed.current = false
       const write = chain === null ? (save: FarmSave) => env.store.write(save) : chainSaveWriter(env.store, chain)
       const coop = createCoopSession({
-        url: resolveFarmUrl(import.meta.env.VITE_FARM_URL),
-        playerId: env.playerKey,
+        url: FARM_URL,
+        playerId: user?.playerId ?? env.playerKey,
         name,
-        role: attempt.kind === 'host' ? { kind: 'host', save: chain?.hostSave ?? null } : { kind: 'guest', code: attempt.code },
+        role: coopRole(attempt, chain, worldKey),
+        ...(user === null ? {} : { token: () => accounts.token() }),
         storeSave: (save) => {
           coopSaveFailed.current = !write(save)
         },
@@ -177,28 +273,198 @@ export function App() {
       setCoopStartedAt(performance.now())
       replaceSession(coop)
     },
-    [env, replaceSession],
+    [env, accounts, replaceSession],
   )
 
   // A Host press starts a new chain from a fresh read of the store; Retry reuses it (rule 2.7).
   const startCoop = useCallback(
     (name: string, attempt: CoopAttempt) => {
       saveName(env.kv, name)
-      connectCoop(name, attempt, attempt.kind === 'host' ? beginHostChain(env.store, attempt.useSave) : null)
+      connectCoop(name, attempt, attempt.kind === 'host' ? beginHostChain(env.store, attempt.useSave) : null, randomHex32())
     },
     [env, connectCoop],
   )
 
   const onRetry = useCallback(() => {
     const last = lastAttempt.current
-    if (last !== null) connectCoop(last.name, last.attempt, last.chain)
+    if (last !== null) connectCoop(last.name, last.attempt, last.chain, last.worldKey)
   }, [connectCoop])
 
   const onCoopBack = useCallback(() => {
     replaceSession(null)
+    leaveActiveWorld()
     setLoad(env.store.load())
     dispatch({ type: 'toMenu' })
-  }, [env, replaceSession])
+  }, [env, replaceSession, leaveActiveWorld])
+
+  const onCoop = useCallback(() => {
+    beginOpen(null)
+    setOpeningWorld(null)
+    dispatch({ type: 'openCoop' })
+  }, [beginOpen])
+
+  const playWorld = useCallback(
+    (world: SoloWorld, save: FarmSave) => {
+      const { user } = accounts.getState()
+      if (user === null) {
+        world.close()
+        return
+      }
+      const gate = createStoreGate(world.store)
+      activeWorld.current = { world, gate }
+      const solo = createSoloSession({
+        playerId: user.playerId,
+        name: accounts.memberName(world.id) ?? loadName(env.kv),
+        start: { kind: 'save', save },
+        store: gate.store,
+        cloud: () => world.cloud(),
+        nowMs: performance.now(),
+      })
+      setConflict(null)
+      replaceSession(solo)
+      dispatch({ type: 'close' })
+      dispatch({ type: 'play' })
+    },
+    [env, accounts, replaceSession],
+  )
+
+  const onPlayWorld = useCallback(
+    async (row: WorldRow) => {
+      const seq = beginOpen(row.id)
+      await leaving.current
+      const opened = await accounts.openSolo(row.id)
+      if (seq !== openSeq.current) {
+        if (opened.ok) opened.value.close()
+        return
+      }
+      setOpeningId(null)
+      if (!opened.ok) {
+        setAccountNotice({ text: `${row.name}: ${ACCOUNT_ERROR_TEXT[opened.error]}`, warn: true })
+        void accounts.refresh()
+        return
+      }
+      const world = opened.value
+      const found = world.conflict()
+      if (found === null) {
+        playWorld(world, world.save())
+        return
+      }
+      activeWorld.current = { world, gate: createStoreGate(world.store) }
+      setConflict({ name: world.name, conflict: found })
+      dispatch({ type: 'close' })
+      dispatch({ type: 'open', overlay: 'conflict' })
+    },
+    [accounts, beginOpen, playWorld],
+  )
+
+  const onCreateWorld = useCallback(
+    async (name: string): Promise<string | null> => {
+      const seq = beginOpen(null)
+      const made = await accounts.createSolo(name, loadName(env.kv), toSave(createFarm(newSeed())))
+      if (!made.ok) return ACCOUNT_ERROR_TEXT[made.error]
+      if (seq === openSeq.current) playWorld(made.value, made.value.save())
+      else made.value.close()
+      return null
+    },
+    [env, accounts, beginOpen, playWorld],
+  )
+
+  const onOpenCoopWorld = useCallback(
+    (row: WorldRow) => {
+      beginOpen(null)
+      setOpeningWorld(row.name)
+      dispatch({ type: 'openCoop' })
+      connectCoop(accounts.memberName(row.id) ?? loadName(env.kv), { kind: 'world', id: row.id }, null, randomHex32())
+    },
+    [env, accounts, beginOpen, connectCoop],
+  )
+
+  const onShareConfirmed = useCallback(async (): Promise<string | null> => {
+    if (sharing === null) return null
+    const seq = beginOpen(null)
+    await leaving.current
+    const result = await prepareShare(accounts, sharing.id)
+    if (!result.ok) return 'text' in result ? result.text : ACCOUNT_ERROR_TEXT[result.error]
+    if (seq === openSeq.current) onOpenCoopWorld(sharing)
+    return null
+  }, [accounts, sharing, beginOpen, onOpenCoopWorld])
+
+  const onUpload = useCallback(async (): Promise<string | null> => {
+    const seq = beginOpen(null)
+    // Read now, so a save from another tab is seen (rule 2.7).
+    const fresh = env.store.load()
+    setLoad(fresh)
+    if (fresh.kind !== 'ok') return NO_FARM_TEXT
+    const name = loadName(env.kv)
+    const { user, worlds } = accounts.getState()
+    const uid = user?.uid ?? ''
+    if (copyName.current?.uid !== uid) copyName.current = { uid, name: copyWorldName(name, worlds) }
+    const copied = await accounts.upload(copyName.current.name, name, fresh.save, env.playerKey)
+    if (!copied.ok) return ACCOUNT_ERROR_TEXT[copied.error]
+    copyName.current = null
+    if (seq === openSeq.current) {
+      setAccountNotice({ text: `Copied to your account as ${copied.value.name}.`, warn: false })
+      dispatch({ type: 'close' })
+    }
+    return null
+  }, [env, accounts, beginOpen])
+
+  const onDeleteAccount = useCallback(async (): Promise<AccountErrorKind | null> => {
+    const result = await accounts.deleteAccount()
+    if (!result.ok) return result.error
+    const kept = env.store.load().kind === 'ok' ? ' The farm in this browser is still here.' : ''
+    setAccountNotice({ text: `Your account was deleted.${kept}`, warn: false })
+    return null
+  }, [env, accounts])
+
+  // Rule 16.5: a conflict that appears while the world is played. Asked again until the sheet is open, because the
+  // day summary goes first.
+  useEffect(() => {
+    if (session === null || !isSoloSession(session) || activeWorld.current === null) return
+    const id = window.setInterval(() => {
+      const world = activeWorld.current?.world
+      const found = world?.conflict() ?? null
+      if (world === undefined || found === null) return
+      setConflict((shown) => shown ?? { name: world.name, conflict: found })
+      dispatch({ type: 'open', overlay: 'conflict' })
+    }, CONFLICT_POLL_MS)
+    return () => window.clearInterval(id)
+  }, [session])
+
+  const onPickCopy = useCallback(
+    async (pick: 'mine' | 'theirs'): Promise<AccountErrorKind | null> => {
+      const active = activeWorld.current
+      if (active === null) return null
+      const playing = sessionRef.current !== null
+      // From here on the old session must not write over the copy that was picked, not even when it is disposed.
+      if (pick === 'theirs') active.gate.setOpen(false)
+      const settled = await active.world.resolve(pick)
+      if (activeWorld.current !== active) return null
+      if (settled.ok) {
+        if (pick === 'mine' && playing) {
+          setConflict(null)
+          dispatch({ type: 'close' })
+        } else {
+          playWorld(active.world, settled.value)
+        }
+        return null
+      }
+      if (pick === 'theirs' && settled.error === 'notFound') {
+        dispatch({ type: 'close' })
+        toMenu()
+        setAccountNotice({ text: `${active.world.name} is a co-op world now. Open it from the list.`, warn: false })
+        return null
+      }
+      active.gate.setOpen(true)
+      return settled.error
+    },
+    [playWorld, toMenu],
+  )
+
+  const onConflictLater = useCallback(() => {
+    dispatch({ type: 'back' })
+    leaveActiveWorld()
+  }, [leaveActiveWorld])
 
   const onRunning = useCallback(() => dispatch({ type: 'play' }), [])
 
@@ -213,15 +479,27 @@ export function App() {
     if (current !== null && isSoloSession(current)) current.setPaused('summary', false)
   }, [])
 
+  const conflictSheet = (inPlay: boolean) =>
+    conflict === null ? null : (
+      <ConflictSheet
+        worldName={conflict.name}
+        conflict={conflict.conflict}
+        onPick={onPickCopy}
+        onClose={inPlay ? undefined : onConflictLater}
+      />
+    )
+
   if (nav.screen === 'play' && session !== null) {
     return (
       <PlayScreen
+        key={sessionKey}
         session={session}
         nav={nav}
         dispatch={dispatch}
         saveFailed={saveFailed}
         onQuit={toMenu}
         onSummaryClosed={onSummaryClosed}
+        conflictSheet={conflictSheet(true)}
       />
     )
   }
@@ -230,6 +508,12 @@ export function App() {
       <CoopScreen
         saveLabel={load.kind === 'ok' ? load.label : null}
         initialName={loadName(env.kv)}
+        account={
+          account.phase !== 'signedIn'
+            ? null
+            : { suggestedWorld: suggestedWorldName(loadName(env.kv)), atLimit: atWorldLimit(account.worlds) }
+        }
+        opening={openingWorld}
         session={session}
         startedAt={coopStartedAt}
         onStart={startCoop}
@@ -240,6 +524,44 @@ export function App() {
     )
   }
   return (
-    <MenuScreen load={load} nav={nav} dispatch={dispatch} onRequestNew={onRequestNew} onNewFarm={onNewFarm} onContinue={onContinue} />
+    <MenuScreen
+      load={load}
+      nav={nav}
+      dispatch={dispatch}
+      onRequestNew={onRequestNew}
+      onNewFarm={onNewFarm}
+      onContinue={onContinue}
+      onCoop={onCoop}
+      account={{
+        state: account,
+        notice: accountNotice,
+        openingId,
+        onPlay: (row) => void onPlayWorld(row),
+        onOpen: onOpenCoopWorld,
+        onShare: (row) => {
+          beginOpen(null)
+          setSharing(row)
+          dispatch({ type: 'open', overlay: 'openFriends' })
+        },
+        onRefresh: () => void accounts.refresh(),
+        onStart: () => accounts.start(),
+      }}
+    >
+      <AccountOverlays
+        nav={nav}
+        dispatch={dispatch}
+        accounts={accounts}
+        state={account}
+        saveLabel={load.kind === 'ok' ? load.label : null}
+        shareName={sharing?.name ?? null}
+        suggestedWorld={copyWorldName(loadName(env.kv), account.worlds)}
+        onCreateWorld={onCreateWorld}
+        onShare={onShareConfirmed}
+        onUpload={onUpload}
+        onDeleteAccount={onDeleteAccount}
+        onAbandon={abandonOpen}
+      />
+      {nav.overlay === 'conflict' && conflictSheet(false)}
+    </MenuScreen>
   )
 }
