@@ -4,6 +4,7 @@ import type { FarmState, ItemId, RejectReason, TileXY } from '../../engine/index
 import { itemFrame } from '../panels/upgrades.ts'
 import { hintFor } from './hint.ts'
 import type { ContextAction } from '../target.ts'
+import { weatherOf, type FarmWeather } from './weather-text.ts'
 
 /** Minimum real ms between two HUD snapshots published to React. */
 export const HUD_SNAPSHOT_MS = 100
@@ -40,6 +41,7 @@ export interface HudSnapshot {
   /** Always HOTBAR_SLOTS entries. */ hotbar: readonly HotbarSlotView[]
   selectedSlot: number
   /** `hintFor` text, "" for none. */ hint: string
+  /** Today's weather and the forecast; null with weather off. */ weather: FarmWeather | null
   /** Show "Not saved: storage is full or blocked". */ saveFailed: boolean
 }
 
@@ -81,6 +83,7 @@ export function hudSnapshot(
     hotbar,
     selectedSlot: player?.selectedSlot ?? 0,
     hint: hintFor(state, playerId, target, context, messages),
+    weather: weatherOf(state),
     saveFailed,
   }
 }
@@ -99,6 +102,8 @@ export function sameSnapshot(a: HudSnapshot, b: HudSnapshot): boolean {
     a.lowEnergy !== b.lowEnergy ||
     a.selectedSlot !== b.selectedSlot ||
     a.hint !== b.hint ||
+    a.weather?.today.word !== b.weather?.today.word ||
+    a.weather?.tomorrow.word !== b.weather?.tomorrow.word ||
     a.saveFailed !== b.saveFailed ||
     a.hotbar.length !== b.hotbar.length
   ) {

@@ -1,19 +1,22 @@
 // The "How to play" sheet (specs/farm/ui.md rule 17.1). Text and numbers come from `guide.ts`.
+import type { WorldSettings } from '../../engine/index.ts'
 import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 import { Sheet } from './Sheet.tsx'
 
 export interface GuidePanelProps {
+  /** The farm's settings; absent on the menu, where no farm is open. */
+  settings?: WorldSettings
   tips: TipsMemory
   onTips(next: TipsMemory): void
   onClose(): void
 }
 
-export function GuidePanel({ tips, onTips, onClose }: GuidePanelProps) {
+export function GuidePanel({ settings, tips, onTips, onClose }: GuidePanelProps) {
   return (
     <Sheet title="How to play" onClose={onClose} className="pnl-guide">
-      {guideSections().map((section) => (
+      {guideSections(settings).map((section) => (
         <section key={section.title}>
           <h3 className="pnl-sub">{section.title}</h3>
           {section.steps.length === 0 ? null : (

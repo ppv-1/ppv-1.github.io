@@ -140,7 +140,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
     case 'controls':
       return <ControlsPanel onClose={back} />
     case 'guide':
-      return <GuidePanel tips={props.tips} onTips={props.onTips} onClose={back} />
+      return <GuidePanel settings={state.settings} tips={props.tips} onTips={props.onTips} onClose={back} />
     case 'sleep':
       return (
         <SleepPrompt

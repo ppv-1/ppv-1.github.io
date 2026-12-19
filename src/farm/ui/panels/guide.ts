@@ -1,14 +1,17 @@
 // The "How to play" sheet's text (specs/farm/ui.md rule 17.1). Pure. Every number comes from the engine constants and
 // every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
 import {
+  BRIGHT_BONUS_PERCENT,
   CROPS,
   DAYS_PER_SEASON,
   DAY_LENGTH_MINUTES,
   DAY_START_MINUTE,
+  DEFAULT_SETTINGS,
   ENERGY_HARVEST,
   ENERGY_HOE,
   ENERGY_PLANT,
   ENERGY_WATER,
+  HARVEST_BONUS_PERCENT,
   ITEM_NAMES,
   MAX_ENERGY,
   MS_PER_DAY,
@@ -17,9 +20,10 @@ import {
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
+  STORM_GROWTH_DAYS,
   UPGRADE_PRICES,
 } from '../../engine/index.ts'
-import type { CropId } from '../../engine/index.ts'
+import type { CropId, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
 import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
@@ -45,7 +49,26 @@ export interface GuideCropRow {
   sellPrice: number
 }
 
-export function guideSections(): GuideSection[] {
+/** Almanac.md rule 9.7: what each kind of weather does on this farm. */
+function weatherSection({ weather }: WorldSettings): GuideSection[] {
+  if (weather === 'off') return []
+  const can = ITEM_NAMES.wateringCan
+  return [
+    {
+      title: 'Weather',
+      text: [
+        "The strip at the top shows today's weather and tomorrow's. The forecast is always right, and no weather harms a crop.",
+        'Rain, or snow in winter: every plot is watered in the morning, and ground you till that day starts watered.',
+        `Storm: the same as rain, and watered crops grow ${STORM_GROWTH_DAYS} days that night instead of 1.`,
+        `Bright: each harvest has a ${BRIGHT_BONUS_PERCENT} % chance of one extra item instead of ${HARVEST_BONUS_PERCENT} %.`,
+        ...(weather === 'full' ? [`Frost: the ${can} works as usual.`] : []),
+      ],
+      steps: [],
+    },
+  ]
+}
+
+export function guideSections(settings: WorldSettings = DEFAULT_SETTINGS): GuideSection[] {
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -85,6 +108,7 @@ export function guideSections(): GuideSection[] {
       ],
       steps: [],
     },
+    ...weatherSection(settings),
     {
       title: 'Upgrades',
       text: [

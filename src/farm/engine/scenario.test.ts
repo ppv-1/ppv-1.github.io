@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DAYS_PER_SEASON,
+  DEFAULT_SETTINGS,
   ENERGY_HARVEST,
   ENERGY_HOE,
   ENERGY_PLANT,
@@ -55,7 +56,7 @@ function plotOf(state: FarmState, tile: { x: number; y: number }): FarmState['pl
 
 /** Solo farm: p1 tills and plants WET and DRY on day 1 and waters only WET. Returns the state at 06:01 of day 1. */
 function plantedFarm(): FarmState {
-  const state = createFarm(1)
+  const state = createFarm(1, { ...DEFAULT_SETTINGS, weather: 'off' }) // rain and storm change growth and watering
   advance(
     state,
     [

@@ -10,6 +10,7 @@ import {
   ENERGY_HOE,
   ENERGY_PLANT,
   ENERGY_WATER,
+  BRIGHT_BONUS_PERCENT,
   HARVEST_BONUS_PERCENT,
   HARVEST_YIELD,
   SWATH_MAX_ENERGY,
@@ -19,6 +20,7 @@ import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
 import { nextInt } from './rng.ts'
+import { isWet, weatherToday } from './weather.ts'
 import type { RngHolder } from './rng.ts'
 import type {
   CropId,
@@ -123,7 +125,7 @@ export function useTiles(state: FarmState, player: Player, tx: number, ty: numbe
 
 /**
  * Rule 8 table effect with the selected item on each of `useTiles`, one event per tile; energy -= cost. Hoe on soil:
- * new plot `{ watered: false, crop: null }`, `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can:
+ * new plot `{ watered, crop: null }`, watered only on a wet day (almanac.md rule 2.1), `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can:
  * `watered = true`, `watered`; seed: `crop = { kind, days: 0, withered: false }`, seed count - 1 (null at 0),
  * `planted { crop }`. Events carry `t: state.time, playerId, tx, ty`.
  */
@@ -139,7 +141,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
     const plot = plotAt(state, tx, ty)
     if (item === 'hoe') {
       if (plot === null) {
-        state.plots[String(tileIndex(tx, ty))] = { watered: false, crop: null }
+        state.plots[String(tileIndex(tx, ty))] = { watered: isWet(weatherToday(state)), crop: null }
         events.push({ type: 'tilled', t, playerId, tx, ty })
       } else if (plot.crop !== null) {
         const crop = plot.crop.kind
@@ -189,17 +191,18 @@ interface Picked {
 
 /**
  * Rule 8 and almanac.md rules 4.4, 4.5: the ripe tiles of the swath in order, as far as the energy goes. Each makes
- * one draw, `bonus = nextInt(100) < HARVEST_BONUS_PERCENT`, and adds HARVEST_YIELD produce to `bag`, plus 1 more if
+ * one draw, `bonus = nextInt(100) < HARVEST_BONUS_PERCENT` (BRIGHT_BONUS_PERCENT on a bright day), and adds HARVEST_YIELD produce to `bag`, plus 1 more if
  * bonus and it fits (else bonus = false). A tile whose produce does not fit is skipped without a draw. MUTATES only
  * `bag` and `rng`: the player's own to harvest, copies to look ahead.
  */
 export function takeHarvest(state: FarmState, player: Player, tx: number, ty: number, bag: InventorySlot[], rng: RngHolder): Picked[] {
   const picked: Picked[] = []
+  const bonusPercent = weatherToday(state) === 'bright' ? BRIGHT_BONUS_PERCENT : HARVEST_BONUS_PERCENT
   for (const tile of swath(state, player, 'basket', tx, ty)) {
     if (swathCost(state, 'basket', picked.length + 1) > player.energy) break
     const crop = plotAt(state, tile.x, tile.y)?.crop ?? null
     if (crop === null || !isRipe(crop) || !addItems(bag, crop.kind, HARVEST_YIELD)) continue
-    const bonus = nextInt(rng, PERCENT) < HARVEST_BONUS_PERCENT && addItems(bag, crop.kind, BONUS_YIELD)
+    const bonus = nextInt(rng, PERCENT) < bonusPercent && addItems(bag, crop.kind, BONUS_YIELD)
     picked.push({ tile, crop: crop.kind, count: HARVEST_YIELD + (bonus ? BONUS_YIELD : 0), bonus })
   }
   return picked

@@ -10,7 +10,7 @@ import type { Camera } from './camera-type.ts'
 import { createEffects, ingestEvents } from './effects.ts'
 import { createField } from './field.ts'
 import { LAYERS } from './layers.ts'
-import { createEffectSprites, createHighlights, createNight } from './overlay.ts'
+import { createEffectSprites, createHighlights, createNight, createWeather } from './overlay.ts'
 import { countNodes } from './pool.ts'
 import { createOverscanGround, createTerrainLayer, createWaterLayer } from './terrain.ts'
 import { buildTables } from './textures.ts'
@@ -86,6 +86,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     const actors = createActors(tables)
     const effectSprites = createEffectSprites(tables)
     const night = createNight()
+    const weather = createWeather(tables)
     const fx = createEffects()
     // LAYERS order, bottom to top; labels live outside the world so their text is not scaled.
     const layerNodes: Record<(typeof LAYERS)[number], Container> = {
@@ -93,8 +94,9 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
       water: water.container,
       plots: field.plots,
       crops: field.crops,
-      highlight: highlights.container,
       sorted: actors.sorted,
+      weather: weather.container,
+      highlight: highlights.container,
       effects: effectSprites.container,
       night: night.sprite,
       labels: actors.labels,
@@ -141,6 +143,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         highlights.update(frame.reach, frame.hovered)
         actors.update(state, camera, nowMs, fx)
         effectSprites.update(fx, nowMs, reduced)
+        weather.update(state, nowMs, reduced, camera)
         night.update(clockOf(state).dayMinute, reduced, camera)
         app.render()
       },
