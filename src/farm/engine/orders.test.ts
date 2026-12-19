@@ -197,8 +197,8 @@ class Farmer {
   private walk(x: number, y: number): void {
     for (let at = this.tile(); at.x !== x || at.y !== y; at = this.tile()) {
       const dx = Math.sign(x - at.x) as -1 | 0 | 1
-      this.act({ type: 'move', t: 0, playerId: 'p1', dx, dy: dx === 0 ? (Math.sign(y - at.y) as -1 | 0 | 1) : 0 })
-      this.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0 }, 250)
+      this.act({ type: 'move', t: 0, playerId: 'p1', dx, dy: dx === 0 ? (Math.sign(y - at.y) as -1 | 0 | 1) : 0, run: false })
+      this.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0, run: false }, 250)
     }
   }
 
@@ -265,7 +265,7 @@ describe('the first spring (almanac.md rule 3.12)', () => {
     // Day 1: 10 dewbulb (9 from the kit) and 3 sunpod.
     work(0, 13, (tile) => farmer.use('hoe', tile.x, tile.y))
     const opening = 72000 - state.clockMs
-    if (opening > 0) farmer.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0 }, opening)
+    if (opening > 0) farmer.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0, run: false }, opening)
     farmer.goTo(15, 4)
     farmer.act({ type: 'buy', t: 0, playerId: 'p1', item: 'dewbulbSeed', count: 1 })
     farmer.act({ type: 'buy', t: 0, playerId: 'p1', item: 'sunpodSeed', count: 3 })
@@ -283,7 +283,7 @@ describe('the first spring (almanac.md rule 3.12)', () => {
     // Day 4: the small order pays for 17 more dewbulb. The shop opens at 09:00.
     harvest(3, 13)
     const wait = 72000 - state.clockMs
-    if (wait > 0) farmer.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0 }, wait)
+    if (wait > 0) farmer.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0, run: false }, wait)
     farmer.goTo(15, 4)
     farmer.handOver(dewbulbOrder, 'dewbulb')
     farmer.handOver(2, 'dewbulb')
