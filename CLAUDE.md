@@ -124,6 +124,7 @@ Load the skill before the work it covers.
 | Design variants; design critique | `design-explorer` and `design-critic` agents, model opus |
 | Design and gameplay review in a real browser | `anthropic-skills:chrome-browser` (Claude in Chrome, localhost pages only); Playwright MCP on installed Edge |
 | Read-only code review | `feature-dev:code-reviewer` agent, model opus |
+| Plain-English review of a change; smallest-change mode (only when the user asks) | `ponytail-review`; `ponytail` |
 | Read-only repo search | `Explore` agent, model haiku |
 
 Third-party candidates were vetted on 2026-12-18 (opus read each file in full): `spec-driven-development`, `incremental-implementation`, `agent-browser` and five subagent files. The user decided to install none of them (see the log).
@@ -199,3 +200,4 @@ One line per decision or gap, with its date.
 - 2026-12-19 NOTE: farm Phase 5. Opus code reviews (x3) and design critiques (x2, two loops); owners fixed test-first, no escalation. Final run: 1085 tests in 113 files; all 8 playtest scripts exit 0 with 0 console errors; every command above starts. Detail and the not-verified list: `specs/farm/PLAN.md`.
 - 2026-12-19 DECISION (farm Phase 5, from the critiques): the HUD is one status strip at every width (a taller card covered the house and the player at spawn); the camera may scroll up over 2 decorative tree rows so the strip never covers the map; the shipping bin stands at (21,4) by the crossroads and the house is a thatched timber-frame cottage (a red-roofed house with the bin by its door read as another game's farm); `NIGHT_MAX_ALPHA` is 0.6.
 - 2026-12-19 NOTE: the Claude in Chrome review is done (`specs/farm/PLAN.md` V3; captures in `playtest/out/farm-review/chrome/`). The display is 1280x672 CSS px, so Chrome captures use same-origin frames at the exact CSS size, scaled. It found one bug, fixed as sync.md rule 9.6: a `move` that the rate limiter refuses is kept and applied at the next step, so a refused stop no longer leaves the farmer walking. GAP: the font file comes from `google/fonts`, not the designer's own repository; the shared server has no global cap on rooms or connections.
+- 2026-12-19 DECISION (user): skills `ponytail` and `ponytail-review` installed (ppv-1/agents-and-skills@2c8a143, one `SKILL.md` each, pinned; 37 pins now). The main session read both files in full, not an opus agent: no hidden instructions, downloads or commands. Not checked: that the local files match that commit byte for byte.
