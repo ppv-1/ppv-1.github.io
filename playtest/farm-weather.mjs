@@ -149,6 +149,8 @@ async function soloPass(browser, base) {
       await walkTo(page, 5, 5)
       await face(page, 'down')
       await press(page, 'Digit2')
+      // On a busy computer the midnight notice of the fast night can still cover the hint.
+      await waitUntil(async () => !/Midnight/.test(await page.locator('.hud-action').innerText()), { what: 'the midnight notice gone' })
       await sleep(200)
       check('the hint says the crop is watered', /Dewbulb: watered, 3 days to ripe/.test(await page.locator('.hud-action').innerText()), await page.locator('.hud-action').innerText())
       const moving = await fieldPng(page)
