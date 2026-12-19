@@ -10,7 +10,6 @@ import {
   PLOT_WET,
   createFieldCodes,
   encodeField,
-  forgetField,
 } from './encode.ts'
 import { makeSprite, setTexture, tileFootX, tileFootY } from './pool.ts'
 import { CROP_STAGE_COUNT } from './sprites.ts'
@@ -21,7 +20,6 @@ export interface FieldLayers {
   readonly crops: Container
   /** Touches only tiles whose plot or crop changed since the last call. */
   update(state: Readonly<FarmState>): void
-  forget(): void
 }
 
 export function createField(tables: Tables): FieldLayers {
@@ -68,9 +66,6 @@ export function createField(tables: Tables): FieldLayers {
           c.visible = true
         }
       }
-    },
-    forget() {
-      forgetField(codes)
     },
   }
 }

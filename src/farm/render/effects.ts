@@ -40,11 +40,6 @@ export function createEffects(): Effects {
   }
 }
 
-export function resetEffects(fx: Effects): void {
-  for (const r of fx.records) r.active = false
-  fx.useStarts.clear()
-}
-
 /** 0 at the start to 1 at the end; null when the record is not running at `nowMs`. */
 export function effectProgress(rec: EffectRecord, nowMs: number): number | null {
   if (!rec.active) return null

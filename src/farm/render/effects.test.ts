@@ -7,7 +7,6 @@ import {
   createEffects,
   effectProgress,
   ingestEvents,
-  resetEffects,
   useFrame,
   useFrameAt,
   walkFrame,
@@ -75,13 +74,6 @@ describe('effect pool', () => {
     expect(fx.records.find((r) => r.active)?.kind).toBe('reject')
     ingestEvents(fx, [rej('me', 'harvest')], ctx(0, null))
     expect(activeEffectCount(fx, 0)).toBe(1)
-  })
-  it('reset forgets records and use frames', () => {
-    const fx = createEffects()
-    ingestEvents(fx, [harvested()], ctx(0))
-    resetEffects(fx)
-    expect(activeEffectCount(fx, 0)).toBe(0)
-    expect(useFrame(fx, 'me', 0)).toBe(-1)
   })
 })
 

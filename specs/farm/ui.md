@@ -151,7 +151,6 @@ export interface FarmRenderer {
   resize(widthPx: number, heightPx: number): void
   setReducedMotion(reduced: boolean): void
   render(frame: RenderFrame): void                 // once per animation frame
-  reset(): void                                    // forget effects and diff caches (new session)
   debugCounts(): RenderCounts
   destroy(): void                                  // idempotent
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { MAP_W } from '../engine/index.ts'
 import { addPlayer, makeState, setCrop, setPlot } from '../engine/test-helpers.ts'
-import { CROP_WITHERED, FIELD_TILES, createFieldCodes, encodeField, forgetField } from './encode.ts'
+import { CROP_WITHERED, FIELD_TILES, createFieldCodes, encodeField } from './encode.ts'
 import type { FarmState } from '../engine/index.ts'
 
 function deepFreeze<T extends object>(o: T): T {
@@ -21,7 +21,7 @@ function fixture(): FarmState {
 describe('encodeField', () => {
   it('reports every tile first, then nothing for an identical state', () => {
     const c = createFieldCodes()
-    const s = fixture()
+    const s = deepFreeze(fixture())
     expect(encodeField(s, c.plots, c.crops, c.changed)).toBe(FIELD_TILES)
     expect(encodeField(s, c.plots, c.crops, c.changed)).toBe(0)
     expect(encodeField(structuredClone(s), c.plots, c.crops, c.changed)).toBe(0)
@@ -65,14 +65,5 @@ describe('encodeField', () => {
     expect(encodeField(s, c.plots, c.crops, c.changed)).toBe(1)
     if (plot.crop) plot.crop.days = 2
     expect(encodeField(s, c.plots, c.crops, c.changed)).toBe(0)
-  })
-  it('forgetField makes the next call report everything; a frozen state is not mutated', () => {
-    const c = createFieldCodes()
-    const s = deepFreeze(fixture())
-    const before = JSON.stringify(s)
-    encodeField(s, c.plots, c.crops, c.changed)
-    forgetField(c)
-    expect(encodeField(s, c.plots, c.crops, c.changed)).toBe(FIELD_TILES)
-    expect(JSON.stringify(s)).toBe(before)
   })
 })
