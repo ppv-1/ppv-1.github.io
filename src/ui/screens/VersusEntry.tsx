@@ -1,4 +1,4 @@
-import { canJoinCode, normalizeJoinCode, ROOM_CODE_LENGTH } from '../join-code.ts'
+import { canJoinCode, normalizeJoinCode } from '../join-code.ts'
 import { useFocusOnMount } from '../hooks.ts'
 import { ErrorPanel } from './ErrorPanel.tsx'
 
@@ -69,7 +69,6 @@ export function VersusEntry(props: VersusEntryProps) {
             type="text"
             placeholder="6 characters"
             value={joinValue}
-            maxLength={ROOM_CODE_LENGTH}
             autoComplete="off"
             autoCapitalize="characters"
             spellCheck={false}
