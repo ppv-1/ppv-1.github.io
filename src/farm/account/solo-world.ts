@@ -111,6 +111,8 @@ export function openSoloWorld(deps: SoloWorldDeps, id: string, cloud: CloudView)
     lastGood: doc.updatedAt,
   }
   if (mine === null || mineSave === null) return ok(deps, id, takeCloud)
+  // Another farm: our copy is of a deleted world whose slot was used again (rule 8a.5). Unsent changes go to the backup.
+  if (mineSave.seed !== theirs.save.seed) return ok(deps, id, takeCloud)
 
   const keepMine: Init = {
     ...takeCloud,

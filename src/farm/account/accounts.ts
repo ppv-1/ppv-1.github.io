@@ -42,6 +42,8 @@ export interface AccountsOptions {
   timer: Timer
   /** Asks the farm server to delete the account's cloud data (rule 8). Rejects with an AccountError. */
   deleteRemote(token: string): Promise<void>
+  /** Asks the farm server to take one world out of the account (rule 8a). Rejects with an AccountError. */
+  deleteWorldRemote(token: string, worldId: string): Promise<void>
 }
 
 const OK_NULL: Result<null> = { ok: true, value: null }
@@ -433,6 +435,22 @@ export function createAccounts(options: AccountsOptions): Accounts {
       } finally {
         wiping = false
       }
+      return OK_NULL
+    },
+    async deleteWorld(id): Promise<Result<null>> {
+      const p = provider
+      if (p === null || state.user === null) return { ok: false, error: 'denied' }
+      // A last save still on its way would write the browser copy again after it is removed.
+      await closedWorlds.get(id)?.flush(REOPEN_WAIT_MS)
+      try {
+        await options.deleteWorldRemote(await p.token(), id)
+      } catch (e) {
+        return failure(e)
+      }
+      // Its slot may hold another world next, which must not get this one's unsent save.
+      closedWorlds.delete(id)
+      cache.remove(id, true)
+      await refresh()
       return OK_NULL
     },
     token(): Promise<string> {

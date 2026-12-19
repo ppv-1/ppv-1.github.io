@@ -1,5 +1,5 @@
-// The sheets around saved worlds (specs/farm/ui.md rules 16.2, 16.3, 16.6): a new world, opening one to friends, and
-// copying the farm of this browser to the account. Each action resolves to null when it worked (the shell then moves
+// The sheets around saved worlds (specs/farm/ui.md rules 16.2, 16.3, 16.6): a new world, opening one to friends,
+// deleting or leaving one, and copying the farm of this browser to the account. Each action resolves to null when it worked (the shell then moves
 // on), or to the text to show; the sheet stays open with it.
 import { useState } from 'react'
 import type { SyntheticEvent } from 'react'
@@ -113,6 +113,46 @@ export function OpenFriendsSheet({ worldName, onConfirm, onClose }: OpenFriendsS
           {busy ? 'Saving to the cloud' : 'Open to friends'}
         </button>
         <button type="button" className="tw-btn" data-autofocus onClick={onClose}>
+          Cancel
+        </button>
+      </div>
+    </Sheet>
+  )
+}
+
+export interface DeleteWorldSheetProps {
+  worldName: string
+  /** The world has other members, who keep it. */ shared: boolean
+  onConfirm(): Promise<string | null>
+  onClose(): void
+}
+
+export function DeleteWorldSheet({ worldName, shared, onConfirm, onClose }: DeleteWorldSheetProps) {
+  const { busy, error, run } = useAction()
+  // As for a new world: closing would not stop the deletion.
+  useEscape(!busy, onClose)
+  return (
+    <Sheet title={shared ? 'Leave this world?' : 'Delete this world?'} onClose={onClose} closeDisabled={busy} className="pnl-small">
+      <p className="pnl-strong">This cannot be undone.</p>
+      {shared ? (
+        <>
+          <p>
+            You lose your bag and your place in <strong className="pnl-wrap">{worldName}</strong>. The other members keep the farm.
+          </p>
+          <p>If you made this world, it still uses one of your {MAX_WORLDS_PER_ACCOUNT} places. If nobody else is left in it, it is deleted.</p>
+        </>
+      ) : (
+        <p>
+          <strong className="pnl-wrap">{worldName}</strong> is deleted from your account and from this browser.
+        </p>
+      )}
+      <p className="tw-label">The farm server does this and may take a minute to wake.</p>
+      <ErrorLine text={error} />
+      <div className="pnl-pair">
+        <button type="button" className="tw-btn" aria-disabled={busy} onClick={() => run(onConfirm)}>
+          {shared ? (busy ? 'Leaving' : 'Leave world') : busy ? 'Deleting' : 'Delete world'}
+        </button>
+        <button type="button" className="tw-btn" data-autofocus aria-disabled={busy} onClick={busy ? undefined : onClose}>
           Cancel
         </button>
       </div>

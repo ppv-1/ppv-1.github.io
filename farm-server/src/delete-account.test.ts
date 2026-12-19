@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFarm, toSave } from '../../src/farm/engine/index.ts'
-import { DELETE_ACCOUNT_PATH, worldSlotIds } from '../../src/farm/protocol/index.ts'
+import { DELETE_ACCOUNT_PATH, DELETE_WORLD_PATH, worldSlotIds } from '../../src/farm/protocol/index.ts'
 import type { WorldDoc } from '../../src/farm/protocol/index.ts'
 import { MemoryAccounts } from './accounts/memory.ts'
 import { startGateway } from './gateway.ts'
@@ -181,5 +181,70 @@ describe('deleting an account', () => {
     const res = await post(gateway.port, { token: a.token }, `/farm${DELETE_ACCOUNT_PATH}`)
     expect(res.status).toBe(200)
     expect(other.data.deletedUsers.has(a.uid)).toBe(true)
+  }, TEST_TIMEOUT_MS)
+})
+
+describe('deleting one world (W-AC-19)', () => {
+  it('deletes a world with one member, leaves a shared one to the others, and can be repeated', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const b = await makeUser(backend, 2)
+    const [alone = '', shared = '', other = ''] = worldSlotIds(a.uid)
+    seed(backend, alone, [a])
+    seed(backend, shared, [a, b])
+    seed(backend, other, [a])
+    harness = await startWith(backend)
+    const port = harness.server.port
+    for (let i = 0; i < 2; i++) {
+      expect((await post(port, { token: a.token, world: alone }, DELETE_WORLD_PATH)).status).toBe(200)
+      expect((await post(port, { token: a.token, world: shared }, DELETE_WORLD_PATH)).status).toBe(200)
+    }
+    expect(backend.worldOf(alone)).toBeUndefined()
+    expect(backend.worldOf(shared)?.doc).toMatchObject({ ownerUid: b.uid, memberUids: [b.uid] })
+    expect(savedIds(backend, shared)).toEqual([b.playerId])
+    expect(backend.worldOf(other)?.doc.memberUids).toEqual([a.uid])
+    expect(backend.data.deletedUsers.size).toBe(0)
+  }, TEST_TIMEOUT_MS)
+
+  it('ends a running world of its only member, and only sends the member out of a shared one', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const b = await makeUser(backend, 2)
+    const [alone = '', shared = ''] = worldSlotIds(a.uid)
+    seed(backend, alone, [a])
+    seed(backend, shared, [a, b])
+    harness = await startWith(backend)
+    const h = harness
+    const ended = watchEnd(await openWorld(h, a, alone))
+    expect((await post(h.server.port, { token: a.token, world: alone }, DELETE_WORLD_PATH)).status).toBe(200)
+    await waitFor('the room to end', () => ended.reason() === 'worldLost')
+    expect(backend.worldOf(alone)).toBeUndefined()
+
+    const first = await openWorld(h, a, shared)
+    const kicked = watchEnd(first)
+    const staying = watchEnd(await h.join(first.roomId, 2, accountJoin(b)))
+    expect((await post(h.server.port, { token: a.token, world: shared }, DELETE_WORLD_PATH)).status).toBe(200)
+    await waitFor('the account out', () => kicked.closed())
+    expect(staying.closed()).toBe(false)
+    expect(backend.worldOf(shared)?.doc.memberUids).toEqual([b.uid])
+  }, TEST_TIMEOUT_MS)
+
+  it('changes nothing for a non-member, a bad token, a bad body or a provider that is down', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const b = await makeUser(backend, 2)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    harness = await startWith(backend)
+    const port = harness.server.port
+    const before = structuredClone(backend.worldOf(id)?.doc)
+    expect((await post(port, { token: b.token, world: id }, DELETE_WORLD_PATH)).status).toBe(200)
+    expect((await post(port, { token: 'unknown', world: id }, DELETE_WORLD_PATH)).status).toBe(401)
+    expect((await post(port, { token: a.token }, DELETE_WORLD_PATH)).status).toBe(400)
+    expect((await post(port, { token: a.token, world: '../x' }, DELETE_WORLD_PATH)).status).toBe(400)
+    backend.down = true
+    expect((await post(port, { token: a.token, world: id }, DELETE_WORLD_PATH)).status).toBe(503)
+    backend.down = false
+    expect(backend.worldOf(id)?.doc).toEqual(before)
   }, TEST_TIMEOUT_MS)
 })

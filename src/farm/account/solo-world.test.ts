@@ -300,6 +300,19 @@ describe('opening a solo world (rule 6.4)', () => {
     expect(s.data.worlds.get(doc.id)?.rev).toBe(2)
   })
 
+  it('a copy of a deleted world never replaces the new world in its slot (rule 8a.5)', async () => {
+    const s = setup()
+    const doc = await s.create(1)
+    const old = JSON.stringify(makeSave(99, 2))
+    s.cache.put(doc.id, { playerId: PID, name: 'Old', memberName: 'Ada', baseRev: doc.rev, writers: ['x'], dirty: true, save: old, savedAt: 1 })
+    const world = await s.open(doc)
+    expect(world.name).toBe('Home')
+    expect(world.conflict()).toBeNull()
+    expect(world.save().gold).toBe(1)
+    expect(goldOf(s.data, doc.id)).toBe(1)
+    expect(s.cache.getBackup(doc.id)?.save).toBe(old)
+  })
+
   it('is a conflict when both sides changed, with nothing written', async () => {
     const { s, doc } = await withCopy({ dirty: true })
     await s.other().saveSolo({ id: doc.id, expectedRev: 1, writer: 'dev2', save: JSON.stringify(makeSave(30)) })

@@ -113,7 +113,7 @@ describe('account overlays (FU-AC-43)', () => {
   const onMenu = (overlay: OverlayId): NavState => ({ screen: 'menu', overlay, returnTo: null })
 
   it('opens each over the empty menu only, and back closes it', () => {
-    for (const overlay of ['signIn', 'account', 'newWorld', 'openFriends', 'upload', 'conflict'] as const) {
+    for (const overlay of ['signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict'] as const) {
       const opened = navReduce(NAV_START, { type: 'open', overlay })
       expect(opened).toEqual(onMenu(overlay))
       expect(navReduce(opened, { type: 'back' })).toEqual(NAV_START)

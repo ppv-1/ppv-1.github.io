@@ -54,8 +54,9 @@ describe('worldRowView (FU-AC-44)', () => {
       blocked: null,
       action: 'play',
       canShare: true,
+      removal: 'delete',
     })
-    expect(worldRowView(row({ source: 'device' }), NOW, UTC)).toMatchObject({ action: 'play', canShare: false })
+    expect(worldRowView(row({ source: 'device' }), NOW, UTC)).toMatchObject({ action: 'play', canShare: false, removal: null })
   })
 
   it('offers Open for a co-op world with its member count', () => {
@@ -63,14 +64,16 @@ describe('worldRowView (FU-AC-44)', () => {
       detail: 'Co-op, 3 members, played today 14:02',
       action: 'open',
       canShare: false,
+      removal: 'leave',
     })
     expect(worldRowView(row({ kind: 'coop' }), NOW, UTC).detail).toMatch(/^Co-op, 1 member,/)
+    expect(worldRowView(row({ kind: 'coop' }), NOW, UTC).removal).toBe('delete')
   })
 
   it('never offers an unreadable or newer save, and says it is untouched', () => {
     for (const readable of ['corrupt', 'newer'] as const) {
       const view = worldRowView(row({ readable, date: null }), NOW, UTC)
-      expect(view).toMatchObject({ action: null, canShare: false, date: null })
+      expect(view).toMatchObject({ action: null, canShare: false, date: null, removal: 'delete' })
       expect(view.blocked).toMatch(/The save is untouched\.$/)
     }
   })
