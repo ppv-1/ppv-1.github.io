@@ -15,8 +15,14 @@ export interface OrderCard {
 }
 
 function goalText(order: Order): string {
-  if (order.kind === 'deliver') return `Deliver ${order.amount} ${ITEM_NAMES[order.crop]}s`
-  return order.kind === 'harvest' ? `Harvest ${order.amount} crops` : `Ship ${order.amount} gold in one day`
+  const verb = { deliver: 'Deliver', harvest: 'Harvest', bigDay: 'Ship' }[order.kind]
+  return `${verb} ${amountText(order)}`
+}
+
+/** "7 Dewbulbs", "15 crops", "250 gold in one day". */
+function amountText(order: Order): string {
+  if (order.kind === 'deliver') return `${order.amount} ${ITEM_NAMES[order.crop]}s`
+  return order.kind === 'harvest' ? `${order.amount} crops` : `${order.amount} gold in one day`
 }
 
 function iconOf(order: Order): string {
@@ -65,13 +71,8 @@ export function daysLeftText(state: FarmState): string {
   return left <= 1 ? 'Last day' : `${left} days left`
 }
 
-/** For an order finished by day, while `state` is still in its season. */
-export function orderDoneText(state: FarmState, event: Pick<OrderDoneEvent, 'order' | 'reward' | 'ribbon'>): string {
-  const order = currentBoard(state)[event.order]
-  const goal = order === undefined ? '' : ` ${goalText(order)}.`
-  return `Order done:${goal} You got ${event.reward} gold${event.ribbon ? ` and the ${state.season} ribbon` : ''}.`
-}
-
-export function progressText(state: FarmState, me: string, index: OrderIndex): string {
-  return `Delivered. The order is at ${orderCards(state, me)[index]?.progressText ?? ''}.`
+/** The notice of almanac.md rule 7.3. `board` is the one the order hung on; pass [] when it is gone, and the order is not named. */
+export function orderDoneText(board: readonly Order[], event: Pick<OrderDoneEvent, 'order' | 'reward' | 'ribbon'>): string {
+  const order = board[event.order]
+  return `Order done${order === undefined ? '' : `: ${amountText(order)}`}. ${event.reward} gold${event.ribbon ? ' and the season ribbon' : ''}.`
 }

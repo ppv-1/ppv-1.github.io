@@ -63,7 +63,14 @@ export function Sheet({ title, onClose, closeDisabled = false, children, classNa
     if (event.shiftKey && (active === first || !sheetRef.current.contains(active))) {
       event.preventDefault()
       last.focus()
-    } else if (!event.shiftKey && (active === last || !sheetRef.current.contains(active))) {
+    } else if (
+      !event.shiftKey &&
+      (active === null ||
+        active === last ||
+        !sheetRef.current.contains(active) ||
+        // Focus can sit on an element that is no Tab stop (a finished order card) after the last one.
+        (last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)
+    ) {
       event.preventDefault()
       first.focus()
     }

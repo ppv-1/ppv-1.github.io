@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { advance, TICK_MS } from '../../engine/index.ts'
+import { advance, currentBoard, TICK_MS } from '../../engine/index.ts'
 import { addPlayer, eventsOfType, makeState, setSlot } from '../../engine/test-helpers.ts'
-import { daysLeftText, deliverActions, orderCards, orderDoneText, progressText } from './orders.ts'
+import { daysLeftText, deliverActions, orderCards, orderDoneText } from './orders.ts'
 
 /** Spring of seed 1: 5 sunpod, 7 dewbulb, 10 dewbulb, 15 harvests, 250 gold (almanac.md rule 3.10). */
 function farm(progress = [0, 0, 0, 0, 0]) {
@@ -64,13 +64,16 @@ describe('board texts', () => {
     expect(daysLeftText(makeState({ day: 7, settings: { seasonDays: 14 } }))).toBe('8 days left')
   })
 
-  it('names a finished order, its gold and the ribbon', () => {
+  it('announces a finished order as almanac.md rule 7.3 words it', () => {
+    const board = currentBoard(farm())
     const event = { order: 1 as const, reward: 525, ribbon: false }
-    expect(orderDoneText(farm(), event)).toBe('Order done: Deliver 7 Dewbulbs. You got 525 gold.')
-    expect(orderDoneText(farm(), { ...event, ribbon: true })).toBe('Order done: Deliver 7 Dewbulbs. You got 525 gold and the spring ribbon.')
+    expect(orderDoneText(board, event)).toBe('Order done: 7 Dewbulbs. 525 gold.')
+    expect(orderDoneText(board, { ...event, ribbon: true })).toBe('Order done: 7 Dewbulbs. 525 gold and the season ribbon.')
+    expect(orderDoneText(board, { order: 3, reward: 150, ribbon: false })).toBe('Order done: 15 crops. 150 gold.')
+    expect(orderDoneText(board, { order: 4, reward: 100, ribbon: false })).toBe('Order done: 250 gold in one day. 100 gold.')
   })
 
-  it('says how far a part delivery got', () => {
-    expect(progressText(farm([0, 4, 0, 0, 0]), 'p1', 1)).toBe('Delivered. The order is at 4 of 7.')
+  it('does not name the order without its board', () => {
+    expect(orderDoneText([], { order: 1, reward: 525, ribbon: false })).toBe('Order done. 525 gold.')
   })
 })

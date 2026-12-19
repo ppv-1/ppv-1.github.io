@@ -2,7 +2,7 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, MAX_PLAYERS } from '../../engine/index.ts'
+import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
 import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
@@ -19,7 +19,7 @@ import { createWalker } from '../input/walker.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
-import { orderDoneText, progressText } from '../panels/orders.ts'
+import { orderDoneText } from '../panels/orders.ts'
 import { boughtText } from '../panels/rows.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
@@ -94,6 +94,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const cameraRef = useRef<CameraView | null>(null)
   const navRef = useRef(nav)
   const toastTimer = useRef<number | null>(null)
+  /** An order finished by day in the batch that ended the day: the summary hides toasts, so it shows after it. */
+  const afterSummary = useRef<string | null>(null)
   const saveFailedRef = useRef(saveFailed)
   const me = session.playerId
   const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
@@ -252,7 +254,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
-      const dayEnded = events.some((e) => e.type === 'dayEnded')
+      const dayEnded = events.find((e) => e.type === 'dayEnded')
       for (const event of events) {
         if (event.type === 'bought' && event.playerId === me) {
           setShopResult(boughtText(event))
@@ -265,17 +267,18 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
         } else if (event.type === 'delivered' && event.playerId === me) {
-          setBoardResult(progressText(state, me, event.order))
-        } else if (event.type === 'orderDone' && !dayEnded) {
+          setBoardResult('Delivered.')
+        } else if (event.type === 'orderDone' && event.t !== dayEnded?.t) {
           // For everyone on the farm; at night the summary says it instead.
-          const text = orderDoneText(state, event)
-          if (overlay === 'board') setBoardResult(text)
+          const text = orderDoneText(events.some((e) => e.type === 'seasonChanged') ? [] : currentBoard(state), event)
+          if (dayEnded !== undefined) afterSummary.current = text
+          else if (overlay === 'board') setBoardResult(text)
           else showToast(text, true)
         }
       }
       const nextTips = tipsAfter(tipsRef.current, events, me)
       if (nextTips !== tipsRef.current) updateTips(nextTips)
-      if (dayEnded) {
+      if (dayEnded !== undefined) {
         const built = summarize(events, state, me, dateLabel)
         if (built !== null) {
           setSummary(built)
@@ -455,6 +458,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           onSummaryClosed={() => {
             dispatch({ type: 'close' })
             onSummaryClosed()
+            if (afterSummary.current !== null) showToast(afterSummary.current, true)
+            afterSummary.current = null
           }}
         />
       </FarmView>

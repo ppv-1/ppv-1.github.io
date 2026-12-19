@@ -158,7 +158,7 @@ try {
   await waitUntil(async () => (await farm(page, 'state')).gold === gold0 + 525, { what: 'the reward' })
   await sleep(350)
   const done = oneLine(await dialog(page).innerText())
-  check('the second part finishes the order: 525 gold, Done and 7 of 7', /Done/.test(done) && done.includes('7 of 7') && done.includes('You got 525 gold'), done)
+  check('the second part finishes the order: 525 gold, Done and 7 of 7', /Done/.test(done) && done.includes('7 of 7') && done.includes('Order done: 7 Dewbulbs. 525 gold.'), done)
   check('harvests counted by themselves', (await farm(page, 'state')).orders.progress[3] >= 3)
   check('focus stays in the sheet when the button goes', await page.evaluate(() => document.querySelector('[role=dialog]').contains(document.activeElement)))
   await shot(page, '1440x900-board-done')
@@ -183,12 +183,20 @@ try {
   await page.setViewportSize({ width: 800, height: 700 })
   await prepare(page, (save) => {
     save.day = 7
-    save.orders.progress = [2, 7, 10, 15, 250]
+    save.orders.progress = [2, 7, 9, 15, 250]
+    save.players[0].inventory[3] = { item: 'dewbulb', count: 1 }
     save.ribbons = { spring: 1, summer: 0, autumn: 2, winter: 0 }
   })
   await openBoard(page)
   check('800x700: last day, and the board fits with no scroll', oneLine(await dialog(page).innerText()).includes('Last day') && (await fits(page)))
+  await tabTo(page, 'Deliver 1')
+  await page.keyboard.press('Enter')
+  await waitUntil(async () => (await farm(page, 'state')).orders.progress[2] === 10, { what: '10 of 10' })
+  await sleep(350)
   await shot(page, '800x700-board')
+  // The finished card has the focus and no button follows it.
+  await page.keyboard.press('Tab')
+  check('Tab wraps to Close after the last button is gone', await page.evaluate(() => document.activeElement?.textContent === 'Close'))
   await press(page, 'KeyE')
   await closed(page)
   const springEnd = await endDay(page)
@@ -250,8 +258,8 @@ try {
   await tabTo(page, 'Deliver 4')
   await page.keyboard.press('Enter')
   await waitUntil(async () => oneLine(await dialog(guest).innerText()).includes('7 of 7'), { timeoutMs: 8000, what: 'the guest card at 7 of 7' })
-  check('two slots fill the order and the guest sees it done', /Done/.test(await dialog(guest).innerText()) && /You got 525 gold/.test(await dialog(guest).innerText()), oneLine(await dialog(guest).innerText()))
-  check('no refusal on the host', /You got 525 gold/.test(await dialog(page).innerText()))
+  check('two slots fill the order and the guest sees it done', /Done/.test(await dialog(guest).innerText()) && /Order done: 7 Dewbulbs\. 525 gold\./.test(await dialog(guest).innerText()), oneLine(await dialog(guest).innerText()))
+  check('no refusal on the host', /Order done: 7 Dewbulbs\. 525 gold\./.test(await dialog(page).innerText()))
   await shot(guest, 'coop-guest-board')
   await press(guest, 'Escape')
   await closed(guest)
