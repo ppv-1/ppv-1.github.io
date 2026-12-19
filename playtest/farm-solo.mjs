@@ -619,7 +619,7 @@ async function guidancePass(browser, base, width, height, tag) {
   // Guide from the menu.
   await page.getByRole('button', { name: 'How to play' }).click()
   await waitOverlay(page, 'guide')
-  check(`FU-AC-62 ${tag}: guide opens from the menu with a 6-row crops table`, (await dialog(page).getByRole('heading', { name: 'How to play' }).count()) === 1 && (await dialog(page).locator('tbody tr').count()) === 6)
+  check(`FU-AC-62 ${tag}: guide opens from the menu with a 6-row crops table`, (await dialog(page).getByRole('heading', { name: 'How to play' }).count()) === 1 && (await dialog(page).locator('table:not(.pnl-rarity-table) tbody tr').count()) === 6)
   await shotRoot(`farm-guide-sheet-${tag}`)
   await page.keyboard.press('Escape')
   await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'guide closed' })

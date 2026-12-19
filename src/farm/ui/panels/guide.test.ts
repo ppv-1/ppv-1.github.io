@@ -6,8 +6,8 @@ const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.
 const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the nine sections in order, Crops last', () => {
-    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Crops'])
+  it('has the ten sections in order, Crops last', () => {
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Rare crops', 'Crops'])
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -25,6 +25,16 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
+  })
+
+  it('shows the rare crop odds of the farm, and no rarity text when the farm has none (almanac.md rule 15.13)', () => {
+    const titles = (rarity: 'off' | 'normal' | 'lucky') => guideSections({ ...DEFAULT_SETTINGS, rarity }).map((s) => s.title)
+    expect(titles('normal')).toContain('Rare crops')
+    expect(titles('lucky')).toContain('Rare crops')
+    expect(titles('off')).not.toContain('Rare crops')
+    const lucky = guideSections({ ...DEFAULT_SETTINGS, rarity: 'lucky' }).find((s) => s.title === 'Rare crops')?.text.join(' ')
+    expect(lucky).toContain('Lucky')
+    expect(section('Rare crops')?.text.join(' ')).not.toContain('Lucky')
   })
 
   it("takes day length, season length and energy from the farm's settings", () => {

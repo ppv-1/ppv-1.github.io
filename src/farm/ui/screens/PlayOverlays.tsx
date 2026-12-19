@@ -25,6 +25,7 @@ import {
 import { inventorySlots } from '../panels/inventory-pick.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
 import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
+import { ripeNote } from '../panels/rarity-text.ts'
 import type { DaySummary } from '../panels/summarize.ts'
 import { upgradeRows } from '../panels/upgrades.ts'
 
@@ -61,7 +62,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const overlay = nav.overlay
   const [, setTick] = useState(0)
   // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
-  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'pause'
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'summary' || overlay === 'pause'
 
   useEffect(() => {
     if (!live) return
@@ -128,7 +129,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
         />
       )
     case 'summary':
-      return props.summary === null ? null : <SummaryPanel summary={props.summary} onStart={props.onSummaryClosed} />
+      return props.summary === null ? null : <SummaryPanel summary={props.summary} ripeNote={ripeNote(state)} onStart={props.onSummaryClosed} />
     case 'pause': {
       const status = session.status()
       const failed = props.saveFailed()

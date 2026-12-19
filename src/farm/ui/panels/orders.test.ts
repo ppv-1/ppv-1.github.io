@@ -56,6 +56,28 @@ describe('deliverActions (almanac.md rule 9.1b)', () => {
   })
 })
 
+describe('rarity on the board (almanac.md rule 15.8)', () => {
+  it('delivers the lowest rarity first and says what it takes above common', () => {
+    const state = farm()
+    setSlot(state, 'p1', 3, { item: 'dewbulb', count: 1, rarity: 'epic' })
+    setSlot(state, 'p1', 4, { item: 'dewbulb', count: 6 })
+    setSlot(state, 'p1', 5, { item: 'dewbulb', count: 1, rarity: 'rare' })
+    expect(deliverActions(state, 'p1', 1)).toEqual([
+      { type: 'deliver', order: 1, slot: 4, count: 6 },
+      { type: 'deliver', order: 1, slot: 5, count: 1 },
+    ])
+    expect(orderCards(state, 'p1')[1]).toMatchObject({ deliverable: 7, deliverNote: 'with 1 rare' })
+    setSlot(state, 'p1', 4, { item: 'dewbulb', count: 5 })
+    expect(orderCards(state, 'p1')[1]).toMatchObject({ deliverable: 7, deliverNote: 'with 1 epic, 1 rare' })
+  })
+
+  it('has no note for common stacks', () => {
+    const state = farm()
+    setSlot(state, 'p1', 3, { item: 'dewbulb', count: 2 })
+    expect(orderCards(state, 'p1')[1]?.deliverNote).toBe('')
+  })
+})
+
 describe('board texts', () => {
   it('counts today in the days left', () => {
     expect(daysLeftText(makeState({ day: 1 }))).toBe('7 days left')

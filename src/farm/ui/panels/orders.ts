@@ -1,7 +1,8 @@
 // Text and numbers of the order board (specs/farm/almanac.md rules 3 and 9.1). Pure.
-import { currentBoard, ITEM_NAMES } from '../../engine/index.ts'
+import { currentBoard, deliverStacks, ITEM_NAMES } from '../../engine/index.ts'
 import type { FarmState, Order, OrderDoneEvent, OrderIndex } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
+import { aboveCommonText } from './rarity-text.ts'
 
 export interface OrderCard {
   index: OrderIndex
@@ -12,6 +13,7 @@ export interface OrderCard {
   done: boolean
   /** Atlas frame of the card's icon. */ icon: string
   /** What the bag can deliver now, at most what is left; null when the card has no Deliver button. */ deliverable: number | null
+  /** "with 1 epic": what one press takes above common (almanac.md rule 15.8); "" when all are common. */ deliverNote: string
 }
 
 function goalText(order: Order): string {
@@ -30,19 +32,9 @@ function iconOf(order: Order): string {
   return order.kind === 'harvest' ? 'icon.basket.1' : 'icon.gold'
 }
 
-/** The sends of one press of Deliver: one `deliver` per slot used (rule 9.1b), or [] when nothing can be delivered. */
+/** The sends of one press of Deliver: one `deliver` per slot used (rule 9.1b), lowest rarity first (rule 15.8), or [] when nothing can be delivered. */
 export function deliverActions(state: FarmState, me: string, index: OrderIndex): Extract<LocalAction, { type: 'deliver' }>[] {
-  const order = currentBoard(state)[index]
-  if (order?.kind !== 'deliver') return []
-  let left = order.amount - (state.orders.progress[index] ?? 0)
-  const actions: Extract<LocalAction, { type: 'deliver' }>[] = []
-  state.players[me]?.inventory.forEach((stack, slot) => {
-    if (stack?.item !== order.crop || left <= 0) return
-    const count = Math.min(stack.count, left)
-    left -= count
-    actions.push({ type: 'deliver', order: index, slot, count })
-  })
-  return actions
+  return deliverStacks(state, me, index).map(({ slot, count }) => ({ type: 'deliver', order: index, slot, count }))
 }
 
 /** The five cards of the season, or [] on a farm without orders. */
@@ -52,6 +44,7 @@ export function orderCards(state: FarmState, me: string): OrderCard[] {
     const progress = state.orders.progress[i] ?? 0
     const done = progress >= order.amount
     const count = `${progress} of ${order.amount}`
+    const stacks = done || order.kind !== 'deliver' ? [] : deliverStacks(state, me, index)
     return {
       index,
       goal: goalText(order),
@@ -60,7 +53,8 @@ export function orderCards(state: FarmState, me: string): OrderCard[] {
       reward: order.reward,
       done,
       icon: iconOf(order),
-      deliverable: done || order.kind !== 'deliver' ? null : deliverActions(state, me, index).reduce((n, a) => n + a.count, 0),
+      deliverable: done || order.kind !== 'deliver' ? null : stacks.reduce((n, stack) => n + stack.count, 0),
+      deliverNote: aboveCommonText(stacks),
     }
   })
 }
