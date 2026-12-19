@@ -21,6 +21,8 @@ export type FarmAction =
   | 'slotNext'
   | 'inventory'
   | 'pause'
+  | 'ping'
+  | 'cheer'
 
 /** Every action, in the order the Controls overlay lists them. */
 export const FARM_ACTIONS: readonly FarmAction[] = [
@@ -43,6 +45,8 @@ export const FARM_ACTIONS: readonly FarmAction[] = [
   'slotNext',
   'inventory',
   'pause',
+  'ping',
+  'cheer',
 ]
 
 export const DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>> = {
@@ -65,6 +69,9 @@ export const DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>> =
   slotNext: ['KeyR'],
   inventory: ['KeyI'],
   pause: ['Escape'],
+  // Co-op signals (almanac.md rule 9.6): F marks a tile, C cheers.
+  ping: ['KeyF'],
+  cheer: ['KeyC'],
 }
 
 const ACTION_OF_CODE: ReadonlyMap<string, FarmAction> = new Map(

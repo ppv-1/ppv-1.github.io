@@ -3,7 +3,7 @@
 // isSeedId, cropOfSeed), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe, cropDef), inventory
 // (addItems, canAdd, removeFromSlot), orders (countHarvest), rng (nextInt). check<X>/apply<X> contract:
 // see the header of economy.ts.
-import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
+import { addTally, checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
   ENERGY_HARVEST,
   ENERGY_HOE,
@@ -88,6 +88,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
     if (plot === null) {
       state.plots[String(tileIndex(tx, ty))] = { watered: false, crop: null }
       events.push({ type: 'tilled', t, playerId, tx, ty })
+      addTally(player, 'tilled', 1)
     } else if (plot.crop !== null) {
       const crop = plot.crop.kind
       plot.crop = null
@@ -97,12 +98,14 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
     if (plot === null) return
     plot.watered = true
     events.push({ type: 'watered', t, playerId, tx, ty })
+    addTally(player, 'watered', 1)
   } else if (isSeedId(stack.item)) {
     if (plot === null) return
     const kind = cropOfSeed(stack.item)
     plot.crop = { kind, days: 0, withered: false }
     removeFromSlot(player.inventory, player.selectedSlot, 1)
     events.push({ type: 'planted', t, playerId, tx, ty, crop: kind })
+    addTally(player, 'planted', 1)
   }
   player.energy -= cost
 }
@@ -152,5 +155,6 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   if (def.regrowDays !== null) plot.crop.days = def.growthDays - def.regrowDays
   else plot.crop = null
   events.push({ type: 'harvested', t: state.time, playerId, tx, ty, crop: kind, count, bonus, regrows })
+  addTally(player, 'harvested', count)
   countHarvest(state, count, events)
 }

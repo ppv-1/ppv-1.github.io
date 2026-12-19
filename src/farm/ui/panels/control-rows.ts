@@ -35,5 +35,7 @@ export function controlRows(): ControlRow[] {
     { label: 'Next slot', keys: keysOf('slotNext'), mouse: 'Wheel down over the field' },
     { label: 'Open the bag', keys: keysOf('inventory'), mouse: '' },
     { label: 'Pause, or go back', keys: keysOf('pause'), mouse: '' },
+    { label: 'Point out a tile to the team (co-op)', keys: keysOf('ping'), mouse: 'The tile under the pointer' },
+    { label: 'Cheer (co-op)', keys: keysOf('cheer'), mouse: '' },
   ]
 }

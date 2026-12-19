@@ -8,6 +8,7 @@ import { nextDate } from './clock.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
+import { takeTallies } from './tallies.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
 
 /** almanac.md rule 14.6: passing out gives half of the morning energy. */
@@ -145,7 +146,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     player.run = false
   }
 
-  // 9. Emit.
+  // 9. Emit, with the tally rows, which are reset here (almanac.md rule 6.3).
+  const { tallies, seasonTallies } = takeTallies(state, seasonChanged)
   events.push({
     type: 'dayEnded',
     t,
@@ -156,11 +158,11 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     year: state.year,
     season: state.season,
     day: state.day,
-    // Neutral values until weather (W1) and the recap (T1) fill them.
+    // Neutral until weather (W1) fills it.
     weather: 'clear',
     paidBack,
-    tallies: [],
-    seasonTallies: null,
+    tallies,
+    seasonTallies,
   })
   if (seasonChanged) events.push({ type: 'seasonChanged', t, season: state.season, year: state.year })
   if (witheredTiles.length > 0) events.push({ type: 'withered', t, tiles: witheredTiles })

@@ -100,6 +100,7 @@ function coopLog(): Intent[] {
     move(DAY4 + 7200, B, 0, -1), // up at the next centre, to (15,5), below the quest board
     move(DAY4 + 7500, B, 0, 0),
     { type: 'deliver', t: DAY4 + 8000, playerId: B, order: 1, slot: 4, count: 1 },
+    { type: 'ping', t: DAY4 + 9000, playerId: B, kind: 'look', tx: 21, ty: 4 },
   ]
 }
 
@@ -122,7 +123,7 @@ describe('the co-op log', () => {
     const log = coopLog()
     const types = new Set<IntentType>(log.map((i) => i.type))
     expect([...types].sort()).toEqual(
-      ['buy', 'deliver', 'harvest', 'join', 'leave', 'move', 'moveItem', 'selectSlot', 'ship', 'sleep', 'useItem', 'wake'].sort(),
+      ['buy', 'deliver', 'harvest', 'join', 'leave', 'move', 'moveItem', 'ping', 'selectSlot', 'ship', 'sleep', 'useItem', 'wake'].sort(),
     )
     const { state, events } = replay(SEED, log, UNTIL)
     expect(eventsOfType(events, 'rejected').map((e) => [e.playerId, e.reason])).toEqual([[B, 'notAsleep']])
@@ -139,6 +140,10 @@ describe('the co-op log', () => {
       [A, 'dewbulb'],
       [B, 'dewbulb'],
     ])
+    expect(days[0]?.tallies.map((r) => [r.playerId, r.tilled, r.planted, r.watered])).toEqual([[A, 1, 1, 1], [B, 1, 1, 1]])
+    expect(days[3]?.tallies.map((r) => [r.playerId, r.earned, r.harvested])).toEqual([[A, 50, 1], [B, 50, 2]]) // ship, deliver
+    expect(days[3]?.seasonTallies).toBeNull()
+    expect(eventsOfType(events, 'pinged')).toEqual([{ type: 'pinged', t: DAY4 + 9000, playerId: B, kind: 'look', tx: 21, ty: 4 }])
     expect(eventsOfType(events, 'delivered').map((e) => [e.playerId, e.order, e.count])).toEqual([[B, 1, 1]])
     expect(state.orders.progress).toEqual([0, 1, 0, 3, 50]) // three harvested: one was a bonus
     expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([50])
