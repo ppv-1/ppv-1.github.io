@@ -12,6 +12,7 @@ import {
   shotTo,
   shutdown,
   sleep,
+  standStill,
   startViteDev,
   tileOf,
   waitOverlay,
@@ -270,6 +271,24 @@ async function corePass(browser, base) {
   await press(page, 'Space')
   check('FU-AC-40 Space during play presses no button (no overlay opened)', (await farm(page, 'overlay')) === null && (await page.evaluate(() => document.activeElement === document.body)))
 
+  // FU-AC-54: Space and ArrowRight held for 1.5 s from row 8 till a run of plots, one per newly faced tile.
+  await walkTo(page, 2, 8)
+  await face(page, 'right')
+  await press(page, 'Digit1')
+  await page.keyboard.down('Space')
+  await page.keyboard.down('ArrowRight')
+  await sleep(1500)
+  await page.keyboard.up('ArrowRight')
+  await page.keyboard.up('Space')
+  await standStill(page)
+  const rowPlots = Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 40) === 8).map((k) => k % 40).sort((m, n) => m - n)
+  let run = 0
+  for (let i = 0, cur = 0; i < rowPlots.length; i += 1) {
+    cur = i > 0 && rowPlots[i] === rowPlots[i - 1] + 1 ? cur + 1 : 1
+    run = Math.max(run, cur)
+  }
+  check('FU-AC-54 holding Space and ArrowRight 1.5 s tills at least 4 plots in a row', run >= 4, JSON.stringify(rowPlots))
+
   // Till, plant, water at (5,6) standing on (5,5).
   await walkTo(page, 5, 5)
   await face(page, 'down')
@@ -325,6 +344,13 @@ async function corePass(browser, base) {
   await waitOverlay(page, 'shipping')
   check('shipping panel opens at the bin', /bin/i.test(await dialog(page).innerText()))
   await focusCycle(page, 'shipping', 'KeyE')
+
+  // FU-AC-54: Space held beside the bin opens nothing.
+  await face(page, 'up')
+  await page.keyboard.down('Space')
+  await sleep(500)
+  await page.keyboard.up('Space')
+  check('FU-AC-54 holding Space next to the bin leaves no overlay open', (await farm(page, 'overlay')) === null, String(await farm(page, 'overlay')))
 
   const sleepPrompt = (async () => {
     await walkTo(page, 5, 5)

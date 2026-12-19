@@ -100,6 +100,15 @@ Owners: main session (spec, `src/farm/protocol/`, root config, `firestore.rules`
 - [x] AC9 Browser playtest | W-AC-17 | `node playtest/farm-accounts.mjs`
 - [x] AC10 Build, bundle sizes, secret search | W-AC-18 | `npm run build`
 
+## Phase 7: hold the action key (ui.md rule 7.9)
+
+Owners: lead (specs); sonnet `src/farm/ui/input/**`; sonnet `src/farm/ui/screens/PlayScreen.tsx`, `src/farm/ui/panels/control-rows.ts` and its test, `playtest/farm-solo.mjs`, `playtest/farm-coop.mjs`. Engine, `types.ts`, protocol and server unchanged; `PROTOCOL_VERSION` stays 3.
+
+- [x] HA1 Router hold tracking and `actionUp` | FU-AC-50 | `npx vitest run src/farm/ui/input`
+- [x] HA2 Repeater | FU-AC-51 to 53 | `npx vitest run src/farm/ui/input`
+- [x] HA3 Play screen wiring and the Controls label "(hold to repeat)" | rule 7.9a | `npx tsc --noEmit` and `npx vitest run src/farm/ui/panels`
+- [x] HA4 Playtests | FU-AC-54 | `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`
+
 ## Check log
 
 - 2026-12-19 engine, protocol, server, net: `npx vitest run farm-server src/farm/net src/farm/engine src/farm/protocol` gave `Test Files 36 passed (36)`, `Tests 506 passed (506)`; `npx tsc --noEmit -p farm-server` exit 0; `npx eslint farm-server src/farm/net src/farm/engine src/farm/protocol` exit 0.
@@ -114,6 +123,7 @@ Owners: main session (spec, `src/farm/protocol/`, root config, `firestore.rules`
 - 2026-12-19 Phase 5, loop 2: second design critique (opus) confirmed 8 of the 9 first-loop items and found one major and six minor points. Fixed: opaque name plates that stack when they would overlap, two decorative tree rows above the map with a camera that may scroll up to them, `NIGHT_MAX_ALPHA` 0.6, a 16x32 shipping crate, the closed shop stating its hours once, one `E` Get up control on the waiting banner, Enter or E to start the day after the guard, no placeholder numbers in the strip.
 - 2026-12-19 final run, main session, after loop 2: `npm run typecheck` exit 0; `npm run lint` exit 0; `npm test` gave `Test Files 112 passed (112)`, `Tests 1082 passed (1082)`; `node tools/farm-art/bake.ts --check` exit 0; `node playtest/farm-solo.mjs` exit 0 with 116 PASS and 0 FAIL; `node playtest/farm-coop.mjs` exit 0 with 40 PASS; `node playtest/sprint.mjs`, `versus.mjs`, `settings.mjs` exit 0 with `"consoleErrors":0`; `npm run build` exit 0; `node playtest/farm-site.mjs` exit 0 with 21 PASS; `node playtest/production.mjs` exit 0 with `"consoleErrors":0`; `grep -riE "stardew|pelican town|junimo|harvest moon" docs/` and `grep -rl "__farm" docs/` print nothing. Every command in `CLAUDE.md` was started and printed its ready line (`npm run dev`, `server`, `server:dev`, `farm:server`, `farm:server:dev`, `host`, `farm:art -- --check`).
 - 2026-12-19 Phase 5, loop 3 (Claude in Chrome, after the user reconnected it): a solo day at 1440x900, the solo play screen at 800x700, and a co-op day with two players (host 1440x900, guest 800x700): host, join by code, plant, leave and rejoin (bag and energy restored), shared gold at the shop, the bin, the pause sheet, sleep, the waiting banner, Get up, night, the summary on both, day 3. Console errors: 0. Defect found: after a key burst above 30 messages a second, the refused stop left the farmer walking (reproduced: 42 acts in 4 ms, then `moveX` 1, `moveY` -1 for 1.5 s with no key held). Fixed as FS8 (sonnet, no escalation; the agent wrote the fix before the test and showed the test failing with the fix disabled). After the fix, main session: `npx vitest run farm-server` gave `Test Files 10 passed (10)`, `Tests 61 passed (61)`; the same burst in Chrome left `moveX` 0, `moveY` 0 and the position unchanged; `npm run typecheck` exit 0; `npm run lint` exit 0; `npm test` gave `Test Files 113 passed (113)`, `Tests 1085 passed (1085)`; `node playtest/farm-coop.mjs` exit 0 with 40 PASS, 0 FAIL and 0 console errors; `npm run host` on a spare port answered 426 on `/` and Colyseus's 522 on `/farm/matchmake/joinById/NOPE22`; the two name searches on `docs/` print nothing. No file under `src/` changed after the last build, so `docs/` and the other playtests of the line above still stand.
+- 2026-12-19 Phase 7, hold the action key: `npx vitest run src/farm/ui/input` gave 6 files, 49 tests passed; `npx vitest run src/farm/ui` gave `Test Files 31 passed (31)`, `Tests 217 passed (217)`; then `npm run typecheck` exit 0; `npm run lint` exit 0; `npm test` gave `Test Files 137 passed (137)`, `Tests 1314 passed (1314)`; `npm run build` exit 0 with three pages (`docs/` restored, not committed); `node playtest/farm-solo.mjs` exit 0, `RESULT: PASS`, 0 console errors; `node playtest/farm-coop.mjs` exit 0, `RESULT: PASS`, 0 unexpected console errors.
 
 ## Escalations
 

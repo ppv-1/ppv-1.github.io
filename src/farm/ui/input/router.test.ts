@@ -48,6 +48,7 @@ describe('router filters (FU-AC-5)', () => {
   it('maps each discrete action and prevents the bound code', () => {
     const r = on()
     expect(r.key(down('Space'))).toEqual({ commands: [{ kind: 'use' }], preventDefault: true, movementDown: false })
+    r.key(up('Space'))
     expect(r.key(down('KeyE')).commands).toEqual([{ kind: 'interact' }])
     expect(r.key(down('Digit1')).commands).toEqual([{ kind: 'slot', slot: 0 }])
     expect(r.key(down('Numpad8')).commands).toEqual([{ kind: 'slot', slot: 7 }])
@@ -149,5 +150,50 @@ describe('held keys to move (FU-AC-6)', () => {
   it('a movement key down reports movementDown for hover clearing', () => {
     expect(on().key(down('ArrowDown')).movementDown).toBe(true)
     expect(on().key(down('Space')).movementDown).toBe(false)
+  })
+})
+
+describe('held action (FU-AC-50)', () => {
+  const useUp = { kind: 'actionUp', action: 'use' }
+  const interactUp = { kind: 'actionUp', action: 'interact' }
+
+  it('Space and E down give the command; their up gives actionUp; a repeat down gives nothing', () => {
+    const r = on()
+    expect(r.key(down('Space')).commands).toEqual([{ kind: 'use' }])
+    expect(r.key(down('Space', { repeat: true })).commands).toEqual([])
+    expect(r.key(up('Space'))).toEqual({ commands: [useUp], preventDefault: true, movementDown: false })
+    expect(r.key(up('Space')).commands).toEqual([])
+    r.key(down('KeyE'))
+    expect(r.key(up('KeyE')).commands).toEqual([interactUp])
+  })
+
+  it('blur, disabling and falling asleep each give exactly one actionUp, then the up gives nothing', () => {
+    const r = on()
+    r.key(down('Space'))
+    expect(r.releaseAll()).toEqual([useUp])
+    expect(r.key(up('Space')).commands).toEqual([])
+    r.key(down('Space'))
+    expect(r.setEnabled(false)).toEqual([useUp])
+    expect(r.setEnabled(false)).toEqual([])
+    r.setEnabled(true)
+    r.key(down('KeyE'))
+    expect(r.setAsleep(true)).toEqual([interactUp])
+    expect(r.setAsleep(true)).toEqual([])
+    expect(r.key(up('KeyE')).commands).toEqual([])
+  })
+
+  it('E down while asleep gives interact, starts no hold, and its up gives nothing', () => {
+    const r = on()
+    r.setAsleep(true)
+    expect(r.key(down('KeyE')).commands).toEqual([{ kind: 'interact' }])
+    expect(r.key(up('KeyE')).commands).toEqual([])
+  })
+
+  it('E down while Space is held gives actionUp for use, then interact; the old up gives nothing', () => {
+    const r = on()
+    r.key(down('Space'))
+    expect(r.key(down('KeyE')).commands).toEqual([useUp, { kind: 'interact' }])
+    expect(r.key(up('Space')).commands).toEqual([])
+    expect(r.key(up('KeyE')).commands).toEqual([interactUp])
   })
 })

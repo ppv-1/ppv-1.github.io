@@ -206,6 +206,21 @@ try {
   const goldA = (await farm(A, 'state')).gold
   const goldB = (await farm(B, 'state')).gold
   check('the farm wallet is shared', goldA === goldB, `${goldA} / ${goldB}`)
+  // FU-AC-54: the host holds Space and ArrowRight for 1.5 s; the guest sees the row of plots.
+  await walkTo(A, 2, 10)
+  await face(A, 'right')
+  await press(A, 'Digit1')
+  await A.keyboard.down('Space')
+  await A.keyboard.down('ArrowRight')
+  await sleep(1500)
+  await A.keyboard.up('ArrowRight')
+  await A.keyboard.up('Space')
+  await standStill(A)
+  const rowOf = async (page) => Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 40) === 10).sort((m, n) => m - n)
+  await waitUntil(async () => (await rowOf(B)).length === (await rowOf(A)).length, { timeoutMs: 6000, what: 'B sees the held row' })
+  const rowA = await rowOf(A)
+  const consecutive = rowA.filter((k, i) => i > 0 && k === rowA[i - 1] + 1).length + 1
+  check('FU-AC-54 the host held row has at least 4 plots in a row and the guest sees the same', rowA.length >= 4 && consecutive === rowA.length, JSON.stringify([rowA, await rowOf(B)]))
   await sleep(500)
   await shot(A, 'a-plot')
   await shot(B, 'b-plot')
