@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { SeedId } from '../../engine/index.ts'
+import type { SeedId, UpgradeLevel } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
@@ -99,9 +99,9 @@ export function PlayOverlays(props: PlayOverlaysProps) {
         >
           <UpgradesSection
             rows={upgradeRows(state, me)}
-            onUpgrade={(line) => {
+            onUpgrade={(row) => {
               props.onShopAction()
-              session.send({ type: 'upgrade', line })
+              session.send({ type: 'upgrade', line: row.line, level: (row.level + 1) as UpgradeLevel })
             }}
           />
         </ShopPanel>

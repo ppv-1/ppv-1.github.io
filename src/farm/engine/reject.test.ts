@@ -53,6 +53,7 @@ const ALL_REASONS = [
   'orderDone',
   'wrongItem',
   'maxLevel',
+  'alreadyUpgraded',
 ] as const satisfies readonly RejectReason[]
 /** No rule gives these yet. C1 and M1 move theirs into ALL_REASONS, each with a case. */
 type Pending = 'cannotPlace' | 'packSoldOut'
@@ -226,10 +227,18 @@ const CASES: readonly Case[] = [
   },
   {
     reason: 'maxLevel',
-    intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice' },
+    intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice', level: 3 },
     setup: (s) => {
       addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
       s.upgrades.sluice = 3
+    },
+  },
+  {
+    reason: 'alreadyUpgraded',
+    intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice', level: 2 },
+    setup: (s) => {
+      addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
+      s.upgrades.sluice = 2
     },
   },
 ]
