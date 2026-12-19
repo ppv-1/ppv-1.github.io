@@ -1,6 +1,7 @@
 // Inventory slots: stack limits, adding all-or-nothing, removing, moving, the selected item and the starter kit
 // (specs/farm/game.md rule 12). Owner: Group A, task FE5.
-// Depends on: constants, common (isToolId, getPlayer).
+// Stacks hold one item at one rarity (almanac.md rule 15.7).
+// Depends on: constants, common (isToolId, getPlayer), rarity.
 // Functions taking `inventory` work on an array of exactly INVENTORY_SLOTS slots and never replace the array.
 import { copyStack, getPlayer, isToolId, zeroTally } from './common.ts'
 import {
@@ -10,7 +11,8 @@ import {
   STARTER_SEED_COUNT,
   TOOL_STACK,
 } from './constants.ts'
-import type { FarmState, InventorySlot, ItemId, ItemStack, PlayerRecord } from './types.ts'
+import { rarityOf, withRarity } from './rarity.ts'
+import type { FarmState, InventorySlot, ItemId, ItemStack, PlayerRecord, Rarity } from './types.ts'
 
 /** Rule 12.2 starter slots. */
 const HOE_SLOT = 0
@@ -49,32 +51,32 @@ export function starterRecord(playerId: string, name: string, energy: number): P
 }
 
 /**
- * Rule 12.3: true if `count` (>= 1) of `item` fit: room left in same-item stacks (up to maxStackOf) plus
+ * Rule 12.3: true if `count` (>= 1) of `item` fit: room left in stacks of that item and rarity (up to maxStackOf) plus
  * maxStackOf for each empty slot is at least `count`. Reads only.
  */
-export function canAdd(inventory: readonly InventorySlot[], item: ItemId, count: number): boolean {
+export function canAdd(inventory: readonly InventorySlot[], item: ItemId, count: number, rarity: Rarity = 'common'): boolean {
   const max = maxStackOf(item)
   let room = 0
   for (const slot of inventory) {
     if (slot === null) room += max
-    else if (slot.item === item) room += Math.max(0, max - slot.count)
+    else if (slot.item === item && rarityOf(slot) === rarity) room += Math.max(0, max - slot.count)
     if (room >= count) return true
   }
   return room >= count
 }
 
 /**
- * Rule 12.3: adds `count` of `item`: first tops up existing same-item stacks in slot order up to maxStackOf,
+ * Rule 12.3: adds `count` of `item`: first tops up existing stacks of that item and rarity in slot order up to maxStackOf,
  * then fills empty slots in slot order (new stacks of at most maxStackOf). All-or-nothing: if `canAdd` is false,
  * changes nothing and returns false; otherwise MUTATES `inventory` slots and returns true.
  */
-export function addItems(inventory: InventorySlot[], item: ItemId, count: number): boolean {
-  if (!canAdd(inventory, item, count)) return false
+export function addItems(inventory: InventorySlot[], item: ItemId, count: number, rarity: Rarity = 'common'): boolean {
+  if (!canAdd(inventory, item, count, rarity)) return false
   const max = maxStackOf(item)
   let left = count
   for (const slot of inventory) {
     if (left === 0) break
-    if (slot !== null && slot.item === item && slot.count < max) {
+    if (slot !== null && slot.item === item && rarityOf(slot) === rarity && slot.count < max) {
       const put = Math.min(left, max - slot.count)
       slot.count += put
       left -= put
@@ -83,7 +85,7 @@ export function addItems(inventory: InventorySlot[], item: ItemId, count: number
   for (let i = 0; i < inventory.length && left > 0; i++) {
     if (inventory[i] === null) {
       const put = Math.min(left, max)
-      inventory[i] = { item, count: put }
+      inventory[i] = withRarity({ item, count: put }, rarity)
       left -= put
     }
   }
@@ -103,8 +105,8 @@ export function removeFromSlot(inventory: InventorySlot[], slot: number, count: 
 
 /**
  * Rule 12.4 effect, after the `sameSlot` and `emptySlot` checks passed (from != to, from not empty):
- * `to` empty: the stack moves. Same item and maxStackOf > 1: merge up to maxStackOf, the rest stays in `from`
- * (null if none). Otherwise (different items, or two tools): swap. MUTATES `inventory`.
+ * `to` empty: the stack moves. Same item and rarity and maxStackOf > 1: merge up to maxStackOf, the rest stays in `from`
+ * (null if none). Otherwise (different items or rarities, or two tools): swap. MUTATES `inventory`.
  */
 export function moveStack(inventory: InventorySlot[], from: number, to: number): void {
   const src = inventory[from] ?? null
@@ -116,7 +118,7 @@ export function moveStack(inventory: InventorySlot[], from: number, to: number):
     return
   }
   const max = maxStackOf(src.item)
-  if (src.item === dst.item && max > 1) {
+  if (src.item === dst.item && rarityOf(src) === rarityOf(dst) && max > 1) {
     const put = Math.min(src.count, Math.max(0, max - dst.count))
     dst.count += put
     src.count -= put

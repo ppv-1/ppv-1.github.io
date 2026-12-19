@@ -172,7 +172,7 @@ Replaces game.md rule 4. New steps are in bold; the others are unchanged.
    - d. Below: tomorrow's weather in one line, and the farm's ribbons as four counts.
    - e. It does not pause a solo game, like the shop.
 2. **Shop** gets three headings under the existing seeds: "Mystery seeds" (rule 17.8 to 17.10), "Channels" (one row like a seed row: "Waters the 8 tiles around it each morning, if the pond reaches it.") and "Upgrades" (four rows: name, level now, what the next level does, price, Upgrade). A line at level 3 says "Best there is". Disabled buttons give the reason as text.
-3. **Weather in the HUD strip**: icon and word ("Rain") beside the date; tomorrow as "Tomorrow: storm". The words show from 1100 px, or 1370 px in co-op, where the strip has more to hold; below that only the two icons, with the words as accessible names. The icon shapes differ, so colour is never the only sign.
+3. **Weather in the HUD strip**: icon and word ("Rain") beside the date; tomorrow as "Tomorrow: storm". The words show from 1100 px, or 1410 px in co-op, where the strip has more to hold; below that only the two icons, with the words as accessible names. The icon shapes differ, so colour is never the only sign.
 4. **Field**: every tile in `actionTiles` shows the reach highlight, so a wide tool is never a surprise.
 5. **Day summary** gains, in this order:
    - a. Orders finished that night, and the ribbon if earned.

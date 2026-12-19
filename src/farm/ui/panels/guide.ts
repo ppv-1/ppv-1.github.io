@@ -27,6 +27,7 @@ import {
 import type { CropId, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
+import { rarityTable } from './rarity-text.ts'
 import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
 
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
@@ -62,6 +63,23 @@ function weatherSection({ weather }: WorldSettings): GuideSection[] {
         `Storm: the same as rain, and watered crops grow ${STORM_GROWTH_DAYS} days that night instead of 1.`,
         `Bright: each harvest has a ${BRIGHT_BONUS_PERCENT} % chance of one extra item instead of ${HARVEST_BONUS_PERCENT} %.`,
         ...(weather === 'full' ? [`Frost: channels are frozen that day and water nothing. The ${can} works as usual.`] : []),
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Almanac.md rules 15.11 to 15.13. Odds are never hidden; the whole section goes with the setting `off`. */
+function raritySection(settings: WorldSettings): GuideSection[] {
+  if (rarityTable(settings) === null) return []
+  return [
+    {
+      title: 'Rare crops',
+      text: [
+        'When a crop ripens in the night, it rolls a rarity. The next morning a marker at the lower left of the crop shows it. The pips and the word give the rarity, and the colour only helps: rare has 1 pip, epic 2, legendary 3 and mythic 4.',
+        'A rarer crop gives more items from one harvest, and each item sells for more. A crop that regrows rolls again each time it ripens.',
+        'Stacks of different rarity stay apart. An order takes any rarity: the bin pays the difference to the common price at once, so no rare item is wasted.',
+        `This table holds the chances of this farm.${settings.rarity === 'lucky' ? ' The farm is set to Lucky, so every rare chance is doubled.' : ''}`,
       ],
       steps: [],
     },
@@ -140,6 +158,7 @@ export function guideSections(settings: WorldSettings): GuideSection[] {
       ],
       steps: [],
     },
+    ...raritySection(settings),
     { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
   ]
 }

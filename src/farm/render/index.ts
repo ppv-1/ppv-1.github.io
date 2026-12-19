@@ -143,6 +143,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         terrain.update(state.season)
         water.update(state.season, nowMs, reduced)
         field.update(state)
+        field.twinkle(nowMs, reduced)
         channels.update(state)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
         highlights.update(frame.reach, frame.hovered)

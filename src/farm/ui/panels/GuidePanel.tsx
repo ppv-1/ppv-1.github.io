@@ -4,6 +4,8 @@ import type { WorldSettings } from '../../engine/index.ts'
 import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
 import { guideCropRows, guideSections } from './guide.ts'
+import { ItemIcon } from './ItemIcon.tsx'
+import { rarityFrame, rarityTable } from './rarity-text.ts'
 import { Sheet } from './Sheet.tsx'
 
 export interface GuidePanelProps {
@@ -53,6 +55,30 @@ export function GuidePanel({ settings, tips, onTips, onClose }: GuidePanelProps)
           {section.text.map((text) => (
             <p key={text} className="pnl-line">{text}</p>
           ))}
+          {section.title === 'Rare crops' ? (
+            <table className="pnl-table pnl-rarity-table" aria-label="Chances by rarity">
+              <thead>
+                <tr>
+                  {['Rarity', 'Chance', 'Items from one harvest', 'Price against common'].map((head) => (
+                    <th key={head} scope="col" className="tw-label">{head}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {(rarityTable(settings ?? DEFAULT_SETTINGS) ?? []).map((row) => (
+                  <tr key={row.rarity}>
+                    <th scope="row">
+                      <ItemIcon frame={rarityFrame(row.rarity) ?? ''} size={32} />
+                      {' '}{row.word}
+                    </th>
+                    <td className="tw-num">{row.chance}</td>
+                    <td className="tw-num">{row.items}</td>
+                    <td className="tw-num">{row.price}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
         </section>
       ))}
       <p className="pnl-line">A short first-steps card shows above the hotbar while you play.</p>

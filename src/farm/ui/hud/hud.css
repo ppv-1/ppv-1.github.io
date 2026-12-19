@@ -59,7 +59,7 @@
 }
 
 /* Weather beside the date (almanac.md rule 9.3): two icons with the words only read aloud, and the words drawn where
-   the strip has room for them next to "Tired" and "Not saved" with 6-digit gold: from 1100 px, in co-op from 1370 px. */
+   the strip has room for them next to "Tired" and "Not saved" with 6-digit gold: from 1100 px, in co-op from 1410 px. */
 .hud-weather,
 .hud-sky {
   display: flex;
@@ -98,7 +98,7 @@
   }
 }
 
-@media (min-width: 1370px) {
+@media (min-width: 1410px) {
   .hud-weather {
     gap: 16px;
   }
@@ -376,7 +376,7 @@
 }
 
 /* Co-op adds the room code, so the strip takes its short forms earlier. */
-@media (max-width: 1219.98px) {
+@media (max-width: 1259.98px) {
   .hud-status:has(.hud-room) {
     gap: 8px;
   }
@@ -391,6 +391,21 @@
 
   .hud-status:has(.hud-room) .hud-cell {
     width: 6px;
+  }
+}
+
+/* The widest room code (WWWWWW) needs the sizes of the strip under 900 px a little earlier. */
+@media (max-width: 979.98px) {
+  .hud-status:has(.hud-room) .hud-clock {
+    font-size: 20px;
+  }
+
+  .hud-status:has(.hud-room) .hud-meter {
+    gap: 2px;
+  }
+
+  .hud-status:has(.hud-room) .hud-chip {
+    padding: 2px 6px;
   }
 }
 

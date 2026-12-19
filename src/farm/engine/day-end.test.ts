@@ -473,6 +473,7 @@ describe('through advance', () => {
 
   it('G-AC-35 balance: 9 starter dewbulbs planted day 1, watered daily, harvested day 4, ship for 450', () => {
     const state = solo(1)
+    state.settings.rarity = 'off' // common prices only
     const ring: TileXY[] = []
     for (let y = 6; y <= 8; y++) for (let x = 3; x <= 5; x++) ring.push({ x, y })
     const each = (type: 'useItem' | 'harvest'): Untimed[] =>

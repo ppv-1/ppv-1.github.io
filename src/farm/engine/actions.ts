@@ -2,7 +2,7 @@
 // swath of the upgrade level (almanac.md rules 4.3 to 4.6), and laying and lifting water channels (rules 5.2, 5.3).
 // Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
 // isSeedId, cropOfSeed), channels (hasChannel, canHoldChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
-// cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
+// cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rarity, rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
 import { canHoldChannel, hasChannel } from './channels.ts'
 import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
@@ -13,7 +13,7 @@ import {
   ENERGY_WATER,
   BRIGHT_BONUS_PERCENT,
   HARVEST_BONUS_PERCENT,
-  HARVEST_YIELD,
+  RARITY_YIELD,
   SWATH_MAX_ENERGY,
   SWATH_WIDTH,
 } from './constants.ts'
@@ -21,17 +21,20 @@ import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
 import { countHarvest } from './orders.ts'
+import { rarityOf, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
 import { isWet, weatherToday } from './weather.ts'
 import type { RngHolder } from './rng.ts'
 import type {
   CropId,
+  CropState,
   FarmState,
   GameEvent,
   HarvestIntent,
   InventorySlot,
   ItemId,
   Player,
+  Rarity,
   RejectReason,
   TileXY,
   UseItemIntent,
@@ -204,7 +207,8 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
 
 /**
  * Rule 15.2 `harvest` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `nothingToHarvest` (no plot, no
- * crop, or not ripe), `noEnergy` (ENERGY_HARVEST > energy), `inventoryFull` (HARVEST_YIELD does not fit).
+ * crop, or not ripe), `noEnergy` (ENERGY_HARVEST > energy), `inventoryFull` (the RARITY_YIELD of
+ * the crop's rarity does not fit).
  * Answers for the target only. Reads only; never draws the RNG.
  */
 export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectReason | null {
@@ -216,41 +220,53 @@ export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectRea
   const plot = plotAt(state, intent.tx, intent.ty)
   if (plot === null || plot.crop === null || !isRipe(plot.crop)) return 'nothingToHarvest'
   if (ENERGY_HARVEST > player.energy) return 'noEnergy'
-  if (!canAdd(player.inventory, plot.crop.kind, HARVEST_YIELD)) return 'inventoryFull'
+  const rarity = rarityOf(plot.crop)
+  if (!canAdd(player.inventory, plot.crop.kind, RARITY_YIELD[rarity], rarity)) return 'inventoryFull'
   return null
 }
 
-/** One harvested tile. */
-interface Picked {
-  tile: TileXY
+/** What one harvested crop put in the bag. */
+export interface Picked {
   crop: CropId
   count: number
   bonus: boolean
+  rarity?: Rarity
 }
 
 /**
- * Rule 8 and almanac.md rules 4.4, 4.5: the ripe tiles of the swath in order, as far as the energy goes. Each makes
- * one draw, `bonus = nextInt(100) < HARVEST_BONUS_PERCENT` (BRIGHT_BONUS_PERCENT on a bright day), and adds HARVEST_YIELD produce to `bag`, plus 1 more if
- * bonus and it fits (else bonus = false). A tile whose produce does not fit is skipped without a draw. MUTATES only
- * `bag` and `rng`: the player's own to harvest, copies to look ahead.
+ * The only place where a ripe crop turns into produce (rule 8, almanac.md rules 15.1, 15.5, 15.6): adds the RARITY_YIELD of
+ * its rarity, or returns null without a draw when that does not fit. Then one draw, `bonus = nextInt(100) <
+ * bonusPercent`, and 1 more of the same rarity if bonus and it fits (else bonus = false). MUTATES `bag` and `rng`.
  */
-export function takeHarvest(state: FarmState, player: Player, tx: number, ty: number, bag: InventorySlot[], rng: RngHolder): Picked[] {
-  const picked: Picked[] = []
+export function pickCrop(crop: CropState, bag: InventorySlot[], rng: RngHolder, bonusPercent: number): Picked | null {
+  const rarity = rarityOf(crop)
+  const count = RARITY_YIELD[rarity]
+  if (!addItems(bag, crop.kind, count, rarity)) return null
+  const bonus = nextInt(rng, PERCENT) < bonusPercent && addItems(bag, crop.kind, BONUS_YIELD, rarity)
+  return withRarity({ crop: crop.kind, count: count + (bonus ? BONUS_YIELD : 0), bonus }, rarity)
+}
+
+/**
+ * Almanac.md rules 4.4, 4.5: `pickCrop` for the ripe tiles of the swath in order, as far as the energy goes, with
+ * HARVEST_BONUS_PERCENT (BRIGHT_BONUS_PERCENT on a bright day). A tile whose produce does not fit is skipped without a
+ * draw. MUTATES only `bag` and `rng`: the player's own to harvest, copies to look ahead.
+ */
+export function takeHarvest(state: FarmState, player: Player, tx: number, ty: number, bag: InventorySlot[], rng: RngHolder): (Picked & { tile: TileXY })[] {
+  const picked: (Picked & { tile: TileXY })[] = []
   const bonusPercent = weatherToday(state) === 'bright' ? BRIGHT_BONUS_PERCENT : HARVEST_BONUS_PERCENT
   for (const tile of swath(state, player, 'basket', tx, ty)) {
     if (swathCost(state, 'basket', picked.length + 1) > player.energy) break
     const crop = plotAt(state, tile.x, tile.y)?.crop ?? null
-    if (crop === null || !isRipe(crop) || !addItems(bag, crop.kind, HARVEST_YIELD)) continue
-    const bonus = nextInt(rng, PERCENT) < bonusPercent && addItems(bag, crop.kind, BONUS_YIELD)
-    picked.push({ tile, crop: crop.kind, count: HARVEST_YIELD + (bonus ? BONUS_YIELD : 0), bonus })
+    const harvest = crop !== null && isRipe(crop) ? pickCrop(crop, bag, rng, bonusPercent) : null
+    if (harvest !== null) picked.push({ tile, ...harvest })
   }
   return picked
 }
 
 /**
- * Harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays gets `days = growthDays -
- * regrowDays`, any other crop `crop = null`; `watered` untouched. Appends one
- * `harvested { t: state.time, playerId, tx, ty, crop, count, bonus, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
+ * Harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
+ * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched. Appends one
+ * `harvested { t: state.time, playerId, tx, ty, crop, count, rarity (above common only), bonus, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
  */
 export function applyHarvest(state: FarmState, intent: HarvestIntent, events: GameEvent[]): void {
   const { playerId } = intent
@@ -260,11 +276,9 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   for (const { tile, ...harvest } of picked) {
     const plot = plotAt(state, tile.x, tile.y)
     if (plot === null || plot.crop === null) continue
-    const def = cropDef(harvest.crop)
-    const regrows = def.regrowDays !== null
-    if (def.regrowDays !== null) plot.crop.days = def.growthDays - def.regrowDays
-    else plot.crop = null
-    events.push({ type: 'harvested', t: state.time, playerId, tx: tile.x, ty: tile.y, ...harvest, regrows })
+    const { growthDays, regrowDays } = cropDef(harvest.crop)
+    plot.crop = regrowDays === null ? null : { kind: harvest.crop, days: growthDays - regrowDays, withered: false }
+    events.push({ type: 'harvested', t: state.time, playerId, tx: tile.x, ty: tile.y, ...harvest, regrows: regrowDays !== null })
   }
   player.energy -= swathCost(state, 'basket', picked.length)
   countHarvest(state, picked.reduce((sum, p) => sum + p.count, 0), events)

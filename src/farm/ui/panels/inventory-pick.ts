@@ -1,7 +1,8 @@
 // Inventory panel logic (specs/farm/ui.md rule 8, inventory row): slot views, the pick-then-place reducer and
 // arrow-key focus movement. Pure.
-import { HOTBAR_SLOTS, INVENTORY_SLOTS, ITEM_NAMES } from '../../engine/index.ts'
-import type { FarmState, ItemId } from '../../engine/index.ts'
+import { HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf } from '../../engine/index.ts'
+import type { FarmState, ItemId, Rarity } from '../../engine/index.ts'
+import { stackName } from './rarity-text.ts'
 import { cropFacts } from './rows.ts'
 import { itemFrame } from './upgrades.ts'
 
@@ -33,8 +34,9 @@ export function pickReduce(state: PickState, action: PickAction): PickResult {
 export interface InventorySlotView {
   /** 0..23. */ slot: number
   item: ItemId | null
+  /** Common for tools, seeds and an empty slot. */ rarity: Rarity
   /** `itemFrame`, or "" for an empty slot. */ frame: string
-  name: string
+  /** "Epic Dewbulb"; "" for an empty slot. */ name: string
   count: number
   /** The count as text when above 1, else "". */ countText: string
   /** The hotbar's selected slot. */ selected: boolean
@@ -48,15 +50,17 @@ export function inventorySlots(state: FarmState, playerId: string): InventorySlo
   for (let slot = 0; slot < INVENTORY_SLOTS; slot++) {
     const stack = player?.inventory[slot] ?? null
     const count = stack?.count ?? 0
+    const rarity = stack === null ? 'common' : rarityOf(stack)
     views.push({
       slot,
       item: stack?.item ?? null,
+      rarity,
       frame: stack === null ? '' : itemFrame(stack.item, state.upgrades),
-      name: stack === null ? '' : ITEM_NAMES[stack.item],
+      name: stack === null ? '' : stackName(stack.item, rarity),
       count,
       countText: count > 1 ? String(count) : '',
       selected: player !== undefined && player.selectedSlot === slot,
-      facts: stack === null ? null : cropFacts(stack.item),
+      facts: stack === null ? null : cropFacts(stack.item, rarity),
     })
   }
   return views

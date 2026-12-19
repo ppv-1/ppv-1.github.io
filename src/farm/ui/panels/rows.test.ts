@@ -77,14 +77,28 @@ describe('shipRows (FU-AC-34)', () => {
     state.bin = [{ item: 'dewbulb', count: 2 }, { item: 'flarecurl', count: 1 }]
     const data = shipRows(state, 'p1')
     expect(data.rows).toEqual([
-      { slot: 5, item: 'dewbulb', name: 'Dewbulb', count: 3, valueEach: 50, valueAll: 150, disabledReason: null, disabledText: null },
-      { slot: 9, item: 'sunpod', name: 'Sunpod', count: 2, valueEach: 30, valueAll: 60, disabledReason: null, disabledText: null },
+      { slot: 5, item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 3, valueEach: 50, valueAll: 150, disabledReason: null, disabledText: null },
+      { slot: 9, item: 'sunpod', rarity: 'common', name: 'Sunpod', count: 2, valueEach: 30, valueAll: 60, disabledReason: null, disabledText: null },
     ])
     expect(data.bin).toEqual([
-      { item: 'dewbulb', name: 'Dewbulb', count: 2, valueEach: 50, value: 100 },
-      { item: 'flarecurl', name: 'Flarecurl', count: 1, valueEach: 120, value: 120 },
+      { item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 2, valueEach: 50, value: 100 },
+      { item: 'flarecurl', rarity: 'common', name: 'Flarecurl', count: 1, valueEach: 120, value: 120 },
     ])
     expect(data.binTotal).toBe(220)
+  })
+
+  it('prices a rare stack and a rare bin line at their rarity and names both (almanac.md rule 15.11)', () => {
+    const state = makeState()
+    addPlayer(state, 'p1', {
+      tile: BIN_SIDE,
+      facing: 'up',
+      inventory: slotsWith({ 5: { item: 'dewbulb', count: 2, rarity: 'epic' }, 6: { item: 'dewbulb', count: 1 } }),
+    })
+    state.bin = [{ item: 'dewbulb', count: 1 }, { item: 'dewbulb', count: 3, rarity: 'mythic' }]
+    const data = shipRows(state, 'p1')
+    expect(data.rows.map((r) => [r.name, r.rarity, r.valueEach, r.valueAll])).toEqual([['Epic Dewbulb', 'epic', 100, 200], ['Dewbulb', 'common', 50, 50]])
+    expect(data.bin.map((l) => [l.name, l.valueEach, l.value])).toEqual([['Dewbulb', 50, 50], ['Mythic Dewbulb', 350, 1050]])
+    expect(data.binTotal).toBe(1100)
   })
 
   it('disables Ship away from the bin and is empty without produce', () => {

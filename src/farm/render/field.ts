@@ -11,15 +11,18 @@ import {
   createFieldCodes,
   encodeField,
 } from './encode.ts'
-import { makeSprite, setTexture, tileFootX, tileFootY } from './pool.ts'
+import { twinkleAlpha } from './effects.ts'
+import { makeSprite, setTexture, tileCentreX, tileCentreY, tileFootX, tileFootY } from './pool.ts'
 import { CROP_STAGE_COUNT } from './sprites.ts'
 import type { Tables } from './textures.ts'
 
 export interface FieldLayers {
   readonly plots: Container
   readonly crops: Container
-  /** Touches only tiles whose plot or crop changed since the last call. */
+  /** Touches only tiles whose plot, crop or rarity changed since the last call. */
   update(state: Readonly<FarmState>): void
+  /** Slow glimmer of the rarity markers (almanac.md rule 15.11); still when `reduced`. */
+  twinkle(nowMs: number, reduced: boolean): void
 }
 
 export function createField(tables: Tables): FieldLayers {
@@ -41,12 +44,17 @@ export function createField(tables: Tables): FieldLayers {
       cropSprites[i] = c
     }
   }
+  // Markers sit in the crop layer, after every crop sprite, so no crop is drawn over one. Made on first use.
+  const markerSprites = new Map<number, Sprite>()
   const codes = createFieldCodes()
   return {
     plots,
     crops,
+    twinkle(nowMs, reduced) {
+      for (const [tile, marker] of markerSprites) if (marker.visible) marker.alpha = twinkleAlpha(tile, nowMs, reduced)
+    },
     update(state) {
-      const n = encodeField(state, codes.plots, codes.crops, codes.changed)
+      const n = encodeField(state, codes.plots, codes.crops, codes.rarities, codes.changed)
       for (let k = 0; k < n; k++) {
         const i = codes.changed[k]
         const p = plotSprites[i]
@@ -64,6 +72,18 @@ export function createField(tables: Tables): FieldLayers {
           if (cc === CROP_WITHERED) setTexture(c, tables.withered)
           else setTexture(c, tables.crop[Math.floor((cc - 1) / CROP_STAGE_COUNT)][(cc - 1) % CROP_STAGE_COUNT])
           c.visible = true
+        }
+        const rc = codes.rarities[i]
+        const texture = tables.marker[rc - 1]
+        let marker = markerSprites.get(i)
+        if (texture === undefined) {
+          if (marker) marker.visible = false
+        } else {
+          marker ??= makeSprite(crops, texture)
+          markerSprites.set(i, marker)
+          setTexture(marker, texture)
+          marker.position.set(tileCentreX(i % MAP_W), tileCentreY(Math.floor(i / MAP_W)))
+          marker.visible = true
         }
       }
     },

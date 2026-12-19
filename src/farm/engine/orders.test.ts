@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_GOLD, MAX_RIBBONS, TICK_MS } from './constants.ts'
 import { endDay } from './day-end.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
-import { checkDeliver, currentBoard } from './orders.ts'
+import { checkDeliver, currentBoard, deliverStacks } from './orders.ts'
 import { replay } from './replay.ts'
 import { addPlayer, eventsOfType, eventTypes, joinIntent, makeState, playerOf, setCrop, setSlot } from './test-helpers.ts'
 import type { StateOptions } from './test-helpers.ts'
@@ -230,11 +230,10 @@ class Farmer {
     this.act({ type: 'useItem', t: 0, playerId: 'p1', tx: x, ty: y })
   }
 
-  /** Hands over a whole stack, if there is one; the order takes what it needs. */
-  handOver(order: number, item: ItemId): void {
-    const slot = this.slotOf(item)
-    const stack = playerOf(this.state, 'p1').inventory[slot]
-    if (stack) this.act({ type: 'deliver', t: 0, playerId: 'p1', order: order as OrderIndex, slot, count: stack.count })
+  /** One press of Deliver: every stack the order still needs, whatever its rarity. */
+  handOver(order: number): void {
+    const stacks = deliverStacks(this.state, 'p1', order as OrderIndex)
+    for (const { slot, count } of stacks) this.act({ type: 'deliver', t: 0, playerId: 'p1', order: order as OrderIndex, slot, count })
   }
 
   sleep(): void {
@@ -297,8 +296,8 @@ describe('the first spring (almanac.md rule 3.12)', () => {
     const wait = 72000 - state.clockMs
     if (wait > 0) farmer.act({ type: 'move', t: 0, playerId: 'p1', dx: 0, dy: 0, run: false }, wait)
     farmer.goTo(15, 4)
-    farmer.handOver(dewbulbOrder, 'dewbulb')
-    farmer.handOver(2, 'dewbulb')
+    farmer.handOver(dewbulbOrder)
+    farmer.handOver(2)
     farmer.act({ type: 'buy', t: 0, playerId: 'p1', item: 'dewbulbSeed', count: 17 })
     work(3, 20, (tile) => farmer.use('dewbulbSeed', tile.x, tile.y))
     water(20)
@@ -313,11 +312,12 @@ describe('the first spring (almanac.md rule 3.12)', () => {
     // Day 7: the second harvest fills the rest.
     harvest(0, 20)
     farmer.goTo(15, 4)
-    farmer.handOver(sunpodOrder, 'sunpod')
-    farmer.handOver(2, 'dewbulb')
+    farmer.handOver(sunpodOrder)
+    farmer.handOver(2)
     farmer.goTo(20, 5)
-    const slot = farmer.slotOf('dewbulb')
-    farmer.act({ type: 'ship', t: 0, playerId: 'p1', slot, count: playerOf(state, 'p1').inventory[slot]?.count ?? 0 })
+    for (let slot = farmer.slotOf('dewbulb'); slot >= 0; slot = farmer.slotOf('dewbulb')) {
+      farmer.act({ type: 'ship', t: 0, playerId: 'p1', slot, count: playerOf(state, 'p1').inventory[slot]?.count ?? 0 })
+    }
     farmer.sleep()
 
     expect(eventsOfType(farmer.events, 'rejected')).toEqual([])

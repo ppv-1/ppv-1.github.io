@@ -53,6 +53,7 @@ function Card({ card, onDeliver }: { card: OrderCard; onDeliver(order: OrderInde
           >
             <span>
               Deliver{card.deliverable === 0 ? '' : <span className="tw-num"> {card.deliverable}</span>}
+              {card.deliverNote === '' ? null : `, ${card.deliverNote}`}
             </span>
           </button>
         </div>

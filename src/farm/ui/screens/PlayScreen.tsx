@@ -22,6 +22,7 @@ import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
 import { boughtText } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
+import { harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
@@ -268,6 +269,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
+        } else if (event.type === 'harvested') {
+          // Rule 15.12: epic or better is news for everyone on the farm.
+          const text = harvestToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
+          if (text !== null) showToast(text, true)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
         } else if (event.type === 'delivered' && event.playerId === me) {
