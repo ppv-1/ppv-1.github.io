@@ -6,6 +6,8 @@ Status: signed off by the main session on 2026-12-19. Engine contract: [game.md]
 
 Define 1 to 4 player co-op over Colyseus exactly enough that three agents can build `src/farm/protocol/`, `farm-server/src/` and `src/farm/net/` in parallel, and that the UI and renderer drive solo and co-op through one interface (`FarmSession`, rule 12).
 
+Saved worlds and accounts change some rules for signed-in players only: [accounts.md](accounts.md) rules 4 to 7 (options, `onAuth`, one room per world, server-side saves, no host, the `cloud` message, `ERR` 4107 to 4115). Where the two differ for a room of a saved world, accounts.md wins.
+
 ## Scope
 
 The wire contract (room options, messages, synced schema, code tables), the authoritative server room, the client connection, prediction, interpolation, reconnect, co-op saves, and the session interface. Not the solo session implementation, the UI screens or the renderer (they only consume rule 12).
@@ -415,7 +417,7 @@ Tests co-located; each task also runs `npm run typecheck`.
 
 ## Assumptions
 
-1. Player keys are not secrets: they appear in synced state and events. A peer could take over a dropped player's seat with its key (rule 8.3). Accepted: no accounts, co-op among friends.
+1. Player keys are not secrets: they appear in synced state and events. A peer could take over a dropped player's seat with its key (rule 8.3). Accepted: co-op among friends. Not so for accounts: their keys work only with a valid token (accounts.md rule 4).
 2. The server stamps `t` at the step, so an action applies up to one step plus one-way latency after the key press. Prediction hides this for movement only; each move start or stop shows a small correction (rule 13.4).
 3. A guest brings nothing into the host's farm: its record comes from the host's save by key, else a starter kit. A guest's own solo save is never touched.
 4. All players see all inventories (the schema is not filtered).
@@ -425,7 +427,7 @@ Tests co-located; each task also runs `npm run typecheck`.
 
 ## Out of scope
 
-Public room lists, matchmaking by skill, chat, kicking, host migration, spectators, per-player state filtering, server-side persistence, CORS allow-lists, accounts, a solo session implementation (UI spec), and anything game.md lists as out of scope.
+Public room lists, matchmaking by skill, chat, kicking, host migration, spectators, per-player state filtering, CORS allow-lists, a solo session implementation (UI spec), and anything game.md lists as out of scope.
 
 ## Open questions
 

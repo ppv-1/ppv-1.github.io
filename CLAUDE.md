@@ -9,7 +9,7 @@ One GitHub Pages site with two original browser games and a landing page that of
 - **tet** (`/tet/`): block stacking with two modes, **40-Line Sprint** (single player, clear 40 lines as fast as possible) and **Versus** (real-time 1v1 over WebSocket, rooms by code, you win when the opponent tops out). Standard falling-block genre mechanics only.
 - **Tillwick** (`/farm/`; the code slug is always `farm`): a top-down farming and life sim, solo in the browser or co-op for 1 to 4 players on one shared farm through Colyseus, joined by room code. Genre mechanics only: till, plant, water, harvest, sell, days, seasons.
 
-**Original-IP rule (hard).** tet: never use the names, logos, UI layout, colours, sounds or art of TETR.IO or Tetris; its identity comes from our own asset, `assets/tetrimino.png`. Tillwick: never use the names, characters, places, item names, map layouts, UI layout, art, sprites, music or text of Stardew Valley or any other farming game, and never imitate its look; none of those names may appear in shipped code, the UI or `docs/`. The two games share nothing visual. Build only what the specs say: no accounts, ranked play, replays UI, chat, bots or extra modes; for Tillwick also no NPCs, town, fishing, foraging, combat, crafting or audio.
+**Original-IP rule (hard).** tet: never use the names, logos, UI layout, colours, sounds or art of TETR.IO or Tetris; its identity comes from our own asset, `assets/tetrimino.png`. Tillwick: never use the names, characters, places, item names, map layouts, UI layout, art, sprites, music or text of Stardew Valley or any other farming game, and never imitate its look; none of those names may appear in shipped code, the UI or `docs/`. The two games share nothing visual. Build only what the specs say: no accounts in tet (Tillwick has optional ones, [accounts spec](specs/farm/accounts.md)), no ranked play, replays UI, chat, bots or extra modes; for Tillwick also no NPCs, town, fishing, foraging, combat, crafting or audio.
 
 ## Commands
 
@@ -25,6 +25,7 @@ One GitHub Pages site with two original browser games and a landing page that of
 | Farm server (Colyseus, port 2567): dev, one run | `npm run farm:server:dev`, `npm run farm:server` |
 | Production host: gateway, tet relay and farm server on `PORT` | `npm run host` |
 | Bake the farm spritesheet (`-- --check` fails if it is stale) | `npm run farm:art` |
+| Account playtests on the official Firebase emulators (Java 21+; the first run downloads them through `npx`) | `node playtest/farm-rules.mjs`, `node playtest/farm-accounts-server.mjs`, `node playtest/farm-account-client.mjs`, `node playtest/farm-accounts.mjs` |
 | Browser playtests (installed Edge; each script starts and stops its own servers on free ports) | `node playtest/sprint.mjs`, `node playtest/versus.mjs`, `node playtest/settings.mjs`, `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`, and after a build `node playtest/production.mjs`, `node playtest/farm-site.mjs` |
 
 Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmit -p server`, `-p farm-server`, `-p tools`. Both servers and the art tools run TypeScript directly on Node 24 (type stripping). There is no server build step, so no decorators.
@@ -41,21 +42,23 @@ Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmi
 | `src/farm/engine/` | Tillwick's pure rules: `types.ts`, clock, map, crops, inventory, economy, day end, save, replay | nothing outside itself, no package |
 | `src/farm/protocol/` | Colyseus schema, message types, validators, state converters, `FarmSession` types (shared with the farm server) | farm engine, `@colyseus/schema` |
 | `src/farm/render/` | PixiJS farm view | farm engine, `src/farm/assets/`, `pixi.js` |
+| `src/farm/account/` | Optional sign-in, cloud worlds, solo cloud sync; `firebase.ts` is the only client file with the provider SDK, loaded on demand | farm engine, protocol; `firebase` in `firebase.ts` only |
 | `src/farm/net/` | Colyseus client, connection states, prediction, interpolation, co-op session | farm engine, protocol, `@colyseus/sdk` |
 | `src/farm/ui/`, `src/farm/main.tsx`, `src/farm/App.tsx`, `src/farm/style.css`, `farm/index.html` | Tillwick's React shell: screens, HUD, panels, input, camera, solo session, DEV handle, the bundled font (`ui/fonts/`) | anything under `src/farm/`, React |
-| `farm-server/` | Colyseus room and server, the path gateway, the production host | farm engine, protocol, `@colyseus/*`, `ws`; `server/src/relay.ts` (host only) |
+| `farm-server/` | Colyseus room and server, the path gateway, the production host, accounts and world saves (`src/accounts/`) | farm engine, protocol, `@colyseus/*`, `ws`; `server/src/relay.ts` (host only); `firebase-admin` in `src/accounts/firebase.ts` only |
 | `tools/farm-art/`, generated `src/farm/assets/` | Pixel art as data and the bake script | Node built-ins |
 | `index.html`, `src/site/`, `tet/index.html` | Landing page (static HTML and CSS, no script); tet's page | no code from either game; by URL only, each game's font files and `src/farm/assets/preview.png` |
 | `playtest/` | Playwright scripts for the browser playtests, and tet's test-only autoplayer | `src/engine/` (shape data and constants only); otherwise it drives the running app |
-| Root config (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `server/tsconfig.json`, `farm-server/tsconfig.json`, `tools/tsconfig.json`, `render.yaml`, `.env.production`, `.mcp.json`, `.gitignore`) and this file | Main session only. Agents ask before changing it. | n/a |
+| Root config (`package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `eslint.config.js`, `server/tsconfig.json`, `farm-server/tsconfig.json`, `tools/tsconfig.json`, `render.yaml`, `firebase.json`, `firestore.rules`, `firestore.indexes.json`, `.env.production`, `.mcp.json`, `.gitignore`) and this file | Main session only. Agents ask before changing it. | n/a |
 
 Dependency rules:
 - **Each engine imports nothing outside its own folder**, and never imports `pixi.js`, `react` or DOM APIs.
 - `pixi.js` is imported only under `src/render/` and `src/farm/render/`. React is imported only under `src/ui/` and `src/farm/ui/` (plus each game's `App.tsx` and `main.tsx`).
 - PixiJS renders the playfield only, mounted in one React component per game.
+- Account secrets (`FIREBASE_SERVICE_ACCOUNT`) live only in the server's environment: never in client code, `VITE_*`, `.env.production`, `docs/` or git.
 - The two games never import each other. ESLint resolves every import and enforces all of the above (`local/boundaries` in `eslint.config.js`).
 
-Specs, tet: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs/versus.md), [protocol](specs/protocol.md), [ui](specs/ui.md), [PLAN](specs/PLAN.md). Specs, Tillwick: [game](specs/farm/game.md), [sync](specs/farm/sync.md), [ui](specs/farm/ui.md), [art](specs/farm/art.md), [site](specs/farm/site.md), [PLAN](specs/farm/PLAN.md) (tasks, agents and the paths each owns). `docs/` is build output: never write specs or notes there.
+Specs, tet: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs/versus.md), [protocol](specs/protocol.md), [ui](specs/ui.md), [PLAN](specs/PLAN.md). Specs, Tillwick: [game](specs/farm/game.md), [sync](specs/farm/sync.md), [ui](specs/farm/ui.md), [art](specs/farm/art.md), [accounts](specs/farm/accounts.md), [site](specs/farm/site.md), [PLAN](specs/farm/PLAN.md) (tasks, agents and the paths each owns). `docs/` is build output: never write specs or notes there.
 
 ## Engine invariants
 
@@ -138,7 +141,7 @@ All of these pass, with the real command output shown:
 3. `npm run build` succeeds.
 4. Browser playtest on the dev server: a finished 40-line sprint (screenshot); two tabs in one room with garbage sent both ways (screenshot of both boards); no console errors.
 5. Every command in this file runs as written, and this file matches the code.
-6. Tillwick: `npm run typecheck` covers the farm server and tools; `npm test` also covers growth per day, watering, season wither, energy, buy and sell maths, the versioned save round trip, determinism replay, intent validation and the 4-player cap; the build has the three pages and `grep -riE "stardew|pelican town|junimo|harvest moon" docs/` finds nothing; `node playtest/farm-solo.mjs` and `node playtest/farm-coop.mjs` exit 0 with 0 console errors.
+6. Tillwick: `npm run typecheck` covers the farm server and tools; `npm test` also covers growth per day, watering, season wither, energy, buy and sell maths, the versioned save round trip, determinism replay, intent validation and the 4-player cap; the build has the three pages and `grep -riE "stardew|pelican town|junimo|harvest moon" docs/` finds nothing; `node playtest/farm-solo.mjs` and `node playtest/farm-coop.mjs` exit 0 with 0 console errors, and so do the four account playtests.
 
 ## Do-not-touch list
 
@@ -203,3 +206,8 @@ One line per decision or gap, with its date.
 - 2026-12-19 DECISION (user): skills `ponytail` and `ponytail-review` installed (ppv-1/agents-and-skills@2c8a143, one `SKILL.md` each, pinned; 37 pins now). The main session read both files in full, not an opus agent: no hidden instructions, downloads or commands. Not checked: that the local files match that commit byte for byte.
 - 2026-12-19 DECISION (user): the GitHub CLI (`gh` 2.108.0, winget `GitHub.cli`) is installed, and a whole-codebase review was shipped as 24 PRs (`ppv-1/ppv-1.github.io` 1 to 24), one branch per fix, each cut from `origin/master`. The user asked for the PRs, so pushing those branches was allowed; "Never push" still stands for `master`. PRs 10 and 21 are stacked on 9 and 20. No PR rebuilds `docs/`.
 - 2026-12-19 NOTE: fix agents ran in `git worktree` folders under `.claude/worktrees/` (packages resolve from the root `node_modules`; playtests need a `node_modules` junction, removed with `rmdir` before the worktree is removed). GAP: the art test A-AC-12 spawns the bake four times and timed out at 5 s under load (PR 10). GAP: `README.md` and `public/vite.svg` are still template leftovers; a co-op session whose graphics fail to start never ticks its connection (`src/farm/net/coop-session.ts`, not verified).
+- 2026-12-19 DECISION (user): "no accounts" is lifted for Tillwick only: optional sign-in and cloud-saved worlds, solo and co-op ([accounts.md](specs/farm/accounts.md)). The user asked for both phases without an approval stop, no paid service and no credentials needed to build or test, and a PR (so this one branch is committed and pushed).
+- 2026-12-19 DECISION: provider is Firebase (Auth and Firestore, free Spark plan). Supabase and Appwrite pause a free project after a week without use. New exact dependencies: `firebase` 13.5.1, `firebase-admin` 14.7.0. `firebase-tools` 15.40.0 runs through `npx` in the account playtests only (16.x needs Java 25; 21 is installed).
+- 2026-12-19 DECISION: saved worlds open through `POST /world/open` on the farm server, which always answers 200: a refused SDK `create` is an HTTP 500, and browsers log that as a console error. `docs/` is not rebuilt in the accounts PR; without the `VITE_FIREBASE_*` values the page has accounts off.
+- 2026-12-19 DECISION: a saved co-op world goes on when its opener leaves (the server holds the save); a room without an account still ends with its host. An account owns at most 10 worlds, as ten fixed document slots.
+- 2026-12-19 DECISION (user): the Firebase web values stay out of the repo and out of `.env.production`. They are Actions secrets, and the "Deploy Pages" workflow now builds the site instead of uploading the committed `docs/`. Never commit a `docs/` built with them set.

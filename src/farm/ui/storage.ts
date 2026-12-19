@@ -1,6 +1,7 @@
 // Identity, name and the solo save in localStorage (specs/farm/ui.md rule 2). Pure with an injected store:
 // the shell passes `window.localStorage`, or null when touching it throws. Nothing here throws.
-import { fromSave, MAX_NAME_LENGTH, MAX_PLAYER_ID_LENGTH, SAVE_VERSION, toSave } from '../engine/index.ts'
+import { MAX_NAME_LENGTH, MAX_PLAYER_ID_LENGTH } from '../engine/index.ts'
+import { readSaveText } from '../protocol/index.ts'
 import type { FarmSave, FarmState, Season } from '../engine/index.ts'
 
 export interface KeyValueStore {
@@ -68,10 +69,6 @@ export function dateLabel(season: Season, day: number, year: number): string {
   return `${SEASON_LABELS[season]} ${day}, year ${year}`
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function createSaveStore(kv: KeyValueStore | null): SaveStore {
   return {
     load(): LoadResult {
@@ -79,21 +76,10 @@ export function createSaveStore(kv: KeyValueStore | null): SaveStore {
       if (!got.ok) return { kind: 'unavailable' }
       const raw = got.value
       if (raw === null) return { kind: 'none' }
-      let parsed: unknown
-      try {
-        parsed = JSON.parse(raw)
-      } catch {
-        return { kind: 'corrupt', raw }
-      }
-      if (isPlainObject(parsed)) {
-        const version = parsed['version']
-        if (typeof version === 'number' && Number.isInteger(version) && version > SAVE_VERSION) {
-          return { kind: 'newer', raw, version }
-        }
-      }
-      const state = fromSave(parsed)
-      if (state === null) return { kind: 'corrupt', raw }
-      return { kind: 'ok', state, save: toSave(state), label: dateLabel(state.season, state.day, state.year) }
+      const result = readSaveText(raw)
+      if (result.kind === 'corrupt') return { kind: 'corrupt', raw }
+      if (result.kind === 'newer') return { kind: 'newer', raw, version: result.version }
+      return { kind: 'ok', state: result.state, save: result.save, label: dateLabel(result.state.season, result.state.day, result.state.year) }
     },
     write(save: FarmSave): boolean {
       return write(kv, STORAGE_KEYS.save, JSON.stringify(save))

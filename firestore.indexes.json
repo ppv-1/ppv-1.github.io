@@ -1,0 +1,7 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "worlds", "fieldPath": "save", "indexes": [] },
+    { "collectionGroup": "worlds", "fieldPath": "members", "indexes": [] }
+  ]
+}

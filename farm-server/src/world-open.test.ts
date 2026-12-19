@@ -1,0 +1,209 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { createFarm, toSave } from '../../src/farm/engine/index.ts'
+import { ERR, worldSlotIds } from '../../src/farm/protocol/index.ts'
+import type { WorldDoc } from '../../src/farm/protocol/index.ts'
+import type { OpenResult } from './accounts/types.ts'
+import { MemoryAccounts } from './accounts/memory.ts'
+import { Harness, TEST_TIMEOUT_MS, dropSocket, failure, sleep, waitFor, watchEnd } from './test-helpers.ts'
+import { accountJoin, createWorld, makeUser, openWorld, startWith } from './world-helpers.ts'
+import type { TestUser } from './world-helpers.ts'
+
+let harness: Harness | null = null
+afterEach(async () => {
+  await harness?.stop()
+  harness = null
+})
+
+/** A provider whose opens take a moment, so a second opener arrives while the first is still opening. */
+class SlowOpen extends MemoryAccounts {
+  override async openWorld(input: Parameters<MemoryAccounts['openWorld']>[0]): Promise<OpenResult> {
+    await sleep(150)
+    return super.openWorld(input)
+  }
+}
+
+function seed(backend: MemoryAccounts, id: string, users: TestUser[]): void {
+  const members: WorldDoc['members'] = {}
+  for (const u of users) members[u.uid] = { playerId: u.playerId, name: u.name }
+  backend.putWorld({
+    id,
+    kind: 'coop',
+    name: 'Seeded',
+    ownerUid: users[0]?.uid ?? '',
+    memberUids: users.map((u) => u.uid),
+    members,
+    rev: 3,
+    writer: 'old',
+    updatedAt: 1000,
+    save: JSON.stringify(toSave(createFarm(5))),
+  })
+}
+
+describe('opening a world', () => {
+  it('W-AC-7 puts two members who open at the same moment into one room', async () => {
+    const backend = new SlowOpen()
+    const a = await makeUser(backend, 1)
+    const b = await makeUser(backend, 2)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a, b])
+    harness = await startWith(backend)
+    const h = harness
+    const [first, second] = await Promise.allSettled([openWorld(h, a, id), openWorld(h, b, id)])
+    expect(first.status).toBe('fulfilled')
+    expect(second.status).toBe('rejected')
+    const refused = await failure(Promise.reject((second as PromiseRejectedResult).reason))
+    expect(refused.code).toBe(ERR.worldOpen)
+    const code = first.status === 'fulfilled' ? first.value.roomId : ''
+    // The message is the room code, and the client joins that code.
+    expect(refused.message).toBe(code)
+    const joined = await h.join(code, 2, accountJoin(b))
+    await waitFor('both players in the room', () => (h.server.inspect(code)?.state.players[b.playerId] ?? null) !== null)
+    expect(joined.roomId).toBe(code)
+    expect(backend.calls.filter((c) => c === 'openWorld')).toHaveLength(1)
+  }, TEST_TIMEOUT_MS)
+
+  it('W-AC-7 tells a non-member nothing about a running world', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const stranger = await makeUser(backend, 2)
+    harness = await startWith(backend)
+    await createWorld(harness, a)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    expect((await failure(openWorld(harness, stranger, id))).code).toBe(ERR.notMember)
+  }, TEST_TIMEOUT_MS)
+
+  it('W-AC-7 waits for the closing write, and then sees it', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const b = await makeUser(backend, 2)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a, b])
+    harness = await startWith(backend, { closeWriteMs: 3000 })
+    const h = harness
+    const first = await openWorld(h, a, id)
+    const revAtOpen = backend.worldOf(id)?.doc.rev ?? 0
+    const release = backend.hold('saveWorld')
+    await first.leave(true)
+    await waitFor('the closing write to start', () => backend.calls.includes('saveWorld'))
+    let reopened: Awaited<ReturnType<typeof openWorld>> | null = null
+    const pending = openWorld(h, b, id).then((r) => {
+      reopened = r
+    })
+    await sleep(300)
+    expect(reopened).toBeNull()
+    expect(backend.calls.filter((c) => c === 'openWorld')).toHaveLength(1)
+    release()
+    await pending
+    expect(reopened).not.toBeNull()
+    // The write of the closing room is in the cloud before the new room read it.
+    expect(backend.writes.at(-1)?.expectedRev).toBe(revAtOpen)
+    // The new room carries on from that revision: its own interval write is not refused.
+    const ended = watchEnd(reopened as unknown as Awaited<ReturnType<typeof openWorld>>)
+    await waitFor('the new room writes', () => backend.writes.length >= 2)
+    expect(ended.reason()).toBeNull()
+    expect(backend.worldOf(id)?.doc.rev).toBeGreaterThan(revAtOpen + 1)
+  }, TEST_TIMEOUT_MS)
+
+  it('W-AC-7 answers worldBusy for a foreign lease and opens once it ran out', async () => {
+    let wall = 1_000_000
+    const backend = new MemoryAccounts({ now: () => wall })
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    backend.putWorld(stored.doc, { holder: 'another-server', until: wall + 90_000 })
+    harness = await startWith(backend)
+    const h = harness
+    expect((await failure(openWorld(h, a, id))).code).toBe(ERR.worldBusy)
+    // The document is untouched by the refusal.
+    expect(backend.worldOf(id)?.live?.holder).toBe('another-server')
+    expect(backend.worldOf(id)?.doc.rev).toBe(3)
+    wall += 90_001
+    const room = await openWorld(h, a, id)
+    expect(room.roomId).toHaveLength(6)
+    expect(backend.worldOf(id)?.live?.holder).not.toBe('another-server')
+  }, TEST_TIMEOUT_MS)
+
+  it('W-AC-9 refuses an unreadable and a newer save and leaves the document byte for byte', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    harness = await startWith(backend)
+    const h = harness
+    const farm = toSave(createFarm(9))
+    const cases: [string, string, number][] = [
+      ['broken', '{"version": 1, "seed"', ERR.badSave],
+      ['newer', JSON.stringify({ ...farm, version: 999 }), ERR.newerSave],
+    ]
+    for (const [i, [, save, code]] of cases.entries()) {
+      const id = `${a.uid}-${i}`
+      seed(backend, id, [a])
+      const stored = backend.worldOf(id)
+      if (stored === undefined) throw new Error('not seeded')
+      backend.putWorld({ ...stored.doc, kind: 'solo', save })
+      const before = JSON.stringify(backend.worldOf(id))
+      expect((await failure(openWorld(h, a, id))).code).toBe(code)
+      // Not changed at all: not its lease, not its kind, not its revision.
+      expect(JSON.stringify(backend.worldOf(id))).toBe(before)
+    }
+  }, TEST_TIMEOUT_MS)
+})
+
+describe('rooms without a host', () => {
+  it('W-AC-10 goes on for the others when the opener leaves', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const b = await makeUser(backend, 2)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a, b])
+    harness = await startWith(backend)
+    const h = harness
+    const opener = await openWorld(h, a, id)
+    const code = opener.roomId
+    const other = await h.join(code, 2, accountJoin(b))
+    const ended = watchEnd(other)
+    await opener.leave(true)
+    await sleep(300)
+    expect(ended.reason()).toBeNull()
+    expect(ended.closed()).toBe(false)
+    const info = h.server.inspect(code)
+    expect(info).not.toBeNull()
+    expect(info?.hostId).toBe('')
+    const t = info?.state.time ?? 0
+    await waitFor('time to move', () => (h.server.inspect(code)?.state.time ?? 0) > t)
+  }, TEST_TIMEOUT_MS)
+
+  it('W-AC-10 stands still with nobody connected and loses no time on the way back', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    harness = await startWith(backend)
+    const h = harness
+    const room = await createWorld(h, a)
+    const code = room.roomId
+    await waitFor('the farm to run', () => (h.server.inspect(code)?.state.time ?? 0) > 100)
+    dropSocket(room)
+    await sleep(200)
+    const frozen = h.server.inspect(code)?.state.time ?? -1
+    await sleep(700)
+    expect(h.server.inspect(code)?.state.time).toBe(frozen)
+    // Back inside the window: the same account takes its seat again.
+    await h.join(code, 1, accountJoin(a))
+    await sleep(100)
+    const resumed = h.server.inspect(code)?.state.time ?? 0
+    expect(resumed).toBeGreaterThan(frozen)
+    expect(resumed - frozen).toBeLessThan(600)
+  }, TEST_TIMEOUT_MS)
+
+  it('W-AC-10 still ends a room without a world when its host leaves', async () => {
+    harness = new Harness()
+    await harness.start()
+    const h = harness
+    const host = await h.create(1)
+    const guest = await h.join(host.roomId, 2)
+    const ended = watchEnd(guest)
+    await host.leave(true)
+    await waitFor('the room to end', () => ended.reason() === 'hostLeft')
+    await waitFor('the guest to be closed out', () => ended.closed())
+    expect(h.server.inspect(host.roomId)).toBeNull()
+  }, TEST_TIMEOUT_MS)
+})

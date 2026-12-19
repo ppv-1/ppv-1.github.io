@@ -24,7 +24,7 @@ describe('protocol constants (sync.md rule 2)', () => {
     expect(MAX_SAVE_CHARS).toBe(262144)
     expect(MAX_SEQ).toBe(2 ** 31 - 1)
     expect(RATE_LIMIT_MESSAGES).toBe(30)
-    expect(ERR).toEqual({ version: 4100, badOptions: 4101, badSave: 4102, duplicate: 4103, noCode: 4104, closing: 4105, full: 4106 })
+    expect(ERR).toEqual({ version: 4100, badOptions: 4101, badSave: 4102, duplicate: 4103, noCode: 4104, closing: 4105, full: 4106, auth: 4107, notMember: 4108, worldOpen: 4109, worldBusy: 4110, accountsOff: 4111, worldLimit: 4112, memberLimit: 4113, newerSave: 4114, cloudDown: 4115 })
   })
 
   it('has the rule-5 table sizes and brindlehusk codes', () => {

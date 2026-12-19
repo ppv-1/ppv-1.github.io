@@ -21,7 +21,21 @@ export type StatusReason =
   | 'hostLeft'
   | 'serverShutdown'
   | 'serverError'
+  | 'auth'
+  | 'notMember'
+  | 'accountsOff'
+  | 'worldLimit'
+  | 'memberLimit'
+  | 'newerSave'
+  | 'cloudDown'
+  | 'worldLost'
   | 'unknown'
+
+/** How the cloud copy of a saved world stands (specs/farm/accounts.md rule 7.5). */
+export interface CloudStatus {
+  state: 'saved' | 'saving' | 'offline' | 'failed' | 'conflict'
+  /** Wall-clock ms of the last good cloud write, or null. */ at: number | null
+}
 
 export interface SessionPlayer {
   id: string
@@ -39,6 +53,7 @@ export interface SessionStatus {
   /** User-facing text of reasonCode (rule 14), or null. */ reason: string | null
   /** Date.now() ms when this browser last wrote its save, or null. */ savedAt: number | null
   isHost: boolean
+  /** Only for a saved world: the state of its cloud copy. */ cloud?: CloudStatus
   /** True in phase 'error': the UI may offer Retry (call the factory again). */ canRetry: boolean
 }
 

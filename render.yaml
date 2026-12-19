@@ -16,3 +16,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "24"
+      # Tillwick accounts (specs/farm/accounts.md rule 10). Set both in the dashboard; without them accounts are off.
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT
+        sync: false

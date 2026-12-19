@@ -9,6 +9,7 @@ export interface SheetProps {
   /** The sheet title; labels the dialog. */ title: string
   /** Close button and caller-side Escape. Omit for `summary` and `ended` (no Close button). */
   onClose?: () => void
+  /** Close stays visible but does nothing: an action that must be seen to its end is running. */ closeDisabled?: boolean
   children: ReactNode
   /** Extra class on the sheet, `pnl-*`. */ className?: string
   /**
@@ -28,7 +29,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0)
 }
 
-export function Sheet({ title, onClose, children, className, focusSheet = false, onSheetKey }: SheetProps) {
+export function Sheet({ title, onClose, closeDisabled = false, children, className, focusSheet = false, onSheetKey }: SheetProps) {
   const titleId = useId()
   const sheetRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -84,7 +85,7 @@ export function Sheet({ title, onClose, children, className, focusSheet = false,
             {title}
           </h2>
           {onClose === undefined ? null : (
-            <button type="button" className="tw-btn pnl-close" onClick={onClose}>
+            <button type="button" className="tw-btn pnl-close" aria-disabled={closeDisabled} onClick={closeDisabled ? undefined : onClose}>
               Close
             </button>
           )}

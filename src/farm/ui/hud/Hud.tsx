@@ -3,6 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { countHudCommit } from '../session/probe.ts'
 import { ItemIcon } from '../panels/ItemIcon.tsx'
+import type { CloudStatus } from '../../protocol/session.ts'
+import { saveChip } from '../panels/cloud-text.ts'
 import type { ClockWriter } from './clock-writer.ts'
 import { Hotbar } from './Hotbar.tsx'
 import { RoomCode } from './RoomCard.tsx'
@@ -29,6 +31,9 @@ export interface HudProps {
   room?: HudRoomBadge | null
   /** A banner (`Banner`), placed directly above the action line, which it hides so its action is named once (rule 8.6). */
   banner?: ReactNode
+  /** A saved world: how its cloud copy stands (rule 16.7). Null or absent for a farm kept only in the browser. */
+  cloud?: CloudStatus | null
+  mode?: 'solo' | 'coop'
   /** An overlay is open: the action line is hidden, so a sheet's reason is not repeated under it (rule 8, shop row). */
   overlayOpen?: boolean
 }
@@ -52,7 +57,7 @@ function splitHint(hint: string): { key: string | null; text: string } {
   return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
 }
 
-export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, overlayOpen = false }: HudProps) {
+export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
   const shortRef = useRef<HTMLSpanElement>(null)
@@ -74,6 +79,7 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, overla
   const maxEnergy = snapshot?.maxEnergy ?? 100
   const filled = maxEnergy <= 0 ? 0 : Math.ceil((energy / maxEnergy) * ENERGY_CELLS)
   const hint = splitHint(snapshot?.hint ?? '')
+  const chip = saveChip(cloud, mode, snapshot?.saveFailed === true)
   const lineText = toast ?? hint.text
 
   return (
@@ -111,11 +117,11 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, overla
             </span>
           </span>
         )}
-        {snapshot?.saveFailed === true ? (
-          <span className="tw-warn hud-chip" role="status" title="Storage is full or blocked">
-            Not saved
+        {chip === null ? null : (
+          <span className="tw-warn hud-chip" role="status" title={chip.title}>
+            {chip.text}
           </span>
-        ) : null}
+        )}
       </div>
       )}
       <div className="hud-bottom">

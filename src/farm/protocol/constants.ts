@@ -2,6 +2,8 @@
 
 /** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). */
 export const PROTOCOL_VERSION = 1
+/** Sent instead by a signed-in client, so a server without accounts refuses it (specs/farm/accounts.md rule 4.1). */
+export const ACCOUNT_PROTOCOL_VERSION = 2
 /** The one Colyseus room type. */
 export const ROOM_NAME = 'farm'
 
@@ -41,6 +43,24 @@ export const MAX_SAVE_RECORDS = 8
 /** Player keys one room keeps a record of, present plus absent (rule 8.5). */
 export const MAX_KNOWN_KEYS = 16
 
+/** Saved worlds (specs/farm/accounts.md rule 1). */
+export const MAX_WORLDS_PER_ACCOUNT = 10
+export const MAX_WORLD_MEMBERS = 12
+/** Records of players without an account that a saved world keeps. */
+export const MAX_WORLD_GUEST_RECORDS = 4
+export const MAX_WORLD_NAME_LENGTH = 24
+/** Real ms between periodic cloud writes of one room. */
+export const WORLD_SAVE_INTERVAL_MS = 60000
+/** Wait before a failed cloud write is tried again. */
+export const WORLD_SAVE_RETRY_MS = 10000
+/** How long a server holds a world after its last write; longer than one save interval. */
+export const WORLD_LEASE_MS = 90000
+export const MAX_TOKEN_CHARS = 8192
+/** POST, JSON `{ token }`: deletes the account and its cloud data (rule 8). */
+export const DELETE_ACCOUNT_PATH = '/account/delete'
+/** Opens or makes a saved world and answers with its room code; the client then joins by that code (accounts.md rule 5.1). */
+export const OPEN_WORLD_PATH = '/world/open'
+
 export const DEFAULT_FARM_PORT = 2567
 export const DEFAULT_FARM_URL = 'http://localhost:2567'
 
@@ -53,6 +73,15 @@ export const ERR = {
   noCode: 4104,
   closing: 4105,
   full: 4106,
+  /** The token is missing, forged or expired, or the player id is not the account's. */ auth: 4107,
+  /** The account is not a member of that world. */ notMember: 4108,
+  /** The world is already running; the message is its room code. */ worldOpen: 4109,
+  /** Another server process still holds the world; trying again later works. */ worldBusy: 4110,
+  /** This server has no account provider set up. */ accountsOff: 4111,
+  /** The account already owns MAX_WORLDS_PER_ACCOUNT worlds. */ worldLimit: 4112,
+  /** The world already has MAX_WORLD_MEMBERS members. */ memberLimit: 4113,
+  /** The world was saved by a newer version of the game. */ newerSave: 4114,
+  /** The provider did not answer. */ cloudDown: 4115,
 } as const
 
 /** One of the ERR values. */
