@@ -145,6 +145,8 @@ export const SETTING_VALUES: { readonly [K in keyof WorldSettings]: readonly Wor
 export const STARTING_GOLD_CHOICES: readonly number[] = [150, 500, 1500]
 /** Units per tick. */
 export const MOVE_SPEED_UNITS: Readonly<Record<WorldSettings['moveSpeed'], number>> = { slow: 25, normal: 40, brisk: 50, fast: 80 }
+/** Units per tick while running (game.md rule 6.11): 1.8 times walking, but never above `fast` (almanac.md rule 14.13). */
+export const RUN_SPEED_UNITS: Readonly<Record<WorldSettings['moveSpeed'], number>> = { slow: 45, normal: 72, brisk: 80, fast: 80 }
 
 export const STREAM_STEP = 0x9e3779b1
 export const WEATHER_SALT = 0x57454154

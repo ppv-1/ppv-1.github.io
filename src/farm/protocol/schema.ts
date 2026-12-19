@@ -35,6 +35,7 @@ export const PlayerSchema = schema(
     facing: t.uint8().default(1),
     moveX: t.int8().default(0),
     moveY: t.int8().default(0),
+    run: t.boolean().default(false),
     asleep: t.boolean().default(false),
     energy: t.uint8().default(0),
     selectedSlot: t.uint8().default(0),

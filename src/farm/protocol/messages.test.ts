@@ -94,7 +94,7 @@ describe('parseCreateOptions and parseJoinOptions (N-AC-4)', () => {
 })
 
 const ACTIONS = [
-  { type: 'move', dx: -1, dy: 1 },
+  { type: 'move', run: true, dx: -1, dy: 1 },
   { type: 'selectSlot', slot: 7 },
   { type: 'moveItem', from: 0, to: 23 },
   { type: 'useItem', tx: 39, ty: 27 },
@@ -141,10 +141,12 @@ describe('parseActMessage (N-AC-5)', () => {
 
   it('N-AC-5 rejects each out-of-range or non-integer field', () => {
     const bad: unknown[] = [
-      { type: 'move', dx: 2, dy: 0 },
-      { type: 'move', dx: 0, dy: -2 },
-      { type: 'move', dx: 0.5, dy: 0 },
-      { type: 'move', dx: 0 },
+      { type: 'move', run: false, dx: 2, dy: 0 },
+      { type: 'move', run: false, dx: 0, dy: -2 },
+      { type: 'move', run: false, dx: 0.5, dy: 0 },
+      { type: 'move', run: false, dx: 0 },
+      { type: 'move', dx: 0, dy: 1 },
+      { type: 'move', run: 1, dx: 0, dy: 1 },
       { type: 'selectSlot', slot: 8 },
       { type: 'selectSlot', slot: -1 },
       { type: 'selectSlot', slot: 1.5 },

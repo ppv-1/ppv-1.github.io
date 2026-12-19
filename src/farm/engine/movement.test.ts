@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { claimedTile, isStepping } from './common.ts'
 import { advance as engineAdvance, validateIntent } from './farm.ts'
 import { facingFor, movePlayers, stepPlayer } from './movement.ts'
-import { MOVE_SPEED_UNITS, SETTING_VALUES, TICK_MS, UNITS_PER_TILE } from './constants.ts'
+import { MOVE_SPEED_UNITS, RUN_SPEED_UNITS, SETTING_VALUES, TICK_MS, UNITS_PER_TILE } from './constants.ts'
 import { addPlayer, makeState, playerOf, setCrop } from './test-helpers.ts'
 import type { Axis, Facing, FarmState, Intent, TileXY, WorldSettings } from './types.ts'
 
@@ -10,8 +10,8 @@ const SPEEDS = SETTING_VALUES.moveSpeed
 /** Time per tile at normal speed; the times in these tests are written for it. */
 const NORMAL_STEP_MS = 250
 
-function move(t: number, playerId: string, dx: Axis, dy: Axis): Intent {
-  return { type: 'move', t, playerId, dx, dy }
+function move(t: number, playerId: string, dx: Axis, dy: Axis, run = false): Intent {
+  return { type: 'move', t, playerId, dx, dy, run }
 }
 
 /** Fixtures at one move speed. `advance` stretches all times by the speed's time per tile (AL-AC-44). */
@@ -171,6 +171,78 @@ describe.each(SPEEDS)('steps (rules 6.5 to 6.8), %s speed', (moveSpeed) => {
     expect(p.x).toBe(10500)
     expect(validateIntent(state, move(0, 'p1', 1, 0))).toBe('asleep')
     expect(validateIntent(state, move(0, 'nobody', 1, 0))).toBe('unknownPlayer')
+  })
+})
+
+describe('running (rule 6.11, G-AC-55)', () => {
+  const { at } = world('normal')
+  const advance = engineAdvance
+  const RUN_SPEED = RUN_SPEED_UNITS.normal
+  const RUN_TILE_MS = Math.ceil(UNITS_PER_TILE / RUN_SPEED) * TICK_MS
+
+  it('almanac.md 14.13 at every move speed running is never slower than walking, and a tile never takes 125 ms or less', () => {
+    for (const speed of SPEEDS) {
+      const { state, p } = world(speed).at(undefined, 'right')
+      const x = p.x
+      engineAdvance(state, [move(0, 'p1', 1, 0, true)], 10)
+      // The intent and the tick each move the player once.
+      expect(p.x - x).toBe(2 * RUN_SPEED_UNITS[speed])
+      expect(RUN_SPEED_UNITS[speed]).toBeGreaterThanOrEqual(MOVE_SPEED_UNITS[speed])
+      expect(Math.ceil(UNITS_PER_TILE / RUN_SPEED_UNITS[speed]) * TICK_MS).toBeGreaterThan(125)
+    }
+  })
+
+  it('a tile takes 14 ticks, with every step ending exactly on a centre', () => {
+    expect(RUN_TILE_MS).toBe(140)
+    for (const [facing, dx, dy] of [['right', 1, 0], ['left', -1, 0], ['down', 0, 1], ['up', 0, -1]] as [Facing, Axis, Axis][]) {
+      const { state, p } = at(undefined, facing)
+      // The first tile is one tick shorter: the intent itself moves the player once.
+      advance(state, [move(0, 'p1', dx, dy, true)], RUN_TILE_MS - TICK_MS)
+      expect([p.x, p.y]).toEqual(centre({ x: 10 + dx, y: 10 + dy }))
+      advance(state, [], state.time + 3 * RUN_TILE_MS)
+      expect([p.x, p.y]).toEqual(centre({ x: 10 + 4 * dx, y: 10 + 4 * dy }))
+    }
+  })
+
+  it('switching run on or off mid-step changes the speed at once and still ends on a centre', () => {
+    const { state, p } = at(undefined, 'right')
+    advance(state, [move(0, 'p1', 1, 0)], 50)
+    let x = p.x
+    advance(state, [move(50, 'p1', 1, 0, true)], 60)
+    expect(p.x - x).toBe(RUN_SPEED)
+    x = p.x
+    advance(state, [move(60, 'p1', 1, 0, false)], 70)
+    expect(p.x - x).toBe(MOVE_SPEED_UNITS.normal)
+    advance(state, [move(70, 'p1', 0, 0)], 1000)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+  })
+
+  it('letting go finishes the step at the running pace; it costs no energy', () => {
+    const { state, p } = at(undefined, 'right')
+    const { energy } = p
+    advance(state, [move(0, 'p1', 1, 0, true), move(10, 'p1', 0, 0)], RUN_TILE_MS - TICK_MS)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+    expect(p.energy).toBe(energy)
+  })
+
+  it('a runner stops behind an awake player and at a wall', () => {
+    const { state, p } = at(undefined, 'right')
+    addPlayer(state, 'p2', { tile: { x: 13, y: 10 } })
+    advance(state, [move(0, 'p1', 1, 0, true)], 2000)
+    expect([p.x, p.y]).toEqual(centre({ x: 12, y: 10 }))
+    const wall = at({ x: 4, y: 5 }, 'left')
+    advance(wall.state, [move(0, 'p1', -1, 0, true)], 2000)
+    expect([wall.p.x, wall.p.y]).toEqual(centre({ x: 1, y: 5 }))
+  })
+
+  it('sleep and a day end clear run', () => {
+    const { state, p } = at({ x: 4, y: 5 }, 'right')
+    const b = addPlayer(state, 'p2', { tile: { x: 12, y: 10 }, facing: 'right' })
+    advance(state, [move(0, 'p1', 1, 0, true), move(0, 'p2', 1, 0, true), { type: 'sleep', t: 50, playerId: 'p1' }], 60)
+    expect([p.asleep, p.run, b.run]).toEqual([true, false, true])
+    advance(state, [{ type: 'leave', t: 60, playerId: 'p1' }], 70)
+    advance(state, [], 480000)
+    expect(b).toMatchObject({ run: false, moveX: 0 })
   })
 })
 

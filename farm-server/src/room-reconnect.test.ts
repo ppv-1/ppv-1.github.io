@@ -33,7 +33,7 @@ describe('reconnect inside the window (N-AC-19)', () => {
     const token = b.reconnectionToken
 
     act(b, 1, { type: 'selectSlot', slot: 4 })
-    act(b, 2, { type: 'move', dx: 0, dy: 1 })
+    act(b, 2, { type: 'move', run: false, dx: 0, dy: 1 })
     await waitFor('B moving on A', () => a.state.players.get(pkey(2))?.moveY === 1)
 
     dropSocket(b)

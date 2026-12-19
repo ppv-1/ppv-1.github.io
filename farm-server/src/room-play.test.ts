@@ -31,7 +31,7 @@ describe('dropped and unknown messages (N-AC-15)', () => {
     }
     const x0 = me().x
     const y0 = me().y
-    act(room, 1, { type: 'move', dx: 5, dy: 0 }) // bad field
+    act(room, 1, { type: 'move', run: false, dx: 5, dy: 0 }) // bad field
     room.send('bogus', { seq: 2 }) // unknown type
     for (let seq = 3; seq <= 30; seq++) act(room, seq, { type: 'selectSlot', slot: 1 })
     act(room, 31, { type: 'selectSlot', slot: 5 }) // 31st message in the window
@@ -92,11 +92,11 @@ describe('two clients (N-AC-16)', () => {
 
     // Movement is visible to the other client.
     const x0 = b.state.players.get(pkey(1))?.x ?? 0
-    act(a, 5, { type: 'move', dx: 1, dy: 0 }) // turns
-    act(a, 6, { type: 'move', dx: 1, dy: 0 }) // walks
+    act(a, 5, { type: 'move', run: false, dx: 1, dy: 0 }) // turns
+    act(a, 6, { type: 'move', run: false, dx: 1, dy: 0 }) // walks
     await waitFor('A moves on B', () => (b.state.players.get(pkey(1))?.x ?? 0) > x0)
     expect(b.state.players.get(pkey(1))?.moveX).toBe(1)
-    act(a, 7, { type: 'move', dx: 0, dy: 0 })
+    act(a, 7, { type: 'move', run: false, dx: 0, dy: 0 })
     await waitFor('A stopped', () => b.state.players.get(pkey(1))?.moveX === 0)
   }, TEST_TIMEOUT_MS)
 
@@ -116,15 +116,15 @@ describe('bin array (sync.md open question 1)', () => {
     const b = await h.join(a.roomId, 2)
     await waitForPlayer(b, 1)
     // B arrives on the path A walks along, so it steps down first.
-    act(b, 1, { type: 'move', dx: 0, dy: 1 })
-    act(b, 2, { type: 'move', dx: 0, dy: 0 })
+    act(b, 1, { type: 'move', run: false, dx: 0, dy: 1 })
+    act(b, 2, { type: 'move', run: false, dx: 0, dy: 0 })
     await waitFor('B is out of the way', () => b.state.players.get(pkey(2))?.y === 6500)
-    act(a, 1, { type: 'move', dx: 1, dy: 0 })
-    act(a, 2, { type: 'move', dx: 1, dy: 0 })
+    act(a, 1, { type: 'move', run: false, dx: 1, dy: 0 })
+    act(a, 2, { type: 'move', run: false, dx: 1, dy: 0 })
     // On the path row below the bin, close enough for the bin tile to be in reach.
     const nearBinX = BIN_TILE.x * UNITS_PER_TILE - 600
     await waitFor('A reaches the bin', () => (a.state.players.get(pkey(1))?.x ?? 0) >= nearBinX)
-    act(a, 3, { type: 'move', dx: 0, dy: 0 })
+    act(a, 3, { type: 'move', run: false, dx: 0, dy: 0 })
     await waitFor('A stopped', () => a.state.players.get(pkey(1))?.moveX === 0)
     act(a, 4, { type: 'ship', slot: 10, count: 3 })
     await waitFor('bin entry on B', () => b.state.bin.length === 1)
@@ -141,8 +141,8 @@ describe('replay hash (N-AC-17)', () => {
     await waitForPlayer(b, 1)
     const ackA = (n: number): Promise<void> => waitFor(`A ack ${n}`, () => (a.state.players.get(pkey(1))?.lastSeq ?? 0) >= n)
 
-    act(a, 1, { type: 'move', dx: 1, dy: 0 })
-    act(a, 2, { type: 'move', dx: 0, dy: 0 })
+    act(a, 1, { type: 'move', run: false, dx: 1, dy: 0 })
+    act(a, 2, { type: 'move', run: false, dx: 0, dy: 0 })
     act(a, 3, { type: 'selectSlot', slot: 0 })
     act(a, 4, { type: 'useItem', tx: 4, ty: 6 })
     act(a, 5, { type: 'selectSlot', slot: 2 })
@@ -154,9 +154,9 @@ describe('replay hash (N-AC-17)', () => {
     act(a, 11, { type: 'sleep' })
     act(a, 12, { type: 'wake' })
     await ackA(12)
-    act(b, 1, { type: 'move', dx: -1, dy: 0 })
-    act(b, 2, { type: 'move', dx: -1, dy: 0 })
-    act(b, 3, { type: 'move', dx: 0, dy: 0 })
+    act(b, 1, { type: 'move', run: false, dx: -1, dy: 0 })
+    act(b, 2, { type: 'move', run: false, dx: -1, dy: 0 })
+    act(b, 3, { type: 'move', run: false, dx: 0, dy: 0 })
     await waitFor('B on (5,5)', () => b.state.players.get(pkey(2))?.x === 5500)
     act(a, 13, { type: 'sleep' })
     act(b, 4, { type: 'sleep' })

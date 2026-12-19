@@ -55,13 +55,13 @@ describe('repeater walking with the hoe (FU-AC-51)', () => {
       advance(state, [{ ...a, t: state.time, playerId: 'p' }], state.time + 10)
     })
     repeater.start('use', state.time, state, 'p', null)
-    advance(state, [{ type: 'move', t: state.time, playerId: 'p', dx: 1, dy: 0 }], state.time + 10)
+    advance(state, [{ type: 'move', run: false, t: state.time, playerId: 'p', dx: 1, dy: 0 }], state.time + 10)
     const targetX = x0 + 5
     while (Math.floor(p.x / 1000) < targetX) {
       advance(state, [], state.time + 10)
       repeater.frame(state.time, state, 'p', null)
     }
-    advance(state, [{ type: 'move', t: state.time, playerId: 'p', dx: 0, dy: 0 }], state.time + 10)
+    advance(state, [{ type: 'move', run: false, t: state.time, playerId: 'p', dx: 0, dy: 0 }], state.time + 10)
     for (let i = 0; i < 40; i++) {
       advance(state, [], state.time + 10)
       repeater.frame(state.time, state, 'p', null)
