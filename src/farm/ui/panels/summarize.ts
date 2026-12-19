@@ -1,6 +1,6 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, DAYS_PER_SEASON, ITEM_NAMES, PASS_OUT_ENERGY, SEASONS } from '../../engine/index.ts'
+import { CROPS, ITEM_NAMES, SEASONS } from '../../engine/index.ts'
 import { weatherNote } from '../hud/weather-text.ts'
 import type { CropState, FarmState, GameEvent, ProduceId, Season } from '../../engine/index.ts'
 
@@ -18,6 +18,8 @@ export interface SummaryLine {
 export interface DaySummary {
   /** The bin payout, in bin order. Empty: nothing was shipped. */ lines: SummaryLine[]
   /** Earnings total (gold the bin paid). */ total: number
+  /** The order finished that night, the ribbon, then the gold paid back at the season's end (almanac.md rule 9.5). */
+  orderLines: { text: string; gold: number | null }[]
   /** True when the day ended at 02:00 by force. */ forced: boolean
   /**
    * One line per player who passed out: the local player first as "You passed out. You start with 50 energy.",
@@ -79,8 +81,20 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     }
   }
 
+  // Only the shipping order can finish at night, and its event comes before `dayEnded` (almanac.md rule 3.6).
+  const orderLines: DaySummary['orderLines'] = []
+  for (const event of events.slice(0, at)) {
+    if (event.type !== 'orderDone' || event.t !== ended.t) continue
+    orderLines.push({ text: 'Order done: big shipping day', gold: event.reward })
+    if (event.ribbon) {
+      const season = seasonChanged ? (SEASONS.at(SEASONS.indexOf(ended.season) - 1) ?? ended.season) : ended.season
+      orderLines.push({ text: `All orders done. ${seasonName(season)} ribbon earned.`, gold: null })
+    }
+  }
+  if (ended.paidBack > 0) orderLines.push({ text: 'Paid back for unfinished deliveries', gold: ended.paidBack })
+
   const passedOut: string[] = []
-  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${PASS_OUT_ENERGY} energy.`)
+  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${state.settings.energy / 2} energy.`)
   for (const id of ended.passedOut) {
     if (id !== me) passedOut.push(`${nameOf(state, id)} passed out.`)
   }
@@ -94,7 +108,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   let lastDayNote: string | null = null
-  if (ended.day === DAYS_PER_SEASON) {
+  if (ended.day === state.settings.seasonDays) {
     const next = SEASONS[(SEASONS.indexOf(ended.season) + 1) % SEASONS.length] ?? ended.season
     const atRisk = cropNames(state, null, (crop) => !crop.withered && !CROPS[crop.kind].seasons.includes(next))
     lastDayNote = `Last day of ${ended.season}. Crops that do not grow in ${next} wither tonight.${atRisk.length === 0 ? '' : ` At risk: ${atRisk.join(', ')}.`}`
@@ -103,6 +117,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   return {
     lines: ended.breakdown.map((line) => ({ item: line.item, name: ITEM_NAMES[line.item], count: line.count, gold: line.gold })),
     total: ended.earnings,
+    orderLines,
     forced: ended.forced,
     passedOut,
     dateLabel: dateLabel(ended.season, ended.day, ended.year),

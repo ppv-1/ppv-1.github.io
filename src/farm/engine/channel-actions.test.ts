@@ -284,7 +284,7 @@ describe('morning water (rules 5.5, 8 step 8)', () => {
     expect([18, 17].map((x) => plotAt(dry, x, 6)?.watered)).toEqual([true, false])
     addPlayer(state, 'p1', { tile: { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 } })
     setGold(state, 800)
-    expect(eventTypes(advance(state, [{ type: 'upgrade', t: 0, playerId: 'p1', line: 'sluice' }], 10))).toEqual(['upgraded'])
+    expect(eventTypes(advance(state, [{ type: 'upgrade', t: 0, playerId: 'p1', line: 'sluice', level: 2 }], 10))).toEqual(['upgraded'])
     night(state)
     expect([18, 17].map((x) => plotAt(state, x, 6)?.watered)).toEqual([true, true])
   })

@@ -46,6 +46,19 @@ export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
         <span>Earned</span>
         <span className="tw-num">{summary.total} gold</span>
       </p>
+      {summary.orderLines.length === 0 ? null : (
+        <>
+          <h3 className="pnl-sub">Season orders</h3>
+          <ul className="pnl-list">
+            {summary.orderLines.map((line) => (
+              <li key={line.text} className="pnl-row pnl-player-row">
+                <span className="pnl-name">{line.text}</span>
+                {line.gold === null ? null : <span className="tw-num pnl-gold">{line.gold} gold</span>}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       {summary.passedOut.map((line) => (
         <p key={line} className="tw-warn pnl-line">
           {line}

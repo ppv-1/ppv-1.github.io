@@ -2,7 +2,7 @@
 // swath of the upgrade level (almanac.md rules 4.3 to 4.6), and laying and lifting water channels (rules 5.2, 5.3).
 // Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
 // isSeedId, cropOfSeed), channels (hasChannel, canHoldChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
-// cropDef), inventory (addItems, canAdd, removeFromSlot), rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
+// cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
 import { canHoldChannel, hasChannel } from './channels.ts'
 import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
@@ -20,6 +20,7 @@ import {
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
+import { countHarvest } from './orders.ts'
 import { nextInt } from './rng.ts'
 import { isWet, weatherToday } from './weather.ts'
 import type { RngHolder } from './rng.ts'
@@ -249,7 +250,7 @@ export function takeHarvest(state: FarmState, player: Player, tx: number, ty: nu
 /**
  * Harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays gets `days = growthDays -
  * regrowDays`, any other crop `crop = null`; `watered` untouched. Appends one
- * `harvested { t: state.time, playerId, tx, ty, crop, count, bonus, regrows }` per tile.
+ * `harvested { t: state.time, playerId, tx, ty, crop, count, bonus, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
  */
 export function applyHarvest(state: FarmState, intent: HarvestIntent, events: GameEvent[]): void {
   const { playerId } = intent
@@ -266,4 +267,5 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
     events.push({ type: 'harvested', t: state.time, playerId, tx: tile.x, ty: tile.y, ...harvest, regrows })
   }
   player.energy -= swathCost(state, 'basket', picked.length)
+  countHarvest(state, picked.reduce((sum, p) => sum + p.count, 0), events)
 }

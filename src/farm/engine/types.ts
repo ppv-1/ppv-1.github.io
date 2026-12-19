@@ -293,6 +293,7 @@ export interface DeliverIntent extends IntentBase {
 export interface UpgradeIntent extends IntentBase {
   type: 'upgrade'
   line: UpgradeLine
+  /** The level the player saw on the button, 2 or 3: refused if somebody bought it first. */ level: UpgradeLevel
 }
 
 /** Buys the day's mystery pack at the shop counter (almanac.md rule 17). */
@@ -363,6 +364,7 @@ export type RejectReason =
   | 'wrongItem'
   | 'cannotPlace'
   | 'maxLevel'
+  | 'alreadyUpgraded'
   | 'packSoldOut'
 
 /** Fields every GameEvent has. */

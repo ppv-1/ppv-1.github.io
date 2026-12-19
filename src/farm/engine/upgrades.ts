@@ -11,7 +11,7 @@ export function upgradePrice(state: FarmState, line: UpgradeLine): number | null
   return UPGRADE_PRICES[line][state.upgrades[line] - 1] ?? null
 }
 
-/** Rule 10.1 `upgrade` row: `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `notEnoughGold`. */
+/** Rule 10.1 `upgrade` row: `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold`. */
 export function checkUpgrade(state: FarmState, intent: UpgradeIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
   if (actor !== null) return actor
@@ -21,6 +21,7 @@ export function checkUpgrade(state: FarmState, intent: UpgradeIntent): RejectRea
   if (!isShopOpen(state)) return 'shopClosed'
   const price = upgradePrice(state, intent.line)
   if (price === null) return 'maxLevel'
+  if (intent.level !== state.upgrades[intent.line] + 1) return 'alreadyUpgraded'
   return price > state.gold ? 'notEnoughGold' : null
 }
 

@@ -23,12 +23,13 @@ describe('MAP_ROWS (rule 5.1)', () => {
   it('has exactly one each of D, S, B, Q, 1, 2, 3, 4 at the rule-5.2 tiles, and 840 soil tiles', () => {
     const all = MAP_ROWS.join('')
     const count = (ch: string): number => all.split(ch).length - 1
-    for (const ch of ['D', 'S', 'B', '1', '2', '3', '4']) expect(count(ch)).toBe(1)
+    for (const ch of ['D', 'S', 'B', 'Q', '1', '2', '3', '4']) expect(count(ch)).toBe(1)
     expect(count('.')).toBe(840)
     const at = (x: number, y: number): string | undefined => MAP_ROWS[y]?.[x]
     expect(at(5, 4)).toBe('D')
     expect(at(14, 3)).toBe('S')
     expect(at(21, 4)).toBe('B')
+    expect(at(16, 4)).toBe('Q')
     expect([at(4, 5), at(6, 5), at(3, 5), at(7, 5)]).toEqual(['1', '2', '3', '4'])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NAV_START, navReduce, pausesSolo } from './nav.ts'
+import { NAV_START, navReduce, OWN_KEY, pausesSolo } from './nav.ts'
 import type { NavAction, NavState, OverlayId } from './nav.ts'
 
 function run(state: NavState, ...actions: NavAction[]): NavState {
@@ -42,6 +42,15 @@ describe('navReduce (FU-AC-1)', () => {
     expect(navReduce(controls, { type: 'back' })).toEqual(NAV_START)
   })
 
+  it('opens the settings of a new farm over the menu or after the question, and back goes to the menu', () => {
+    const sheet = navReduce(NAV_START, { type: 'open', overlay: 'newFarm' })
+    expect(sheet).toEqual({ screen: 'menu', overlay: 'newFarm', returnTo: null })
+    const asked = navReduce(NAV_START, { type: 'open', overlay: 'confirmNew' })
+    expect(navReduce(asked, { type: 'open', overlay: 'newFarm' })).toEqual(sheet)
+    expect(navReduce(sheet, { type: 'back' })).toEqual(NAV_START)
+    expect(navReduce(play, { type: 'open', overlay: 'newFarm' })).toBe(play)
+  })
+
   it('lets summary and ended replace an open overlay', () => {
     expect(navReduce(withOverlay('shop'), { type: 'open', overlay: 'summary' })).toEqual(withOverlay('summary'))
     const ended = navReduce({ screen: 'play', overlay: 'controls', returnTo: 'pause' }, { type: 'open', overlay: 'ended' })
@@ -71,6 +80,24 @@ describe('navReduce (FU-AC-1)', () => {
     expect(navReduce(play, { type: 'play' })).toBe(play)
     const unknown = { type: 'fly' } as unknown as NavAction
     expect(navReduce(play, unknown)).toBe(play)
+  })
+})
+
+describe('the order board (AL-AC-26)', () => {
+  it('opens only on play with no overlay, closes with Escape and close, and does not pause solo', () => {
+    const board = navReduce(play, { type: 'open', overlay: 'board' })
+    expect(board).toEqual(withOverlay('board'))
+    expect(navReduce(NAV_START, { type: 'open', overlay: 'board' })).toBe(NAV_START)
+    expect(navReduce(withOverlay('shop'), { type: 'open', overlay: 'board' })).toEqual(withOverlay('shop'))
+    expect(navReduce(board, { type: 'back' })).toEqual(play)
+    expect(navReduce(board, { type: 'close' })).toEqual(play)
+    expect(pausesSolo(board)).toBeNull()
+  })
+
+  it('E closes the sheets that E opens, and I closes the bag', () => {
+    for (const overlay of ['shop', 'shipping', 'board'] as const) expect(OWN_KEY[overlay]).toBe('KeyE')
+    expect(OWN_KEY.inventory).toBe('KeyI')
+    expect(OWN_KEY.sleep).toBeUndefined()
   })
 })
 

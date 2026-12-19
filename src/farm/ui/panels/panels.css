@@ -297,6 +297,105 @@
   margin: 0;
 }
 
+/* The farm's settings in the pause sheet: two facts a line. */
+.pnl-settings-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 4px 24px;
+  font-size: 15px;
+}
+
+.pnl-settings-facts > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* World settings (almanac.md rule 14.8): rows of radio buttons over a foot that never scrolls away. */
+.pnl-settings {
+  width: min(820px, calc(100vw - 32px));
+  scroll-padding-top: var(--tw-pad-sheet);
+}
+
+.pnl-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 12px 24px;
+  padding-top: 12px;
+  border-top: 2px solid var(--tw-ink);
+}
+
+.pnl-choice {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pnl-choice legend {
+  padding: 0;
+  font-weight: 700;
+}
+
+.pnl-options {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  margin: 4px 0;
+}
+
+.pnl-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 4px 8px;
+  border: var(--tw-border);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  cursor: pointer;
+}
+
+/* Room for the foot: a radio that gets the focus scrolls clear of it. */
+.pnl-option input {
+  scroll-margin: 48px 0 168px;
+}
+
+/* A smaller marker of rule 15.4, clear of the longest word. */
+.pnl-option.tw-selected::after {
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+}
+
+.pnl-option + .pnl-option {
+  margin-left: -2px;
+}
+
+/* The radio itself is hidden, so its label wears the focus ring of rule 15.5. */
+.pnl-option:has(:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--tw-sun);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--tw-ink);
+}
+
+/* The negative offsets cover the sheet's own padding, so no row shows under the foot. */
+.pnl-foot {
+  position: sticky;
+  bottom: calc(-1 * var(--tw-pad-sheet));
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: calc(-1 * var(--tw-pad-sheet));
+  padding: 12px 0 var(--tw-pad-sheet);
+  border-top: 2px solid var(--tw-ink);
+  background: var(--tw-paper);
+}
+
 /* Reserved, so the buttons do not move when the work starts or fails. */
 .pnl-notice {
   min-height: 2.9em;
@@ -456,6 +555,25 @@
   .pnl-meta {
     font-size: 13px;
   }
+
+  /* Tight enough that a solo farm's settings need no scrolling at 800x700. */
+  .pnl-settings .pnl-body {
+    gap: 8px;
+  }
+
+  .pnl-settings .pnl-options {
+    margin: 2px 0;
+  }
+
+  .pnl-choices {
+    gap: 8px 24px;
+    padding-top: 8px;
+  }
+
+  .pnl-foot {
+    gap: 4px;
+    padding-top: 8px;
+  }
 }
 
 @media (max-width: 600px) {
@@ -505,4 +623,104 @@
 /* The note under the crop table is the only text that follows a table in the guide. */
 .pnl-guide .pnl-table {
   margin-bottom: 8px;
+}
+
+/* The order board (almanac.md rule 9.1): notes in two columns, the last one across both. */
+.pnl-board {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.pnl-orders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0 3px 3px 0;
+}
+
+.pnl-order {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A finished card takes the focus of its button without a ring (rule 8.5); it keeps its shadow. */
+.pnl-orders .pnl-order:focus {
+  box-shadow: var(--tw-shadow);
+}
+
+.pnl-order:last-child {
+  grid-column: 1 / -1;
+}
+
+.pnl-order-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pnl-order-goal,
+.pnl-order-goal + .tw-label {
+  display: block;
+}
+
+.pnl-order-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.pnl-order-bar {
+  flex: 1;
+  height: 12px;
+  border: 2px solid var(--tw-ink);
+}
+
+.pnl-order-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--tw-ink);
+}
+
+.pnl-order-act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.pnl-stamp {
+  align-self: flex-end;
+  margin: auto 8px 4px 0;
+  padding: 2px 12px;
+  border: 3px double var(--tw-field);
+  color: var(--tw-field);
+  font-size: 18px;
+  font-weight: 800;
+  transform: rotate(-5deg);
+}
+
+.pnl-ribbons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+
+.pnl-ribbons .pnl-sub {
+  margin: 0;
+}
+
+.pnl-season {
+  text-transform: capitalize;
+}
+
+@media (max-width: 600px) {
+  .pnl-orders {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

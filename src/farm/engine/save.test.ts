@@ -601,6 +601,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
         [MAP_W * 28],
         [0], // a tree
         [5 * MAP_W + 4], // a spawn tile
+        [4 * MAP_W + 16], // the quest board
         [Number(indexOf(SOIL_A))], // a plot
       ],
     }

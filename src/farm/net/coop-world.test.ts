@@ -84,6 +84,7 @@ function make(role: CoopOptions['role'], extra: Partial<CoopOptions> = {}) {
   return { session, connector, stored, tokens: () => tokens }
 }
 
+const NEW_FARM = { settings: { ...DEFAULT_SETTINGS, energy: 150 as const }, startingGold: 500 }
 const WORLD = { kind: 'world', world: { open: 'u1-0' } } as const
 
 describe('co-op session with a saved world (W-AC-15)', () => {
@@ -104,6 +105,17 @@ describe('co-op session with a saved world (W-AC-15)', () => {
     handle.run()
     session.frame(0)
     expect(session.status()).toMatchObject({ phase: 'running', roomCode: 'ABCD23' })
+  })
+
+  it('AL-AC-36 sends the same chosen settings with every ask for one new world', async () => {
+    const { connector } = make({ kind: 'world', world: { create: 'Ours', key: 'b'.repeat(32) } }, { newFarm: NEW_FARM })
+    await tick()
+    await connector.code(0, 'abcd23')
+    await connector.fail(1, { code: 522, message: 'room not found' })
+    await tick()
+    const opens = connector.calls.filter((c) => c.kind === 'open')
+    expect(opens).toHaveLength(2)
+    for (const call of opens) expect(call.args[0]).toMatchObject(NEW_FARM)
   })
 
   it('opens again when that room has closed in between, at most 3 times', async () => {
@@ -221,8 +233,8 @@ describe('co-op session with a saved world (W-AC-15)', () => {
     const plain = make({ kind: 'guest', code: 'abcd23' }, { token: undefined })
     expect(plain.connector.calls[0]).toEqual({ kind: 'join', args: ['ABCD23', { v: PROTOCOL_VERSION, playerId: ME, name: 'Ada' }] })
 
-    const host = make({ kind: 'host', save: null })
-    expect(host.connector.calls[0]).toEqual({ kind: 'create', args: [{ v: PROTOCOL_VERSION, playerId: ME, name: 'Ada', save: null, settings: DEFAULT_SETTINGS, startingGold: 150 }] })
+    const host = make({ kind: 'host', save: null }, { newFarm: NEW_FARM })
+    expect(host.connector.calls[0]).toEqual({ kind: 'create', args: [{ v: PROTOCOL_VERSION, playerId: ME, name: 'Ada', save: null, ...NEW_FARM }] })
     expect(host.tokens()).toBe(0)
   })
 

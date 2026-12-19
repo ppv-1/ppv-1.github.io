@@ -1,11 +1,11 @@
 // Layers 6 and 9 (ui.md rule 5.4): the depth-sorted props and players, and the name labels.
 import { BitmapText, Container, Texture } from 'pixi.js'
 import type { Sprite } from 'pixi.js'
-import { COUNTER_TILE, DOOR_TILE, isStepping, MAP_H, MAP_W, MAX_PLAYERS, tileAt } from '../engine/index.ts'
+import { COUNTER_TILE, DOOR_TILE, isStepping, MAP_H, MAP_W, MAX_PLAYERS, moveSpeedUnits, MOVE_SPEED_UNITS, tileAt } from '../engine/index.ts'
 import type { FarmState, Season } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
 import { useFrame, walkFrame } from './effects.ts'
-import { binSortKey, buildingFootprint } from './footprint.ts'
+import { binSortKey, boardSortKey, buildingFootprint } from './footprint.ts'
 import { placeLabels } from './labels.ts'
 import type { Plate } from './labels.ts'
 import { overscanTiles } from './overscan.ts'
@@ -123,6 +123,8 @@ export function createActors(tables: Tables): Actors {
   // Anchored by its bottom edge on the bin tile; the 16 x 32 sprite's open lid rises above a player in front.
   const bin = binSortKey()
   add(sorted, tables.bin, tables.shadowLarge, bin.x, bin.footY, 'prop', bin.id)
+  const board = boardSortKey()
+  add(sorted, tables.board, tables.shadowLarge, board.x, board.footY, 'prop', board.id)
 
   const slots: PlayerSlot[] = []
   for (let i = 0; i < MAX_PLAYERS; i++) {
@@ -171,7 +173,9 @@ export function createActors(tables: Tables): Actors {
         const fy0 = artPos(p.y)
         const frames = tables.player[p.spawnIndex][p.facing]
         const useF = useFrame(fx, p.id, nowMs)
-        const tex = useF >= 0 ? frames.use[useF] : p.moveX !== 0 || p.moveY !== 0 || isStepping(p) ? frames.walk[walkFrame(nowMs)] : frames.idle
+        // The stride keeps pace with the farm's move speed (almanac.md rule 14.13).
+        const walkMs = (nowMs * moveSpeedUnits(state.settings, p.run)) / MOVE_SPEED_UNITS.normal
+        const tex = useF >= 0 ? frames.use[useF] : p.moveX !== 0 || p.moveY !== 0 || isStepping(p) ? frames.walk[walkFrame(walkMs)] : frames.idle
         setTexture(slot.entity.body, tex)
         slot.entity.node.position.set(fx0, fy0)
         slot.entity.node.visible = true

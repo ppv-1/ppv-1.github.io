@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_SETTINGS, MAP_W } from '../../engine/index.ts'
-import type { DayEndedEvent, GameEvent, Season } from '../../engine/index.ts'
+import type { DayEndedEvent, GameEvent, OrderDoneEvent, Season } from '../../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop } from '../../engine/test-helpers.ts'
 import { summarize } from './summarize.ts'
 
@@ -33,6 +33,7 @@ describe('summarize (FU-AC-35)', () => {
       weatherNote: 'Clear today. Dry plots need the Watering can.',
       witheredCount: 0,
       day: 3,
+      orderLines: [],
       buttonText: 'Start Spring 3',
     })
   })
@@ -45,6 +46,12 @@ describe('summarize (FU-AC-35)', () => {
     const summary = summarize([dayEnded({ forced: true, passedOut: ['a', 'me', 'z'] })], state, 'me', label)
     expect(summary?.passedOut).toEqual(['You passed out. You start with 50 energy.', 'Ada passed out.', 'Zed passed out.'])
     expect(summary?.forced).toBe(true)
+  })
+
+  it("gives half of the farm's own energy after passing out", () => {
+    const state = makeState({ settings: { energy: 150 } })
+    addPlayer(state, 'me')
+    expect(summarize([dayEnded({ forced: true, passedOut: ['me'] })], state, 'me', label)?.passedOut).toEqual(['You passed out. You start with 75 energy.'])
   })
 
   it('adds the season note with the withered count', () => {
@@ -82,6 +89,26 @@ describe('summarize (FU-AC-35)', () => {
   })
 })
 
+describe('season orders of the night (AL-AC-25)', () => {
+  const done = (over: Partial<OrderDoneEvent> = {}): OrderDoneEvent => ({ type: 'orderDone', t: T, order: 4, reward: 100, ribbon: false, ...over })
+
+  it('lists the order of that night, not one finished by day', () => {
+    const events: GameEvent[] = [done({ t: T - 10, order: 3, reward: 150 }), done(), dayEnded()]
+    expect(summarize(events, makeState(), 'p1', label)?.orderLines).toEqual([{ text: 'Order done: big shipping day', gold: 100 }])
+  })
+
+  it('adds the ribbon of the season that ended, then the gold paid back', () => {
+    const summer: GameEvent[] = [dayEnded({ season: 'summer', day: 1, paidBack: 250 }), { type: 'seasonChanged', t: T, season: 'summer', year: 1 }]
+    const state = makeState({ season: 'summer' })
+    expect(summarize([done({ ribbon: true }), ...summer], state, 'p1', label)?.orderLines).toEqual([
+      { text: 'Order done: big shipping day', gold: 100 },
+      { text: 'All orders done. Spring ribbon earned.', gold: null },
+      { text: 'Paid back for unfinished deliveries', gold: 250 },
+    ])
+    expect(summarize([done({ ribbon: true }), dayEnded({ day: 4 })], makeState(), 'p1', label)?.orderLines[1]?.text).toBe('All orders done. Spring ribbon earned.')
+  })
+})
+
 describe('weatherNote (almanac.md rule 9.5d)', () => {
   it('reads the new day from the event, as snow in winter, and is null with weather off', () => {
     const note = (over: Partial<DayEndedEvent>, state = makeState()) => summarize([dayEnded(over)], state, 'p1', label)?.weatherNote
@@ -94,6 +121,12 @@ describe('weatherNote (almanac.md rule 9.5d)', () => {
 describe('lastDayNote (FU-AC-60)', () => {
   it('is null before the last day of the season', () => {
     expect(summarize([dayEnded({ day: 6 })], makeState(), 'p1', label)?.lastDayNote).toBeNull()
+  })
+
+  it('comes on day 14 and not on day 7 of a 14-day season', () => {
+    const long = makeState({ settings: { seasonDays: 14 } })
+    expect(summarize([dayEnded({ day: 7 })], long, 'p1', label)?.lastDayNote).toBeNull()
+    expect(summarize([dayEnded({ day: 14 })], long, 'p1', label)?.lastDayNote).toContain('Last day of spring.')
   })
 
   it('warns on the last day and names planted crops that do not grow next season', () => {

@@ -178,3 +178,7 @@ export const press = async (page, code) => {
 export const dialog = (page) => page.getByRole('dialog')
 export const waitOverlay = (page, id, timeoutMs = 10_000) => waitUntil(async () => (await farm(page, 'overlay')) === id, { timeoutMs, what: `overlay ${id}` })
 
+/** The World settings sheet is open: press its create button, which makes a Standard farm. */
+export async function createWithDefaults(page, label = 'Create farm') {
+  await dialog(page).getByRole('button', { name: label }).click()
+}

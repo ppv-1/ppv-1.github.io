@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createFarm, toSave } from '../../engine/index.ts'
 import { createSoloSession, AUTOSAVE_INTERVAL_MS, MAX_FRAME_MS } from './solo.ts'
 import { createSaveStore } from '../storage.ts'
 import { memoryStore } from './test-store.ts'
@@ -14,7 +15,7 @@ function setup(store: MemoryStore = memoryStore(), wall = { now: 5000 }): {
   const session = createSoloSession({
     playerId: PLAYER,
     name: 'Bo',
-    start: { kind: 'new', seed: 9 },
+    save: toSave(createFarm(9)),
     store,
     nowMs: 0,
     wallNow: () => wall.now,
@@ -127,7 +128,7 @@ describe('save failure (FU-AC-20)', () => {
     const session = createSoloSession({
       playerId: PLAYER,
       name: 'Bo',
-      start: { kind: 'new', seed: 1 },
+      save: toSave(createFarm(1)),
       store: createSaveStore(kv),
       nowMs: 0,
     })
@@ -140,7 +141,7 @@ describe('save failure (FU-AC-20)', () => {
     const session = createSoloSession({
       playerId: PLAYER,
       name: 'Bo',
-      start: { kind: 'new', seed: 1 },
+      save: toSave(createFarm(1)),
       store: createSaveStore(null),
       nowMs: 0,
     })

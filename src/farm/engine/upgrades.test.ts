@@ -1,13 +1,14 @@
 import { describe, expect, it } from 'vitest'
+import { advance } from './farm.ts'
 import { COUNTER_TILE } from './map.ts'
 import { addPlayer, clockMsAt, makeState, playerOf, setGold } from './test-helpers.ts'
-import type { FarmState, GameEvent, UpgradeIntent, UpgradeLine } from './types.ts'
+import type { FarmState, GameEvent, UpgradeIntent, UpgradeLevel, UpgradeLine } from './types.ts'
 import { applyUpgrade, checkUpgrade, upgradePrice } from './upgrades.ts'
 
 const AT_COUNTER = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
 
-function upgrade(line: UpgradeLine, playerId = 'p1'): UpgradeIntent {
-  return { type: 'upgrade', t: 0, playerId, line }
+function upgrade(line: UpgradeLine, level: UpgradeLevel = 2, playerId = 'p1'): UpgradeIntent {
+  return { type: 'upgrade', t: 0, playerId, line, level }
 }
 
 function shopState(gold: number): FarmState {
@@ -29,8 +30,9 @@ describe('upgrades (almanac.md rule 4.2)', () => {
       for (const [i, cost] of costs[line].entries()) {
         const before = state.gold
         const events: GameEvent[] = []
-        expect(checkUpgrade(state, upgrade(line))).toBeNull()
-        applyUpgrade(state, upgrade(line), events)
+        const intent = upgrade(line, (i + 2) as UpgradeLevel)
+        expect(checkUpgrade(state, intent)).toBeNull()
+        applyUpgrade(state, intent, events)
         expect(state.upgrades[line]).toBe(i + 2)
         expect(state.gold).toBe(before - cost)
         expect(events).toEqual([{ type: 'upgraded', t: 500, playerId: 'p1', line, level: i + 2, cost }])
@@ -55,8 +57,21 @@ describe('upgrades (almanac.md rule 4.2)', () => {
     expect(checkUpgrade(state, upgrade('hoe'))).toBe('maxLevel')
     state.upgrades.hoe = 2
     setGold(state, 1499)
-    expect(checkUpgrade(state, upgrade('hoe'))).toBe('notEnoughGold')
+    expect(checkUpgrade(state, upgrade('hoe'))).toBe('alreadyUpgraded')
+    expect(checkUpgrade(state, upgrade('hoe', 3))).toBe('notEnoughGold')
     setGold(state, 1500)
-    expect(checkUpgrade(state, upgrade('hoe'))).toBeNull()
+    expect(checkUpgrade(state, upgrade('hoe', 3))).toBeNull()
+  })
+
+  it('AL-AC-13 two players who press the same button buy one level, at the price they saw', () => {
+    const state = shopState(2000)
+    addPlayer(state, 'p2', { tile: { x: AT_COUNTER.x + 1, y: AT_COUNTER.y } })
+    const t = state.time
+    const events = advance(state, [{ ...upgrade('hoe'), t }, { ...upgrade('hoe', 2, 'p2'), t }], t + 10)
+    expect(events).toMatchObject([
+      { type: 'upgraded', playerId: 'p1', level: 2, cost: 300 },
+      { type: 'rejected', playerId: 'p2', intent: 'upgrade', reason: 'alreadyUpgraded' },
+    ])
+    expect([state.upgrades.hoe, state.gold]).toEqual([2, 1700])
   })
 })

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { RejectReason } from '../../engine/index.ts'
 import { addPlayer, makeState, setEnergy, setSelectedSlot, setSlot } from '../../engine/test-helpers.ts'
 import { hintFor } from './hint.ts'
-import { HUD_SNAPSHOT_MS, LOW_ENERGY, TOAST_MS, createSnapshotGate, hudSnapshot, sameSnapshot } from './snapshot.ts'
+import { HUD_SNAPSHOT_MS, LOW_ENERGY_PERCENT, TOAST_MS, createSnapshotGate, hudSnapshot, sameSnapshot } from './snapshot.ts'
 import { weatherView } from './weather-text.ts'
 
 // A stand-in message table: hud/ takes messages as a parameter, so tests need not import messages.ts.
@@ -17,7 +17,7 @@ function farm() {
 
 describe('constants', () => {
   it('match ui.md rule 1', () => {
-    expect([HUD_SNAPSHOT_MS, TOAST_MS, LOW_ENERGY]).toEqual([100, 2500, 20])
+    expect([HUD_SNAPSHOT_MS, TOAST_MS, LOW_ENERGY_PERCENT]).toEqual([100, 2500, 20])
   })
 })
 
@@ -55,6 +55,15 @@ describe('hudSnapshot (FU-AC-31)', () => {
     setEnergy(state, 'p1', 21)
     expect(hudSnapshot(state, 'p1', null, 'none', MESSAGES, false).lowEnergy).toBe(false)
     setEnergy(state, 'p1', 20)
+    expect(hudSnapshot(state, 'p1', null, 'none', MESSAGES, false).lowEnergy).toBe(true)
+  })
+
+  it("AL-AC-38 uses the farm's own energy: 150 is the maximum and 30 is low", () => {
+    const state = makeState({ settings: { energy: 150 } })
+    addPlayer(state, 'p1')
+    setEnergy(state, 'p1', 31)
+    expect(hudSnapshot(state, 'p1', null, 'none', MESSAGES, false)).toMatchObject({ maxEnergy: 150, energyText: '31/150', lowEnergy: false })
+    setEnergy(state, 'p1', 30)
     expect(hudSnapshot(state, 'p1', null, 'none', MESSAGES, false).lowEnergy).toBe(true)
   })
 
