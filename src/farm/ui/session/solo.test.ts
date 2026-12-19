@@ -39,10 +39,10 @@ describe('solo session timing', () => {
     const session = newSession(1, 1000)
     const rand = lcg(42)
     const actions: LocalAction[] = [
-      { type: 'move', dx: 1, dy: 0 },
-      { type: 'move', dx: 0, dy: 1 },
-      { type: 'move', dx: -1, dy: -1 },
-      { type: 'move', dx: 0, dy: 0 },
+      { type: 'move', run: false, dx: 1, dy: 0 },
+      { type: 'move', run: false, dx: 0, dy: 1 },
+      { type: 'move', run: false, dx: -1, dy: -1 },
+      { type: 'move', run: false, dx: 0, dy: 0 },
       { type: 'selectSlot', slot: 1 },
       { type: 'selectSlot', slot: 0 },
       { type: 'useItem', tx: 10, ty: 10 },

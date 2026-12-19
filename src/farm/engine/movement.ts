@@ -25,6 +25,7 @@ export function applyMove(state: FarmState, intent: MoveIntent, events: GameEven
     else if (!stepping) stop(player)
     return
   }
+  player.run = intent.run
   const dir = facingFor(player.facing, intent.dx, intent.dy)
   const standing = !stepping && player.moveX === 0 && player.moveY === 0
   if (standing && player.facing !== dir) {
@@ -102,7 +103,7 @@ export function isClaimed(state: FarmState, tx: number, ty: number, exceptId: st
   return false
 }
 
-/** Rule 6.8 for one player and one tick. MUTATES `player.x`, `player.y`, `player.facing`. */
+/** Rules 6.8 and 6.11 for one player and one tick. MUTATES `player.x`, `player.y`, `player.facing`. */
 export function stepPlayer(state: FarmState, player: Player): void {
   if (player.asleep) return
   const goal = claimedTile(player)
@@ -119,7 +120,7 @@ export function stepPlayer(state: FarmState, player: Player): void {
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2
   // The last tick moves only what is left, so every speed ends exactly on the centre.
-  const speed = moveSpeedUnits(state.settings)
+  const speed = moveSpeedUnits(state.settings, player.run)
   if (d.x !== 0) player.x += d.x * Math.min(speed, Math.abs(goal.x * UNITS_PER_TILE + half - player.x))
   else player.y += d.y * Math.min(speed, Math.abs(goal.y * UNITS_PER_TILE + half - player.y))
 }

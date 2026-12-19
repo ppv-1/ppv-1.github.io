@@ -159,7 +159,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const handleCommands = useCallback(
     (commands: readonly InputCommand[]) => {
       for (const command of commands) {
-        if (command.kind === 'move') walker.command(command.dx, command.dy, performance.now())
+        if (command.kind === 'move') walker.command(command.dx, command.dy, command.run, performance.now())
         else if (command.kind === 'actionUp') repeater.end()
         else {
           const before = session.state()
