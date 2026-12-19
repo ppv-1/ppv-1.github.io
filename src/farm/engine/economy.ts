@@ -1,6 +1,6 @@
 // Seed shop and shipping bin (specs/farm/game.md rule 11). Owner: Group B, task FE9.
 // Depends on: common, map (COUNTER_TILE, BIN_TILE), clock (isShopOpen), crops (growsIn, sellPrice),
-// inventory (canAdd, addItems, removeFromSlot).
+// inventory (canAdd, addItems, removeFromSlot), rarity.
 //
 // Intent module contract (same in players, movement, actions, day-end): `check<X>(state, intent)` runs the whole
 // rule-15.2 row for that intent in order and returns the first failing reason or null; it never mutates.
@@ -13,6 +13,7 @@ import { MAX_BIN_COUNT } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { BIN_TILE, COUNTER_TILE } from './map.ts'
+import { rarityOf, withRarity } from './rarity.ts'
 import type { BuyIntent, FarmState, GameEvent, RejectReason, ShipIntent, ShopItemId, ShopOffer } from './types.ts'
 
 /** Rule 11.2: `{ item: seedOf(crop), price: seedPrice }` for every shop crop that grows in `state.season`, in CROPS
@@ -31,10 +32,10 @@ function priceOf(state: FarmState, item: ShopItemId): number | null {
   return shopStock(state).find((offer) => offer.item === item)?.price ?? null
 }
 
-/** Rule 11.3: sum of `count * sellPrice(item)` over `state.bin`, what the bin would pay now. Reads only. */
+/** Rule 11.3: sum of `count * sellPrice(item, rarity)` over `state.bin`, what the bin would pay now. Reads only. */
 export function binValue(state: FarmState): number {
   let total = 0
-  for (const entry of state.bin) total += entry.count * (sellPrice(entry.item) ?? 0)
+  for (const entry of state.bin) total += entry.count * (sellPrice(entry.item, rarityOf(entry)) ?? 0)
   return total
 }
 
@@ -89,9 +90,9 @@ export function checkShip(state: FarmState, intent: ShipIntent): RejectReason | 
 }
 
 /**
- * Rule 11.3 effect: remove `count` from the slot (null at 0); add `count` to the bin entry of that item, or push a
+ * Rule 11.3 effect: remove `count` from the slot (null at 0); add `count` to the bin entry of that item and rarity, or push a
  * new entry at the end of `state.bin`. The entry saturates at MAX_BIN_COUNT (rule 17.6a); the excess is lost. Appends `shipped { t: state.time, playerId, item, count,
- * value: count * sellPrice }`.
+ * rarity (above common only), value: count * sellPrice }`.
  */
 export function applyShip(state: FarmState, intent: ShipIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
@@ -99,10 +100,12 @@ export function applyShip(state: FarmState, intent: ShipIntent, events: GameEven
   const stack = player.inventory[intent.slot] ?? null
   if (stack === null || !isCropId(stack.item)) return
   const item = stack.item
+  const rarity = rarityOf(stack)
   removeFromSlot(player.inventory, intent.slot, intent.count)
-  const entry = state.bin.find((e) => e.item === item)
-  if (entry === undefined) state.bin.push({ item, count: intent.count })
+  const entry = state.bin.find((e) => e.item === item && rarityOf(e) === rarity)
+  if (entry === undefined) state.bin.push(withRarity({ item, count: intent.count }, rarity))
   else entry.count = Math.min(MAX_BIN_COUNT, entry.count + intent.count)
-  const value = intent.count * (sellPrice(item) ?? 0)
-  events.push({ type: 'shipped', t: state.time, playerId: intent.playerId, item, count: intent.count, value })
+  const value = intent.count * (sellPrice(item, rarity) ?? 0)
+  const { playerId, count } = intent
+  events.push(withRarity({ type: 'shipped', t: state.time, playerId, item, count, value }, rarity))
 }

@@ -1,8 +1,13 @@
-// Crop table access, growth stages, ripeness, season fit and sell prices (specs/farm/game.md rule 9).
-// Owner: Group A, task FE4. Depends on: constants, common (isCropId).
-import { isCropId } from './common.ts'
-import { CROPS, GROWTH_STAGES } from './constants.ts'
-import type { CropDef, CropId, CropStage, CropState, ItemId, Season } from './types.ts'
+// Crop table access, growth stages, ripeness, season fit and sell prices (specs/farm/game.md rule 9), and the growth
+// step with its rarity roll (almanac.md rule 15).
+// Owner: Group A, task FE4. Depends on: constants, common (isCropId, sortedPlotIndices), rarity, weather (dayIndexOf).
+import { isCropId, sortedPlotIndices } from './common.ts'
+import { CROPS, GROWTH_STAGES, RARITIES, RARITY_PRICE_PERCENT } from './constants.ts'
+import { rollRarity, settingsLuck } from './rarity.ts'
+import type { CropDef, CropId, CropStage, CropState, FarmState, ItemId, Rarity, Season } from './types.ts'
+import { dayIndexOf } from './weather.ts'
+
+const PERCENT = 100
 
 /** `CROPS[id]`. Pure. */
 export function cropDef(id: CropId): CropDef {
@@ -31,7 +36,34 @@ export function growsIn(crop: CropId, season: Season): boolean {
   return CROPS[crop].seasons.includes(season)
 }
 
-/** Bin price of one item: the crop's `sellPrice` for produce; null for tools and seeds (rule 11.3). Pure. */
-export function sellPrice(item: ItemId): number | null {
-  return isCropId(item) ? CROPS[item].sellPrice : null
+/** Bin price of one item, rounded down (almanac.md rule 15.1); null for anything but produce (rule 11.3). Pure. */
+export function sellPrice(item: ItemId, rarity: Rarity = 'common'): number | null {
+  return isCropId(item) ? Math.floor((CROPS[item].sellPrice * RARITY_PRICE_PERCENT[rarity]) / PERCENT) : null
+}
+
+/**
+ * The only place where a crop ripens: adds `days` to a live crop, never past ripe. A crop that becomes ripe here rolls
+ * its rarity with the farm's current date (almanac.md rule 15.2), so call it before the date advances. MUTATES `crop`.
+ */
+export function growCrop(state: FarmState, tile: number, crop: CropState, days: number): void {
+  const { growthDays } = CROPS[crop.kind]
+  if (crop.withered || crop.days >= growthDays) return
+  crop.days = Math.min(growthDays, crop.days + days)
+  if (crop.days < growthDays) return
+  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings))
+  if (rarity !== 'common') crop.rarity = rarity
+}
+
+/** almanac.md rule 15.12: the ripe crop above common to name: rarest, then dearest, then lowest tile; or null. Reads only.
+ * Only ripe crops carry a rarity. */
+export function bestRipe(state: FarmState): { tile: number; crop: CropId; rarity: Rarity } | null {
+  let best: { tile: number; crop: CropId; rarity: Rarity } | null = null
+  for (const tile of sortedPlotIndices(state)) {
+    const crop = state.plots[String(tile)]?.crop ?? null
+    if (crop === null || crop.rarity === undefined) continue
+    const rarer = best === null ? 1 : RARITIES.indexOf(crop.rarity) - RARITIES.indexOf(best.rarity)
+    const dearer = best !== null && CROPS[crop.kind].sellPrice > CROPS[best.crop].sellPrice
+    if (rarer > 0 || (rarer === 0 && dearer)) best = { tile, crop: crop.kind, rarity: crop.rarity }
+  }
+  return best
 }

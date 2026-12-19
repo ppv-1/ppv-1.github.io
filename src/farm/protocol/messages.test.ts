@@ -282,6 +282,7 @@ describe('server message validators (N-AC-9)', () => {
     { type: 'bought', t: 10, playerId: KEY, item: 'channel', count: 3, cost: 90 },
     { type: 'shipped', t: 11, playerId: KEY, item: 'dewbulb', count: 2, rarity: 'epic', value: 200 },
     { type: 'delivered', t: 11, playerId: KEY, order: 4, item: 'echopod', count: 2, value: 80 },
+    { type: 'delivered', t: 11, playerId: KEY, order: 1, item: 'dewbulb', count: 1, rarity: 'epic', value: 100 },
     { type: 'orderDone', t: 11, order: 0, reward: 225, ribbon: true },
     { type: 'upgraded', t: 12, playerId: KEY, line: 'wateringCan', level: 3, cost: 2500 },
     { type: 'channelLaid', t: 12, playerId: KEY, tx: 4, ty: 6 },

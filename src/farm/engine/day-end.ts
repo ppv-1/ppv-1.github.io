@@ -1,13 +1,14 @@
 // Sleep, wake and the day-end procedure (specs/farm/game.md rules 4, 13.3, 15.4). Owner: Group D, task FE10.
 // Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach, sortedKeys, sortedPlotIndices),
-// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (cropDef, growsIn, sellPrice), orders (countBigDay, endSeasonOrders).
+// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (growCrop, growsIn, sellPrice), orders (countBigDay, endSeasonOrders).
 // check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
 import { MAX_GOLD, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
-import { cropDef, growsIn, sellPrice } from './crops.ts'
+import { growCrop, growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
+import { rarityOf, withRarity } from './rarity.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
 
 /** almanac.md rule 14.6: passing out gives half of the morning energy. */
@@ -61,9 +62,9 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
 /**
  * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
  * MAX_GOLD, bin emptied, best night kept for the `bigDay` order); 2 grow watered live crops by one day up to
- * growthDays, ascending index; 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
+ * growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2); 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
  * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
- * new season, pay back unfinished deliveries and start the new board; 7 everyone `asleep = false`; 8 present players to
+ * new season (they lose their rarity), pay back unfinished deliveries and start the new board; 7 everyone `asleep = false`; 8 present players to
  * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1, `dayEnded` (passedOut =
  * present awake ids ascending when forced, else []), then `seasonChanged` if the season changed, then `withered { tiles }` (ascending) if any crop withered.
  * Called by farm.runTick in the simulation phase BEFORE `state.time` advances, so every event gets
@@ -74,11 +75,10 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   const presentIds = sortedKeys(state.players)
 
   // 1. Pay the bin.
-  const breakdown: ShipLine[] = state.bin.map((entry) => ({
-    item: entry.item as ShipLine['item'],
-    count: entry.count,
-    gold: entry.count * (sellPrice(entry.item) ?? 0),
-  }))
+  const breakdown: ShipLine[] = state.bin.map((entry) => {
+    const gold = entry.count * (sellPrice(entry.item, rarityOf(entry)) ?? 0)
+    return withRarity({ item: entry.item as ShipLine['item'], count: entry.count, gold }, rarityOf(entry))
+  })
   const earnings = breakdown.reduce((sum, line) => sum + line.gold, 0)
   state.gold = Math.min(MAX_GOLD, state.gold + earnings)
   state.bin = []
@@ -86,10 +86,7 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
 
   // 2. Grow watered live crops. 3. Clear watered flags.
   const plots = plotsInOrder(state)
-  for (const { plot } of plots) {
-    const crop = plot.crop
-    if (crop !== null && !crop.withered && plot.watered && crop.days < cropDef(crop.kind).growthDays) crop.days += 1
-  }
+  for (const { index, plot } of plots) if (plot.crop !== null && plot.watered) growCrop(state, index, plot.crop, 1)
   for (const { plot } of plots) plot.watered = false
 
   // 4. Restore energy. Passed out = present and awake, recorded before step 7 wakes everyone.
@@ -126,6 +123,7 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
       const crop = plot.crop
       if (crop !== null && !crop.withered && !growsIn(crop.kind, state.season)) {
         crop.withered = true
+        delete crop.rarity
         witheredTiles.push(index)
       }
     }
