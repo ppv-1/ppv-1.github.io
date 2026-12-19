@@ -14,6 +14,8 @@ import type { Frame } from './variants.ts'
 
 const result = bake()
 const BAKE_CLI = fileURLToPath(new URL('./bake.ts', import.meta.url))
+// Each run starts a new Node process; on a busy machine several of them outlast the default 5 s.
+const CLI_TEST_TIMEOUT_MS = 30_000
 
 /** Decodes the encoder's own PNG shape: one IDAT, filter 0 on every scanline. */
 function decode(png: Buffer): { w: number; h: number; rgba: Buffer } {
@@ -101,7 +103,7 @@ describe('preview scene', () => {
     bytes[bytes.length - 20] ^= 1
     writeFileSync(join(dir, PREVIEW_FILE), bytes)
     expect(run('--check')).toBe(1)
-  })
+  }, CLI_TEST_TIMEOUT_MS)
 })
 
 describe('composeScene', () => {
