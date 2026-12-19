@@ -7,6 +7,13 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "asd-ste100": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "0cc45fdec987dc07d38757afd32cf08ed0cafe295367cd02316c42d2c635d73b",
+      "skillPath": ".claude/skills/asd-ste100/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
+      "sourceType": "github"
+    },
     "audio-design": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "25322f6d81b0eb243bcfe2c890252cb6fc986481ed1ff6995dfb9c0dc31ea2d6",
@@ -98,6 +105,13 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "grill-me": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "ab1acb9fbd9eaee03da254abb8a8de228d1e7a07475fe959da4a5eefa34ea4b9",
+      "skillPath": ".claude/skills/grill-me/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
+      "sourceType": "github"
+    },
     "input-systems": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "cd3ba91871c053ef9847837024f83eb9153d3d44af8f830bb77b74a714da502e",
@@ -168,11 +182,32 @@
       "source": "ppv-1/agents-and-skills",
       "sourceType": "github"
     },
+    "principle-experience-first": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "7eb0778f666ffe2ff6bc1e4236bac8b3aab81dcb11b61bce89d7f98f1cecde7b",
+      "skillPath": ".claude/skills/principle-experience-first/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
+      "sourceType": "github"
+    },
+    "principle-prove-it-works": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "34dfeae7c93c6092f5b1a39765f2d751c2493e76c5926f72b9a8b8452a4f68d4",
+      "skillPath": ".claude/skills/principle-prove-it-works/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
+      "sourceType": "github"
+    },
     "procedural-gen": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "84fecf286eb1f2931424e1516a909e309afab3f09fcbec0012193864b881ad8d",
       "skillPath": "skills/disciplines/procedural-gen/SKILL.md",
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "prompt-master": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "5e1401d9cb3c54023dda459178d30ac0a1b91b011985bea61b8c3b89c6484d79",
+      "skillPath": ".claude/skills/prompt-master/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
       "sourceType": "github"
     },
     "prototype-fast": {
@@ -238,11 +273,25 @@
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
       "sourceType": "github"
     },
+    "technical-writing": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "ec7ebe28b8dfd517603c5d86f9d38fc72447cd734e7d0df8fcbe2cd9c7bb974b",
+      "skillPath": ".claude/skills/technical-writing/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
+      "sourceType": "github"
+    },
     "tower-defense": {
       "commit": "47ad654288b1dfa9056d8109af64e0e337e9e4d9",
       "computedHash": "cd3ab1dc70525ed03356b9cf7b3c726e12aca0b0589ecb2df40836210eea8fda",
       "skillPath": "skills/genres/tower-defense/SKILL.md",
       "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "unslop": {
+      "commit": "2c8a1432644a6d759786e46e4915ece5eacc0daa",
+      "computedHash": "1b10b6d8377aca0e7699aded97530b69d2ebb45e86fe8301a3e07a6012423a4b",
+      "skillPath": ".claude/skills/unslop/SKILL.md",
+      "source": "ppv-1/agents-and-skills",
       "sourceType": "github"
     },
     "visual-novel": {
