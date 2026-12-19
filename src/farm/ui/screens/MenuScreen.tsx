@@ -8,6 +8,7 @@ import type { NewFarmChoice } from '../panels/index.ts'
 import { loadTips, saveTips, type KeyValueStore, type LoadResult, type TipsMemory } from '../storage.ts'
 import { useEscape, useFocusOnMount } from './dom.ts'
 import { Packet } from './Packet.tsx'
+import { replaceText } from './start-flow.ts'
 import { WorldList } from './WorldList.tsx'
 import { ACCOUNT_LOADING_TEXT, ACCOUNT_UNAVAILABLE_TEXT, worldMaking, worldsMenu } from './worlds-view.ts'
 
@@ -63,7 +64,7 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
   useEscape(nav.overlay === 'controls' || nav.overlay === 'guide' || nav.overlay === 'confirmNew', back)
 
   const notice = load.kind === 'corrupt' || load.kind === 'newer' || load.kind === 'unavailable' ? MENU_NOTICE[load.kind] : null
-  const currentLabel = load.kind === 'ok' ? load.label : 'unreadable'
+  const replaces = replaceText(load)
 
   const startNew = (): void => {
     dispatch({ type: 'open', overlay: onRequestNew() ? 'confirmNew' : 'newFarm' })
@@ -243,7 +244,7 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
       {nav.overlay === 'confirmNew' && (
         <Sheet title="Start a new farm?" onClose={back}>
           <div className="tw-stack">
-            <p>The current farm ({currentLabel}) is replaced and kept as a backup.</p>
+            <p>{replaces}</p>
             <div className="tw-sheet-actions">
               <button type="button" className="tw-btn" onClick={() => dispatch({ type: 'open', overlay: 'newFarm' })}>
                 Replace farm
@@ -260,6 +261,7 @@ export function MenuScreen({ load, nav, dispatch, onRequestNew, onNewFarm, onCon
           createLabel="Create farm"
           busyLabel="Creating farm"
           withRecap={false}
+          replaces={replaces}
           onCreate={(choice) => Promise.resolve(onNewFarm(choice) ? null : REPLACE_FAILED_TEXT)}
           onClose={back}
         />

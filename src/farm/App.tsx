@@ -16,7 +16,7 @@ import type { NewFarmChoice } from './ui/panels/index.ts'
 import { AccountOverlays } from './ui/screens/AccountOverlays.tsx'
 import { CoopScreen, type CoopAttempt } from './ui/screens/CoopScreen.tsx'
 import { MenuScreen } from './ui/screens/MenuScreen.tsx'
-import { beginHostChain, chainSaveWriter, continueStep, needsConfirm, newFarmStep, type HostChain } from './ui/screens/start-flow.ts'
+import { beginHostChain, chainSaveWriter, continueStep, needsConfirm, newFarmStep, replaceText, type HostChain } from './ui/screens/start-flow.ts'
 import { PlayScreen } from './ui/screens/PlayScreen.tsx'
 import { createStoreGate, leaveWorld, prepareShare, type StoreGate } from './ui/screens/world-session.ts'
 import { atWorldLimit, copyWorldName, suggestedWorldName } from './ui/screens/worlds-view.ts'
@@ -127,6 +127,8 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   const [openingWorld, setOpeningWorld] = useState<string | null>(null)
   /** Name of a copy that has not succeeded yet: a retry under the same name cannot make a second world. */
   const copyName = useRef<{ uid: string; name: string } | null>(null)
+  /** The seed of the new world, kept until a create works: accounts.ts knows a retry by its save text. */
+  const worldSeed = useRef<number | null>(null)
   const [accountNotice, setAccountNotice] = useState<{ text: string; warn: boolean } | null>(null)
 
   const replaceSession = useCallback((next: FarmSession | null) => {
@@ -222,7 +224,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
       const solo = createSoloSession({
         playerId: env.playerKey,
         name: loadName(env.kv),
-        start: { kind: 'save', save },
+        save,
         store: env.store,
         nowMs: performance.now(),
       })
@@ -321,7 +323,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
       const solo = createSoloSession({
         playerId: user.playerId,
         name: accounts.memberName(world.id) ?? loadName(env.kv),
-        start: { kind: 'save', save },
+        save,
         store: gate.store,
         cloud: () => world.cloud(),
         nowMs: performance.now(),
@@ -366,8 +368,10 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   const onCreateWorld = useCallback(
     async (choice: NewFarmChoice, name: string): Promise<string | null> => {
       const seq = beginOpen(null)
-      const made = await accounts.createSolo(name, loadName(env.kv), toSave(createFarm(newSeed(), choice.settings, choice.startingGold)))
+      worldSeed.current ??= newSeed()
+      const made = await accounts.createSolo(name, loadName(env.kv), toSave(createFarm(worldSeed.current, choice.settings, choice.startingGold)))
       if (!made.ok) return ACCOUNT_ERROR_TEXT[made.error]
+      worldSeed.current = null
       if (seq === openSeq.current) playWorld(made.value, made.value.save())
       else made.value.close()
       return null
@@ -524,6 +528,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
     return (
       <CoopScreen
         saveLabel={load.kind === 'ok' ? load.label : null}
+        replaces={replaceText(load)}
         initialName={loadName(env.kv)}
         account={
           account.phase !== 'signedIn'
@@ -533,6 +538,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
         opening={openingWorld}
         session={session}
         startedAt={coopStartedAt}
+        onRequestNew={onRequestNew}
         onStart={startCoop}
         onRetry={onRetry}
         onBack={onCoopBack}

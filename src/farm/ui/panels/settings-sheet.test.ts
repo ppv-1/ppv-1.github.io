@@ -19,6 +19,11 @@ describe('SettingsSheet', () => {
     expect(html).toMatch(/<input[^>]*checked=""[^>]*value="standard"/)
   })
 
+  it('says which saved farm is replaced, only when there is one', () => {
+    expect(sheet({ replaces: null })).not.toContain('is replaced')
+    expect(sheet({ replaces: 'The current farm is replaced.' })).toContain('<p id="pnl-settings-final">The current farm is replaced. <span')
+  })
+
   it('shows the recap row only when asked, and the name field only with a name', () => {
     expect(sheet()).not.toContain('Co-op recap')
     expect(sheet({ withRecap: true })).toContain('Co-op recap')

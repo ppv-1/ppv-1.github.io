@@ -42,6 +42,8 @@ export type CoopAttempt =
 export interface CoopScreenProps {
   /** The date label of an `ok` solo save, or null. */
   saveLabel: string | null
+  /** Which saved farm a new one replaces (`replaceText`), or null. */
+  replaces: string | null
   initialName: string
   /** Signed in: the suggested world name, and whether the account owns as many worlds as it may. Null for a guest. */
   account: { suggestedWorld: string; atLimit: boolean } | null
@@ -51,6 +53,8 @@ export interface CoopScreenProps {
   session: FarmSession | null
   /** Real ms when the current attempt started. */
   startedAt: number
+  /** Host a new farm pressed: reads the store again, so `replaces` is fresh (rule 2.7). */
+  onRequestNew(): void
   onStart(name: string, attempt: CoopAttempt): void
   onRetry(): void
   onBack(): void
@@ -58,7 +62,7 @@ export interface CoopScreenProps {
   onRunning(): void
 }
 
-export function CoopScreen({ saveLabel, initialName, account, opening, session, startedAt, onStart, onRetry, onBack, onRunning }: CoopScreenProps) {
+export function CoopScreen({ saveLabel, replaces, initialName, account, opening, session, startedAt, onRequestNew, onStart, onRetry, onBack, onRunning }: CoopScreenProps) {
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const [name, setName] = useState(initialName)
   // Null until typed in: the account may arrive while this screen is already open.
@@ -220,7 +224,10 @@ export function CoopScreen({ saveLabel, initialName, account, opening, session, 
                 className={saveLabel === null ? 'tw-btn-primary' : 'tw-btn'}
                 ref={makeButton}
                 disabled={hostBlocked}
-                onClick={() => setMaking('farm')}
+                onClick={() => {
+                  onRequestNew()
+                  setMaking('farm')
+                }}
               >
                 Host a new farm
               </button>
@@ -241,7 +248,10 @@ export function CoopScreen({ saveLabel, initialName, account, opening, session, 
                   aria-describedby={worldReason !== null ? 'tw-coop-world-rule' : undefined}
                   onChange={(e) => setTypedWorld(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') hostWorld()
+                    if (e.key !== 'Enter') return
+                    // The sheet focuses its create button at once; without this the same press would also click it.
+                    e.preventDefault()
+                    hostWorld()
                   }}
                 />
               </div>
@@ -299,6 +309,7 @@ export function CoopScreen({ saveLabel, initialName, account, opening, session, 
           createLabel={making === 'farm' ? 'Create farm' : 'Create world'}
           busyLabel="Creating"
           withRecap
+          replaces={making === 'farm' ? replaces : null}
           onCreate={(choice) => {
             if (making === 'farm') start({ kind: 'host', choice })
             else if (cleanWorld !== null) start({ kind: 'newWorld', worldName: cleanWorld, choice })

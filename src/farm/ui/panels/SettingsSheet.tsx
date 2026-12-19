@@ -14,6 +14,7 @@ export interface SettingsSheetProps {
   busyLabel: string
   /** The recap row: co-op farms and cloud worlds only. */ withRecap: boolean
   /** A new world is named here; omit when there is no name or the screen behind already asked for it. */ initialName?: string
+  /** Which saved farm of this browser the new one replaces; null when there is none. */ replaces?: string | null
   /** Resolves to null when it worked, else to the text to show. `name` is "" without a name field. */
   onCreate(choice: NewFarmChoice, name: string): Promise<string | null>
   onClose(): void
@@ -46,7 +47,7 @@ function Choice<T extends string>({ label, help, options, onPick }: ChoiceProps<
   )
 }
 
-export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, onCreate, onClose }: SettingsSheetProps) {
+export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, replaces = null, onCreate, onClose }: SettingsSheetProps) {
   const [choice, setChosen] = useState<NewFarmChoice>(DEFAULT_CHOICE)
   const [name, setName] = useState(initialName ?? '')
   const { busy, error, run } = useAction()
@@ -77,7 +78,7 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
             aria-describedby="tw-world-name-rule"
             onChange={(e) => setName(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === 'Enter') create()
+              if (e.key === 'Enter' && !e.repeat) create()
             }}
           />
           <p id="tw-world-name-rule" className={clean === null ? 'tw-help tw-warn' : 'tw-help'}>
@@ -98,11 +99,22 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
       </div>
       <div className="pnl-foot">
         <ErrorLine text={error} />
-        <p id="pnl-settings-final" className="pnl-strong">
-          These cannot be changed later.
+        <p id="pnl-settings-final">
+          {replaces} <span className="pnl-strong">These cannot be changed later.</span>
         </p>
         <div className="pnl-pair">
-          <button type="button" className="tw-btn tw-btn-primary" data-autofocus aria-describedby="pnl-settings-final" aria-disabled={busy || clean === null} onClick={create}>
+          <button
+            type="button"
+            className="tw-btn tw-btn-primary"
+            data-autofocus
+            aria-describedby="pnl-settings-final"
+            aria-disabled={busy || clean === null}
+            onClick={create}
+            onKeyDown={(e) => {
+              // This button takes the focus on open, so the Enter that opened the sheet, still held, must not press it.
+              if (e.repeat) e.preventDefault()
+            }}
+          >
             {busy ? busyLabel : createLabel}
           </button>
           <button type="button" className="tw-btn" aria-disabled={busy} onClick={busy ? undefined : onClose}>

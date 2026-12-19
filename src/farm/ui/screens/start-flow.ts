@@ -9,6 +9,11 @@ export function needsConfirm(load: LoadResult): boolean {
   return load.kind === 'ok' || load.kind === 'corrupt' || load.kind === 'newer'
 }
 
+/** What making a new farm does to the saved one, or null when nothing is saved (rule 8, confirmNew and coop). */
+export function replaceText(load: LoadResult): string | null {
+  return needsConfirm(load) ? `The current farm (${load.kind === 'ok' ? load.label : 'unreadable'}) is replaced and kept as a backup.` : null
+}
+
 /** New farm pressed: the fresh load, and whether to open confirmNew or start at once. */
 export function newFarmStep(store: SaveStore): { load: LoadResult; confirm: boolean } {
   const load = store.load()
