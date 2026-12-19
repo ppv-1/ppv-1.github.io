@@ -31,6 +31,11 @@ export function isRipe(crop: CropState): boolean {
   return crop.days === CROPS[crop.kind].growthDays && !crop.withered
 }
 
+/** almanac.md rule 17.6: planted, not ripe and not withered. Pure. */
+export function isGrowing(crop: CropState): boolean {
+  return crop.days < CROPS[crop.kind].growthDays && !crop.withered
+}
+
 /** True if `season` is in `CROPS[crop].seasons` (plant, shop stock, wither, save validation). Pure. */
 export function growsIn(crop: CropId, season: Season): boolean {
   return CROPS[crop].seasons.includes(season)
@@ -42,15 +47,16 @@ export function sellPrice(item: ItemId, rarity: Rarity = 'common'): number | nul
 }
 
 /**
- * The only place where a crop ripens: adds `days` to a live crop, never past ripe. A crop that becomes ripe here rolls
- * its rarity with the farm's current date (almanac.md rule 15.2), so call it before the date advances. MUTATES `crop`.
+ * The only place where a crop grows ripe: adds `days` to a live crop, never past ripe. A crop that becomes ripe here rolls
+ * its rarity with the farm's current date (almanac.md rule 15.2), so call it before the date advances. `luck` multiplies
+ * the luck of the settings (rule 16.1); rollRarity caps the product at MAX_LUCK. MUTATES `crop`.
  */
-export function growCrop(state: FarmState, tile: number, crop: CropState, days: number): void {
+export function growCrop(state: FarmState, tile: number, crop: CropState, days: number, luck = 1): void {
+  if (!isGrowing(crop)) return
   const { growthDays } = CROPS[crop.kind]
-  if (crop.withered || crop.days >= growthDays) return
   crop.days = Math.min(growthDays, crop.days + days)
   if (crop.days < growthDays) return
-  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings))
+  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings) * luck)
   if (rarity !== 'common') crop.rarity = rarity
 }
 

@@ -5,6 +5,7 @@ import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 import { ItemIcon } from './ItemIcon.tsx'
+import { packCropRows } from './packs.ts'
 import { rarityFrame, rarityTable } from './rarity-text.ts'
 import { Sheet } from './Sheet.tsx'
 
@@ -56,6 +57,31 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
           {section.text.map((text) => (
             <p key={text} className="pnl-line">{text}</p>
           ))}
+          {section.title === 'Mystery seeds' ? (
+            <table className="pnl-table pnl-pack-table" aria-label="Crops from mystery packs">
+              <thead>
+                <tr>
+                  {['Crop', 'In the bag', 'Ripe in', 'Sells for', 'What it does'].map((head) => (
+                    <th key={head} scope="col" className="tw-label">{head}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {packCropRows(settings ?? DEFAULT_SETTINGS).map((row) => (
+                  <tr key={row.crop}>
+                    <th scope="row">
+                      <ItemIcon frame={`item.${row.crop}`} size={32} />
+                      {' '}{row.name}
+                    </th>
+                    <td className="tw-num">{row.inBag}</td>
+                    <td>{row.ripeIn}</td>
+                    <td className="tw-num">{row.sellPrice}</td>
+                    <td>{row.effect}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
           {section.title === 'Rare crops' ? (
             <table className="pnl-table pnl-rarity-table" aria-label="Chances by rarity">
               <thead>

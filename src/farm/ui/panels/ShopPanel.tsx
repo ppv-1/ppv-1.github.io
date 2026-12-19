@@ -15,11 +15,12 @@ export interface ShopPanelProps {
   /** The typed quantity of a row changed (already clamped to 1..99). */ onQuantity(item: ShopItemId, quantity: number): void
   /** Buy pressed: the caller sends `buy { item, count }`. */ onBuy(item: ShopItemId, count: number): void
   /** `channelRow(state, me, quantities)`: shown under the heading "Channels"; null hides the section. */ channelRow?: ShopRow | null
-  /** The other parts of the shop, under the seeds. */ children?: ReactNode
+  /** The mystery packs, between the seeds and the channels (almanac.md rule 9.2). */ mystery?: ReactNode
+  /** The other parts of the shop, under the channels. */ children?: ReactNode
   onClose(): void
 }
 
-export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, channelRow = null, children, onClose }: ShopPanelProps) {
+export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, channelRow = null, mystery, children, onClose }: ShopPanelProps) {
   // A closed shop refuses every row for the same reason: the hours line says it once, the rows stay quiet (rule 8,
   // shop row). Row-specific reasons (gold, a full bag) stay on their rows.
   const closed = sharedReason(rows) !== null && rows[0]?.disabledReason === 'shopClosed'
@@ -40,6 +41,7 @@ export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, ch
           ))}
         </ul>
       )}
+      {mystery}
       {channelRow !== null && (
         <section>
           <h3 className="pnl-sub">Channels</h3>

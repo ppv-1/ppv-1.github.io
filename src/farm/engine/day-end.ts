@@ -1,12 +1,13 @@
 // Sleep, wake and the day-end procedure (specs/farm/game.md rules 4, 13.3, 15.4). Owner: Group D, task FE10.
 // Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach, sortedKeys, sortedPlotIndices), channels,
-// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (growCrop, growsIn, sellPrice), orders (countBigDay, endSeasonOrders).
+// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (growsIn, sellPrice), crop-effects, orders (countBigDay, endSeasonOrders).
 // check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
 import { wateredByChannels } from './channels.ts'
 import { MAX_GOLD, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
-import { growCrop, growsIn, sellPrice } from './crops.ts'
+import { growTiles, helpedTiles } from './crop-effects.ts'
+import { growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
@@ -65,9 +66,9 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
 /**
  * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
  * MAX_GOLD, bin emptied, best night kept for the `bigDay` order); 2 grow watered live crops by one day
- * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2); 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
+ * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2) and the charmworts and echopods of rule 17.6; 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
  * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
- * new season (they lose their rarity), pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; 7 everyone `asleep = false`; 8 present players to
+ * new season (they lose their rarity), pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; growing mistcups water theirs in any weather, and a new pack can be bought; 7 everyone `asleep = false`; 8 present players to
  * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1, `dayEnded` (passedOut =
  * present awake ids ascending when forced, else []), then `seasonChanged` if the season changed, then `withered { tiles }` (ascending) if any crop withered.
  * Called by farm.runTick in the simulation phase BEFORE `state.time` advances, so every event gets
@@ -90,7 +91,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2). 3. Clear watered flags.
   const growth = weatherToday(state) === 'storm' ? STORM_GROWTH_DAYS : 1
   const plots = plotsInOrder(state)
-  for (const { index, plot } of plots) if (plot.crop !== null && plot.watered) growCrop(state, index, plot.crop, growth)
+  const watered = plots.filter(({ plot }) => plot.watered).map(({ index }) => index)
+  growTiles(state, watered, growth, helpedTiles(state, 'luck')) // the charmworts as they stand before anything grows
   for (const { plot } of plots) plot.watered = false
 
   // 4. Restore energy. Passed out = present and awake, recorded before step 7 wakes everyone.
@@ -133,7 +135,7 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     }
   }
 
-  // almanac.md rule 8 step 8: rain and storm water every plot, else fed channels water theirs unless frozen. Mistcups come later.
+  // almanac.md rule 8 step 8: rain and storm water every plot, else fed channels water theirs unless frozen.
   const weather = weatherToday(state)
   if (isWet(weather)) for (const { plot } of plots) plot.watered = true
   else if (weather !== 'frost') {
@@ -142,6 +144,9 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
       if (plot !== undefined) plot.watered = true
     }
   }
+  const misted = helpedTiles(state, 'waters')
+  for (const { index, plot } of plots) if (misted.has(index)) plot.watered = true
+  state.packBought = false
 
   // 7. Wake everyone. 8. Spawn.
   for (const id of presentIds) {

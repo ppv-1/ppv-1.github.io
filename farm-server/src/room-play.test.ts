@@ -132,6 +132,39 @@ describe('water channels (almanac.md rule 5)', () => {
   }, TEST_TIMEOUT_MS)
 })
 
+describe('mystery packs (almanac.md rule 17)', () => {
+  it('opens a pack for everyone, syncs the draws, and refuses a second one that day and a bad size', async () => {
+    const save = makeSave(pkey(1))
+    save.clockMs = 3 * 60 * 400 // 09:00
+    const a = await h.create(1, createOptions(1, 'Host', save))
+    await waitForPlayer(a, 1)
+    const me = (): { x: number; y: number } => a.state.players.get(pkey(1)) ?? { x: 0, y: 0 }
+    act(a, 1, { type: 'move', run: false, dx: 1, dy: 0 })
+    act(a, 2, { type: 'move', run: false, dx: 1, dy: 0 })
+    await waitFor('A below the counter', () => me().x >= 13 * UNITS_PER_TILE)
+    act(a, 3, { type: 'move', run: false, dx: 0, dy: -1 })
+    act(a, 4, { type: 'move', run: false, dx: 0, dy: -1 })
+    await waitFor('A at the counter', () => me().y === 4.5 * UNITS_PER_TILE)
+    const b = await h.join(a.roomId, 2)
+    await waitForPlayer(b, 1)
+    const aEvents = collectEvents(a)
+    const bEvents = collectEvents(b)
+    act(a, 5, { type: 'buyPack', size: 4 })
+    act(a, 6, { type: 'buyPack', size: 3 })
+    act(a, 7, { type: 'buyPack', size: 5 })
+    await waitFor('the draws on B', () => b.state.packDraws === 3 && b.state.packBought)
+    expect(b.state.gold).toBe(777 - 150)
+    await waitFor('the refusal on A', () => aEvents.some((e) => e.type === 'rejected'))
+    expect(aEvents.filter((e) => e.type === 'rejected')).toMatchObject([{ intent: 'buyPack', reason: 'packSoldOut' }])
+    await waitFor('the pack on B', () => bEvents.some((e) => e.type === 'packOpened'))
+    const opened = bEvents.filter((e) => e.type === 'packOpened')
+    expect(opened).toMatchObject([{ playerId: pkey(1), size: 3, cost: 150 }])
+    const bag = [...(b.state.players.get(pkey(1))?.invItem ?? [])]
+    expect(opened[0]?.seeds).toHaveLength(3)
+    for (const seed of opened[0]?.seeds ?? []) expect(bag).toContain(encodeItem(seed))
+  }, TEST_TIMEOUT_MS)
+})
+
 describe('bin array (sync.md open question 1)', () => {
   it('syncs a shipped bin entry as an array of schema entries', async () => {
     const a = await h.create(1, createOptions(1, 'Host', makeSave(pkey(1))))

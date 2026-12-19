@@ -14,26 +14,35 @@ import type { DropPos } from './weather-fx.ts'
 /** A harvest icon rises this many art px over its life. */
 export const HARVEST_RISE_PX = 8
 
+/** A mistcup helps its own tile and the 8 around it. */
+const MAX_AURA = 9
+
 export interface Highlights {
   readonly container: Container
-  /** `reach`: the tiles one action would change. `hovered` draws the far marker when it is not one of them. */
-  update(reach: readonly TileXY[], hovered: TileXY | null): void
+  /** `reach`: the tiles one action would change. `aura`: the tiles a pack crop helps, drawn under it. `hovered` draws the far marker when it is not one of them. */
+  update(reach: readonly TileXY[], aura: readonly TileXY[], hovered: TileXY | null): void
+}
+
+function place(sprites: readonly Sprite[], tiles: readonly TileXY[]): void {
+  sprites.forEach((s, i) => {
+    const tile = tiles[i]
+    s.visible = tile !== undefined
+    if (tile) s.position.set(tileFootX(tile.x), tileFootY(tile.y))
+  })
 }
 
 export function createHighlights(tables: Tables): Highlights {
   const container = new Container()
+  const aura = Array.from({ length: MAX_AURA }, () => makeSprite(container, tables.aura))
   const reach = Array.from({ length: Math.max(...SWATH_WIDTH) }, () => makeSprite(container, tables.reach))
   const far = makeSprite(container, tables.far)
-  for (const s of reach) s.visible = false
+  for (const s of [...aura, ...reach]) s.visible = false
   far.visible = false
   return {
     container,
-    update(tiles, hovered) {
-      reach.forEach((s, i) => {
-        const tile = tiles[i]
-        s.visible = tile !== undefined
-        if (tile) s.position.set(tileFootX(tile.x), tileFootY(tile.y))
-      })
+    update(tiles, ring, hovered) {
+      place(aura, ring)
+      place(reach, tiles)
       const farShown = hovered !== null && !tiles.some((t) => t.x === hovered.x && t.y === hovered.y)
       far.visible = farShown
       if (farShown && hovered) far.position.set(tileFootX(hovered.x), tileFootY(hovered.y))

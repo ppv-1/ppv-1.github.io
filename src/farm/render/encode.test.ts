@@ -26,7 +26,7 @@ describe('encodeField', () => {
     expect(encodeField(s, c.plots, c.crops, c.rarities, c.changed)).toBe(0)
     expect(encodeField(structuredClone(s), c.plots, c.crops, c.rarities, c.changed)).toBe(0)
   })
-  it('writes codes: dry 1, wet 2; crops 1 + kind * 4 + stage; withered 25', () => {
+  it('writes codes: dry 1, wet 2; crops 1 + kind * 4 + stage; withered 49', () => {
     const c = createFieldCodes()
     const s = fixture()
     setCrop(s, 5, 8, { kind: 'snowknot', days: 2 }) // growthDays 2: ripe, stage 3
@@ -39,7 +39,7 @@ describe('encodeField', () => {
     expect(c.crops[idx(4, 8)]).toBe(1)
     expect(c.crops[idx(5, 8)]).toBe(1 + 5 * 4 + 3)
     expect(c.crops[idx(6, 8)]).toBe(CROP_WITHERED)
-    expect(CROP_WITHERED).toBe(25)
+    expect(CROP_WITHERED).toBe(49)
   })
   it('reports exactly one changed plot or stage', () => {
     const c = createFieldCodes()

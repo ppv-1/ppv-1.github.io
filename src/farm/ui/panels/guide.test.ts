@@ -6,8 +6,17 @@ const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.
 const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the eleven sections in order, Crops last', () => {
-    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels', 'Rare crops', 'Crops'])
+  it('has the twelve sections in order, Crops last', () => {
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels', 'Rare crops', 'Mystery seeds', 'Crops'])
+  })
+
+  it('explains mystery packs with the prices, and the charmwort ring only where it has an effect', () => {
+    const text = section('Mystery seeds')?.text.join(' ') ?? ''
+    expect(text).toContain('a closed pack of 3, 5 or 10 seeds for 150, 250 or 500 gold')
+    expect(text).toContain('a bag of 20')
+    expect(text).toContain('watered Charmwort')
+    const off = guideSections({ ...DEFAULT_SETTINGS, rarity: 'off' }).find((s) => s.title === 'Mystery seeds')?.text.join(' ')
+    expect(off).not.toContain('Charmwort')
   })
 
   it('explains channels with the constants, the frost and the held key', () => {

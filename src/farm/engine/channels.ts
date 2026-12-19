@@ -1,6 +1,6 @@
 // Water channels (specs/farm/almanac.md rule 5). Reads only.
 import { MAP_H, MAP_W, MAX_PLAYERS, SLUICE_REACH } from './constants.ts'
-import { spawnTile, tileAt, tileIndex } from './map.ts'
+import { spawnTile, tileAt, tileIndex, tilesAround } from './map.ts'
 import type { FarmState } from './types.ts'
 
 const SIDES: readonly (readonly [number, number])[] = [[0, -1], [1, 0], [0, 1], [-1, 0]]
@@ -57,16 +57,6 @@ export function fedChannels(state: Pick<FarmState, 'channels' | 'upgrades'>): nu
 
 /** Rule 5.5: plot tiles among the 8 tiles around a fed channel, ascending. Frost is the caller's concern. */
 export function wateredByChannels(state: Pick<FarmState, 'channels' | 'upgrades' | 'plots'>): number[] {
-  const out = new Set<number>()
-  for (const t of fedChannels(state)) {
-    const x = t % MAP_W
-    const y = Math.floor(t / MAP_W)
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        const n = tileIndex(x + dx, y + dy)
-        if (x + dx >= 0 && y + dy >= 0 && x + dx < MAP_W && y + dy < MAP_H && Object.hasOwn(state.plots, String(n))) out.add(n)
-      }
-    }
-  }
-  return [...out].sort((a, b) => a - b)
+  const out = new Set(fedChannels(state).flatMap(tilesAround))
+  return [...out].filter((t) => Object.hasOwn(state.plots, String(t))).sort((a, b) => a - b)
 }

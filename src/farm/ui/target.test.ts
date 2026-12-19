@@ -3,7 +3,7 @@ import { addPlayer, makeState, setCrop, setEnergy } from '../engine/test-helpers
 import { createHoverTracker } from './input/mouse.ts'
 import { createInputRouter } from './input/router.ts'
 import { computeCamera, TILE_PX } from './camera.ts'
-import { chooseTarget, contextAction, interactResult, reachTiles } from './target.ts'
+import { chooseTarget, contextAction, interactResult, reachTiles, ringTiles } from './target.ts'
 import { BIN_TILE, BOARD_TILE } from '../engine/index.ts'
 import type { Facing, TileXY } from '../engine/index.ts'
 
@@ -99,6 +99,20 @@ describe('interactResult', () => {
     expect(interactResult(stateWith({ x: 14, y: 4 }, 'up'), 'p', { x: 14, y: 3 })).toEqual({ kind: 'open', overlay: 'shop' })
     expect(interactResult(stateWith({ x: BIN_TILE.x, y: BIN_TILE.y + 1 }, 'down'), 'p', { x: BIN_TILE.x, y: BIN_TILE.y + 2 })).toEqual({ kind: 'open', overlay: 'shipping' })
     expect(interactResult(makeState(), 'p', null)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('ringTiles (almanac.md rule 17.11)', () => {
+  it('rings the soil a growing mistcup waters, and nothing once it is ripe', () => {
+    const s = stateWith({ x: 10, y: 9 }, 'down')
+    setCrop(s, 10, 10, { kind: 'mistcup', days: 1 })
+    expect(ringTiles(s, { x: 10, y: 10 })).toHaveLength(9)
+    // Row 5 is the path, which needs no water.
+    setCrop(s, 10, 6, { kind: 'mistcup', days: 1 })
+    expect(ringTiles(s, { x: 10, y: 6 }).map((t) => t.y).sort()).toEqual([6, 6, 6, 7, 7, 7])
+    setCrop(s, 10, 10, { kind: 'mistcup', days: 5 })
+    expect(ringTiles(s, { x: 10, y: 10 })).toEqual([])
+    expect(ringTiles(s, null)).toEqual([])
   })
 })
 

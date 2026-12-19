@@ -40,6 +40,8 @@ export interface RenderFrame {
   target: TileXY | null
   /** Drawn with highlight.reach: every tile one action would change (almanac.md rule 9.4). */
   reach: readonly TileXY[]
+  /** Drawn with highlight.aura: the tiles the faced pack crop helps (almanac.md rule 17.11). */
+  aura: readonly TileXY[]
   /** Drawn with highlight.far when not in `reach`. */
   hovered: TileXY | null
   /** Ids of the players who wear the pennant (almanac.md rule 7.4). */
@@ -151,7 +153,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         field.twinkle(nowMs, reduced)
         channels.update(state)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
-        highlights.update(frame.reach, frame.hovered)
+        highlights.update(frame.reach, frame.aura, frame.hovered)
         actors.update(state, camera, nowMs, fx, frame.pennants)
         pings.update(state, frame.events, camera, nowMs, reduced, actors.heads)
         effectSprites.update(fx, nowMs, reduced)

@@ -53,6 +53,7 @@ export interface Tables {
   shadowLarge: Texture
   reach: Texture
   far: Texture
+  aura: Texture
   rain: Texture
   snow: Texture
   pingLook: Texture
@@ -107,6 +108,7 @@ export function buildTables(book: TextureBook): Tables {
     shadowLarge: get('shadow.large'),
     reach: get('highlight.reach'),
     far: get('highlight.far'),
+    aura: get('highlight.aura'),
     rain: get('fx.rain'),
     snow: get('fx.snow'),
     pingLook: get('ping.look'),

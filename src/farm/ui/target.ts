@@ -1,5 +1,5 @@
 // Target tile and context action of specs/farm/ui.md rules 7.5 and 7.6. Pure; reads the state only.
-import { actionTiles, inReach, isRipe, MAP_H, MAP_W, plotAt, targetTile, tileAt } from '../engine/index.ts'
+import { actionTiles, auraTiles, inReach, isRipe, MAP_H, MAP_W, plotAt, targetTile, tileAt, tileIndex } from '../engine/index.ts'
 import type { FarmState, Terrain, TileXY } from '../engine/index.ts'
 import type { LocalAction } from '../protocol/session.ts'
 
@@ -43,6 +43,14 @@ export function reachTiles(state: FarmState, playerId: string, target: TileXY | 
   if (target === null) return []
   const tiles = actionTiles(state, playerId, target.x, target.y)
   return tiles.length === 0 ? [target] : tiles
+}
+
+/** Almanac.md rule 17.11: the soil tiles the pack crop on `target` helps now, for the soft ring. */
+export function ringTiles(state: FarmState, target: TileXY | null): TileXY[] {
+  if (target === null) return []
+  return auraTiles(state, tileIndex(target.x, target.y))
+    .map((tile) => ({ x: tile % MAP_W, y: Math.floor(tile / MAP_W) }))
+    .filter((t) => tileAt(t.x, t.y) === 'soil')
 }
 
 /**

@@ -3,9 +3,9 @@ import { LAYERS } from './layers.ts'
 import { REQUIRED_SPRITES, TILE_PX, missingSprites } from './sprites.ts'
 
 describe('REQUIRED_SPRITES', () => {
-  it('has no duplicates and the art.md count (242 frames minus 4 DOM icons, plus the order board, the weather, 16 channel pieces the 4 rarity markers and 3 co-op marks)', () => {
+  it('has no duplicates and the art.md count (242 frames minus 4 DOM icons, plus the order board, the weather, 16 channel pieces the 4 rarity markers, 3 co-op marks, 36 pack crop frames and the aura)', () => {
     expect(new Set(REQUIRED_SPRITES).size).toBe(REQUIRED_SPRITES.length)
-    expect(REQUIRED_SPRITES.length).toBe(264)
+    expect(REQUIRED_SPRITES.length).toBe(301)
   })
   it('names the frames of every rule 5.3 family', () => {
     for (const n of [
@@ -24,6 +24,9 @@ describe('REQUIRED_SPRITES', () => {
       'soil.tilled.dry',
       'soil.tilled.wet',
       'crop.snowknot.3',
+      'crop.gildplum.3',
+      'item.mistcupSeed',
+      'highlight.aura',
       'crop.withered',
       'item.hoe',
       'item.duskgourdSeed',
@@ -39,8 +42,8 @@ describe('REQUIRED_SPRITES', () => {
       expect(REQUIRED_SPRITES).toContain(n)
     }
     expect(REQUIRED_SPRITES).not.toContain('player.0.down.idle.0')
-    expect(REQUIRED_SPRITES.filter((n) => n.startsWith('item.')).length).toBe(14)
-    expect(REQUIRED_SPRITES.filter((n) => n.startsWith('crop.') && n !== 'crop.withered').length).toBe(24)
+    expect(REQUIRED_SPRITES.filter((n) => n.startsWith('item.')).length).toBe(26)
+    expect(REQUIRED_SPRITES.filter((n) => n.startsWith('crop.') && n !== 'crop.withered').length).toBe(48)
   })
   it('missingSprites returns exactly the removed names', () => {
     expect(missingSprites(REQUIRED_SPRITES)).toEqual([])

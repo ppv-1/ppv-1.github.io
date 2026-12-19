@@ -131,6 +131,7 @@ describe('cropFacts (FU-AC-57)', () => {
     expect(cropFacts('dewbulbSeed')).toBe('Ripe in 3 days. Spring. Sells for 50 gold.')
     expect(cropFacts('dewbulb')).toBe(cropFacts('dewbulbSeed'))
     expect(cropFacts('sunpod')).toBe('Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.')
+    expect(cropFacts('mistcupSeed')).toBe('Ripe in 5 days. Every season. Sells for 60 gold.')
   })
 
   it('is null for tools', () => {

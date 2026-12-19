@@ -14,6 +14,7 @@ import {
   HARVEST_BONUS_PERCENT,
   ITEM_NAMES,
   ORDERS_PER_SEASON,
+  PACK_PRICES,
   REWARD_LARGE_PERCENT,
   REWARD_SMALL_PERCENT,
   SHOP_CROP_IDS,
@@ -23,10 +24,12 @@ import {
   SLUICE_REACH,
   STORM_GROWTH_DAYS,
   UPGRADE_PRICES,
+  settingsLuck,
 } from '../../engine/index.ts'
 import type { CropId, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
+import { PACK_BAG_SIZE, PACK_SIZES } from './packs.ts'
 import { rarityTable } from './rarity-text.ts'
 import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
 
@@ -86,6 +89,23 @@ function raritySection(settings: WorldSettings): GuideSection[] {
       steps: [],
     },
   ]
+}
+
+/** "3, 5 or 10". */
+const orList = (values: readonly number[]): string => values.join(', ').replace(/, (\d+)$/, ' or $1')
+
+/** Almanac.md rule 17. The table of the six crops stands under this text. */
+function mysterySection(settings: WorldSettings): GuideSection {
+  const charm = settingsLuck(settings) > 0 ? ` or a growing, watered ${CROPS.charmwort.name}` : ''
+  return {
+    title: 'Mystery seeds',
+    text: [
+      `The shop sells a closed pack of ${orList(PACK_SIZES)} seeds for ${orList(PACK_SIZES.map((size) => PACK_PRICES[size]))} gold, one pack a day for the whole farm. You see the seeds only after you buy it, and a pack can sell for less than it costs.`,
+      `The seeds come from a bag of ${PACK_BAG_SIZE}. Nothing goes back in until the bag is empty, then a new one starts. The shop lists what is left.`,
+      `These six crops come only from packs and grow in every season. Face a growing ${CROPS.mistcup.name}${charm} to see a ring on the tiles it helps.`,
+    ],
+    steps: [],
+  }
 }
 
 /** Almanac.md rules 7 and 9.5: pings, and the recap as far as this farm shows it. */
@@ -178,6 +198,7 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
       steps: [],
     },
     ...raritySection(settings),
+    mysterySection(settings),
     ...(coop ? [coopSection(settings)] : []),
     { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
   ]

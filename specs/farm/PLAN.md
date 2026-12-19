@@ -125,6 +125,8 @@ Owners: opus lead (spec, review); sonnet A `src/farm/ui/hud/**`, `src/farm/ui/pa
 
 The user approved the build and its `types.ts` change on 2026-12-19, and asked for a split by model and effort, handoffs in `asd-ste100`, a game or technical skill per agent, and `ponytail` for every coding agent. **Each spec opens one PR** (user decision, 2026-12-19), so the main session commits and pushes these feature branches. It never pushes `master` and never merges.
 
+**Status (2026-12-20): all nine branches are built.** PRs 32 to 39 are merged; the mystery seeds PR is the last one. As built, the PRs are one stack in table order, joined by merges and not by rebases. S1 and S2 were one agent. The main session did V1 and V2 itself. No escalation.
+
 ### Pull requests
 
 The eight specs of almanac.md share types, one save change and one spritesheet. Those go first, in a foundation PR that changes nothing a player sees. Each later PR has the branch above it in this table as its base, so its diff shows one spec only. Merge them from top to bottom.
@@ -259,6 +261,7 @@ An agent that needs a change in a path it does not own writes it under "Open" an
 - 2026-12-19 Phase 7, hold Shift to run (game.md rule 6.11, G-AC-55, FU-AC-64): `npm run typecheck` and `npm run lint` exit 0; `npm test` run as two shards gave 139 files, 1354 tests passed; `npm run build` exit 0 (`docs/` restored, not committed); `farm-solo`, `farm-coop`, `farm-site`, `production` and the four account playtests exit 0. Running is checked with real keys in solo; in co-op by unit tests and a real room, not in a browser.
 
 - 2026-12-19 Phase 9, PR 0 base, main session: `npm run typecheck` exit 0; `npm run lint` exit 0; `npx vitest run` gave `Test Files 147 passed (147)`, `Tests 1486 passed (1486)`; the build (outside `docs/`) gave the three pages and the name search found nothing; `bake.ts --check` up to date, 318 frames; `node playtest/farm-solo.mjs` and `node playtest/farm-coop.mjs` RESULT: PASS with 0 unexpected console errors. Opus review: no blocking finding, 2 small ones fixed. Found on the way: the dev server watched every worktree under `.claude/`, so the first load took over 25 s; `vite.config.ts` skips that folder now. Not run: the account playtests.
+- 2026-12-20 Phase 9, last branch (all eight specs together), main session: typecheck, lint and `bake.ts --check` exit 0; `npx vitest run` gave 1766 passed; the build gave three pages and the name search found nothing; `farm-mystery`, `farm-recap`, `farm-rarity`, `farm-channels`, `farm-settings`, `farm-orders`, `farm-weather`, `farm-upgrades`, `farm-solo`, `farm-coop`, `farm-site`, `production` and the four account playtests RESULT: PASS. Found on the way and fixed: the co-op strip was up to 36 px too wide with a room code of wide letters (short forms now start below 1260 px, words from 1410 px). Not verified: a screen reader, windows under 800 px, three or four players in a browser, a slow connection, the recap modes "top earner only" and "off" in a browser.
 
 ## Escalations
 

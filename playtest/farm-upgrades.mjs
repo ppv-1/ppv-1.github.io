@@ -143,7 +143,7 @@ async function solo(browser, base) {
   await page.evaluate(() => window.__farm.setTimeScale(1))
 
   await openShop(page)
-  const poor = await dialog(page).innerText()
+  const poor = (await dialog(page).innerText()).split(/^Upgrades$/m)[1] ?? ''
   check('with 150 gold each upgrade gives its reason as text', (poor.match(/Not enough gold\./g) ?? []).length === 4, poor.replace(/\n/g, ' | '))
   await shot(page, '1440x900-shop-poor')
   await closeSheet(page)

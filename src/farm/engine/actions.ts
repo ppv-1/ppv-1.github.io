@@ -2,7 +2,7 @@
 // swath of the upgrade level (almanac.md rules 4.3 to 4.6), and laying and lifting water channels (rules 5.2, 5.3).
 // Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
 // isSeedId, cropOfSeed), channels (hasChannel, canHoldChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
-// cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rarity, rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
+// cropDef), crop-effects (growTiles), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rarity, rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
 import { canHoldChannel, hasChannel } from './channels.ts'
 import { addTally, checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
@@ -16,10 +16,12 @@ import {
   RARITY_YIELD,
   SWATH_MAX_ENERGY,
   SWATH_WIDTH,
+  ZESTROOT_ENERGY,
 } from './constants.ts'
 import { cropDef, growsIn, isRipe } from './crops.ts'
+import { growTiles } from './crop-effects.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
-import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
+import { isTillable, plotAt, tileAt, tileIndex, tilesAround } from './map.ts'
 import { countHarvest } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
@@ -268,7 +270,8 @@ export function takeHarvest(state: FarmState, player: Player, tx: number, ty: nu
 
 /**
  * Harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
- * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched. Appends one
+ * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched. Once all are picked
+ * and paid for, each zestroot gives energy and each hastebloom grows the crops around it (rules 17.6b, 17.6c). Appends one
  * `harvested { t: state.time, playerId, tx, ty, crop, count, rarity (above common only), bonus, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
  */
 export function applyHarvest(state: FarmState, intent: HarvestIntent, events: GameEvent[]): void {
@@ -284,6 +287,11 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
     events.push({ type: 'harvested', t: state.time, playerId, tx: tile.x, ty: tile.y, ...harvest, regrows: regrowDays !== null })
   }
   player.energy -= swathCost(state, 'basket', picked.length)
+  for (const { crop, tile } of picked) {
+    const { effect } = cropDef(crop)
+    if (effect === 'refreshes') player.energy = Math.min(state.settings.energy, player.energy + ZESTROOT_ENERGY)
+    if (effect === 'hurries') growTiles(state, tilesAround(tileIndex(tile.x, tile.y)), 1)
+  }
   const count = picked.reduce((sum, p) => sum + p.count, 0)
   addTally(player, 'harvested', count)
   countHarvest(state, count, events)
