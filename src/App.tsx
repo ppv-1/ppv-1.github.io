@@ -17,16 +17,9 @@ import { useVersus } from './ui/session/use-versus.ts'
 import { canReady, seatsOf } from './ui/session/versus-state.ts'
 import { controlsHint, keyLabel, loadSettings, saveSettings } from './ui/settings.ts'
 import type { Settings as SettingsModel } from './ui/settings.ts'
+import { motionAllowed } from './ui/bits/motion.ts'
 import { browserStore } from './ui/storage.ts'
 import type { KeyValueStore } from './ui/storage.ts'
-
-function prefersReducedMotion(): boolean {
-  try {
-    return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  } catch {
-    return false
-  }
-}
 
 function copyToClipboard(text: string): void {
   void navigator.clipboard?.writeText(text).catch(() => {})
@@ -65,7 +58,7 @@ function SprintRoute({ settings, store, onMenu }: SprintRouteProps) {
 export function App() {
   const store = useMemo(() => browserStore(), [])
   const [nav, dispatch] = useReducer(navReduce, INITIAL_NAV)
-  const [settings, setSettings] = useState<SettingsModel>(() => loadSettings(store, prefersReducedMotion()))
+  const [settings, setSettings] = useState<SettingsModel>(() => loadSettings(store, !motionAllowed(false)))
   const [saved, setSaved] = useState(true)
   const [joinValue, setJoinValue] = useState('')
   const [graphicsError, setGraphicsError] = useState<string | null>(null)

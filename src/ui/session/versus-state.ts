@@ -7,7 +7,6 @@ import {
   CLOSE_RATE_LIMIT,
   CLOSE_TOO_MANY_INVALID,
 } from '../../net/protocol.ts'
-import { canJoinCode, normalizeJoinCode } from '../join-code.ts'
 
 export type VersusPhase = 'connecting' | 'entry' | 'waiting' | 'lobby' | 'countdown' | 'playing' | 'result' | 'error'
 
@@ -71,11 +70,6 @@ const CLOSE_TEXTS: Readonly<Record<number, string>> = {
   [CLOSE_IDLE]: 'Room closed after being idle',
 }
 
-/** Player text of a server `error` code; null for the codes that are ignored (rule 8). */
-export function errorText(code: ErrorCode): string | null {
-  return ENTRY_ERRORS[code] ?? FATAL_ERRORS[code] ?? null
-}
-
 /** Player text of a socket close code; null for codes without their own text. */
 export function closeText(code: number): string | null {
   return CLOSE_TEXTS[code] ?? null
@@ -85,8 +79,6 @@ export interface ResultTexts {
   banner: string
   /** The part after the banner, sentence case; empty when the banner says it all. */
   reasonText: string
-  /** The full line of the spec table, for example "You win: opponent topped out". */
-  text: string
 }
 
 const WIN_TEXTS: Readonly<Record<ResultReason, string>> = {
@@ -108,25 +100,15 @@ const LOSE_TEXTS: Readonly<Record<ResultReason, string>> = {
 export function resultText(reason: ResultReason, won: boolean): ResultTexts {
   if (won) {
     const detail = WIN_TEXTS[reason]
-    return { banner: 'You win', reasonText: capitalize(detail), text: `You win: ${detail}` }
+    return { banner: 'You win', reasonText: capitalize(detail) }
   }
-  if (reason === 'disconnect') return { banner: 'Connection lost', reasonText: '', text: 'Connection lost' }
+  if (reason === 'disconnect') return { banner: 'Connection lost', reasonText: '' }
   const detail = LOSE_TEXTS[reason]
-  return { banner: 'You lose', reasonText: capitalize(detail), text: `You lose: ${detail}` }
+  return { banner: 'You lose', reasonText: capitalize(detail) }
 }
 
 function capitalize(text: string): string {
   return text === '' ? text : text.charAt(0).toUpperCase() + text.slice(1)
-}
-
-/** The join field: uppercase, trim, valid symbols only, at most 6 (rule 2.1). */
-export function normalizeJoinInput(raw: string): string {
-  return normalizeJoinCode(raw)
-}
-
-/** "Join" is enabled only for a complete valid code. */
-export function canJoin(value: string): boolean {
-  return canJoinCode(value)
 }
 
 function fail(state: VersusState, message: string, canRetry: boolean): VersusState {

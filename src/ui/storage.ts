@@ -6,8 +6,6 @@ export interface KeyValueStore {
   setItem(key: string, value: string): void
 }
 
-/** Every key the app writes starts with this prefix (ui.md rule 14.1). */
-export const STORAGE_PREFIX = 'tet.'
 export const SETTINGS_KEY = 'tet.settings'
 export const BEST_KEY = 'tet.sprint.best'
 /** Format version of every stored value. */

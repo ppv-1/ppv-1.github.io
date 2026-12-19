@@ -18,7 +18,8 @@ import type { ActionEdge, KeyRouter } from '../input/keys.ts'
 import type { VersusHud } from '../screens/VersusPlay.tsx'
 import type { VersusResultInfo } from '../screens/VersusResult.tsx'
 import type { Settings } from '../settings.ts'
-import { canJoin, canReady, INITIAL_VERSUS_STATE, normalizeJoinInput, reduceVersus, resultText, seatsOf } from './versus-state.ts'
+import { canJoinCode, normalizeJoinCode } from '../join-code.ts'
+import { canReady, INITIAL_VERSUS_STATE, reduceVersus, resultText, seatsOf } from './versus-state.ts'
 import type { VersusAction, VersusState } from './versus-state.ts'
 
 export interface VersusDeps {
@@ -362,8 +363,8 @@ export function createVersusSession(deps: VersusDeps): VersusSession {
       publish()
     },
     join(raw) {
-      const code = normalizeJoinInput(raw)
-      if (vs.phase !== 'entry' || !canJoin(code)) return
+      const code = normalizeJoinCode(raw)
+      if (vs.phase !== 'entry' || !canJoinCode(code)) return
       dispatch({ type: 'attempt' })
       send({ type: 'join', v: PROTOCOL_VERSION, code })
       publish()

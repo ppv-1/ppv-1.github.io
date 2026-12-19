@@ -1,12 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { ErrorCode, ResultReason, RoomMsg, ServerMessage } from '../../net/protocol.ts'
 import {
-  canJoin,
   canReady,
   closeText,
-  errorText,
   INITIAL_VERSUS_STATE,
-  normalizeJoinInput,
   reduceVersus,
   resultText,
   seatsOf,
@@ -39,12 +36,6 @@ describe('versus state', () => {
     expect(result.players[0]).toEqual({ ready: true })
   })
 
-  it('V-AC-3: join field normalises and validates', () => {
-    expect(normalizeJoinInput(' abcd23 ')).toBe('ABCD23')
-    expect(canJoin('ABCD23')).toBe(true)
-    for (const bad of ['ABCDE', 'ABCDE2X', 'ABCDI2', 'ABCDO2', 'ABCD02', 'ABCD12', '']) expect(canJoin(bad)).toBe(false)
-  })
-
   it('V-AC-4: every error code and close code maps to its text', () => {
     const texts: Record<ErrorCode, string | null> = {
       'no-room': 'No room with that code',
@@ -56,7 +47,10 @@ describe('versus state', () => {
       'already-in-room': null,
       'bad-message': null,
     }
-    for (const [code, text] of Object.entries(texts)) expect(errorText(code as ErrorCode)).toBe(text)
+    for (const [code, text] of Object.entries(texts)) {
+      const s = run([welcome, server({ type: 'error', code: code as ErrorCode, message: 'x' })])
+      expect(s.entryError ?? s.error?.message ?? null).toBe(text)
+    }
     expect(closeText(4001)).toBe('Version mismatch, reload the page')
     expect(closeText(4008)).toBe('Too many messages, slow down')
     expect(closeText(4002)).toBe('Connection closed after invalid messages')
@@ -80,24 +74,23 @@ describe('versus state', () => {
 
   it('V-AC-15: resultText covers all 10 reachable combinations', () => {
     const win: Record<ResultReason, string> = {
-      topOut: 'You win: opponent topped out',
-      leave: 'You win: opponent left',
-      disconnect: 'You win: opponent disconnected',
-      stall: 'You win: opponent stopped responding',
-      invalid: 'You win: opponent out of sync',
+      topOut: 'Opponent topped out',
+      leave: 'Opponent left',
+      disconnect: 'Opponent disconnected',
+      stall: 'Opponent stopped responding',
+      invalid: 'Opponent out of sync',
     }
     const lose: Record<ResultReason, string> = {
-      topOut: 'You lose: you topped out',
-      leave: 'You lose: you left',
-      disconnect: 'Connection lost',
-      stall: 'You lose: no input received. Keep this tab visible',
-      invalid: 'You lose: out of sync with the server',
+      topOut: 'You topped out',
+      leave: 'You left',
+      disconnect: '',
+      stall: 'No input received. Keep this tab visible',
+      invalid: 'Out of sync with the server',
     }
     for (const reason of Object.keys(win) as ResultReason[]) {
-      expect(resultText(reason, true).text).toBe(win[reason])
-      expect(resultText(reason, false).text).toBe(lose[reason])
+      expect(resultText(reason, true)).toEqual({ banner: 'You win', reasonText: win[reason] })
+      expect(resultText(reason, false)).toEqual({ banner: reason === 'disconnect' ? 'Connection lost' : 'You lose', reasonText: lose[reason] })
     }
-    expect(resultText('topOut', true)).toEqual({ banner: 'You win', reasonText: 'Opponent topped out', text: 'You win: opponent topped out' })
   })
 
   it('V-AC-17/23: result sets showResult until start, whatever room frames arrive', () => {
