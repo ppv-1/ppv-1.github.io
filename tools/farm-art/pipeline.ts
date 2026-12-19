@@ -47,7 +47,16 @@ export function diffOutputs(dir: string, result: BakeResult): string[] {
   const differ: string[] = []
   for (const [name, bytes] of result.files) {
     const path = join(dir, name)
-    if (!existsSync(path) || !readFileSync(path).equals(bytes)) differ.push(name)
+    if (!existsSync(path)) {
+      differ.push(name)
+      continue
+    }
+    const onDisk = readFileSync(path)
+    // Git may check text files out with CRLF (core.autocrlf); the bake always writes LF.
+    const same = name.endsWith('.png')
+      ? onDisk.equals(bytes)
+      : onDisk.toString('utf8').replace(/\r\n/g, '\n') === bytes.toString('utf8')
+    if (!same) differ.push(name)
   }
   return differ
 }
