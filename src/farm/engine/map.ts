@@ -70,6 +70,15 @@ export function tileOfIndex(index: number): TileXY {
   return { x: index % MAP_W, y: Math.floor(index / MAP_W) }
 }
 
+/** The tiles of the map at Chebyshev distance 1 from a tile, ascending. Pure. */
+export function tilesAround(index: number): number[] {
+  const { x, y } = tileOfIndex(index)
+  return [-1, 0, 1]
+    .flatMap((dy) => [-1, 0, 1].map((dx) => ({ x: x + dx, y: y + dy })))
+    .filter((p) => inMap(p.x, p.y) && (p.x !== x || p.y !== y))
+    .map((p) => tileIndex(p.x, p.y))
+}
+
 /** Rule 5.2: soil and path are walkable; every other terrain blocks. Pure. */
 export function isWalkable(terrain: Terrain): boolean {
   return terrain === 'soil' || terrain === 'path'

@@ -55,10 +55,9 @@ const ALL_REASONS = [
   'maxLevel',
   'alreadyUpgraded',
   'cannotPlace',
+  'packSoldOut',
 ] as const satisfies readonly RejectReason[]
-/** No rule gives these yet. M1 moves it into ALL_REASONS, with a case. */
-type Pending = 'packSoldOut'
-const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | Pending>] extends [never] ? true : false = true
+const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number]>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
 const NEAR: TileXY = { x: 11, y: 10 } // soil in reach of HOME
@@ -248,6 +247,14 @@ const CASES: readonly Case[] = [
     setup: (s) => {
       addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
       s.upgrades.sluice = 2
+    },
+  },
+  {
+    reason: 'packSoldOut',
+    intent: { type: 'buyPack', t: T, playerId: 'p1', size: 3 },
+    setup: (s) => {
+      addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
+      s.packBought = true
     },
   },
 ]

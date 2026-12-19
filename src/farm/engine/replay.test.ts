@@ -265,6 +265,25 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500)).toEqual(whole)
   })
 
+  it('AL-AC-19 a log that buys a mystery pack and plants from it replays equally, in one call and in chunks', () => {
+    const extra: Intent[] = [
+      { type: 'buyPack', t: 80000, playerId: B, size: 3 }, // slots 4 to 6, after the sunpod seeds
+      { type: 'buyPack', t: 80005, playerId: B, size: 3 },
+      select(DAY2 + 1, B, HOE),
+      use(DAY2 + 2, B, 5, 6),
+      select(DAY2 + 11, B, 5), // the mistcup of rule 17.12
+      use(DAY2 + 12, B, 5, 6),
+      select(DAY2 + 13, B, CAN),
+    ]
+    const log = [...coopLog(), ...extra].sort((a, b) => a.t - b.t)
+    const whole = replay(1, log, UNTIL, undefined, 1500)
+    expect(eventsOfType(whole.events, 'packOpened').map((e) => [e.playerId, e.size, e.seeds[1]])).toEqual([[B, 3, 'mistcupSeed']])
+    expect(eventsOfType(whole.events, 'rejected').filter((e) => e.intent === 'buyPack').map((e) => e.reason)).toEqual(['packSoldOut'])
+    expect(eventsOfType(whole.events, 'planted').map((e) => e.crop)).toContain('mistcup')
+    expect([whole.state.packDraws, whole.state.packBought]).toEqual([3, false])
+    for (const chunk of [10, 170, 100000]) expect(advanceInChunks(1, log, UNTIL, chunk, 1500)).toEqual(whole)
+  })
+
   it('G-AC-45 a different seed or one changed intent gives a different hash', () => {
     const base = hashState(replay(SEED, coopLog(), UNTIL).state)
     expect(hashState(replay(SEED + 1, coopLog(), UNTIL).state)).not.toBe(base)

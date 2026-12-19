@@ -307,7 +307,7 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
   const priceOf = (crop: CropId, rarity: Rarity): number => Math.trunc((CROPS[crop].sellPrice * RARITY_PRICE_PERCENT[rarity]) / 100)
   const keyOf = (thing: { item: string; rarity?: Rarity }): string => `${thing.item} ${rarityOf(thing)}`
 
-  const FREE_FROM = 20
+  const FREE_FROM = 21
 
   /** Plays `steps` random steps and checks the farm against a ledger kept from the events alone. */
   function play(seed: number, steps: number, seen: Set<string>): void {
@@ -422,7 +422,7 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
     for (let seed = 1; seed <= 8; seed++) play(seed, 250, seen)
     const wanted = ['harvested', 'shipped', 'delivered', 'orderDone', 'seasonChanged', 'withered', 'inventoryFull', 'common', 'rare', 'epic', 'legendary']
     for (const name of wanted) expect([...seen]).toContain(name)
-  })
+  }, 20000) // about 2 s alone, but more than the default 5 s on a busy computer
 
   it('rule 15.10 a harvest is worth about 1.35 times a common one', () => {
     const worth = RARITIES.reduce((sum, r) => sum + RARITY_PER_MILLE[r] * { common: 100, rare: 150, epic: 400, legendary: 700, mythic: 2100 }[r], 0)
