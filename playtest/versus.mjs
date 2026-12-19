@@ -286,6 +286,11 @@ try {
   check('winner text', textB.includes('You win') && /Opponent topped out/i.test(textB), textB.replace(/\n/g, ' | ').slice(0, 200))
   await sleep(500)
   screenshots.push(await shot(A, 'versus-result-A.png'), await shot(B, 'versus-result-B.png'))
+  // Escape on the result card is ignored (versus.md 7.7): A stays in the room and B is not told A left.
+  await A.keyboard.press('Escape')
+  await sleep(700)
+  check('Escape on the result card keeps A in the room', (await bodyText(A)).includes('Ready for rematch'))
+  check('Escape on the result card does not empty the room for B', !/Opponent left|Empty/i.test(await bodyText(B)))
   // U-AC-52: the card is wholly inside the viewport and keeps its left edge and width when Ready is pressed.
   const cardRect = (page) =>
     page.evaluate(() => {
