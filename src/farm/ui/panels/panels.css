@@ -248,6 +248,54 @@
   gap: 12px;
 }
 
+/* Account and world sheets (rule 16). Equal columns, so a button keeps its width when its label changes. */
+.pnl-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+  padding-top: 4px;
+}
+
+.pnl-wrap {
+  overflow-wrap: anywhere;
+}
+
+.pnl-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.pnl-facts dt {
+  font-weight: 700;
+}
+
+.pnl-facts dd {
+  margin: 0;
+}
+
+/* Reserved, so the buttons do not move when the work starts or fails. */
+.pnl-notice {
+  min-height: 2.9em;
+}
+
+.pnl-copies {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 2px solid var(--tw-ink);
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.pnl-copy {
+  padding: 8px 0 12px;
+}
+
+.pnl-copy + .pnl-copy {
+  padding-left: 16px;
+  border-left: 2px solid var(--tw-ink);
+}
+
 /* Icons (rule 15.10) */
 .pnl-icon {
   display: inline-block;

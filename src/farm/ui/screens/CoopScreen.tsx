@@ -1,11 +1,12 @@
 // Co-op entry (specs/farm/ui.md rule 8, coop row; sync.md rules 4.2, 12, 14.4): name, Host, Join, one status
 // row, Retry and Back. App owns the session; this screen drives its connection until it is running.
 import { useEffect, useRef, useState } from 'react'
-import { normalizeRoomCode } from '../../protocol/index.ts'
+import { cleanWorldName, normalizeRoomCode } from '../../protocol/index.ts'
 import type { FarmSession, SessionStatus } from '../../protocol/session.ts'
 import { normalizeName } from '../storage.ts'
 import { useEscape, useFocusOnMount } from './dom.ts'
 import { Packet } from './Packet.tsx'
+import { WORLD_LIMIT_TEXT, WORLD_NAME_RULE_TEXT } from './worlds-view.ts'
 
 export const CONNECTING_TEXT = 'Connecting'
 export const WAKING_TEXT = 'Waking the farm server. This can take up to a minute.'
@@ -28,12 +29,21 @@ export function elapsedText(ms: number): string {
   return `${Math.floor(seconds / SECONDS_PER_MINUTE)}:${String(seconds % SECONDS_PER_MINUTE).padStart(2, '0')}`
 }
 
-export type CoopAttempt = { kind: 'host'; useSave: boolean } | { kind: 'join'; code: string }
+export type CoopAttempt =
+  | { kind: 'host'; useSave: boolean }
+  | { kind: 'join'; code: string }
+  /** Signed in: a new co-op world, or a saved one (rule 16.6). */
+  | { kind: 'newWorld'; worldName: string }
+  | { kind: 'world'; id: string }
 
 export interface CoopScreenProps {
   /** The date label of an `ok` solo save, or null. */
   saveLabel: string | null
   initialName: string
+  /** Signed in: the suggested world name, and whether the account owns as many worlds as it may. Null for a guest. */
+  account: { suggestedWorld: string; atLimit: boolean } | null
+  /** The saved world being opened from the list, which leaves only its status row; null for the full screen. */
+  opening: string | null
   /** The co-op session being connected, or null before Host or Join. */
   session: FarmSession | null
   /** Real ms when the current attempt started. */
@@ -45,9 +55,12 @@ export interface CoopScreenProps {
   onRunning(): void
 }
 
-export function CoopScreen({ saveLabel, initialName, session, startedAt, onStart, onRetry, onBack, onRunning }: CoopScreenProps) {
+export function CoopScreen({ saveLabel, initialName, account, opening, session, startedAt, onStart, onRetry, onBack, onRunning }: CoopScreenProps) {
   const headingRef = useRef<HTMLHeadingElement | null>(null)
   const [name, setName] = useState(initialName)
+  // Null until typed in: the account may arrive while this screen is already open.
+  const [typedWorld, setTypedWorld] = useState<string | null>(null)
+  const worldName = typedWorld ?? account?.suggestedWorld ?? ''
   const [code, setCode] = useState('')
   const [status, setStatus] = useState<SessionStatus | null>(null)
   const [now, setNow] = useState(() => performance.now())
@@ -94,6 +107,9 @@ export function CoopScreen({ saveLabel, initialName, session, startedAt, onStart
   // A connection state shows only in the status row (rule 8, coop row): while busy the buttons are disabled with no
   // reason line of their own, so "Connecting" is never shown twice.
   const hostReason = nameInvalid ? NAME_RULE_TEXT : null
+  const cleanWorld = cleanWorldName(worldName)
+  const worldReason = account?.atLimit === true ? WORLD_LIMIT_TEXT : cleanWorld === null ? WORLD_NAME_RULE_TEXT : null
+  const worldBlocked = hostReason !== null || busy || worldReason !== null
   const codeReason = codeValid ? null : CODE_RULE_TEXT
   const hostBlocked = hostReason !== null || busy
   const joinBlocked = hostBlocked || codeReason !== null
@@ -102,6 +118,51 @@ export function CoopScreen({ saveLabel, initialName, session, startedAt, onStart
     if (cleanName === null || busy) return
     onStart(cleanName, attempt)
   }
+  const hostWorld = (): void => {
+    if (!worldBlocked && cleanWorld !== null) start({ kind: 'newWorld', worldName: cleanWorld })
+  }
+
+  const statusRow = (
+    <div className="tw-status-row" role="status" aria-live="polite">
+      {busy && (
+        <p className="tw-status-line">
+          <span>{phase === 'waking' ? WAKING_TEXT : CONNECTING_TEXT}</span>
+          {phase === 'waking' && <span className="tw-num">{elapsedText(now - startedAt)}</span>}
+        </p>
+      )}
+      {(phase === 'error' || phase === 'ended') && status?.reason != null && (
+        <div className="tw-status-line">
+          <span className="tw-warn">{status.reason}</span>
+          {status.canRetry && (
+            <button type="button" className="tw-btn" onClick={onRetry}>
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  )
+  const backButton = (
+    <button type="button" className="tw-btn" onClick={onBack}>
+      Back
+    </button>
+  )
+
+  if (opening !== null) {
+    return (
+      <main className="tw-screen">
+        <Packet>
+          <h1 ref={headingRef} tabIndex={-1} className="tw-screen-title tw-wrap">
+            {opening}
+          </h1>
+          <p>Opening this co-op world. The farm keeps running while its menu is open.</p>
+          <hr className="tw-rule" />
+          {statusRow}
+          {backButton}
+        </Packet>
+      </main>
+    )
+  }
 
   return (
     <main className="tw-screen">
@@ -109,7 +170,7 @@ export function CoopScreen({ saveLabel, initialName, session, startedAt, onStart
         <h1 ref={headingRef} tabIndex={-1} className="tw-screen-title">
           Co-op
         </h1>
-        <p>Share one farm with up to 4 players, joined by a room code.</p>
+        <p>{account === null ? 'Share one farm with up to 4 players, joined by a room code.' : 'Share one world with up to 4 players at a time, joined by a room code.'}</p>
         <hr className="tw-rule" />
 
         <div className="tw-field">
@@ -134,24 +195,57 @@ export function CoopScreen({ saveLabel, initialName, session, startedAt, onStart
               {hostReason}
             </p>
           )}
-          {saveLabel !== null && (
-            <button
-              type="button"
-              className="tw-btn-primary"
-              disabled={hostBlocked}
-              onClick={() => start({ kind: 'host', useSave: true })}
-            >
-              Host my farm ({saveLabel})
-            </button>
+          {account === null ? (
+            <>
+              {saveLabel !== null && (
+                <button
+                  type="button"
+                  className="tw-btn-primary"
+                  disabled={hostBlocked}
+                  onClick={() => start({ kind: 'host', useSave: true })}
+                >
+                  Host my farm ({saveLabel})
+                </button>
+              )}
+              <button
+                type="button"
+                className={saveLabel === null ? 'tw-btn-primary' : 'tw-btn'}
+                disabled={hostBlocked}
+                onClick={() => start({ kind: 'host', useSave: false })}
+              >
+                Host a new farm
+              </button>
+            </>
+          ) : (
+            <>
+              <div className="tw-field">
+                <label className="tw-label" htmlFor="tw-coop-world">
+                  World name
+                </label>
+                <input
+                  id="tw-coop-world"
+                  className="tw-input"
+                  value={worldName}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={cleanWorld === null}
+                  aria-describedby={worldReason !== null ? 'tw-coop-world-rule' : undefined}
+                  onChange={(e) => setTypedWorld(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') hostWorld()
+                  }}
+                />
+              </div>
+              {worldReason !== null && (
+                <p id="tw-coop-world-rule" className="tw-help tw-warn">
+                  {worldReason}
+                </p>
+              )}
+              <button type="button" className="tw-btn-primary" disabled={worldBlocked} onClick={hostWorld}>
+                Host a new world
+              </button>
+            </>
           )}
-          <button
-            type="button"
-            className={saveLabel === null ? 'tw-btn-primary' : 'tw-btn'}
-            disabled={hostBlocked}
-            onClick={() => start({ kind: 'host', useSave: false })}
-          >
-            Host a new farm
-          </button>
         </div>
 
         <hr className="tw-rule" />
@@ -188,28 +282,8 @@ export function CoopScreen({ saveLabel, initialName, session, startedAt, onStart
           </button>
         </div>
 
-        <div className="tw-status-row" role="status" aria-live="polite">
-          {busy && (
-            <p className="tw-status-line">
-              <span>{phase === 'waking' ? WAKING_TEXT : CONNECTING_TEXT}</span>
-              {phase === 'waking' && <span className="tw-num">{elapsedText(now - startedAt)}</span>}
-            </p>
-          )}
-          {(phase === 'error' || phase === 'ended') && status?.reason != null && (
-            <div className="tw-status-line">
-              <span className="tw-warn">{status.reason}</span>
-              {status.canRetry && (
-                <button type="button" className="tw-btn" onClick={onRetry}>
-                  Retry
-                </button>
-              )}
-            </div>
-          )}
-        </div>
-
-        <button type="button" className="tw-btn" onClick={onBack}>
-          Back
-        </button>
+        {statusRow}
+        {backButton}
       </Packet>
     </main>
   )

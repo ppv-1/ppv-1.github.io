@@ -1,8 +1,9 @@
 // The one file that imports @colyseus/sdk: a RoomConnector over the real SDK (specs/farm/sync.md rules 1.4, 14.3).
 import { Client } from '@colyseus/sdk'
 import type { Room } from '@colyseus/sdk'
-import { FarmRoomState, ROOM_NAME } from '../protocol/index.ts'
+import { FarmRoomState, OPEN_WORLD_PATH, ROOM_NAME } from '../protocol/index.ts'
 import type { CreateOptions, FarmRoomStateType, JoinOptions } from '../protocol/index.ts'
+import { ATTEMPT_TIMEOUT_MS } from './constants.ts'
 import type { RoomConnector, RoomHandle } from './coop-session.ts'
 
 type SdkRoom = Room<unknown, FarmRoomStateType>
@@ -58,7 +59,7 @@ class SdkHandle implements RoomHandle {
     this.patchListeners.push(listener)
   }
 
-  onMessage(type: 'events' | 'snapshot' | 'ended', listener: (payload: unknown) => void): void {
+  onMessage(type: 'events' | 'snapshot' | 'ended' | 'cloud', listener: (payload: unknown) => void): void {
     this.room.onMessage(type, listener)
   }
 
@@ -73,6 +74,21 @@ export function connectColyseus(url: string): RoomConnector {
   return {
     async create(options: CreateOptions): Promise<RoomHandle> {
       return new SdkHandle(await client.create(ROOM_NAME, options, FarmRoomState))
+    },
+    async openWorld(options: CreateOptions): Promise<string> {
+      // A plain request, not the SDK's create: a lost race must be a 200 answer, which a browser does not log as an error.
+      const res = await fetch(`${url.replace(/\/+$/, '')}${OPEN_WORLD_PATH}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(options),
+        signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+      })
+      if (!res.ok) throw new Error(`world route answered ${res.status}`)
+      const body: unknown = await res.json()
+      const answer = typeof body === 'object' && body !== null ? (body as { code?: unknown; error?: unknown; message?: unknown }) : {}
+      if (typeof answer.code === 'string') return answer.code
+      if (typeof answer.error === 'number') throw Object.assign(new Error(typeof answer.message === 'string' ? answer.message : 'refused'), { code: answer.error })
+      throw new Error('the world route gave no answer')
     },
     async join(code: string, options: JoinOptions): Promise<RoomHandle> {
       return new SdkHandle(await client.joinById(code, options, FarmRoomState))

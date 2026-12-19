@@ -3,7 +3,7 @@
 // the shell passes real time into `frame`, and `wallNow` is read only to stamp `savedAt`.
 import { advance, createFarm, fromSave, TICK_MS, toSave } from '../../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Intent } from '../../engine/index.ts'
-import type { FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
+import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { SaveStore } from '../storage.ts'
 
 export const MAX_FRAME_MS = 250
@@ -18,7 +18,10 @@ export interface SoloOptions {
   playerId: string
   name: string
   start: { kind: 'new'; seed: number } | { kind: 'save'; save: FarmSave }
-  store: SaveStore
+  /** Only `write` is used: a saved world passes its own sink. */
+  store: Pick<SaveStore, 'write'>
+  /** Only for a saved world (accounts.md rule 7.5): put into status().cloud. */
+  cloud?(): CloudStatus
   nowMs: number
   /** Default Date.now; only for status().savedAt. */
   wallNow?(): number
@@ -131,6 +134,7 @@ export function createSoloSession(options: SoloOptions): SoloSession {
       reason: null,
       savedAt,
       isHost: true,
+      ...(options.cloud === undefined ? {} : { cloud: options.cloud() }),
       canRetry: false,
     }
   }

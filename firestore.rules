@@ -1,0 +1,57 @@
+rules_version = '2';
+// Tillwick's saved worlds (specs/farm/accounts.md rule 9). Deny by default. Co-op worlds, member lists and leases are
+// written only by the farm server, whose service account is not subject to these rules.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /worlds/{worldId} {
+      function uid() {
+        return request.auth.uid;
+      }
+      // `<uid>-<one digit>`: the ten slots of this account.
+      function isOwnSlot() {
+        return worldId.size() == uid().size() + 2
+          && worldId[0:uid().size() + 1] == uid() + '-'
+          && worldId[uid().size() + 1:worldId.size()].matches('[0-9]');
+      }
+      function isOwnSolo(doc) {
+        return doc.kind == 'solo' && doc.ownerUid == uid();
+      }
+      function hasGoodSave(doc) {
+        return doc.save is string && doc.save.size() > 0 && doc.save.size() <= 262144
+          && doc.name is string && doc.name.size() > 0 && doc.name.size() <= 24
+          && doc.writer is string && doc.writer.size() > 0 && doc.writer.size() <= 64
+          && doc.updatedAt == request.time;
+      }
+      function isNewSolo(doc) {
+        return doc.keys().hasOnly(['kind', 'name', 'ownerUid', 'memberUids', 'members', 'rev', 'writer', 'updatedAt', 'save', 'live'])
+          && isOwnSolo(doc)
+          && doc.rev == 1
+          && doc.live == null
+          && doc.memberUids == [uid()]
+          && doc.members.keys().hasOnly([uid()])
+          && doc.members[uid()].keys().hasOnly(['playerId', 'name'])
+          && doc.members[uid()].playerId.matches('[0-9a-f]{32}')
+          && doc.members[uid()].name is string
+          && doc.members[uid()].name.size() > 0
+          && doc.members[uid()].name.size() <= 16;
+      }
+
+      // A free slot of one's own may be read, so creating a world can check that it is free.
+      allow get: if request.auth != null
+        && ((resource == null && isOwnSlot()) || (resource != null && uid() in resource.data.memberUids));
+      allow list: if request.auth != null && uid() in resource.data.memberUids;
+      allow create: if request.auth != null && isOwnSlot()
+        && isNewSolo(request.resource.data) && hasGoodSave(request.resource.data);
+      allow update: if request.auth != null
+        && isOwnSolo(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['save', 'name', 'writer', 'updatedAt', 'rev'])
+        && request.resource.data.rev == resource.data.rev + 1
+        && hasGoodSave(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -84,6 +84,22 @@ Sign-off (2026-12-19): `node playtest/farm-coop.mjs` passes (see the check log).
 - [x] V4 Design critique (opus `design-critic`) and code review (opus `feature-dev:code-reviewer`); owners fix test-first; at most 3 loops per screen. Two loops ran.
 - [x] V5 Every Done-when check of the brief, with output. Every check passes (see the last two lines of the check log).
 
+## Phase 6: accounts and saved worlds ([accounts.md](accounts.md))
+
+Owners: main session (spec, `src/farm/protocol/`, root config, `firestore.rules`); sonnet `farm-server/**`; sonnet `src/farm/account/**`, `src/farm/net/**`, `src/farm/ui/session/**`, `ui/storage.ts`; opus `src/farm/App.tsx`, `style.css`, `ui/nav.ts`, `ui/screens/**`, `ui/panels/**`, `ui/hud/**`; sonnet `playtest/**`.
+
+- [x] AC1 Shared rules and wire types | W-AC-1 to 4 | `npx vitest run src/farm/protocol`
+- [x] AC2 Access rules | W-AC-16 | `node playtest/farm-rules.mjs`
+- [x] AC3 Server: identity and opening worlds | W-AC-5 to 7 | `npx vitest run farm-server`
+- [x] AC4 Server: saving, rooms without a host, deletion | W-AC-8 to 12 | `npx vitest run farm-server`
+- [x] AC5 Firestore backend of the server | W-AC-5 to 9, 12 on the emulator | `node playtest/farm-accounts-server.mjs`
+- [x] AC6 Client accounts and solo sync | W-AC-13, 14 | `npx vitest run src/farm/account src/farm/ui/session`
+- [x] AC6b The Firebase file of the client | W-AC-13 on the emulator | `node playtest/farm-account-client.mjs`
+- [x] AC7 Co-op session for worlds | W-AC-15 | `npx vitest run src/farm/net`
+- [x] AC8 Screens | ui.md rule 16 | `npx vitest run src/farm/ui` and `node playtest/farm-solo.mjs`
+- [x] AC9 Browser playtest | W-AC-17 | `node playtest/farm-accounts.mjs`
+- [x] AC10 Build, bundle sizes, secret search | W-AC-18 | `npm run build`
+
 ## Check log
 
 - 2026-12-19 engine, protocol, server, net: `npx vitest run farm-server src/farm/net src/farm/engine src/farm/protocol` gave `Test Files 36 passed (36)`, `Tests 506 passed (506)`; `npx tsc --noEmit -p farm-server` exit 0; `npx eslint farm-server src/farm/net src/farm/engine src/farm/protocol` exit 0.
@@ -109,3 +125,13 @@ None. No agent failed a task twice.
 - Open nit, not fixed: the pause sheet says "Last saved at HH:MM" in wall-clock time next to the in-game clock, which uses the same format.
 - SIGTERM shutdown of the host on Windows; the 120 s connect timeout with Retry (N-AC-30, behind `--full-timeout`); Render's idle wake; a renderer that fails to start (the Escape path was not reproducible in Edge); 200% zoom; reduced motion; widths under 800 px for the game; a real 4-player room in a browser (the cap has unit tests).
 - There is no global cap on rooms or connections in the shared server process.
+
+### Phase 6, accounts (2026-12-19)
+
+- Static: `npm run typecheck` and `npm run lint` clean; `npm test` 1272 tests in 134 files; `npm run build` three pages.
+- Emulators: `farm-rules` 77 checks, `farm-accounts-server` 60, `farm-account-client` 26, all PASS. `farm-accounts` PASS with 0 console errors.
+- Unchanged games: `farm-solo`, `farm-coop`, `farm-site`, `production`, `sprint`, `versus`, `settings` exit 0.
+- Bundles: the Firebase SDK is its own chunk, 345 kB (77 kB gzip), loaded on demand. tet's chunk is the same 84,252 bytes as before apart from hashed file names; the shared chunk gained one export name (9 bytes).
+- Reviews: opus code review of both halves (21 findings) and a second look (5 more), opus design critique (10). All fixed. The server tests for the impersonation, slow open, closing and rejoin fixes were checked by removing each fix.
+- Fix rounds wrote most tests with the fix, not before it; the five of the second look were run failing first.
+- Not verified: a live Firebase project, the Google popup, sign-in mail, a deploy on Render, screen readers, 200% zoom. One of the main session's seven `farm-accounts` runs ended in an Edge tab crash on the start menu, with the machine low on memory; cause not proven. Another failed on a timing hole in the script, since closed; the four runs after that crash pass.
