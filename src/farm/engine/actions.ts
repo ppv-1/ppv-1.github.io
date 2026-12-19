@@ -16,7 +16,7 @@ import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
 import { nextInt } from './rng.ts'
-import { weatherToday } from './weather.ts'
+import { isWet, weatherToday } from './weather.ts'
 import type { FarmState, GameEvent, HarvestIntent, ItemId, RejectReason, UseItemIntent } from './types.ts'
 
 /** Percent scale of the harvest bonus draw (rule 8: `nextInt(100)`). */
@@ -69,8 +69,8 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
 }
 
 /**
- * Rule 8 table effect with the selected item; energy -= cost. Hoe on soil: new plot `{ watered: false, crop:
- * null }`, `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can: `watered = true`,
+ * Rule 8 table effect with the selected item; energy -= cost. Hoe on soil: new plot `{ watered, crop: null }`,
+ * watered only on a wet day (almanac.md rule 2.1), `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can: `watered = true`,
  * `watered`; seed: `crop = { kind, days: 0, withered: false }`, seed count - 1 (null at 0), `planted { crop }`.
  * Events carry `t: state.time, playerId, tx, ty`.
  */
@@ -86,8 +86,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
   const plot = plotAt(state, tx, ty)
   if (stack.item === 'hoe') {
     if (plot === null) {
-      const weather = weatherToday(state)
-      state.plots[String(tileIndex(tx, ty))] = { watered: weather === 'rain' || weather === 'storm', crop: null }
+      state.plots[String(tileIndex(tx, ty))] = { watered: isWet(weatherToday(state)), crop: null }
       events.push({ type: 'tilled', t, playerId, tx, ty })
     } else if (plot.crop !== null) {
       const crop = plot.crop.kind
@@ -127,7 +126,7 @@ export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectRea
 }
 
 /**
- * Rule 8 harvest effect: `bonus = nextInt(state, 100) < HARVEST_BONUS_PERCENT` (the only RNG draw); add
+ * Rule 8 harvest effect: `bonus = nextInt(state, 100) < HARVEST_BONUS_PERCENT` (BRIGHT_BONUS_PERCENT on a bright day; the only RNG draw); add
  * HARVEST_YIELD produce; then 1 more if bonus and it fits (else bonus = false); energy -= ENERGY_HARVEST; a crop
  * with regrowDays gets `days = growthDays - regrowDays`, any other crop `crop = null`; `watered` untouched.
  * Appends `harvested { t: state.time, playerId, tx, ty, crop, count, bonus, regrows }`.

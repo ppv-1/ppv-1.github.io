@@ -59,7 +59,7 @@
 }
 
 /* Weather beside the date (almanac.md rule 9.3): two icons with the words only read aloud, and the words drawn where
-   the strip has room for them next to "Tired" and "Not saved": from 1040 px, in co-op from 1320 px. */
+   the strip has room for them next to "Tired" and "Not saved" with 6-digit gold: from 1100 px, in co-op from 1370 px. */
 .hud-weather,
 .hud-sky {
   display: flex;
@@ -81,7 +81,7 @@
   clip-path: inset(50%);
 }
 
-@media (min-width: 1040px) {
+@media (min-width: 1100px) {
   .hud-status:not(:has(.hud-room)) .hud-weather {
     gap: 16px;
   }
@@ -98,7 +98,7 @@
   }
 }
 
-@media (min-width: 1320px) {
+@media (min-width: 1370px) {
   .hud-weather {
     gap: 16px;
   }
@@ -376,7 +376,7 @@
 }
 
 /* Co-op adds the room code, so the strip takes its short forms earlier. */
-@media (max-width: 1159.98px) {
+@media (max-width: 1219.98px) {
   .hud-status:has(.hud-room) {
     gap: 8px;
   }
@@ -394,20 +394,40 @@
   }
 }
 
-/* Under 900 px: the same strip, smaller; no Copy, no room label; smaller slots, no in-hand card (rule 15.7). */
-@media (max-width: 899.98px) {
+/* Between 900 and 940 px the strip already needs these short forms. */
+@media (max-width: 939.98px) {
   .hud-status {
-    height: 40px;
     gap: 8px;
   }
 
   .hud-part {
-    margin: 6px 0;
     padding-left: 8px;
     gap: 6px;
   }
 
-  .hud-date,
+  .hud-date {
+    display: none;
+  }
+
+  .hud-short-date {
+    display: inline;
+  }
+
+  .hud-cell {
+    width: 6px;
+  }
+}
+
+/* Under 900 px: the same strip, smaller; no Copy, no room label; smaller slots, no in-hand card (rule 15.7). */
+@media (max-width: 899.98px) {
+  .hud-status {
+    height: 40px;
+  }
+
+  .hud-part {
+    margin: 6px 0;
+  }
+
   .hud-hand,
   .hud-icon-lg,
   .hud-room-label,
@@ -415,7 +435,6 @@
     display: none;
   }
 
-  .hud-short-date,
   .hud-room-narrow,
   .hud-icon-sm {
     display: inline;
@@ -427,10 +446,6 @@
 
   .hud-meter {
     gap: 2px;
-  }
-
-  .hud-cell {
-    width: 6px;
   }
 
   .hud-chip {

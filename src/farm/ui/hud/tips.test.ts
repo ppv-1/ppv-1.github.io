@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../../engine/index.ts'
+import { makeState, setPlot } from '../../engine/test-helpers.ts'
 import type { TipsMemory } from '../storage.ts'
-import { TIP_STEPS, currentTip, tipText, tipsAfter, tipsToggleLabel, toggleTips } from './tips.ts'
-import { weatherView } from './weather-text.ts'
+import { TIP_STEPS, currentTip, tipText, tipsAfter, tipsToggleLabel, toggleTips, wetToday } from './tips.ts'
 
 const KEYS = { use: 'Space', interact: 'E' }
 const fresh: TipsMemory = { done: [], hidden: false }
@@ -53,11 +53,15 @@ describe('tips (FU-AC-59)', () => {
     expect(toggleTips(all)).toEqual({ done: [], hidden: false })
   })
 
-  it('does not send the player to the can on a wet day', () => {
-    expect(tipText('water', KEYS, weatherView('rain', 'spring'))).toBe('Rain today, so every plot is watered already. Crops grow only on watered days.')
-    expect(tipText('water', KEYS, weatherView('rain', 'winter'))).toContain('Snow today')
-    expect(tipText('water', KEYS, weatherView('bright', 'spring'))).toBe(tipText('water', KEYS))
-    expect(tipText('till', KEYS, weatherView('storm', 'spring'))).toBe(tipText('till', KEYS))
+  it('on a wet day with no dry plot the water step sends the player to bed', () => {
+    const state = makeState({ seed: 1, day: 3 }) // rain (almanac.md rule 2.4)
+    setPlot(state, 4, 6, { watered: true, crop: null })
+    expect(tipText('water', KEYS, wetToday(state))).toBe('Rain today, so every plot is watered already. When you are done, go to your front door and press E to sleep.')
+    expect(tipText('till', KEYS, wetToday(state))).toBe(tipText('till', KEYS))
+    setPlot(state, 5, 6, { watered: false, crop: null }) // a version 1 save opened on a rainy day
+    expect(wetToday(state)).toBeNull()
+    expect(wetToday(makeState({ seed: 1, day: 1 }))).toBeNull()
+    expect(tipText('water', KEYS, null)).toBe(tipText('water', KEYS))
   })
 
   it('writes the passed keys into the texts', () => {

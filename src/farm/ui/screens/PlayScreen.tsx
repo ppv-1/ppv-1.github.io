@@ -8,7 +8,7 @@ import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../..
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
-import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips } from '../hud/index.ts'
+import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips, wetToday } from '../hud/index.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from '../hud/snapshot.ts'
 import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
@@ -396,7 +396,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
                 <TipsCard
                   step={tipStep}
                   total={TIP_STEPS.length}
-                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) }, snapshot?.weather?.today)}
+                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) }, wetToday(session.state()))}
                   onHide={() => updateTips(toggleTips(tipsRef.current))}
                 />
               )

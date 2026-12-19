@@ -12,13 +12,16 @@ export interface DropStyle {
   /** Sprites shown. */ count: number
   /** Fall speed, art px per second. */ speed: number
   /** Leftward drift, art px per art px fallen. */ slant: number
-  /** Sprite tilt in radians, so the streaks follow the slant. */ angle: number
+  /** Sprite tilt in radians on top of ART_LEAN, so the streaks follow the slant. */ angle: number
   /** Sideways wobble in art px. */ sway: number
 }
 
+/** The streaks of `fx.rain` already lean 1 px left over 4 px down. */
+export const ART_LEAN = Math.atan(1 / 4)
+
 export const DROP_STYLES: Readonly<Record<DropKind, DropStyle>> = {
-  rain: { count: 90, speed: 110, slant: 0.12, angle: Math.atan(0.12), sway: 0 },
-  storm: { count: MAX_DROPS, speed: 190, slant: 0.5, angle: Math.atan(0.5), sway: 0 },
+  rain: { count: 90, speed: 110, slant: 0.12, angle: Math.atan(0.12) - ART_LEAN, sway: 0 },
+  storm: { count: MAX_DROPS, speed: 190, slant: 0.5, angle: Math.atan(0.5) - ART_LEAN, sway: 0 },
   snow: { count: 70, speed: 24, slant: 0, angle: 0, sway: 4 },
 }
 

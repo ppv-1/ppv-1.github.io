@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Season, Weather } from '../engine/index.ts'
 import { TILE_PX } from './sprites.ts'
-import { DROP_STYLES, MAX_DROPS, dropCount, dropKind, placeDrop, skyTint } from './weather-fx.ts'
+import { ART_LEAN, DROP_STYLES, MAX_DROPS, dropCount, dropKind, placeDrop, skyTint } from './weather-fx.ts'
 import type { DropKind, DropPos } from './weather-fx.ts'
 
 const WEATHERS: Weather[] = ['clear', 'rain', 'storm', 'bright', 'frost']
@@ -28,6 +28,13 @@ describe('dropCount (AL-AC-27)', () => {
     expect(dropCount('storm', false)).toBeGreaterThan(dropCount('rain', false))
     expect(DROP_STYLES.storm.slant).toBeGreaterThan(DROP_STYLES.rain.slant)
     expect(DROP_STYLES.storm.speed).toBeGreaterThan(DROP_STYLES.rain.speed)
+  })
+})
+
+describe('drop angle', () => {
+  it('a streak leans as far as it travels, with the lean of the art counted in', () => {
+    for (const kind of ['rain', 'storm'] as const) expect(Math.tan(DROP_STYLES[kind].angle + ART_LEAN)).toBeCloseTo(DROP_STYLES[kind].slant)
+    expect(DROP_STYLES.snow.angle).toBe(0)
   })
 })
 

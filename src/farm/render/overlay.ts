@@ -1,4 +1,4 @@
-// Layers 5, 7 and 8 (ui.md rule 5.4): target highlights, tile effects and the night tint.
+// The layers weather, highlight, effects and night (ui.md rule 5.4).
 import { Container, Sprite, Texture } from 'pixi.js'
 import { weatherToday } from '../engine/index.ts'
 import type { FarmState, TileXY, Weather } from '../engine/index.ts'

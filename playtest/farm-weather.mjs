@@ -57,27 +57,42 @@ async function strip(page) {
   return match === null ? { today: text, tomorrow: '' } : { today: match[1], tomorrow: match[2] }
 }
 
-/** One row, nothing cut off, inside the window. `words` says if the weather words are drawn. */
+/** One row, nothing cut off, inside the window, with the widest content. `words` says if the weather words are drawn. */
 async function stripFits(page, label, width, height, words) {
   await page.setViewportSize({ width, height })
-  // The widest strip: "Tired" and "Not saved" show too.
-  await page.evaluate(() => {
-    if (document.querySelector('.hud-tired') === null) document.querySelector('.hud-energy').insertAdjacentHTML('beforeend', '<span class="tw-warn hud-tired probe">Tired</span>')
-    document.querySelector('.hud-status').insertAdjacentHTML('beforeend', '<span class="tw-warn hud-chip probe">Not saved</span>')
-  })
   await sleep(250)
+  // Written, measured and put back in one go, so neither React nor the clock writer sees it.
   const info = await page.evaluate(() => {
     const el = document.querySelector('.hud-status')
+    const undo = []
+    const put = (selector, text) => {
+      const node = el.querySelector(selector).firstChild
+      const old = node.nodeValue
+      node.nodeValue = text
+      undo.push(() => { node.nodeValue = old })
+    }
+    const add = (parent, html) => {
+      parent.insertAdjacentHTML('beforeend', html)
+      const added = parent.lastElementChild
+      undo.push(() => added.remove())
+    }
+    put('.hud-gold .hud-num', '999999')
+    put('.hud-date', 'Autumn 14, year 1')
+    put('.hud-short-date', 'Aut 14, Y1')
+    put('.hud-sky-word', 'Bright')
+    if (el.querySelector('.hud-tired') === null) add(el.querySelector('.hud-energy'), '<span class="tw-warn hud-tired">Tired</span>')
+    add(el, '<span class="tw-warn hud-chip">Not saved</span>')
     const r = el.getBoundingClientRect()
     const centre = r.top + r.height / 2
     const kids = [...el.querySelectorAll('span, button')].map((k) => k.getBoundingClientRect()).filter((b) => b.width > 1)
-    return {
+    const result = {
       right: r.right, h: r.height, over: el.scrollWidth - el.clientWidth,
       oneRow: kids.every((b) => b.top <= centre && b.bottom >= centre),
       words: document.querySelector('.hud-sky-word').getBoundingClientRect().width > 1,
     }
+    for (const back of undo.reverse()) back()
+    return result
   })
-  await page.evaluate(() => document.querySelectorAll('.probe').forEach((el) => el.remove()))
   check(`${label} ${width}x${height}: the strip is one row and fits`, info.right <= width - 8 && info.over <= 0 && info.h <= 52 && info.oneRow, JSON.stringify(info))
   check(`${label} ${width}x${height}: ${words ? 'icon and words' : 'two icons, words only as names'}`, info.words === words)
 }
@@ -126,7 +141,7 @@ async function soloPass(browser, base) {
     }
     if (day === 1) {
       check('after a rainy night all plots are watered without the can', plots.length === 2 && plots.every((p) => p.watered), JSON.stringify(plots))
-      check('the first-steps card does not ask for the can in the rain', /Rain today, so every plot is watered already\./.test(await page.locator('.hud-tips').innerText()))
+      check('the first-steps card does not ask for the can in the rain', /Rain today, so every plot is watered already\. When you are done, go to your front door and press E to sleep\./.test(await page.locator('.hud-tips').innerText()))
       await walkTo(page, 5, 5)
       await face(page, 'down')
       await press(page, 'Digit2')
@@ -146,7 +161,8 @@ async function soloPass(browser, base) {
       check('800x700: the words are still there for a screen reader', (await strip(page)).today === 'rain')
       await shot(page, 'rain-800x700')
       await stripFits(page, 'solo', 900, 700, false)
-      await stripFits(page, 'solo', 1040, 700, true)
+      await stripFits(page, 'solo', 940, 700, false)
+      await stripFits(page, 'solo', 1100, 700, true)
       await stripFits(page, 'solo', 1440, 900, true)
       await press(page, 'Escape')
       await waitOverlay(page, 'pause')
@@ -194,8 +210,9 @@ async function coopPass(browser, base) {
   check('co-op: the strip shows today and the forecast', now.today === 'clear' && now.tomorrow in NOTE, JSON.stringify(now))
   await stripFits(page, 'co-op', 1440, 900, true)
   await shot(page, 'coop-1440x900')
-  await stripFits(page, 'co-op', 1320, 700, true)
-  await stripFits(page, 'co-op', 1160, 700, false)
+  await stripFits(page, 'co-op', 1370, 700, true)
+  await stripFits(page, 'co-op', 1220, 700, false)
+  await stripFits(page, 'co-op', 940, 700, false)
   await stripFits(page, 'co-op', 900, 700, false)
   await shot(page, 'coop-900x700')
   await stripFits(page, 'co-op', 800, 700, false)

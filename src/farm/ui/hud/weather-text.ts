@@ -33,9 +33,6 @@ export function weatherOf(state: FarmState): FarmWeather | null {
   return cached
 }
 
-/** Rain, snow and storm water every plot in the morning. */
-export const isWet = (kind: Weather): boolean => kind === 'rain' || kind === 'storm'
-
 /** The day summary's last line: the new day's weather and what it does. */
 export function weatherNote(kind: Weather, season: Season): string {
   const today = `${weatherView(kind, season).word} today.`
