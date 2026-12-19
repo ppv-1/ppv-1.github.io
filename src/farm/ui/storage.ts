@@ -1,6 +1,6 @@
 // Identity, name and the solo save in localStorage (specs/farm/ui.md rule 2). Pure with an injected store:
 // the shell passes `window.localStorage`, or null when touching it throws. Nothing here throws.
-import { fromSave, MAX_NAME_LENGTH, MAX_PLAYER_ID_LENGTH, SAVE_VERSION } from '../engine/index.ts'
+import { fromSave, MAX_NAME_LENGTH, MAX_PLAYER_ID_LENGTH, SAVE_VERSION, toSave } from '../engine/index.ts'
 import type { FarmSave, FarmState, Season } from '../engine/index.ts'
 
 export interface KeyValueStore {
@@ -93,9 +93,7 @@ export function createSaveStore(kv: KeyValueStore | null): SaveStore {
       }
       const state = fromSave(parsed)
       if (state === null) return { kind: 'corrupt', raw }
-      // fromSave validated the shape, so the parsed value is a current-version save.
-      const save = parsed as FarmSave
-      return { kind: 'ok', state, save, label: dateLabel(state.season, state.day, state.year) }
+      return { kind: 'ok', state, save: toSave(state), label: dateLabel(state.season, state.day, state.year) }
     },
     write(save: FarmSave): boolean {
       return write(kv, STORAGE_KEYS.save, JSON.stringify(save))
