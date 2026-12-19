@@ -8,8 +8,9 @@ export interface ControlRow {
   mouse: string
 }
 
+/** Both Shift keys share a label, which is listed once. */
 function keysOf(action: FarmAction): string[][] {
-  return DEFAULT_BINDINGS[action].map((code) => [keyLabel(code)])
+  return [...new Set(DEFAULT_BINDINGS[action].map(keyLabel))].map((label) => [label])
 }
 
 /** The eight slot actions collapse into one row: "1 to 8", "Num 1 to Num 8". */
@@ -26,6 +27,7 @@ export function controlRows(): ControlRow[] {
     { label: 'Walk down', keys: keysOf('moveDown'), mouse: '' },
     { label: 'Walk left', keys: keysOf('moveLeft'), mouse: '' },
     { label: 'Walk right', keys: keysOf('moveRight'), mouse: '' },
+    { label: 'Run (hold while walking)', keys: keysOf('run'), mouse: '' },
     { label: 'Use the item in hand (hold to repeat)', keys: keysOf('use'), mouse: 'Left click a tile in reach' },
     { label: 'Harvest, sleep, shop, ship (hold to repeat)', keys: keysOf('interact'), mouse: 'Right click a tile in reach' },
     { label: 'Pick a hotbar slot', keys: slotKeys(), mouse: 'Click a hotbar slot' },

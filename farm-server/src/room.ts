@@ -137,6 +137,7 @@ function reject(code: ErrCode): ServerError {
 interface MoveVector {
   dx: -1 | 0 | 1
   dy: -1 | 0 | 1
+  run: boolean
 }
 
 interface Member {
@@ -499,7 +500,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     member.deferredMove = null
     this.dirty = true
     if (this.farm.players[member.key]?.asleep === false) {
-      this.queue.push({ playerId: member.key, seq: 0, intent: { type: 'move', t: 0, playerId: member.key, dx: 0, dy: 0 } })
+      this.queue.push({ playerId: member.key, seq: 0, intent: { type: 'move', t: 0, playerId: member.key, dx: 0, dy: 0, run: false } })
     }
     try {
       await this.allowReconnection(client, this.config.reconnectWindowS)
@@ -689,7 +690,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
       if (type === MSG.act) {
         const refused = parseActMessage(message)
         if (refused !== null && refused.action.type === 'move' && refused.seq > member.lastReceived) {
-          member.deferredMove = { dx: refused.action.dx, dy: refused.action.dy }
+          member.deferredMove = { dx: refused.action.dx, dy: refused.action.dy, run: refused.action.run }
         }
       }
       return drop()

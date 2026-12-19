@@ -8,6 +8,7 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
       moveDown: ['KeyS', 'ArrowDown'],
       moveLeft: ['KeyA', 'ArrowLeft'],
       moveRight: ['KeyD', 'ArrowRight'],
+      run: ['ShiftLeft', 'ShiftRight'],
       use: ['Space'],
       interact: ['KeyE'],
       slot1: ['Digit1', 'Numpad1'],
@@ -36,6 +37,8 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
   it('keyLabel covers every bound code', () => {
     expect(keyLabel('KeyW')).toBe('W')
     expect(keyLabel('ArrowUp')).toBe('Up')
+    expect(keyLabel('ShiftLeft')).toBe('Shift')
+    expect(keyLabel('ShiftRight')).toBe('Shift')
     expect(keyLabel('Space')).toBe('Space')
     expect(keyLabel('Digit1')).toBe('1')
     expect(keyLabel('Numpad1')).toBe('Num 1')

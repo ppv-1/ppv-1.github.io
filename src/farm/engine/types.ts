@@ -98,6 +98,7 @@ export interface Player extends PlayerRecord {
   /** Facing; picks the target tile for `targetTile`. */ facing: Facing
   /** Held horizontal move direction, set by `move` intents. */ moveX: Axis
   /** Held vertical move direction (-1 up, 1 down). */ moveY: Axis
+  /** Runs instead of walks (rule 6.11). */ run: boolean
   /** True after a `sleep` intent until `wake` or the day end. */ asleep: boolean
   /** Spawn point used at join and every morning, 0..MAX_PLAYERS-1. */ spawnIndex: number
 }
@@ -146,6 +147,7 @@ export interface MoveIntent extends IntentBase {
   /** Discriminator. */ type: 'move'
   /** Horizontal direction. */ dx: Axis
   /** Vertical direction (-1 up). */ dy: Axis
+  /** True to run; ignored when stopping (rule 6.11). */ run: boolean
 }
 
 /** Selects a hotbar slot. */

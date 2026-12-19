@@ -2,7 +2,7 @@
 // Owner: Group C, task FE7. Depends on: constants, common (claimedTile, getPlayer, checkAwakeActor, sortedKeys, ...),
 // map (tileAt, isWalkable). check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, claimedTile, FACING_OFFSET, getPlayer, isStepping, sortedKeys } from './common.ts'
-import { PLAYER_SPEED, UNITS_PER_TILE } from './constants.ts'
+import { PLAYER_SPEED, RUN_SPEED, UNITS_PER_TILE } from './constants.ts'
 import { isWalkable, tileAt } from './map.ts'
 import type { Axis, Facing, FarmState, GameEvent, MoveIntent, Player, RejectReason } from './types.ts'
 
@@ -24,6 +24,7 @@ export function applyMove(state: FarmState, intent: MoveIntent, events: GameEven
     else if (!stepping) stop(player)
     return
   }
+  player.run = intent.run
   const dir = facingFor(player.facing, intent.dx, intent.dy)
   const standing = !stepping && player.moveX === 0 && player.moveY === 0
   if (standing && player.facing !== dir) {
@@ -101,7 +102,7 @@ export function isClaimed(state: FarmState, tx: number, ty: number, exceptId: st
   return false
 }
 
-/** Rule 6.8 for one player and one tick. MUTATES `player.x`, `player.y`, `player.facing`. */
+/** Rules 6.8 and 6.11 for one player and one tick. MUTATES `player.x`, `player.y`, `player.facing`. */
 export function stepPlayer(state: FarmState, player: Player): void {
   if (player.asleep) return
   const goal = claimedTile(player)
@@ -117,8 +118,9 @@ export function stepPlayer(state: FarmState, player: Player): void {
   }
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2
-  if (d.x !== 0) player.x += d.x * Math.min(PLAYER_SPEED, Math.abs(goal.x * UNITS_PER_TILE + half - player.x))
-  else player.y += d.y * Math.min(PLAYER_SPEED, Math.abs(goal.y * UNITS_PER_TILE + half - player.y))
+  const speed = player.run ? RUN_SPEED : PLAYER_SPEED
+  if (d.x !== 0) player.x += d.x * Math.min(speed, Math.abs(goal.x * UNITS_PER_TILE + half - player.x))
+  else player.y += d.y * Math.min(speed, Math.abs(goal.y * UNITS_PER_TILE + half - player.y))
 }
 
 /**

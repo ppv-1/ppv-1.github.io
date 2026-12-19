@@ -37,7 +37,7 @@ describe('bindKeys (FU-AC-5, 6 DOM part)', () => {
     const ctrl = key('keydown', 'KeyS', { ctrlKey: true })
     target.dispatchEvent(ctrl)
     expect(ctrl.defaultPrevented).toBe(false)
-    expect(got).toEqual([{ kind: 'move', dx: 0, dy: -1 }])
+    expect(got).toEqual([{ kind: 'move', run: false, dx: 0, dy: -1 }])
   })
 
   it('blur and a hidden tab release held keys once', () => {
@@ -49,10 +49,10 @@ describe('bindKeys (FU-AC-5, 6 DOM part)', () => {
     visibility.visibilityState = 'hidden'
     visibility.dispatchEvent(new Event('visibilitychange'))
     expect(got).toEqual([
-      { kind: 'move', dx: 1, dy: 0 },
-      { kind: 'move', dx: 0, dy: 0 },
-      { kind: 'move', dx: -1, dy: 0 },
-      { kind: 'move', dx: 0, dy: 0 },
+      { kind: 'move', run: false, dx: 1, dy: 0 },
+      { kind: 'move', run: false, dx: 0, dy: 0 },
+      { kind: 'move', run: false, dx: -1, dy: 0 },
+      { kind: 'move', run: false, dx: 0, dy: 0 },
     ])
   })
 
@@ -76,6 +76,6 @@ describe('bindKeys (FU-AC-5, 6 DOM part)', () => {
     const late = key('keyup', 'KeyD')
     target.dispatchEvent(late)
     expect(late.defaultPrevented).toBe(false)
-    expect(got).toEqual([{ kind: 'move', dx: 1, dy: 0 }])
+    expect(got).toEqual([{ kind: 'move', run: false, dx: 1, dy: 0 }])
   })
 })

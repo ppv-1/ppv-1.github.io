@@ -62,6 +62,7 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
   put(target, 'facing', encodeFacing(player.facing))
   put(target, 'moveX', player.moveX)
   put(target, 'moveY', player.moveY)
+  put(target, 'run', player.run)
   put(target, 'asleep', player.asleep)
   put(target, 'energy', player.energy)
   put(target, 'selectedSlot', player.selectedSlot)
@@ -183,6 +184,7 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
     facing: decodeFacing(int(entry.facing)) ?? 'down',
     moveX: axis(entry.moveX),
     moveY: axis(entry.moveY),
+    run: entry.run === true,
     asleep: entry.asleep === true,
     spawnIndex: int(entry.spawnIndex),
   }
