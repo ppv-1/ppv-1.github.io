@@ -759,3 +759,66 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Only the last column, what the crop does, breaks its lines. */
+.pnl-pack-table tbody > tr > :not(:last-child) {
+  white-space: nowrap;
+}
+
+/* Mystery packs (almanac.md rule 17.8). A packet keeps its size when it turns, so nothing moves under the pointer. */
+.pnl-mystery {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pnl-mystery .pnl-list {
+  margin-top: 4px;
+}
+
+.pnl-packets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  scroll-margin: 16px 0 72px;
+}
+
+.pnl-packet {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 72px;
+  padding: 4px 8px;
+  border: var(--tw-border);
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.pnl-packet-open {
+  animation: pnl-packet-turn 220ms ease-out;
+}
+
+/* Its name and price say it too, so the colour is not the only sign. */
+.pnl-packet-jackpot {
+  background: var(--tw-straw);
+}
+
+@keyframes pnl-packet-turn {
+  from {
+    transform: scaleX(0);
+  }
+
+  70% {
+    transform: scaleX(1.04);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pnl-packet-open {
+    animation: none;
+  }
+}

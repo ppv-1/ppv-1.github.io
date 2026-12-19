@@ -1,7 +1,8 @@
 // Inventory panel logic (specs/farm/ui.md rule 8, inventory row): slot views, the pick-then-place reducer and
 // arrow-key focus movement. Pure.
-import { HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf } from '../../engine/index.ts'
+import { CROPS, HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf } from '../../engine/index.ts'
 import type { FarmState, ItemId, Rarity } from '../../engine/index.ts'
+import { packCropText } from './packs.ts'
 import { stackName } from './rarity-text.ts'
 import { cropFacts } from './rows.ts'
 import { itemFrame } from './upgrades.ts'
@@ -40,7 +41,14 @@ export interface InventorySlotView {
   count: number
   /** The count as text when above 1, else "". */ countText: string
   /** The hotbar's selected slot. */ selected: boolean
-  /** `cropFacts(item)` for seeds and produce; null for tools and empty slots (rule 17.2). */ facts: string | null
+  /** `factsOf` for seeds and produce; null for tools and empty slots (rule 17.2). */ facts: string | null
+}
+
+/** `cropFacts`, and for a seed or crop with an effect what it does (almanac.md rule 17.6). */
+function factsOf(state: FarmState, item: ItemId, rarity: Rarity): string | null {
+  const facts = cropFacts(item, rarity)
+  const crop = Object.values(CROPS).find((c) => c.effect !== null && (item === c.id || item === `${c.id}Seed`))
+  return crop === undefined ? facts : `${facts} ${packCropText(crop.id, state.settings)?.short}`
 }
 
 /** All INVENTORY_SLOTS slots of the player in slot order; empty views when the player is absent. */
@@ -60,7 +68,7 @@ export function inventorySlots(state: FarmState, playerId: string): InventorySlo
       count,
       countText: count > 1 ? String(count) : '',
       selected: player !== undefined && player.selectedSlot === slot,
-      facts: stack === null ? null : cropFacts(stack.item, rarity),
+      facts: stack === null ? null : factsOf(state, stack.item, rarity),
     })
   }
   return views

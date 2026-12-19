@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { ShopItemId, UpgradeLevel } from '../../engine/index.ts'
+import type { PackOpenedEvent, ShopItemId, UpgradeLevel } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
@@ -15,6 +15,7 @@ import {
   GuidePanel,
   InventoryPanel,
   lastSaveText,
+  MysterySection,
   PausePanel,
   ShippingPanel,
   ShopPanel,
@@ -24,6 +25,7 @@ import {
 } from '../panels/index.ts'
 import { inventorySlots } from '../panels/inventory-pick.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
+import { packets, packLeftText, packRows } from '../panels/packs.ts'
 import { channelRow, shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
 import { ripeNote } from '../panels/rarity-text.ts'
 import type { DaySummary } from '../panels/summarize.ts'
@@ -33,6 +35,11 @@ import { upgradeRows } from '../panels/upgrades.ts'
 const PANEL_REFRESH_MS = 250
 const ENDED_FALLBACK_TEXT = 'The farm closed.'
 
+export interface OpenedPack {
+  event: PackOpenedEvent
+  /** Every packet is turned over. */ done: boolean
+}
+
 export interface PlayOverlaysProps {
   session: FarmSession
   nav: NavState
@@ -40,6 +47,9 @@ export interface PlayOverlaysProps {
   saveFailed(): boolean
   summary: DaySummary | null
   shopResult: string | null
+  /** The pack the local player opened since the shop sheet opened. */
+  pack: OpenedPack | null
+  reducedMotion: boolean
   shipResult: string | null
   boardResult: string | null
   quantities: Partial<Record<ShopItemId, number>>
@@ -51,6 +61,8 @@ export interface PlayOverlaysProps {
   tips: TipsMemory
   onTips(next: TipsMemory): void
   onQuantity(item: ShopItemId, quantity: number): void
+  /** Every packet of `pack` is turned over. */
+  onPackOpened(): void
   /** A buy, upgrade or ship was sent: the old result line is cleared. */
   onShopAction(): void
   onQuit(): void
@@ -84,7 +96,8 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           onClose={close}
         />
       )
-    case 'shop':
+    case 'shop': {
+      const pack = props.pack
       return (
         <ShopPanel
           rows={shopRows(state, me, props.quantities)}
@@ -97,6 +110,19 @@ export function PlayOverlays(props: PlayOverlaysProps) {
             props.onShopAction()
             session.send({ type: 'buy', item, count })
           }}
+          mystery={
+            <MysterySection
+              rows={packRows(state, me)}
+              leftText={packLeftText(state, pack === null || pack.done ? 0 : pack.event.seeds.length)}
+              opened={pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings) }}
+              reducedMotion={props.reducedMotion}
+              onBuy={(row) => {
+                props.onShopAction()
+                session.send({ type: 'buyPack', size: row.size })
+              }}
+              onOpened={props.onPackOpened}
+            />
+          }
           onClose={close}
         >
           <UpgradesSection
@@ -108,6 +134,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           />
         </ShopPanel>
       )
+    }
     case 'shipping':
       return (
         <ShippingPanel

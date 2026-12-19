@@ -21,6 +21,7 @@ import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
+import { packOpenedText, packOpenedToast } from '../panels/packs.ts'
 import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
 import { harvestToast } from '../panels/rarity-text.ts'
@@ -28,7 +29,7 @@ import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
 import type { InteractResult } from '../target.ts'
-import { PlayOverlays } from './PlayOverlays.tsx'
+import { PlayOverlays, type OpenedPack } from './PlayOverlays.tsx'
 import { crossedMidnight, MIDNIGHT_TEXT, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 import { isTypingTarget, useReducedMotion } from './dom.ts'
 
@@ -81,6 +82,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [toast, setToast] = useState<{ text: string; good: boolean } | null>(null)
   const [summary, setSummary] = useState<DaySummary | null>(null)
   const [shopResult, setShopResult] = useState<string | null>(null)
+  const [pack, setPack] = useState<OpenedPack | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [boardResult, setBoardResult] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
@@ -144,7 +146,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           session.send(outcome.action)
           break
         case 'open':
-          if (outcome.overlay === 'shop') setShopResult(null)
+          if (outcome.overlay === 'shop') {
+            setShopResult(null)
+            setPack(null)
+          }
           if (outcome.overlay === 'shipping') setShipResult(null)
           if (outcome.overlay === 'board') setBoardResult(null)
           dispatch({ type: 'open', overlay: outcome.overlay })
@@ -269,9 +274,14 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         } else if (event.type === 'upgraded') {
           if (event.playerId === me) setShopResult(upgradedText(event))
           else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
+        } else if (event.type === 'packOpened') {
+          if (event.playerId !== me) showToast(packOpenedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
+          else if (overlay === 'shop') setPack({ event, done: false })
+          // The answer of a co-op server can come after the sheet closed.
+          else showToast(packOpenedText(event), true)
         } else if (event.type === 'rejected' && event.playerId === me) {
           const text = REJECT_MESSAGES[event.reason]
-          if ((event.intent === 'buy' || event.intent === 'upgrade') && overlay === 'shop') setShopResult(text)
+          if ((event.intent === 'buy' || event.intent === 'buyPack' || event.intent === 'upgrade') && overlay === 'shop') setShopResult(text)
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
@@ -459,6 +469,14 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           saveFailed={saveFailed}
           summary={summary}
           shopResult={shopResult}
+          pack={pack}
+          reducedMotion={reducedMotion}
+          onPackOpened={() => {
+            // Only now, or the result line would tell what the closed packets hold.
+            if (pack === null) return
+            setPack({ ...pack, done: true })
+            setShopResult(packOpenedText(pack.event))
+          }}
           shipResult={shipResult}
           boardResult={boardResult}
           quantities={quantities}

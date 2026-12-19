@@ -419,10 +419,10 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    export interface GuideSection { title: string; text: string[]; steps: string[] }  // steps: an ordered list, or []
    export interface GuideCropRow { item: CropId; name: string; seasons: string; seedPrice: number; ripeIn: string; regrows: string; sellPrice: number }
    export function guideSections(): GuideSection[]
-   export function guideCropRows(): GuideCropRow[]                // one row per CROPS entry, in CROPS order
+   export function guideCropRows(): GuideCropRow[]                // one row per shop crop, in CROPS order
    export interface GuidePanelProps { tips: TipsMemory; onTips(next: TipsMemory): void; onClose(): void }
    ```
-   The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off), "Upgrades" and, on a co-op farm and on the menu, "Playing together".
+   The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off), "Upgrades", "Mystery seeds" (with a table of the six pack crops) and, on a co-op farm and on the menu, "Playing together".
 
    Sections, in order (each an `h3` with the `pnl-sub` class, then its paragraphs; `steps` as an `ol`):
    - "Goal": "Grow crops and ship them for gold. There is no end and no score: the farm goes on season after season, at your own pace."
@@ -432,7 +432,7 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    - "Seasons": "Each season lasts 7 days: spring, summer, autumn, then winter. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the Hoe. A crop that is not watered only waits; it never dies." (`DAYS_PER_SEASON`, `SEASONS`.)
    - "Crops": a table like the Controls table (`pnl-table`), columns "Crop", "Seasons", "Seed", "Ripe in", "Regrows", "Sells for"; per row the name, the seasons ("Spring, summer"), `seedPrice`, "3 days" (`growthDays`), "No" or "In 2 days" (`regrowDays`), `sellPrice`. Under it: "Days count only the days a crop was watered. Prices are in gold."
    - Last, the tips control: the text "A short first-steps card shows above the hotbar while you play." and one `tw-btn` labelled `tipsToggleLabel(tips)`, which calls `onTips(toggleTips(tips))` (rule 17.4).
-2. **Crop facts** (`panels/rows.ts`): `cropFacts(item: ItemId): string | null` gives null for tools; for a seed or the produce of crop `c`: "Ripe in 3 days. Spring. Sells for 50 gold." and, for a regrowing crop, "Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold." (`growthDays`, `regrowDays`, `seasons` with the first letter upper-cased, `sellPrice`). `ShopRow` gains `facts: string`, shown as one `tw-label` line under the price line of each shop row. `InventorySlotView` gains `facts: string | null`; the bag's status line without a pick becomes "Slot 3: Dewbulb seeds, 9. Ripe in 3 days. Spring. Sells for 50 gold. Pick a slot, then pick where it goes." (the facts sentence only when `facts` is non-null; the line keeps its other cases).
+2. **Crop facts** (`panels/rows.ts`): `cropFacts(item: ItemId): string | null` gives null for tools; for a seed or the produce of crop `c`: "Ripe in 3 days. Spring. Sells for 50 gold." and, for a regrowing crop, "Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold." (`growthDays`, `regrowDays`, `seasons` with the first letter upper-cased, or "Every season" for all four, `sellPrice`). `ShopRow` gains `facts: string`, shown as one `tw-label` line under the price line of each shop row. `InventorySlotView` gains `facts: string | null`; the bag's status line without a pick becomes "Slot 3: Dewbulb seeds, 9. Ripe in 3 days. Spring. Sells for 50 gold. Pick a slot, then pick where it goes." (the facts sentence only when `facts` is non-null; the line keeps its other cases).
 3. **Planted-tile hints** (`hud/hint.ts`). `n = growthDays - days`, "1 day" or "n days". With a crop on the target:
    - ripe: "E: Harvest Dewbulb" (unchanged);
    - withered: with the Hoe selected and `canUseItem` null, "Space: Clear withered Dewbulb"; with `noEnergy`, its message; otherwise "Withered Dewbulb. Clear it with the Hoe." (so the Watering can never offers to water it);

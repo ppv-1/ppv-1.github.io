@@ -3,6 +3,7 @@ import {
   CROPS,
   ITEM_NAMES,
   MAX_STACK,
+  SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
   binValue,
@@ -46,9 +47,9 @@ function cropOfItem(item: ItemId) {
   return Object.values(CROPS).find((crop) => crop.id === id) ?? null
 }
 
-/** "Spring, summer": the first letter upper-cased, the rest lower-case. */
+/** "Spring, summer": the first letter upper-cased, the rest lower-case. All four give "Every season". */
 export function seasonsText(seasons: readonly string[]): string {
-  const text = seasons.join(', ')
+  const text = seasons.length === SEASONS.length ? 'every season' : seasons.join(', ')
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
