@@ -208,10 +208,10 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
 
   it('AL-AC-19 a log with upgrades and wide actions replays equally, in one call and in chunks', () => {
     const extra: Intent[] = [
-      { type: 'upgrade', t: 80000, playerId: B, line: 'hoe' },
-      { type: 'upgrade', t: 80000, playerId: B, line: 'wateringCan' },
-      { type: 'upgrade', t: 80000, playerId: B, line: 'basket' },
-      { type: 'upgrade', t: 80000, playerId: B, line: 'sluice' }, // refused: 1500 gold does not pay for it
+      { type: 'upgrade', t: 80000, playerId: B, line: 'hoe', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'wateringCan', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'basket', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'sluice', level: 2 }, // refused: 1500 gold does not pay for it
       select(80300, A, HOE),
       use(80310, A, 3, 6),
       select(80320, A, SEEDS),

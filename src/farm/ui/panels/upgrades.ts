@@ -43,13 +43,14 @@ export function upgradeRows(state: FarmState, playerId: string): UpgradeRow[] {
   return TOOL_LINES.map((line) => {
     const level = state.upgrades[line]
     const price = upgradePrice(state, line)
-    const reason = validateIntent(state, { type: 'upgrade', t: state.time, playerId, line })
+    const next = Math.min(level + 1, 3) as UpgradeLevel
+    const reason = validateIntent(state, { type: 'upgrade', t: state.time, playerId, line, level: next })
     return {
       line,
       name: UPGRADE_NAMES[line],
       frame: line === 'basket' ? `icon.basket.${level}` : itemFrame(line, state.upgrades),
       level,
-      effect: price === null ? `Now: ${effectText(line, level)}` : `Next: ${effectText(line, (level + 1) as UpgradeLevel)}`,
+      effect: price === null ? `Now: ${effectText(line, level)}` : `Next: ${effectText(line, next)}`,
       price,
       disabledReason: reason,
       disabledText: reason === null ? null : REJECT_MESSAGES[reason],
