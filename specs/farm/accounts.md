@@ -92,7 +92,7 @@ Deny by default. A member may read a world. An owner may create a solo world in 
 
 | Name | Where | Secret |
 |---|---|---|
-| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` | client build | No: [public by design](https://firebase.google.com/docs/projects/api-keys) |
+| `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID` | GitHub Actions secrets, read by the deploy workflow when it builds the site. Never in git, `.env.production` or a committed `docs/`. For local dev: `.env.development.local` (git-ignored, and not read by a build) | Kept out of the repo (user decision), but visible in the deployed page: [public by design](https://firebase.google.com/docs/projects/api-keys) |
 | `VITE_FIREBASE_EMULATORS` (`authPort,firestorePort`) | dev and tests, DEV builds only | No |
 | `FIREBASE_PROJECT_ID` | farm server | No |
 | `FIREBASE_SERVICE_ACCOUNT` (the JSON text) | farm server, Render dashboard only | **Yes** |
