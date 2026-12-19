@@ -1,6 +1,7 @@
 // The React-facing HUD snapshot and its rate gate (specs/farm/ui.md rule 9). Pure: times are passed in.
 import { HOTBAR_SLOTS, ITEM_NAMES, MAX_ENERGY } from '../../engine/index.ts'
 import type { FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
+import { itemFrame } from '../panels/upgrades.ts'
 import { hintFor } from './hint.ts'
 import type { ContextAction } from '../target.ts'
 
@@ -16,7 +17,9 @@ export interface HotbarSlotView {
   /** 0..7. */ slot: number
   /** The key label shown on the slot, "1".."8". */ key: string
   item: ItemId | null
-  /** `ITEM_NAMES[item]`, or "" when empty (use for the accessible label and the `item.*` sprite lookup). */
+  /** `itemFrame`: the atlas frame at the farm's tool level, or "" when empty. */
+  frame: string
+  /** `ITEM_NAMES[item]`, or "" when empty (the accessible label). */
   name: string
   count: number
   /** The count as text when above 1, else "" (rule 9: tools and single items show no number). */
@@ -40,11 +43,12 @@ export interface HudSnapshot {
   /** Show "Not saved: storage is full or blocked". */ saveFailed: boolean
 }
 
-function slotView(slot: number, item: ItemId | null, count: number, selected: boolean): HotbarSlotView {
+function slotView(slot: number, item: ItemId | null, count: number, selected: boolean, upgrades: FarmState['upgrades']): HotbarSlotView {
   return {
     slot,
     key: String(slot + 1),
     item,
+    frame: item === null ? '' : itemFrame(item, upgrades),
     name: item === null ? '' : ITEM_NAMES[item],
     count,
     countText: count > 1 ? String(count) : '',
@@ -64,7 +68,7 @@ export function hudSnapshot(
   const hotbar: HotbarSlotView[] = []
   for (let i = 0; i < HOTBAR_SLOTS; i++) {
     const stack = player?.inventory[i] ?? null
-    hotbar.push(slotView(i, stack?.item ?? null, stack?.count ?? 0, player !== undefined && player.selectedSlot === i))
+    hotbar.push(slotView(i, stack?.item ?? null, stack?.count ?? 0, player !== undefined && player.selectedSlot === i, state.upgrades))
   }
   const energy = player?.energy ?? 0
   return {
@@ -82,7 +86,7 @@ export function hudSnapshot(
 }
 
 function sameSlot(a: HotbarSlotView, b: HotbarSlotView): boolean {
-  return a.slot === b.slot && a.item === b.item && a.count === b.count && a.selected === b.selected
+  return a.slot === b.slot && a.item === b.item && a.frame === b.frame && a.count === b.count && a.selected === b.selected
 }
 
 /** True when the two snapshots would render the same HUD. */
