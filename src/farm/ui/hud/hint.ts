@@ -1,6 +1,6 @@
 // The HUD context hint line (specs/farm/ui.md rule 9). Pure. `context` and `messages` are passed in so `hud/`
 // imports only the `ContextAction` type of `target.ts` and not `messages.ts` (rule 13.2).
-import { ITEM_NAMES, STORM_GROWTH_DAYS, canUseItem, cropDef, isRipe, isShopOpen, plotAt, selectedItem } from '../../engine/index.ts'
+import { ITEM_NAMES, STORM_GROWTH_DAYS, canUseItem, cropDef, hasChannel, isRipe, isShopOpen, plotAt, selectedItem, tileIndex } from '../../engine/index.ts'
 import type { CropState, FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
 import type { ContextAction } from '../target.ts'
 import { weatherOf } from './weather-text.ts'
@@ -10,7 +10,11 @@ const INTERACT_KEY = 'E'
 
 /** The verb a valid `useItem` of `item` performs on the target, for "Space: Till". */
 function useVerb(state: FarmState, item: ItemId, target: TileXY): string {
-  if (item === 'hoe') return plotAt(state, target.x, target.y) === null ? 'Till' : 'Clear'
+  if (item === 'hoe') {
+    if (hasChannel(state, tileIndex(target.x, target.y))) return 'Lift channel'
+    return plotAt(state, target.x, target.y) === null ? 'Till' : 'Clear'
+  }
+  if (item === 'channel') return 'Lay channel'
   if (item === 'wateringCan') return 'Water'
   return `Plant ${ITEM_NAMES[item]}`
 }

@@ -41,6 +41,6 @@ describe('weatherView and weatherNote', () => {
     expect(weatherNote('rain', 'winter')).toBe('Snow today. Every plot is watered.')
     expect(weatherNote('storm', 'summer')).toBe('Storm today. Every plot is watered, and crops grow 2 days tonight.')
     expect(weatherNote('bright', 'summer')).toBe('Bright today. Each harvest has a 30 % chance of one extra item.')
-    expect(weatherNote('frost', 'winter')).toBe('Frost today. Dry plots need the Watering can.')
+    expect(weatherNote('frost', 'winter')).toBe('Frost today. Channels are frozen and water nothing. Dry plots need the Watering can.')
   })
 })

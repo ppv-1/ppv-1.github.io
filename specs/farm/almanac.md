@@ -119,7 +119,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 
 1. **Item.** `channel`, "Clay channel", `CHANNEL_PRICE` = 30 gold, stacks to 99. Sold at the counter in every season. It cannot be shipped.
 2. **Lay it** with Use on the target tile: soil without a crop, or path that is not a spawn tile. Cost `ENERGY_CHANNEL`. If the soil was tilled, its plot entry is removed. The path carries water too: it is drawn with a grate. Without this, row 5 and column 20 of the map would cut the pond off from every field.
-3. **Lift it** with the hoe on the target: the item returns to the bag, at cost `ENERGY_CHANNEL`. Soil becomes a tilled plot (watered if it is raining); path becomes path again. `inventoryFull` if the item does not fit. No gold is lost by changing a layout.
+3. **Lift it** with the hoe on the target: the item returns to the bag, at cost `ENERGY_CHANNEL`. Soil becomes a tilled plot (watered if it is raining); path becomes path again. `inventoryFull` if the item does not fit. No gold is lost by changing a layout. Only a fresh press lifts: a held hoe never lifts a channel it walks onto (ui.md rule 7.9e).
 4. **Flow.** Water starts at each channel that touches a `water` tile on a side (4 ways) and runs from channel to channel, also 4 ways. A channel is **fed** when the shortest such run, counting itself, is at most `SLUICE_REACH[level]` tiles. `fedChannels(state)` returns the fed tiles, ascending.
 5. **Watering.** Each morning, unless the weather is `frost`, every plot among the 8 tiles around a fed channel is watered. Laying a channel does not water anything that day; the art shows at once whether it is fed, so a mistake is visible before night.
 6. Channels never block walking, never break, and stay through every season.
@@ -182,6 +182,7 @@ Replaces game.md rule 4. New steps are in bold; the others are unchanged.
 6. **Keys**: F pings `look` at the hovered tile, or the faced tile without one; C sends `cheer`. Both do nothing in solo. They are listed in Controls.
 7. **How to play** gets a section each for orders, weather, upgrades and channels, and in co-op pings. Numbers come from the constants (ui.md rule 17).
 8. **Weather on the canvas**: rain and snow are at most `MAX_DROPS` pooled sprites; bright days get a warm tint, frost a cool one. A storm is heavier, slanted rain and a darker sky. **There is never a flash or lightning.** Reduced motion: no falling drops, only the tint. Labels and highlights stay above all weather.
+9. **Channels on the canvas**: every channel is drawn from the hub and one arm toward each neighbouring channel or pond tile (art.md rule 10). Dry (not fed) shows cracked clay, wet (fed) shows pond water, frozen (fed on a frost day) shows pale ice. The hint says "Lay channel" with a channel in hand and "Lift channel" with the hoe on one. The shop sells it under "Channels" and the sluice is the fourth row of "Upgrades". How to play has a "Water channels" section, and the day summary of a frost day says "Channels are frozen and water nothing."
 
 ### 10. Type and save changes (approved 2026-12-19)
 
@@ -286,12 +287,12 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 
 ### 13. Art
 
-76 new one-frame ids, so the manifest totals become 226 ids and 318 frames. All original, in the existing palette.
+81 new one-frame ids, so the manifest totals become 231 ids and 323 frames. All original, in the existing palette.
 
 | Ids | Size | Count |
 |---|---|---|
 | `board`: a timber notice board with pinned cards, anchored and sorted by its tile like the bin | 16x32 | 1 |
-| `channel.{dry,wet}.hub`, `channel.{dry,wet}.{n,e,s,w}` (arms toward each neighbouring channel or pond tile), `channel.grate` (over path) | 16x16 | 11 |
+| `channel.{dry,wet,frozen}.hub`, `channel.{dry,wet,frozen}.{n,e,s,w}` (arms toward each neighbouring channel or pond tile), `channel.grate` (over path) | 16x16 | 16 |
 | `item.channel`, `item.hoe.{2,3}`, `item.wateringCan.{2,3}` | 16x16 | 5 |
 | `icon.basket.{1..3}`, `icon.sluice.{1..3}` | 16x16 | 6 |
 | `icon.weather.{clear,rain,storm,bright,frost}`, `icon.weather.snow` | 16x16 | 6 |

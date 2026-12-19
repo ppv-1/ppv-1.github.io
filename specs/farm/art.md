@@ -81,8 +81,8 @@ Anchor is the sprite point placed at the bottom-centre of the object's footprint
 | `board` | 16x32 | 1 | b | 1 | order board `Q`: a timber notice board on two posts with five pinned cards; anchored and sorted like the bin |
 | `soil.tilled.dry` | 16x16 | 1 | b | 1 | plot, `watered == false` |
 | `soil.tilled.wet` | 16x16 | 1 | b | 1 | plot, `watered == true`: darker value plus a 3-pixel sheen |
-| `channel.{dry,wet}.hub` | 16x16 | 1 | b | 2 | every channel tile, drawn first: a closed clay basin; wet = fed (rule 10) |
-| `channel.{dry,wet}.{n,e,s,w}` | 16x16 | 1 | b | 8 | arm over the hub toward each neighbouring channel or pond tile |
+| `channel.{dry,wet,frozen}.hub` | 16x16 | 1 | b | 3 | every channel tile, drawn first: a closed clay basin; wet = fed, frozen = fed on a frost day (rule 10) |
+| `channel.{dry,wet,frozen}.{n,e,s,w}` | 16x16 | 1 | b | 12 | arm over the hub toward each neighbouring channel or pond tile |
 | `channel.grate` | 16x16 | 1 | b | 1 | iron grate drawn last, over a channel laid on path |
 | `crop.{crop}.{0..3}` | 16x16 | 1 | b | 48 | `cropStage` 0 seed, 1 sprout, 2 growing, 3 ripe (ripe adds fruit or bloom and a sun sparkle pair) |
 | `crop.withered` | 16x16 | 1 | b | 1 | any crop with `withered == true` |
@@ -106,7 +106,7 @@ Anchor is the sprite point placed at the bottom-centre of the object's footprint
 | `ping.{look,cheer}` | 16x16 | 1 | c | 2 | an eye on a pointer; a speech bubble with a burst |
 | `fx.{rain,snow}` | 16x16 | 1 | c | 2 | falling drops, several per sprite |
 
-`{crop}` is `dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`, then the pack crops `mistcup`, `zestroot`, `hastebloom`, `charmwort`, `echopod`, `gildplum`. `{facing}` is `down`, `up`, `left`, `right`. Totals: 226 ids, 318 frames.
+`{crop}` is `dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`, then the pack crops `mistcup`, `zestroot`, `hastebloom`, `charmwort`, `echopod`, `gildplum`. `{facing}` is `down`, `up`, `left`, `right`. Totals: 231 ids, 323 frames.
 
 ### 6. Crop silhouettes
 
@@ -140,7 +140,7 @@ Pack crops: mistcup = open cup on a short stem with a drop above; zestroot = fat
 
 1. A channel is 10 px across (px 3..12): dark lip, lit or shaded lip, 6 px bed (px 5..10), lip, dark lip.
 2. Draw order: hub, then any arms in any order, then the grate if the tile is path. No two arms write the same pixel. An arm opens its side of the hub and runs to the tile edge, so neighbours meet without a gap.
-3. Hub and arms of one tile use the same state. Dry is cracked soil; wet is pond water with light dashes.
+3. Hub and arms of one tile use the same state. Dry is cracked soil; wet is pond water with light dashes; frozen is pale ice with white flecks.
 
 ## Acceptance criteria
 
@@ -150,7 +150,7 @@ Pack crops: mistcup = open cup on a short stem with a drop above; zestroot = fat
 - A-AC-4 `[unit]` CRC-32 of "123456789" is `0xcbf43926`.
 - A-AC-5 `[unit]` The parser rejects an unknown key, a row of the wrong width and a wrong row or frame count, naming the id.
 - A-AC-6 `[unit]` Every drawing parses: only keys of existing roles, declared size and frame count.
-- A-AC-7 `[unit]` Every manifest id (expanded) is in the atlas with the declared size and frame count; animations exist exactly for multi-frame sprites; the manifest expands to 226 ids and 318 frames.
+- A-AC-7 `[unit]` Every manifest id (expanded) is in the atlas with the declared size and frame count; animations exist exactly for multi-frame sprites; the manifest expands to 231 ids and 323 frames.
 - A-AC-8 `[unit]` No frame lies outside the sheet; no two frame rectangles overlap; the sheet is at most 1024 x 1024.
 - A-AC-9 `[unit]` `ground` and `tree` variants of the four seasons are pairwise different pixel sets; `water.spring` differs from `water.winter`.
 - A-AC-10 `[unit]` The four player variants of every player frame are pairwise different; `left` frames are the mirror of `right`.

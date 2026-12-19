@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
-import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
+import type { FarmState, GameEvent, ShopItemId } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
@@ -82,7 +82,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [boardResult, setBoardResult] = useState<string | null>(null)
-  const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
+  const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
   const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
 

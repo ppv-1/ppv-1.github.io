@@ -3,6 +3,7 @@
 // ports. Run: node playtest/farm-orders.mjs [--headed]. Exit 0 = pass. Screenshots: playtest/out/farm-orders/.
 import {
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -113,6 +114,7 @@ try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
   const page = await openPage(context, base, 'solo')
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await inPlay(page)
   await prepare(page, (save) => {
     save.day = 3

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addPlayer, clockMsAt, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
 import { BIN_TILE, COUNTER_TILE } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import { boughtText, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
+import { boughtText, CHANNEL_FACTS, channelRow, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
 
 // Beside the props wherever the map puts them, so a map change does not break these tests.
 const COUNTER_SIDE = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
@@ -135,5 +135,14 @@ describe('cropFacts (FU-AC-57)', () => {
   it('is null for tools', () => {
     expect(cropFacts('hoe')).toBeNull()
     expect(cropFacts('wateringCan')).toBeNull()
+  })
+})
+
+describe('channelRow (almanac.md rule 9.2)', () => {
+  it('is its own row with the channel text, kept out of the seed rows', () => {
+    const state = shopFarm()
+    expect(shopRows(state, 'p1', {}).map((r) => r.item)).not.toContain('channel')
+    expect(channelRow(state, 'p1', { channel: 4 })).toMatchObject({ item: 'channel', name: 'Clay channel', price: 30, quantity: 4, total: 120, disabledReason: null, facts: CHANNEL_FACTS })
+    expect(channelRow(shopFarm(7), 'p1', {})?.disabledReason).toBe('shopClosed')
   })
 })

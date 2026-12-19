@@ -20,6 +20,9 @@ export const GROUND_VARIANTS = 2
 export const PLAYER_COUNT = 4
 export const WALK_FRAMES = 4
 export const USE_FRAMES = 3
+/** Channel art states (art.md rule 10) and parts: the hub first, then the arms n, e, s, w. */
+export const CHANNEL_STATES = ['dry', 'wet', 'frozen'] as const
+export const CHANNEL_PARTS = ['hub', 'n', 'e', 's', 'w'] as const
 
 /** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds and produce. */
 export const ITEM_LIST: readonly ItemId[] = [
@@ -47,6 +50,8 @@ function build(): string[] {
   for (const c of CROP_LIST) for (let n = 0; n < CROP_STAGE_COUNT; n++) out.push(`crop.${c}.${n}`)
   out.push('crop.withered')
   for (const r of RARITIES.slice(1)) out.push(`rarity.${r}`)
+  for (const st of CHANNEL_STATES) for (const part of CHANNEL_PARTS) out.push(`channel.${st}.${part}`)
+  out.push('channel.grate')
   for (const i of ITEM_LIST) out.push(`item.${i}`)
   for (let p = 0; p < PLAYER_COUNT; p++) {
     for (const f of FACINGS) {
