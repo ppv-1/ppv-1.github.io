@@ -13,7 +13,7 @@ describe('join code helpers (V-AC-3)', () => {
     expect(canJoinCode('ABCD23')).toBe(true)
     expect(canJoinCode('ABCD2')).toBe(false)
     expect(canJoinCode('ABCD234')).toBe(false)
-    for (const bad of ['ABCDE0', 'ABCDE1', 'ABCDEI', 'ABCDEO', 'abcd23']) expect(canJoinCode(bad)).toBe(false)
+    for (const bad of ['ABCDE0', 'ABCDE1', 'ABCDEI', 'ABCDEO', 'abcd23', 'ABCDE', 'ABCDE2X', 'ABCDI2', 'ABCDO2', 'ABCD02', 'ABCD12', '']) expect(canJoinCode(bad)).toBe(false)
   })
   it('formats as ABC DEF', () => {
     expect(formatRoomCode('ABCD23')).toBe('ABC D23')
