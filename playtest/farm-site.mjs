@@ -1,6 +1,6 @@
 // Browser playtest of the BUILT site: landing, tet page, Tillwick page (site.md ST-AC-1, 2, 3, 7, 10; ui.md FU-AC-23).
 // Run `npm run build` first. Run: node playtest/farm-site.mjs [--headed]. Exit 0 = pass.
-import { existsSync, readFileSync, statSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createChecks, freePort, launchEdge, ROOT, serveStatic, shotTo, shutdown, walk, waitUntil, watchErrors } from './farm-helpers.mjs'
 
@@ -93,7 +93,6 @@ try {
   check('built farm page boots into play', true)
   check('built farm page: window.__farm still undefined in play', (await page.evaluate(() => typeof window.__farm)) === 'undefined')
   check('farm build: 0 console errors and 0 page errors', errors.length === 0, errors.join(' | '))
-  void statSync
 } catch (error) {
   console.error(error)
   check('script ran to the end', false, String(error?.message ?? error))

@@ -1,10 +1,9 @@
 // Shared helpers of the Tillwick playtest scripts: own servers on free ports, a check recorder, shots, DEV handle reads.
 // Builds on playtest/lib.mjs. Nothing here is imported by src/.
-import { spawn } from 'node:child_process'
 import { mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { createServer } from 'node:http'
 import path from 'node:path'
-import { freePort, launchEdge, ROOT, sleep, waitForPort, waitUntil, watchErrors } from './lib.mjs'
+import { freePort, launchEdge, ROOT, sleep, startAndWait, waitForPort, waitUntil, watchErrors } from './lib.mjs'
 
 export { freePort, launchEdge, ROOT, sleep, waitForPort, waitUntil, watchErrors }
 
@@ -22,42 +21,17 @@ export function createChecks() {
   }
 }
 
-function startNode(args, env, name) {
-  const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
-  const log = []
-  const keep = (chunk) => {
-    log.push(String(chunk))
-    if (log.length > 200) log.shift()
-  }
-  child.stdout.on('data', keep)
-  child.stderr.on('data', keep)
-  const exited = new Promise((resolve) => child.once('exit', resolve))
-  return {
-    name,
-    output: () => log.join(''),
-    /** Stops only the process this handle started. */
-    async stop() {
-      if (child.exitCode === null && child.signalCode === null) child.kill()
-      await Promise.race([exited, sleep(5000)])
-    },
-  }
-}
-
 /** Vite dev server on a free port; `env` may carry VITE_FARM_URL. */
-export async function startViteDev(port, env = {}) {
+export function startViteDev(port, env = {}) {
   const vite = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
-  const handle = startNode([vite, '--port', String(port), '--strictPort', '--host', 'localhost'], env, 'vite')
-  await waitForPort(port)
-  return handle
+  return startAndWait([vite, '--port', String(port), '--strictPort', '--host', 'localhost'], env, 'vite', port)
 }
 
 /** The farm server (Colyseus) on a port; `timeScale` becomes FARM_TIME_SCALE. */
-export async function startFarmServer(port, timeScale) {
+export function startFarmServer(port, timeScale) {
   const env = { PORT: String(port) }
   if (timeScale !== undefined) env.FARM_TIME_SCALE = String(timeScale)
-  const handle = startNode([path.join(ROOT, 'farm-server', 'src', 'index.ts')], env, 'farm-server')
-  await waitForPort(port)
-  return handle
+  return startAndWait([path.join(ROOT, 'farm-server', 'src', 'index.ts')], env, 'farm-server', port)
 }
 
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.json': 'application/json', '.ttf': 'font/ttf', '.woff2': 'font/woff2', '.woff': 'font/woff' }

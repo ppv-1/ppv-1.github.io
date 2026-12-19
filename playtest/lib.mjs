@@ -45,7 +45,7 @@ export async function waitForPort(port, timeoutMs = 60_000) {
 }
 
 /** Start a Node child process without a shell. Output is kept for the failure report. */
-function startNode(args, env, name) {
+export function startNode(args, env, name) {
   const child = spawn(process.execPath, args, { cwd: ROOT, env: { ...process.env, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   const log = []
   const keep = (chunk) => {
@@ -68,25 +68,38 @@ function startNode(args, env, name) {
   }
 }
 
-export async function startVite(port, relayPort) {
-  const vite = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
-  const handle = startNode([vite, '--port', String(port), '--strictPort'], { VITE_WS_URL: `ws://localhost:${relayPort}` }, 'vite')
-  await waitForPort(port)
+/**
+ * Start a Node child and wait until it listens. If it exits first or never listens, stop it and throw with its own
+ * output, so the failure names the real cause and nothing is left running.
+ */
+export async function startAndWait(args, env, name, port, timeoutMs = 60_000) {
+  const handle = startNode(args, env, name)
+  try {
+    const early = handle.exited.then(() => {
+      throw new Error(`${name} exited before listening`)
+    })
+    early.catch(() => {}) // the race below may already be settled when this rejects
+    await Promise.race([waitForPort(port, timeoutMs), early])
+  } catch (error) {
+    await handle.stop()
+    throw new Error(`${name} on port ${port} failed to start: ${error.message}\n${handle.output()}`)
+  }
   return handle
+}
+
+export function startVite(port, relayPort) {
+  const vite = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
+  return startAndWait([vite, '--port', String(port), '--strictPort'], { VITE_WS_URL: `ws://localhost:${relayPort}` }, 'vite', port)
 }
 
 /** The project's own `vite preview` of the built docs/ folder (base path is the default `/`). */
-export async function startPreview(port) {
+export function startPreview(port) {
   const vite = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js')
-  const handle = startNode([vite, 'preview', '--port', String(port), '--strictPort'], {}, 'preview')
-  await waitForPort(port)
-  return handle
+  return startAndWait([vite, 'preview', '--port', String(port), '--strictPort'], {}, 'preview', port)
 }
 
-export async function startRelay(port) {
-  const handle = startNode([path.join(ROOT, 'server', 'src', 'index.ts')], { PORT: String(port) }, 'relay')
-  await waitForPort(port)
-  return handle
+export function startRelay(port) {
+  return startAndWait([path.join(ROOT, 'server', 'src', 'index.ts')], { PORT: String(port) }, 'relay', port)
 }
 
 /** Installed Edge only; no browser is ever downloaded. `--headed` switches headless off. */
