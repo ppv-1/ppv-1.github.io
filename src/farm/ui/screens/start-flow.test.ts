@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createFarm, toSave } from '../../engine/index.ts'
 import { createSaveStore, STORAGE_KEYS, type KeyValueStore } from '../storage.ts'
-import { beginHostChain, chainSaveWriter, continueStep, newFarmStep } from './start-flow.ts'
+import { beginHostChain, chainSaveWriter, continueStep, newFarmStep, replaceText } from './start-flow.ts'
 
 function mapKv(): KeyValueStore & { map: Map<string, string> } {
   const map = new Map<string, string>()
@@ -23,6 +23,17 @@ describe('start flow reads the store when pressed (rule 2.7)', () => {
     const step = newFarmStep(store)
     expect(step.confirm).toBe(true)
     expect(step.load.kind).toBe('ok')
+  })
+
+  it('names the farm that a new one replaces, and nothing without one', () => {
+    const kv = mapKv()
+    const store = createSaveStore(kv)
+    expect(replaceText(store.load())).toBeNull()
+    expect(replaceText(createSaveStore(null).load())).toBeNull()
+    kv.setItem(STORAGE_KEYS.save, JSON.stringify(toSave(createFarm(7))))
+    expect(replaceText(store.load())).toBe('The current farm (Spring 1, year 1) is replaced and kept as a backup.')
+    kv.setItem(STORAGE_KEYS.save, 'not json {')
+    expect(replaceText(store.load())).toBe('The current farm (unreadable) is replaced and kept as a backup.')
   })
 
   it('New farm starts at once with no save', () => {

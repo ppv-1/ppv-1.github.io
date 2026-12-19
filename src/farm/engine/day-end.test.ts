@@ -115,7 +115,7 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
   })
 
   it('a mid-season day end advances the day only and emits dayEnded alone', () => {
-    const state = makeState({ day: 3, clockMs: MS_PER_DAY - TICK_MS, time: 5000 })
+    const state = makeState({ day: 3, clockMs: MS_PER_DAY - TICK_MS, time: 5000, settings: { weather: 'off' } }) // seed 1 has rain on day 4
     const events = runEndDay(state, false)
     expect([state.season, state.day, state.clockMs]).toEqual(['spring', 4, 0])
     expect(events).toEqual([
@@ -188,7 +188,7 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
   })
 
   it('G-AC-7 after a day end every plot is unwatered and every present player is at spawn, down, awake, move 0', () => {
-    const state = makeState()
+    const state = makeState({ settings: { weather: 'off' } }) // rain would water the plots in the morning
     const a = addPlayer(state, 'p1', { tile: { x: 12, y: 15 }, facing: 'left', asleep: true })
     const b = addPlayer(state, 'p2', { spawnIndex: 3, tile: { x: 30, y: 20 }, facing: 'up' })
     b.moveX = -1
@@ -243,7 +243,7 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
   })
 
   it('G-AC-14 a watered crop gains one day; unwatered keeps its days and lives; ripe stays at growthDays', () => {
-    const state = makeState()
+    const state = makeState({ settings: { weather: 'off' } }) // storm and rain nights change the growth
     setCrop(state, 3, 9, { kind: 'flarecurl', days: 1 }, true)
     setCrop(state, 4, 9, { kind: 'flarecurl', days: 1 }, false)
     setCrop(state, 5, 9, { kind: 'flarecurl', days: 5 }, true)
@@ -297,6 +297,47 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
     ])
     expect(state.gold).toBe(40 + 190)
     expect(state.bin).toEqual([])
+  })
+})
+
+describe('weather at day end (AL-AC-3, specs/farm/almanac.md rules 2 and 8)', () => {
+  // Seed 1, rule 2.4 (spring has 7 days): 1 clear, 2 storm, 3 rain, 4 rain, 5 clear, 6 rain, 7 clear; summer 1 rain, 2 bright.
+  function night(day: number, season: 'spring' | 'summer', settings: { weather?: 'off' } = {}): { state: FarmState; events: GameEvent[] } {
+    const state = makeState({ seed: 1, season, day, settings })
+    setCrop(state, 5, 5, { kind: 'dewbulb', days: 0 }, true) // watered, far from ripe
+    setCrop(state, 6, 5, { kind: 'dewbulb', days: 2 }, true) // one day short of ripe
+    setCrop(state, 7, 5, { kind: 'dewbulb', days: 0 }, false) // dry
+    return { state, events: runEndDay(state, false) }
+  }
+  const days = (state: FarmState): number[] => [5, 6, 7].map((x) => state.plots[key(x, 5)]?.crop?.days ?? -1)
+  const watered = (state: FarmState): (boolean | undefined)[] => [5, 6, 7].map((x) => state.plots[key(x, 5)]?.watered)
+
+  it('a storm night grows watered crops 2 days, never past ripe, and a dry crop none', () => {
+    expect(days(night(2, 'spring').state)).toEqual([2, 3, 0]) // spring 2 is the storm that ends
+  })
+  it('rain and clear nights grow 1 day, by the weather of the day that ended', () => {
+    expect(days(night(3, 'spring').state)).toEqual([1, 3, 0])
+    expect(days(night(5, 'spring').state)).toEqual([1, 3, 0])
+  })
+  it('the morning of a rain or storm day waters every plot', () => {
+    for (const day of [1, 5]) expect(watered(night(day, 'spring').state)).toEqual([true, true, true]) // next: storm, rain
+  })
+  it('the morning of a clear or bright day leaves every plot dry', () => {
+    for (const [day, season] of [[6, 'spring'], [1, 'summer']] as const) {
+      expect(watered(night(day, season).state)).toEqual([false, false, false]) // next: clear, bright
+    }
+  })
+  it('dayEnded carries the weather of the new day', () => {
+    const got = ([[1, 'spring'], [2, 'spring'], [6, 'spring'], [1, 'summer']] as const).map(
+      ([d, s]) => eventsOfType(night(d, s).events, 'dayEnded')[0]?.weather,
+    )
+    expect(got).toEqual(['storm', 'rain', 'clear', 'bright'])
+  })
+  it('weather off: no storm growth and no morning water', () => {
+    const { state, events } = night(2, 'spring', { weather: 'off' })
+    expect(days(state)).toEqual([1, 3, 0])
+    expect(watered(state)).toEqual([false, false, false])
+    expect(eventsOfType(events, 'dayEnded')[0]?.weather).toBe('clear')
   })
 })
 

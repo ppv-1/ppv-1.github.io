@@ -58,9 +58,9 @@ export function cropFacts(item: ItemId): string | null {
   return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${crop.sellPrice} gold.`
 }
 
-/** Today's stock in shop order. `quantities` holds the panel's typed values per seed (missing gives 1). */
+/** Today's seeds in shop order; channels get their own heading (almanac.md rule 9.2). `quantities` holds the panel's typed values per seed (missing gives 1). */
 export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
-  return shopStock(state).map(({ item, price }) => {
+  return shopStock(state).filter(({ item }) => item !== 'channel').map(({ item, price }) => {
     const quantity = clampQuantity(quantities[item] ?? MIN_QUANTITY)
     const reason = validateIntent(state, { type: 'buy', t: state.time, playerId, item, count: quantity })
     return {

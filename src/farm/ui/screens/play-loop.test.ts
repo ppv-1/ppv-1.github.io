@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createFarm, toSave } from '../../engine/index.ts'
 import type { RenderFrame } from '../../render/index.ts'
 import type { ClockWriter } from '../hud/clock-writer.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, type HudSnapshot } from '../hud/snapshot.ts'
@@ -11,7 +12,7 @@ import { clockText, crossedMidnight, MIDNIGHT_MINUTE, MIDNIGHT_TEXT, shortDateLa
 const ME = '0123456789abcdef0123456789abcdef'
 
 function harness() {
-  const session = createSoloSession({ playerId: ME, name: 'Ada', start: { kind: 'new', seed: 1 }, store: memoryStore(), nowMs: 0 })
+  const session = createSoloSession({ playerId: ME, name: 'Ada', save: toSave(createFarm(1)), store: memoryStore(), nowMs: 0 })
   const queue: ((time: number) => void)[] = []
   let time = 0
   const renders: { camera: RenderFrame['camera']; frame: RenderFrame; hasPlayer: boolean }[] = []

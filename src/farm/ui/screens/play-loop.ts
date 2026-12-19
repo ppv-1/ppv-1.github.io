@@ -12,7 +12,7 @@ import type { ClockWriter } from '../hud/clock-writer.ts'
 import { hudSnapshot, type HudSnapshot, type SnapshotGate } from '../hud/snapshot.ts'
 import { probe } from '../session/probe.ts'
 import { dateLabel } from '../storage.ts'
-import { chooseTarget, contextAction } from '../target.ts'
+import { chooseTarget, contextAction, reachTiles } from '../target.ts'
 
 const SHORT_SEASON: Readonly<Record<Season, string>> = { spring: 'Spr', summer: 'Sum', autumn: 'Aut', winter: 'Win' }
 
@@ -83,6 +83,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     camera: computeCamera(renderer.widthPx, renderer.heightPx, null),
     localPlayerId: me,
     target: null,
+    reach: [],
     hovered: null,
     nowMs: 0,
     events: [],
@@ -104,6 +105,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     frame.state = state
     frame.camera = camera
     frame.target = target
+    frame.reach = reachTiles(state, me, target)
     frame.hovered = hovered
     frame.nowMs = nowMs
     frame.events = events

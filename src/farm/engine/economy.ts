@@ -9,7 +9,7 @@
 // `rejected` event live in farm.ts.
 import { isShopOpen } from './clock.ts'
 import { checkAwakeActor, getPlayer, isCropId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
-import { MAX_BIN_COUNT } from './constants.ts'
+import { CHANNEL_PRICE, MAX_BIN_COUNT } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { BIN_TILE, COUNTER_TILE } from './map.ts'
@@ -17,17 +17,18 @@ import { rarityOf, withRarity } from './rarity.ts'
 import type { BuyIntent, FarmState, GameEvent, RejectReason, ShipIntent, ShopItemId, ShopOffer } from './types.ts'
 
 /** Rule 11.2: `{ item: seedOf(crop), price: seedPrice }` for every shop crop that grows in `state.season`, in CROPS
- * table order (spring: dewbulbSeed 20, sunpodSeed 40). Reads only; returns new objects. */
+ * table order (spring: dewbulbSeed 20, sunpodSeed 40), then the channel, sold all year (almanac.md rule 5.1). Reads only; returns new objects. */
 export function shopStock(state: FarmState): ShopOffer[] {
   const offers: ShopOffer[] = []
   for (const crop of SHOP_CROP_IDS) {
     const price = cropDef(crop).seedPrice
     if (price !== null && growsIn(crop, state.season)) offers.push({ item: seedOf(crop), price })
   }
+  offers.push({ item: 'channel', price: CHANNEL_PRICE })
   return offers
 }
 
-/** Today's price of one `item`, or null when the shop does not sell it today (out of season, a pack seed, or a channel). */
+/** Today's price of one `item`, or null when the shop does not sell it today (out of season, or a pack seed). */
 function priceOf(state: FarmState, item: ShopItemId): number | null {
   return shopStock(state).find((offer) => offer.item === item)?.price ?? null
 }

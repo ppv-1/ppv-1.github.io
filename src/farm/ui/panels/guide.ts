@@ -1,31 +1,31 @@
-// The "How to play" sheet's text (specs/farm/ui.md rule 17.1). Pure. Every number comes from the engine constants and
-// every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
+// The "How to play" sheet's text (specs/farm/ui.md rule 17.1). Pure. Every number comes from the engine constants or
+// the farm's settings and every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
 import {
+  BRIGHT_BONUS_PERCENT,
   CROPS,
-  DAYS_PER_SEASON,
   DAY_LENGTH_MINUTES,
   DAY_START_MINUTE,
   ENERGY_HARVEST,
   ENERGY_HOE,
   ENERGY_PLANT,
   ENERGY_WATER,
+  HARVEST_BONUS_PERCENT,
   ITEM_NAMES,
-  MAX_ENERGY,
-  MS_PER_DAY,
   ORDERS_PER_SEASON,
-  PASS_OUT_ENERGY,
   REWARD_LARGE_PERCENT,
   REWARD_SMALL_PERCENT,
   SHOP_CROP_IDS,
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
+  STORM_GROWTH_DAYS,
+  UPGRADE_PRICES,
 } from '../../engine/index.ts'
-import type { CropId } from '../../engine/index.ts'
+import type { CropId, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
+import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
 
-const MS_PER_REAL_MINUTE = 60000
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
 const INTERACT_KEY = keyLabel(DEFAULT_BINDINGS.interact[0] ?? '')
 const BAG_KEY = keyLabel(DEFAULT_BINDINGS.inventory[0] ?? '')
@@ -46,7 +46,26 @@ export interface GuideCropRow {
   sellPrice: number
 }
 
-export function guideSections(): GuideSection[] {
+/** Almanac.md rule 9.7: what each kind of weather does on this farm. */
+function weatherSection({ weather }: WorldSettings): GuideSection[] {
+  if (weather === 'off') return []
+  const can = ITEM_NAMES.wateringCan
+  return [
+    {
+      title: 'Weather',
+      text: [
+        "The strip at the top shows today's weather and tomorrow's. The forecast is always right, and no weather harms a crop.",
+        'Rain, or snow in winter: every plot is watered in the morning, and ground you till that day starts watered.',
+        `Storm: the same as rain, and watered crops grow ${STORM_GROWTH_DAYS} days that night instead of 1.`,
+        `Bright: each harvest has a ${BRIGHT_BONUS_PERCENT} % chance of one extra item instead of ${HARVEST_BONUS_PERCENT} %.`,
+        ...(weather === 'full' ? [`Frost: the ${can} works as usual.`] : []),
+      ],
+      steps: [],
+    },
+  ]
+}
+
+export function guideSections(settings: WorldSettings): GuideSection[] {
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -68,30 +87,43 @@ export function guideSections(): GuideSection[] {
     {
       title: 'Energy',
       text: [
-        `You wake with ${MAX_ENERGY} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
+        `You wake with ${settings.energy} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Each cost is for one tile. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
       ],
       steps: [],
     },
     {
       title: 'Time and sleep',
       text: [
-        `A day runs from ${hhmm(DAY_START_MINUTE)} to ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} and lasts ${MS_PER_DAY / MS_PER_REAL_MINUTE} real minutes. Sleep at your front door with ${INTERACT_KEY} to end the day; in co-op the day ends when everyone is asleep. Still awake at ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)}, you pass out and start the next day with ${PASS_OUT_ENERGY} energy instead of ${MAX_ENERGY}.`,
+        `A day runs from ${hhmm(DAY_START_MINUTE)} to ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} and lasts ${settings.dayMinutes} real minutes. Sleep at your front door with ${INTERACT_KEY} to end the day; in co-op the day ends when everyone is asleep. Still awake at ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)}, you pass out and start the next day with ${settings.energy / 2} energy instead of ${settings.energy}.`,
       ],
       steps: [],
     },
     {
       title: 'Seasons',
       text: [
-        `Each season lasts ${DAYS_PER_SEASON} days: ${seasons}. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the ${ITEM_NAMES.hoe}. A crop that is not watered only waits; it never dies.`,
+        `Each season lasts ${settings.seasonDays} days: ${seasons}. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the ${ITEM_NAMES.hoe}. A crop that is not watered only waits; it never dies.`,
       ],
       steps: [],
     },
+    ...(settings.orders === 'off'
+      ? []
+      : [
+          {
+            title: 'Season orders',
+            text: [
+              `The board beside the shop holds ${ORDERS_PER_SEASON} orders each season. Read it with ${INTERACT_KEY}. Deliver crops there, all at once or in parts; harvests and your best shipping day count by themselves.`,
+              `A finished order pays at once. Deliveries pay ${REWARD_SMALL_PERCENT} to ${REWARD_LARGE_PERCENT} percent of what the crops sell for. Finish all ${ORDERS_PER_SEASON} to earn the season's ribbon.`,
+              'When the season ends, crops in unfinished orders are paid back at their normal price.',
+            ],
+            steps: [],
+          },
+        ]),
+    ...weatherSection(settings),
     {
-      title: 'Season orders',
+      title: 'Upgrades',
       text: [
-        `The board beside the shop holds ${ORDERS_PER_SEASON} orders each season. Read it with ${INTERACT_KEY}. Deliver crops there, all at once or in parts; harvests and your best shipping day count by themselves.`,
-        `A finished order pays at once. Deliveries pay ${REWARD_SMALL_PERCENT} to ${REWARD_LARGE_PERCENT} percent of what the crops sell for. Finish all ${ORDERS_PER_SEASON} to earn the season's ribbon.`,
-        'When the season ends, crops in unfinished orders are paid back at their normal price.',
+        `The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
+        ...TOOL_LINES.map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${UPGRADE_PRICES[line][0]} gold. Level 3 is ${effectText(line, 3)}, for ${UPGRADE_PRICES[line][1]} gold.`),
       ],
       steps: [],
     },

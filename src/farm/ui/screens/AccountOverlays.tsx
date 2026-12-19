@@ -3,7 +3,8 @@ import { useEffect } from 'react'
 import type { AccountErrorKind, Accounts, AccountsState, WorldRow } from '../../account/types.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import { worldMaking } from './worlds-view.ts'
-import { AccountSheet, DeleteAccountSheet, DeleteWorldSheet, NewWorldSheet, OpenFriendsSheet, SignInSheet, UploadSheet } from '../panels/index.ts'
+import { AccountSheet, DeleteAccountSheet, DeleteWorldSheet, OpenFriendsSheet, SettingsSheet, SignInSheet, UploadSheet } from '../panels/index.ts'
+import type { NewFarmChoice } from '../panels/index.ts'
 
 export interface AccountOverlaysProps {
   nav: NavState
@@ -15,7 +16,7 @@ export interface AccountOverlaysProps {
   /** The world picked for Delete or Leave. */ deleteRow: WorldRow | null
   suggestedWorld: string
   /** These resolve to null when it worked, else to the text to show. */
-  onCreateWorld(name: string): Promise<string | null>
+  onCreateWorld(choice: NewFarmChoice, name: string): Promise<string | null>
   onShare(): Promise<string | null>
   onDeleteWorld(): Promise<string | null>
   onUpload(): Promise<string | null>
@@ -64,7 +65,7 @@ export function AccountOverlays(props: AccountOverlaysProps) {
     case 'deleteAccount':
       return <DeleteAccountSheet onConfirm={props.onDeleteAccount} onBack={back} />
     case 'newWorld':
-      return <NewWorldSheet initialName={props.suggestedWorld} onCreate={props.onCreateWorld} onClose={back} />
+      return <SettingsSheet createLabel="Create world" busyLabel="Creating world" withRecap initialName={props.suggestedWorld} onCreate={props.onCreateWorld} onClose={back} />
     case 'openFriends':
       return props.shareName === null ? null : <OpenFriendsSheet worldName={props.shareName} onConfirm={props.onShare} onClose={back} />
     case 'deleteWorld':

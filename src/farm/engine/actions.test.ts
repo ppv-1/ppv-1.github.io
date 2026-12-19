@@ -433,3 +433,38 @@ describe('through advance', () => {
     expect(state.plots[key(4, 6)]?.crop?.days).toBe(3)
   })
 })
+
+describe('weather in actions (AL-AC-2, 3, 4)', () => {
+  // Seed 1: spring 1 clear, spring 3 rain, summer 2 bright (almanac.md rule 2.4).
+  const bonusAt = (date: { season: 'spring' | 'summer'; day: number }, rng: number): boolean | undefined => {
+    const state = makeState({ seed: 1, ...date })
+    addPlayer(state, 'p1', { tile: HOME })
+    setCrop(state, 11, 10, { kind: 'dewbulb', days: 3 })
+    state.rng = rng
+    return eventsOfType(doHarvest(state, harvest(11, 10)).events, 'harvested')[0]?.bonus
+  }
+
+  it('AL-AC-3 a tile tilled in rain starts watered, and one tilled on a clear day does not', () => {
+    for (const [day, watered] of [[3, true], [1, false]] as const) {
+      const state = makeState({ seed: 1, day })
+      addPlayer(state, 'p1', { tile: HOME, selectedSlot: HOE_SLOT })
+      doUse(state, use(11, 10))
+      expect(state.plots[key(11, 10)]?.watered).toBe(watered)
+    }
+  })
+
+  it('AL-AC-3 a wide hoe in rain waters every tile it tills', () => {
+    const state = makeState({ seed: 1, day: 3 })
+    state.upgrades.hoe = 2
+    addPlayer(state, 'p1', { tile: HOME, selectedSlot: HOE_SLOT, facing: 'right' })
+    doUse(state, use(11, 10))
+    expect([9, 10, 11].map((y) => state.plots[key(11, y)]?.watered)).toEqual([true, true, true])
+  })
+
+  it('AL-AC-4 a draw of 29 gives a bonus on a bright day and none on a clear one; 30 gives none on both', () => {
+    expect(bonusAt({ season: 'summer', day: 2 }, 159)).toBe(true)
+    expect(bonusAt({ season: 'spring', day: 1 }, 159)).toBe(false)
+    expect(bonusAt({ season: 'summer', day: 2 }, 200)).toBe(false)
+    expect(bonusAt({ season: 'spring', day: 1 }, 200)).toBe(false)
+  })
+})

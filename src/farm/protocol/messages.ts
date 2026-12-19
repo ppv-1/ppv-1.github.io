@@ -267,7 +267,9 @@ function parseAction(a: unknown): LocalAction | null {
         ? ({ type: 'deliver', order: a.order, slot: a.slot, count: a.count } as LocalAction)
         : null
     case 'upgrade':
-      return (UPGRADE_LINES as readonly unknown[]).includes(a.line) ? ({ type: 'upgrade', line: a.line } as LocalAction) : null
+      return (UPGRADE_LINES as readonly unknown[]).includes(a.line) && isIntIn(a.level, 2, 3)
+        ? ({ type: 'upgrade', line: a.line, level: a.level } as LocalAction)
+        : null
     case 'buyPack':
       return (PACK_SIZES as readonly unknown[]).includes(a.size) ? ({ type: 'buyPack', size: a.size } as LocalAction) : null
     case 'ping':
@@ -405,6 +407,7 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   wrongItem: true,
   cannotPlace: true,
   maxLevel: true,
+  alreadyUpgraded: true,
   packSoldOut: true,
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { advance, createFarm, DOOR_TILE, MAP_H, MAP_W, tileAt } from '../../engine/index.ts'
-import type { FarmState, TileXY } from '../../engine/index.ts'
+import { advance, createFarm, DEFAULT_SETTINGS, DOOR_TILE, MAP_H, MAP_W, tileAt } from '../../engine/index.ts'
+import type { FarmState, Intent, TileXY } from '../../engine/index.ts'
 import { addPlayer, makeState, setCrop, setPlot } from '../../engine/test-helpers.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { ACTION_REPEAT_MIN_MS, createRepeater } from './repeater.ts'
@@ -26,7 +26,7 @@ function rig(state: FarmState, facing: 'up' | 'down' | 'left' | 'right', tile: T
 }
 
 describe('repeater walking with the hoe (FU-AC-51)', () => {
-  it('sends one useItem per newly faced tile, 125 ms apart, then nothing while standing', () => {
+  it('sends one useItem per newly faced tile, spaced apart, then nothing while standing', () => {
     // A row of five tillable tiles to the right of the start, read from the real map.
     let row = -1
     let x0 = -1
@@ -78,6 +78,36 @@ describe('repeater walking with the hoe (FU-AC-51)', () => {
   })
 })
 
+describe('repeater on a fast farm (AL-AC-45)', () => {
+  // The longest soil run of the map; frame times with jitter, since a browser never ticks evenly.
+  const soil = { x: 0, y: 0, n: 0 }
+  for (let y = 0; y < MAP_H; y++) {
+    for (let x = 0, n = 0; x < MAP_W; x++) {
+      n = tileAt(x, y) === 'soil' ? n + 1 : 0
+      if (n > soil.n) Object.assign(soil, { x: x - n + 1, y, n })
+    }
+  }
+
+  it.each([16.7, 20, 22.2, 33.4])('acts on every tile of the longest row at %f ms per frame', (frameMs) => {
+    const state = createFarm(1, { ...DEFAULT_SETTINGS, moveSpeed: 'fast', energy: 200 })
+    const p = addPlayer(state, 'p', { tile: { x: soil.x, y: soil.y }, facing: 'right', selectedSlot: 0 })
+    p.energy = 200
+    const pending: LocalAction[] = [{ type: 'move', dx: 1, dy: 0, run: false }]
+    const repeater = createRepeater((a) => pending.push(a))
+    repeater.start('use', 0, state, 'p', null)
+    pending.push({ type: 'useItem', tx: soil.x + 1, ty: soil.y })
+    for (let i = 1; i * frameMs < soil.n * 130 + 500; i++) {
+      const now = i * frameMs + (i % 3)
+      const intents = pending.splice(0).map((a) => ({ ...a, t: state.time, playerId: 'p' }) as Intent)
+      advance(state, intents, Math.floor(now / 10) * 10)
+      repeater.frame(now, state, 'p', null)
+    }
+    const row = Array.from({ length: soil.n - 1 }, (_, i) => soil.x + 1 + i)
+    expect(soil.n).toBeGreaterThan(12)
+    expect(row.filter((x) => state.plots[String(soil.y * MAP_W + x)] === undefined)).toEqual([])
+  })
+})
+
 describe('repeater refusals and pairs (FU-AC-52)', () => {
   it('sends nothing on a path tile, at 0 energy, or on an already watered plot', () => {
     const path = rig(makeState(), 'down', { x: 4, y: 4 }) // faces (4,5), a path tile
@@ -98,7 +128,7 @@ describe('repeater refusals and pairs (FU-AC-52)', () => {
     expect(wet.sent).toEqual([])
   })
 
-  it('does not send before 125 ms, and sends once after', () => {
+  it('does not send before ACTION_REPEAT_MIN_MS, and sends once after', () => {
     const r = rig(makeState(), 'down', { x: 20, y: 10 })
     r.start('use', 0)
     r.player.facing = 'right'
@@ -120,6 +150,22 @@ describe('repeater refusals and pairs (FU-AC-52)', () => {
     r.frame(600)
     r.frame(800)
     expect(r.sent.map((s) => s.action)).toEqual([{ type: 'useItem', tx: 20, ty: 11 }])
+  })
+
+  it('a wide tool fires its side tiles too, at the press and later, also over ripe crops on a stale state', () => {
+    const state = makeState()
+    state.upgrades.wateringCan = 2
+    const r = rig(state, 'down', { x: 10, y: 10 }, { selectedSlot: 1 })
+    for (const x of [9, 10, 11]) setCrop(state, x, 11, { kind: 'dewbulb', days: 3 })
+    for (const y of [9, 10, 11]) setPlot(state, 11, y)
+    r.repeater.start('use', 0, state, 'p', { x: 10, y: 11 })
+    r.repeater.frame(200, state, 'p', { x: 11, y: 11 })
+    r.repeater.frame(400, state, 'p', { x: 9, y: 11 })
+    expect(r.sent).toEqual([])
+    r.player.facing = 'right'
+    r.repeater.frame(600, state, 'p', { x: 11, y: 10 })
+    r.repeater.frame(800, state, 'p', { x: 11, y: 9 })
+    expect(r.sent.map((s) => s.action)).toEqual([{ type: 'useItem', tx: 11, ty: 10 }])
   })
 
   it('a pair that failed the check can still fire later in the hold, and a new hold forgets fired pairs', () => {
@@ -152,6 +198,21 @@ describe('held interact (FU-AC-53)', () => {
     r.frame(200)
     r.frame(400)
     expect(r.sent.map((s) => s.action)).toEqual([{ type: 'harvest', tx: 21, ty: 10 }])
+  })
+
+  it('a wide harvest fires its side tiles; an interact that harvests nothing fires the target only', () => {
+    const state = makeState()
+    state.upgrades.basket = 2
+    state.upgrades.hoe = 2
+    const r = rig(state, 'down', { x: 10, y: 10 })
+    r.repeater.start('interact', 0, state, 'p', { x: 10, y: 11 }) // bare soil: the hoe's tiles do not count
+    for (const x of [9, 10, 11]) setCrop(state, x, 11, { kind: 'dewbulb', days: 3 })
+    r.repeater.frame(200, state, 'p', { x: 11, y: 11 })
+    r.repeater.frame(400, state, 'p', { x: 10, y: 11 })
+    expect(r.sent.map((s) => s.action)).toEqual([{ type: 'harvest', tx: 11, ty: 11 }])
+    r.repeater.start('interact', 1000, state, 'p', { x: 10, y: 11 })
+    r.repeater.frame(1200, state, 'p', { x: 9, y: 11 })
+    expect(r.sent).toHaveLength(1)
   })
 
   it('sends nothing at the door, and nothing while asleep', () => {

@@ -1,9 +1,11 @@
 // Timing, pooling and event intake of tile effects and tool-use frames (ui.md rule 5.5). Pure: no Pixi, no clock;
 // `nowMs` always comes from the caller.
+import { MAX_PLAYERS, SWATH_WIDTH } from '../engine/index.ts'
 import type { GameEvent, TileXY } from '../engine/index.ts'
 
 export const EFFECT_MS = 400
-export const MAX_EFFECTS = 16
+/** Four players with the widest basket, each harvesting twice within EFFECT_MS. */
+export const MAX_EFFECTS = 2 * MAX_PLAYERS * Math.max(...SWATH_WIDTH)
 export const WALK_FRAME_MS = 120
 /** Wind-up, strike, settle (art.md manifest). */
 export const USE_FRAME_MS: readonly number[] = [90, 120, 150]

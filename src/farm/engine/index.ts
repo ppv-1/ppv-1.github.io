@@ -11,7 +11,8 @@
 //   clock.ts      | A | FE4   clockOf, isShopOpen, nextDate
 //   inventory.ts  | A | FE5   maxStackOf, starter kit, canAdd, addItems, removeFromSlot, moveStack, selectedItem
 //   settings.ts   | AM1   isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits (almanac.md rule 14)
-//   upgrades.ts   | U1    upgrade (rule 4)
+//   upgrades.ts   | U1    upgrade, upgradePrice (rule 4.2)
+//   swath.ts      | U1    actionTiles (rule 4.3)
 //   signals.ts    | T1    ping (rule 7.1)
 //   stream.ts, weather.ts, board.ts, rarity.ts, packs.ts, channels.ts | AM2   seeded streams and read-only lookups
 //   orders.ts     | O1    currentBoard, deliver, deliverStacks, harvest and bigDay progress, season end (rule 3)
@@ -27,6 +28,8 @@
 //   day-end.ts    | D | FE10  sleep, wake, endDay
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
 export { replay } from './replay.ts'
+export { actionTiles, harvestTiles, useItemTiles } from './swath.ts'
+export { upgradePrice } from './upgrades.ts'
 export { hashState } from './hash.ts'
 export { claimedTile, isStepping, SHOP_CROP_IDS, UPGRADE_LINES, zeroTally } from './common.ts'
 export { isIntent, applyTime } from './intents.ts'
@@ -47,7 +50,7 @@ export { clockOf, isShopOpen } from './clock.ts'
 export { shopStock, binValue } from './economy.ts'
 export { maxStackOf, selectedItem } from './inventory.ts'
 export { isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits } from './settings.ts'
-export { weatherOn, weatherToday, weatherTomorrow, dayIndexOf } from './weather.ts'
+export { weatherOn, weatherToday, weatherTomorrow, isWet, dayIndexOf } from './weather.ts'
 export { boardOf } from './board.ts'
 export { currentBoard, deliverStacks } from './orders.ts'
 export { rarityOf } from './rarity.ts'

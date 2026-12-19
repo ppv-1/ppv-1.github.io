@@ -1,16 +1,21 @@
-// Tile actions: tools, planting and harvest, with their energy costs (specs/farm/game.md rules 8 and 10).
+// Tile actions: tools, planting and harvest, with their energy costs (specs/farm/game.md rules 8 and 10), over the
+// swath of the upgrade level (almanac.md rules 4.3 to 4.6), and laying and lifting water channels (rules 5.2, 5.3).
 // Owner: Group D, task FE8. Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach,
-// isSeedId, cropOfSeed), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe, cropDef), inventory
-// (addItems, canAdd, removeFromSlot), orders (countHarvest), rarity, rng (nextInt). check<X>/apply<X> contract:
-// see the header of economy.ts.
+// isSeedId, cropOfSeed), channels (hasChannel, canHoldChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
+// cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rarity, rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
+import { canHoldChannel, hasChannel } from './channels.ts'
 import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
+  ENERGY_CHANNEL,
   ENERGY_HARVEST,
   ENERGY_HOE,
   ENERGY_PLANT,
   ENERGY_WATER,
+  BRIGHT_BONUS_PERCENT,
   HARVEST_BONUS_PERCENT,
   RARITY_YIELD,
+  SWATH_MAX_ENERGY,
+  SWATH_WIDTH,
 } from './constants.ts'
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
@@ -18,6 +23,7 @@ import { isTillable, plotAt, tileAt, tileIndex } from './map.ts'
 import { countHarvest } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
+import { isWet, weatherToday } from './weather.ts'
 import type { RngHolder } from './rng.ts'
 import type {
   CropId,
@@ -27,8 +33,10 @@ import type {
   HarvestIntent,
   InventorySlot,
   ItemId,
+  Player,
   Rarity,
   RejectReason,
+  TileXY,
   UseItemIntent,
 } from './types.ts'
 
@@ -37,12 +45,61 @@ const PERCENT = 100
 /** Rule 8: a bonus adds exactly one more produce. */
 const BONUS_YIELD = 1
 
+type SwathLine = keyof typeof SWATH_MAX_ENERGY
+const BASE_ENERGY: Readonly<Record<SwathLine, number>> = { hoe: ENERGY_HOE, wateringCan: ENERGY_WATER, basket: ENERGY_HARVEST }
+
+/** almanac.md rule 4.3: the target, then the tiles beside it across the facing, lower coordinate first. Not clipped to the map. */
+function swath(state: FarmState, player: Player, line: SwathLine, tx: number, ty: number): TileXY[] {
+  const tiles: TileXY[] = [{ x: tx, y: ty }]
+  const alongX = player.facing === 'up' || player.facing === 'down'
+  for (let d = 1; 2 * d < (SWATH_WIDTH[state.upgrades[line] - 1] ?? 1); d++) {
+    for (const side of [-d, d]) tiles.push(alongX ? { x: tx + side, y: ty } : { x: tx, y: ty + side })
+  }
+  return tiles
+}
+
+/** almanac.md rule 4.4: energy for `n` tiles, the lowest among the owned levels that reach that many. */
+function swathCost(state: FarmState, line: SwathLine, n: number): number {
+  const base = BASE_ENERGY[line]
+  const owned = SWATH_MAX_ENERGY[line].slice(0, state.upgrades[line])
+  return Math.min(n * base, ...owned.filter((_, i) => (SWATH_WIDTH[i] ?? 0) >= n))
+}
+
 /** Energy cost of `useItem` with this item: hoe ENERGY_HOE, wateringCan ENERGY_WATER, a seed ENERGY_PLANT,
- * produce null (not usable). Pure. */
+ * a channel ENERGY_CHANNEL, produce null (not usable). Lifting a channel with the hoe costs ENERGY_CHANNEL instead. Pure. */
 export function useItemCost(item: ItemId): number | null {
   if (item === 'hoe') return ENERGY_HOE
   if (item === 'wateringCan') return ENERGY_WATER
   if (isSeedId(item)) return ENERGY_PLANT
+  if (item === 'channel') return ENERGY_CHANNEL
+  return null
+}
+
+/** almanac.md rule 5.3: the hoe on a channel lifts it instead of tilling. */
+function lifts(state: FarmState, item: ItemId, tx: number, ty: number): boolean {
+  return item === 'hoe' && hasChannel(state, tileIndex(tx, ty))
+}
+
+/** The target part of the `useItem` row: why `item` cannot work on this one tile, or null. */
+function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): RejectReason | null {
+  const plot = plotAt(state, tx, ty)
+  if (item === 'hoe') {
+    const terrain = tileAt(tx, ty)
+    const freshSoil = plot === null && terrain !== null && isTillable(terrain) && !hasChannel(state, tileIndex(tx, ty))
+    const witheredCrop = plot !== null && plot.crop !== null && plot.crop.withered
+    if (!freshSoil && !witheredCrop) return 'notTillable'
+  } else if (item === 'wateringCan') {
+    if (plot === null) return 'notTilled'
+    if (plot.watered) return 'alreadyWatered'
+  } else if (isSeedId(item)) {
+    if (plot === null) return 'notTilled'
+    if (plot.crop !== null) return 'occupied'
+    if (!growsIn(cropOfSeed(item), state.season)) return 'outOfSeason'
+  } else if (item === 'channel') {
+    const tile = tileIndex(tx, ty)
+    if (!canHoldChannel(tile) || hasChannel(state, tile)) return 'cannotPlace'
+    if (plot !== null && plot.crop !== null) return 'occupied'
+  }
   return null
 }
 
@@ -50,7 +107,8 @@ export function useItemCost(item: ItemId): number | null {
  * Rule 15.2 `useItem` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `noItem` (selected slot empty),
  * `notUsable` (produce); hoe: `notTillable` (not soil with no plot, and not a plot with a withered crop);
  * can: `notTilled` (no plot), `alreadyWatered`; seed: `notTilled` (no plot), `occupied` (crop not null),
- * `outOfSeason`; then `noEnergy` (cost > energy). Reads only.
+ * `outOfSeason`; channel: `cannotPlace`, `occupied` (any crop); then `noEnergy` (cost > energy). The hoe on a channel:
+ * `noEnergy`, `inventoryFull` (almanac.md rule 10.1). Answers for the target only. Reads only.
  */
 export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -61,70 +119,97 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
   if (!playerInReach(player, tx, ty)) return 'outOfReach'
   const stack = player.inventory[player.selectedSlot] ?? null
   if (stack === null) return 'noItem'
+  if (lifts(state, stack.item, tx, ty)) {
+    if (ENERGY_CHANNEL > player.energy) return 'noEnergy'
+    return canAdd(player.inventory, 'channel', 1) ? null : 'inventoryFull'
+  }
   const cost = useItemCost(stack.item)
   if (cost === null) return 'notUsable'
-  const plot = plotAt(state, tx, ty)
-  if (stack.item === 'hoe') {
-    const terrain = tileAt(tx, ty)
-    const freshSoil = plot === null && terrain !== null && isTillable(terrain)
-    const witheredCrop = plot !== null && plot.crop !== null && plot.crop.withered
-    if (!freshSoil && !witheredCrop) return 'notTillable'
-  } else if (stack.item === 'wateringCan') {
-    if (plot === null) return 'notTilled'
-    if (plot.watered) return 'alreadyWatered'
-  } else if (isSeedId(stack.item)) {
-    if (plot === null) return 'notTilled'
-    if (plot.crop !== null) return 'occupied'
-    if (!growsIn(cropOfSeed(stack.item), state.season)) return 'outOfSeason'
-  }
+  const reason = tileReason(state, stack.item, tx, ty)
+  if (reason !== null) return reason
   if (cost > player.energy) return 'noEnergy'
   return null
 }
 
 /**
- * Rule 8 table effect with the selected item; energy -= cost. Hoe on soil: new plot `{ watered: false, crop:
- * null }`, `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can: `watered = true`,
- * `watered`; seed: `crop = { kind, days: 0, withered: false }`, seed count - 1 (null at 0), `planted { crop }`.
- * Events carry `t: state.time, playerId, tx, ty`.
+ * The tiles `useItem` changes once `checkUseItem` passed: a seed or a channel (laid or lifted) the target only, a tool the valid tiles of its swath,
+ * dropped from the end until the player can pay (almanac.md rules 4.3, 4.4). Reads only.
+ */
+export function useTiles(state: FarmState, player: Player, tx: number, ty: number): TileXY[] {
+  const item = player.inventory[player.selectedSlot]?.item
+  if ((item !== 'hoe' && item !== 'wateringCan') || lifts(state, item, tx, ty)) return [{ x: tx, y: ty }]
+  const tiles = swath(state, player, item, tx, ty).filter((p) => tileReason(state, item, p.x, p.y) === null)
+  while (swathCost(state, item, tiles.length) > player.energy) tiles.pop()
+  return tiles
+}
+
+/** almanac.md rule 5.2: one channel from the selected slot onto the tile; a tilled plot there goes away. Appends `channelLaid`. */
+function layChannel(state: FarmState, player: Player, { playerId, tx, ty }: UseItemIntent, events: GameEvent[]): void {
+  const tile = tileIndex(tx, ty)
+  delete state.plots[String(tile)]
+  state.channels = [...state.channels, tile].sort((a, b) => a - b)
+  removeFromSlot(player.inventory, player.selectedSlot, 1)
+  player.energy -= ENERGY_CHANNEL
+  events.push({ type: 'channelLaid', t: state.time, playerId, tx, ty })
+}
+
+/** almanac.md rule 5.3: the channel goes back to the bag; soil becomes a plot, path stays path. Appends `channelLifted`. */
+function liftChannel(state: FarmState, player: Player, { playerId, tx, ty }: UseItemIntent, events: GameEvent[]): void {
+  const tile = tileIndex(tx, ty)
+  state.channels = state.channels.filter((c) => c !== tile)
+  addItems(player.inventory, 'channel', 1)
+  if (tileAt(tx, ty) === 'soil') state.plots[String(tile)] = { watered: isWet(weatherToday(state)), crop: null }
+  player.energy -= ENERGY_CHANNEL
+  events.push({ type: 'channelLifted', t: state.time, playerId, tx, ty })
+}
+
+/**
+ * Rule 8 table effect with the selected item on each of `useTiles`, one event per tile; energy -= cost. Hoe on soil:
+ * new plot `{ watered, crop: null }`, watered only on a wet day (almanac.md rule 2.1), `tilled`; hoe on a withered crop: `crop = null`, `cleared { crop }`; can:
+ * `watered = true`, `watered`; seed: `crop = { kind, days: 0, withered: false }`, seed count - 1 (null at 0),
+ * `planted { crop }`; channel: `layChannel`; hoe on a channel: `liftChannel`. Events carry `t: state.time, playerId, tx, ty`.
  */
 export function applyUseItem(state: FarmState, intent: UseItemIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
   if (player === null) return
-  const stack = player.inventory[player.selectedSlot] ?? null
-  if (stack === null) return
-  const cost = useItemCost(stack.item)
-  if (cost === null) return
-  const { tx, ty, playerId } = intent
+  const item = player.inventory[player.selectedSlot]?.item
+  if (item === undefined) return
+  const { playerId } = intent
   const t = state.time
-  const plot = plotAt(state, tx, ty)
-  if (stack.item === 'hoe') {
-    if (plot === null) {
-      state.plots[String(tileIndex(tx, ty))] = { watered: false, crop: null }
-      events.push({ type: 'tilled', t, playerId, tx, ty })
-    } else if (plot.crop !== null) {
-      const crop = plot.crop.kind
-      plot.crop = null
-      events.push({ type: 'cleared', t, playerId, tx, ty, crop })
+  if (lifts(state, item, intent.tx, intent.ty)) return liftChannel(state, player, intent, events)
+  if (item === 'channel') return layChannel(state, player, intent, events)
+  const tiles = useTiles(state, player, intent.tx, intent.ty)
+  for (const { x: tx, y: ty } of tiles) {
+    const plot = plotAt(state, tx, ty)
+    if (item === 'hoe') {
+      if (plot === null) {
+        state.plots[String(tileIndex(tx, ty))] = { watered: isWet(weatherToday(state)), crop: null }
+        events.push({ type: 'tilled', t, playerId, tx, ty })
+      } else if (plot.crop !== null) {
+        const crop = plot.crop.kind
+        plot.crop = null
+        events.push({ type: 'cleared', t, playerId, tx, ty, crop })
+      }
+    } else if (item === 'wateringCan') {
+      if (plot === null) return
+      plot.watered = true
+      events.push({ type: 'watered', t, playerId, tx, ty })
+    } else if (isSeedId(item)) {
+      if (plot === null) return
+      const kind = cropOfSeed(item)
+      plot.crop = { kind, days: 0, withered: false }
+      removeFromSlot(player.inventory, player.selectedSlot, 1)
+      events.push({ type: 'planted', t, playerId, tx, ty, crop: kind })
     }
-  } else if (stack.item === 'wateringCan') {
-    if (plot === null) return
-    plot.watered = true
-    events.push({ type: 'watered', t, playerId, tx, ty })
-  } else if (isSeedId(stack.item)) {
-    if (plot === null) return
-    const kind = cropOfSeed(stack.item)
-    plot.crop = { kind, days: 0, withered: false }
-    removeFromSlot(player.inventory, player.selectedSlot, 1)
-    events.push({ type: 'planted', t, playerId, tx, ty, crop: kind })
   }
-  player.energy -= cost
+  player.energy -= item === 'hoe' || item === 'wateringCan' ? swathCost(state, item, tiles.length) : (useItemCost(item) ?? 0)
 }
 
 /**
  * Rule 15.2 `harvest` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `nothingToHarvest` (no plot, no
  * crop, or not ripe), `noEnergy` (ENERGY_HARVEST > energy), `inventoryFull` (the RARITY_YIELD of
  * the crop's rarity does not fit).
- * Reads only; never draws the RNG.
+ * Answers for the target only. Reads only; never draws the RNG.
  */
 export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -151,33 +236,50 @@ export interface Picked {
 /**
  * The only place where a ripe crop turns into produce (rule 8, almanac.md rules 15.1, 15.5, 15.6): adds the RARITY_YIELD of
  * its rarity, or returns null without a draw when that does not fit. Then one draw, `bonus = nextInt(100) <
- * HARVEST_BONUS_PERCENT`, and 1 more of the same rarity if bonus and it fits (else bonus = false). MUTATES `bag` and `rng`.
+ * bonusPercent`, and 1 more of the same rarity if bonus and it fits (else bonus = false). MUTATES `bag` and `rng`.
  */
-export function pickCrop(crop: CropState, bag: InventorySlot[], rng: RngHolder): Picked | null {
+export function pickCrop(crop: CropState, bag: InventorySlot[], rng: RngHolder, bonusPercent: number): Picked | null {
   const rarity = rarityOf(crop)
   const count = RARITY_YIELD[rarity]
   if (!addItems(bag, crop.kind, count, rarity)) return null
-  const bonus = nextInt(rng, PERCENT) < HARVEST_BONUS_PERCENT && addItems(bag, crop.kind, BONUS_YIELD, rarity)
+  const bonus = nextInt(rng, PERCENT) < bonusPercent && addItems(bag, crop.kind, BONUS_YIELD, rarity)
   return withRarity({ crop: crop.kind, count: count + (bonus ? BONUS_YIELD : 0), bonus }, rarity)
 }
 
 /**
- * Rule 8 harvest effect: `pickCrop`; energy -= ENERGY_HARVEST; a crop with regrowDays starts again, common, at
- * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched.
- * Appends `harvested { t: state.time, playerId, tx, ty, crop, count, rarity (above common only), bonus, regrows }`, then
- * `orderDone` if the harvest order is finished (almanac.md rule 3.6).
+ * Almanac.md rules 4.4, 4.5: `pickCrop` for the ripe tiles of the swath in order, as far as the energy goes, with
+ * HARVEST_BONUS_PERCENT (BRIGHT_BONUS_PERCENT on a bright day). A tile whose produce does not fit is skipped without a
+ * draw. MUTATES only `bag` and `rng`: the player's own to harvest, copies to look ahead.
+ */
+export function takeHarvest(state: FarmState, player: Player, tx: number, ty: number, bag: InventorySlot[], rng: RngHolder): (Picked & { tile: TileXY })[] {
+  const picked: (Picked & { tile: TileXY })[] = []
+  const bonusPercent = weatherToday(state) === 'bright' ? BRIGHT_BONUS_PERCENT : HARVEST_BONUS_PERCENT
+  for (const tile of swath(state, player, 'basket', tx, ty)) {
+    if (swathCost(state, 'basket', picked.length + 1) > player.energy) break
+    const crop = plotAt(state, tile.x, tile.y)?.crop ?? null
+    const harvest = crop !== null && isRipe(crop) ? pickCrop(crop, bag, rng, bonusPercent) : null
+    if (harvest !== null) picked.push({ tile, ...harvest })
+  }
+  return picked
+}
+
+/**
+ * Harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
+ * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched. Appends one
+ * `harvested { t: state.time, playerId, tx, ty, crop, count, rarity (above common only), bonus, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
  */
 export function applyHarvest(state: FarmState, intent: HarvestIntent, events: GameEvent[]): void {
-  const player = getPlayer(state, intent.playerId)
+  const { playerId } = intent
+  const player = getPlayer(state, playerId)
   if (player === null) return
-  const { tx, ty, playerId } = intent
-  const plot = plotAt(state, tx, ty)
-  if (plot === null || plot.crop === null) return
-  const picked = pickCrop(plot.crop, player.inventory, state)
-  if (picked === null) return
-  player.energy -= ENERGY_HARVEST
-  const { growthDays, regrowDays } = cropDef(picked.crop)
-  plot.crop = regrowDays === null ? null : { kind: picked.crop, days: growthDays - regrowDays, withered: false }
-  events.push({ type: 'harvested', t: state.time, playerId, tx, ty, ...picked, regrows: regrowDays !== null })
-  countHarvest(state, picked.count, events)
+  const picked = takeHarvest(state, player, intent.tx, intent.ty, player.inventory, state)
+  for (const { tile, ...harvest } of picked) {
+    const plot = plotAt(state, tile.x, tile.y)
+    if (plot === null || plot.crop === null) continue
+    const { growthDays, regrowDays } = cropDef(harvest.crop)
+    plot.crop = regrowDays === null ? null : { kind: harvest.crop, days: growthDays - regrowDays, withered: false }
+    events.push({ type: 'harvested', t: state.time, playerId, tx: tile.x, ty: tile.y, ...harvest, regrows: regrowDays !== null })
+  }
+  player.energy -= swathCost(state, 'basket', picked.length)
+  countHarvest(state, picked.reduce((sum, p) => sum + p.count, 0), events)
 }

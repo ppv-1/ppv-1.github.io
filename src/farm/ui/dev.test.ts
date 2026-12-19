@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { createFarm, toSave } from '../engine/index.ts'
 import { createSoloSession } from './session/solo.ts'
 import { countHudCommit, hudCommitCount } from './session/probe.ts'
 import type { Probe } from './session/probe.ts'
@@ -60,7 +61,7 @@ describe('DEV handle (FU-AC-22 shape)', () => {
     const session = createSoloSession({
       playerId: PLAYER,
       name: 'Bo',
-      start: { kind: 'new', seed: 1 },
+      save: toSave(createFarm(1)),
       store: memoryStore(),
       nowMs: 0,
     })
@@ -98,7 +99,7 @@ describe('DEV handle (FU-AC-22 shape)', () => {
     const session = createSoloSession({
       playerId: PLAYER,
       name: 'Bo',
-      start: { kind: 'new', seed: 1 },
+      save: toSave(createFarm(1)),
       store: memoryStore(),
       nowMs: 0,
     })
@@ -130,7 +131,7 @@ describe('DEV handle (FU-AC-22 shape)', () => {
     const session = createSoloSession({
       playerId: PLAYER,
       name: 'Bo',
-      start: { kind: 'new', seed: 1 },
+      save: toSave(createFarm(1)),
       store: memoryStore(),
       nowMs: 0,
     })

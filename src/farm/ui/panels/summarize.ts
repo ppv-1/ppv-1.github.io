@@ -1,6 +1,7 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, DAYS_PER_SEASON, ITEM_NAMES, PASS_OUT_ENERGY, SEASONS } from '../../engine/index.ts'
+import { CROPS, ITEM_NAMES, SEASONS } from '../../engine/index.ts'
+import { weatherNote } from '../hud/weather-text.ts'
 import type { CropState, FarmState, GameEvent, ProduceId, Season } from '../../engine/index.ts'
 
 export type DateLabel = (season: Season, day: number, year: number) => string
@@ -29,6 +30,7 @@ export interface DaySummary {
   /** "Summer begins. 4 crops withered." / "Summer begins." on a season change, else null. */ seasonNote: string | null
   /** "Last day of spring. Crops that do not grow in summer wither tonight. At risk: Dewbulb." on the season's last day (rule 17.5), else null. */
   lastDayNote: string | null
+  /** "Rain today. Every plot is watered." for the new day; null with weather off. */ weatherNote: string | null
   /** Withered crops at the season change, 0 when none. */ witheredCount: number
   /** The new day of season. */ day: number
   /** "Start Spring 3", "Start Summer 1". */ buttonText: string
@@ -92,7 +94,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   if (ended.paidBack > 0) orderLines.push({ text: 'Paid back for unfinished deliveries', gold: ended.paidBack })
 
   const passedOut: string[] = []
-  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${PASS_OUT_ENERGY} energy.`)
+  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${state.settings.energy / 2} energy.`)
   for (const id of ended.passedOut) {
     if (id !== me) passedOut.push(`${nameOf(state, id)} passed out.`)
   }
@@ -106,7 +108,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   let lastDayNote: string | null = null
-  if (ended.day === DAYS_PER_SEASON) {
+  if (ended.day === state.settings.seasonDays) {
     const next = SEASONS[(SEASONS.indexOf(ended.season) + 1) % SEASONS.length] ?? ended.season
     const atRisk = cropNames(state, null, (crop) => !crop.withered && !CROPS[crop.kind].seasons.includes(next))
     lastDayNote = `Last day of ${ended.season}. Crops that do not grow in ${next} wither tonight.${atRisk.length === 0 ? '' : ` At risk: ${atRisk.join(', ')}.`}`
@@ -121,6 +123,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     dateLabel: dateLabel(ended.season, ended.day, ended.year),
     seasonNote,
     lastDayNote,
+    weatherNote: state.settings.weather === 'off' ? null : weatherNote(ended.weather, ended.season),
     witheredCount,
     day: ended.day,
     buttonText: `Start ${seasonName(ended.season)} ${ended.day}`,

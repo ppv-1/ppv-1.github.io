@@ -42,6 +42,15 @@ describe('navReduce (FU-AC-1)', () => {
     expect(navReduce(controls, { type: 'back' })).toEqual(NAV_START)
   })
 
+  it('opens the settings of a new farm over the menu or after the question, and back goes to the menu', () => {
+    const sheet = navReduce(NAV_START, { type: 'open', overlay: 'newFarm' })
+    expect(sheet).toEqual({ screen: 'menu', overlay: 'newFarm', returnTo: null })
+    const asked = navReduce(NAV_START, { type: 'open', overlay: 'confirmNew' })
+    expect(navReduce(asked, { type: 'open', overlay: 'newFarm' })).toEqual(sheet)
+    expect(navReduce(sheet, { type: 'back' })).toEqual(NAV_START)
+    expect(navReduce(play, { type: 'open', overlay: 'newFarm' })).toBe(play)
+  })
+
   it('lets summary and ended replace an open overlay', () => {
     expect(navReduce(withOverlay('shop'), { type: 'open', overlay: 'summary' })).toEqual(withOverlay('summary'))
     const ended = navReduce({ screen: 'play', overlay: 'controls', returnTo: 'pause' }, { type: 'open', overlay: 'ended' })
