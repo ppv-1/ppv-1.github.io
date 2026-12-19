@@ -82,7 +82,6 @@ describe('hover tracker', () => {
 describe('resolveCommand', () => {
   it('maps each command', () => {
     const s = stateWith({ x: 20, y: 15 }, 'down')
-    expect(resolveCommand(s, 'p', { kind: 'move', dx: 1, dy: -1 }, null)).toEqual({ kind: 'send', action: { type: 'move', dx: 1, dy: -1 } })
     expect(resolveCommand(s, 'p', { kind: 'slot', slot: 4 }, null)).toEqual({ kind: 'send', action: { type: 'selectSlot', slot: 4 } })
     expect(resolveCommand(s, 'p', { kind: 'use' }, null)).toEqual({ kind: 'send', action: { type: 'useItem', tx: 20, ty: 16 } })
     expect(resolveCommand(s, 'p', { kind: 'use' }, { x: 21, y: 15 })).toEqual({ kind: 'send', action: { type: 'useItem', tx: 21, ty: 15 } })

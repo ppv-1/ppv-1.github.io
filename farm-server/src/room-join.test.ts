@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import { MAX_CODE_TRIES, ROOM_CODE_ALPHABET, encodeItem } from '../../src/farm/protocol/index.ts'
+import { MAX_CODE_TRIES, PROTOCOL_VERSION, ROOM_CODE_ALPHABET, encodeItem } from '../../src/farm/protocol/index.ts'
 import { Harness, TEST_TIMEOUT_MS, createOptions, failure, makeSave, pkey, waitFor, waitForPlayer } from './test-helpers.ts'
 
 const h = new Harness()
@@ -24,7 +24,7 @@ function forceCodes(codes: string[]): void {
 
 describe('create (N-AC-12)', () => {
   it('refuses protocol version 2 with 4100', async () => {
-    const f = await failure(h.client.create('farm', { ...createOptions(1), v: 2 }))
+    const f = await failure(h.client.create('farm', { ...createOptions(1), v: 1 }))
     expect(f.code).toBe(4100)
   }, TEST_TIMEOUT_MS)
 
@@ -94,9 +94,9 @@ describe('capacity and duplicates (N-AC-14)', () => {
     const host = await h.create(1)
     for (const n of [2, 3, 4]) await h.join(host.roomId, n)
     await waitFor('four players', () => host.state.players.size === 4)
-    const full = await failure(h.client.joinById(host.roomId, { v: 1, playerId: pkey(5), name: 'Late' }))
+    const full = await failure(h.client.joinById(host.roomId, { v: PROTOCOL_VERSION, playerId: pkey(5), name: 'Late' }))
     expect(full.code).toBe(4106)
-    const unknown = await failure(h.client.joinById('ZZZZZZ', { v: 1, playerId: pkey(6), name: 'Lost' }))
+    const unknown = await failure(h.client.joinById('ZZZZZZ', { v: PROTOCOL_VERSION, playerId: pkey(6), name: 'Lost' }))
     expect(unknown.code).toBe(522)
     expect(unknown.message).toContain('not found')
   }, TEST_TIMEOUT_MS)
@@ -104,7 +104,7 @@ describe('capacity and duplicates (N-AC-14)', () => {
   it('refuses a second connection of a connected key with 4103', async () => {
     const host = await h.create(1)
     await waitForPlayer(host, 1)
-    const dup = await failure(h.client.joinById(host.roomId, { v: 1, playerId: pkey(1), name: 'Twin' }))
+    const dup = await failure(h.client.joinById(host.roomId, { v: PROTOCOL_VERSION, playerId: pkey(1), name: 'Twin' }))
     expect(dup.code).toBe(4103)
     expect(host.state.players.size).toBe(1)
   }, TEST_TIMEOUT_MS)
@@ -112,7 +112,7 @@ describe('capacity and duplicates (N-AC-14)', () => {
   it('refuses a join with bad options', async () => {
     const host = await h.create(1)
     expect((await failure(h.client.joinById(host.roomId, { v: 2, playerId: pkey(2), name: 'Old' }))).code).toBe(4100)
-    expect((await failure(h.client.joinById(host.roomId, { v: 1, playerId: 'x', name: 'Bad' }))).code).toBe(4101)
+    expect((await failure(h.client.joinById(host.roomId, { v: PROTOCOL_VERSION, playerId: 'x', name: 'Bad' }))).code).toBe(4101)
     await waitFor('still one player', () => host.state.players.size === 1)
   }, TEST_TIMEOUT_MS)
 })

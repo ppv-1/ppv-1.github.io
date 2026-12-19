@@ -8,22 +8,20 @@ import type { InputCommand } from './router.ts'
 export type CommandOutcome = InteractResult | { kind: 'ui'; command: 'inventory' | 'pause' }
 
 /**
- * `move` sends `move`; `use` sends `useItem` at the target (`chooseTarget` with `hovered`); `interact` runs
+ * `move` is not handled here: the walker turns it into actions. `use` sends `useItem` at the target (`chooseTarget` with `hovered`); `interact` runs
  * `interactResult` at the target; `slot` sends `selectSlot`; `cycle` sends `selectSlot(cycleSlot(selected, dir))`.
  * Gives `none` when the player is absent.
  */
 export function resolveCommand(
   state: FarmState,
   playerId: string,
-  command: InputCommand,
+  command: Exclude<InputCommand, { kind: 'move' }>,
   hovered: TileXY | null,
 ): CommandOutcome {
   switch (command.kind) {
     case 'inventory':
     case 'pause':
       return { kind: 'ui', command: command.kind }
-    case 'move':
-      return { kind: 'send', action: { type: 'move', dx: command.dx, dy: command.dy } }
     case 'slot':
       return { kind: 'send', action: { type: 'selectSlot', slot: command.slot } }
     default:

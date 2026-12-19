@@ -169,15 +169,20 @@ describe('map (rule 5)', () => {
     expect(plotAt(s, MAP_W, 0)).toBeNull()
   })
 
-  it('playerTile is the tile of the feet centre', () => {
+  it('G-AC-29 playerTile is the tile stood on, or the one being stepped to', () => {
     const s = makeState()
     const p = addPlayer(s, 'p1', { tile: { x: 6, y: 9 } })
     expect(playerTile(p)).toEqual({ x: 6, y: 9 })
-    p.x = 6999
-    p.y = 9000
-    expect(playerTile(p)).toEqual({ x: 6, y: 9 })
-    p.x = 7000
-    expect(playerTile(p)).toEqual({ x: 7, y: 9 })
+    p.facing = 'right'
+    for (const x of [6540, 6980, 7020, 7500]) {
+      p.x = x
+      expect(playerTile(p)).toEqual({ x: 7, y: 9 })
+    }
+    p.facing = 'left'
+    for (const x of [7460, 7020, 6980, 6500]) {
+      p.x = x
+      expect(playerTile(p)).toEqual({ x: 6, y: 9 })
+    }
   })
 })
 
@@ -212,6 +217,10 @@ describe('reach (rule 7)', () => {
     expect(targetTile(s, 'p1')).toEqual({ x: 5, y: 9 })
     p.facing = 'right'
     expect(targetTile(s, 'p1')).toEqual({ x: 7, y: 9 })
+    p.x = 6540
+    expect(targetTile(s, 'p1')).toEqual({ x: 8, y: 9 })
+    expect(inReach(s, 'p1', 8, 9)).toBe(true)
+    expect(inReach(s, 'p1', 5, 9)).toBe(false)
     expect(targetTile(s, 'p2')).toBeNull()
   })
 })

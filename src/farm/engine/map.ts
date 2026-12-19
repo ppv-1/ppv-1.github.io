@@ -1,9 +1,9 @@
 // Fixed farm map, terrain, tile indices, spawn points, player tile, reach and target tile
 // (specs/farm/game.md rules 5 and 7). Owner: Group A, task FE3.
-// Depends on: constants, common (tileOfPoint, playerInReach, getPlayer, inMap).
-import { getPlayer, inMap, playerInReach, tileOfPoint } from './common.ts'
+// Depends on: constants, common (claimedTile, FACING_OFFSET, playerInReach, getPlayer, inMap).
+import { claimedTile, FACING_OFFSET, getPlayer, inMap, playerInReach } from './common.ts'
 import { MAP_ROWS, MAP_W, MAX_PLAYERS, UNITS_PER_TILE } from './constants.ts'
-import type { Facing, FarmState, Player, Plot, Terrain, TileXY } from './types.ts'
+import type { FarmState, Player, Plot, Terrain, TileXY } from './types.ts'
 
 /** A point in units (UNITS_PER_TILE per tile), for example a player's feet centre. Not in types.ts (frozen). */
 export interface UnitPoint {
@@ -44,14 +44,6 @@ const SPAWN_TILES: readonly TileXY[] = Array.from({ length: MAX_PLAYERS }, (_, i
   const y = MAP_ROWS.findIndex((row) => row.includes(ch))
   return { x: (MAP_ROWS[y] ?? '').indexOf(ch), y }
 })
-
-/** Rule 7: target-tile offset of each facing; y grows downwards. */
-const FACING_OFFSET: Readonly<Record<Facing, TileXY>> = {
-  up: { x: 0, y: -1 },
-  down: { x: 0, y: 1 },
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-}
 
 /**
  * Rule 5.2: terrain of the MAP_ROWS character at column x, row y; null outside the map or for a non-integer.
@@ -112,9 +104,9 @@ export function plotAt(state: FarmState, x: number, y: number): Plot | null {
   return Object.hasOwn(state.plots, key) ? (state.plots[key] ?? null) : null
 }
 
-/** Definitions: the tile of the player's feet centre, `common.tileOfPoint(player.x, player.y)`. Pure. */
+/** Definitions: the player's claimed tile (rule 6.2), `common.claimedTile`. Pure. */
 export function playerTile(player: Player): TileXY {
-  return tileOfPoint(player.x, player.y)
+  return claimedTile(player)
 }
 
 /** Rule 7: true if `playerId` is present and (tx, ty) is in the map and in reach. Reads only. */

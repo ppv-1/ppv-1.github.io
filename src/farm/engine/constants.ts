@@ -57,12 +57,8 @@ export const MAP_ROWS: readonly string[] = [
 
 // Movement and reach (rules 6 and 7)
 export const UNITS_PER_TILE = 1000
-/** The player box is 600 x 600 units. */
-export const PLAYER_HALF_SIZE = 300
-/** Units per tick on one axis (4 tiles/s). */
+/** Units per tick (4 tiles/s). Must divide UNITS_PER_TILE, so a step ends exactly on a tile centre. */
 export const PLAYER_SPEED = 40
-/** floor(PLAYER_SPEED * 7071 / 10000): units per tick per axis when moving diagonally. */
-export const DIAGONAL_SPEED = 28
 /** Chebyshev distance in tiles. */
 export const REACH = 1
 

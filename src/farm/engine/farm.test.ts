@@ -40,13 +40,13 @@ describe('advance timing', () => {
     expect(state.clockMs).toBe(30)
   })
 
-  it('G-AC-1 a move at t 1 has not moved the player at 10 and has moved it 40 units at 20', () => {
+  it('G-AC-1 a move at t 1 has not moved the player at 10 and has started its step at 20', () => {
     const state = createFarm(1)
     advance(state, [joinIntent(0, 'p1')], 10)
-    expect(playerOf(state, 'p1').x).toBe(4500)
-    advance(state, [{ type: 'move', t: 1, playerId: 'p1', dx: 1, dy: 0 }], 20)
+    expect(playerOf(state, 'p1').y).toBe(5500)
+    advance(state, [{ type: 'move', t: 1, playerId: 'p1', dx: 0, dy: 1 }], 20)
     expect(state.time).toBe(20)
-    expect(playerOf(state, 'p1').x).toBe(4500 + PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
   })
 
   it('advance with untilMs equal to time runs no tick', () => {
@@ -102,8 +102,8 @@ describe('tick order (rule 1.1)', () => {
     )
     expect(eventTypes(events)).toEqual(['playerJoined', 'rejected'])
     expect(events.map((e) => e.t)).toEqual([0, 0])
-    // Joined, then the move set the vector, then the simulation phase of the same tick moved the player.
-    expect(playerOf(state, 'p1').y).toBe(5500 + PLAYER_SPEED)
+    // Joined, then the move started a step, then the simulation phase of the same tick moved the player.
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
   })
 
   it('runTick applies the intents, steps the clock and advances time by TICK_MS', () => {

@@ -68,8 +68,8 @@ describe('parseCreateOptions and parseJoinOptions (N-AC-4)', () => {
     expect(created).toEqual({ v: PROTOCOL_VERSION, playerId: KEY, name: 'Ada Lovelace', save })
     if (typeof created === 'number' || created.save === null) throw new Error('expected options')
     expect(created.save).not.toBe(save)
-    expect(parseCreateOptions({ ...base, save: null })).toEqual({ v: 1, playerId: KEY, name: 'Ada Lovelace', save: null })
-    expect(parseJoinOptions({ ...base, save, extra: 1 })).toEqual({ v: 1, playerId: KEY, name: 'Ada Lovelace' })
+    expect(parseCreateOptions({ ...base, save: null })).toEqual({ v: 3, playerId: KEY, name: 'Ada Lovelace', save: null })
+    expect(parseJoinOptions({ ...base, save, extra: 1 })).toEqual({ v: 3, playerId: KEY, name: 'Ada Lovelace' })
   })
 })
 

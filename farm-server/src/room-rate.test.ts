@@ -25,22 +25,22 @@ describe('the last move wins under the rate limit (N-AC-33)', () => {
   it('still stops the player when the stop is refused', async () => {
     const room = await h.create(1)
     await waitForPlayer(room, 1)
-    const last = fillWindow(room, { type: 'move', dx: 1, dy: 0 })
+    const last = fillWindow(room, { type: 'move', dx: 0, dy: 1 })
     act(room, last + 1, { type: 'move', dx: 0, dy: 0 }) // refused
     await waitFor('ack of the refused stop', () => me(room).lastSeq === last + 1)
-    await waitFor('the stop to apply', () => me(room).moveX === 0)
-    await sleep(200)
-    const x = me(room).x
+    await waitFor('the stop to apply', () => me(room).moveY === 0)
+    await sleep(400) // the step in progress finishes
+    const y = me(room).y
     await sleep(400)
     expect(me(room).moveX).toBe(0)
-    expect(me(room).x).toBe(x)
+    expect(me(room).y).toBe(y)
   }, TEST_TIMEOUT_MS)
 
   it('keeps an accepted newer move over a refused older one', async () => {
     const room = await h.create(1)
     await waitForPlayer(room, 1)
     // The 30 sends fill the window; the 31st is refused. A later window then accepts a newer move.
-    const last = fillWindow(room, { type: 'move', dx: 1, dy: 0 })
+    const last = fillWindow(room, { type: 'move', dx: 0, dy: 1 })
     act(room, last + 1, { type: 'move', dx: 0, dy: 0 }) // refused, deferred
     await waitFor('ack of the refused move', () => me(room).lastSeq === last + 1)
     await sleep(1100) // a new rate window
@@ -53,10 +53,10 @@ describe('the last move wins under the rate limit (N-AC-33)', () => {
   it('changes nothing for a refused act that is not a move', async () => {
     const room = await h.create(1)
     await waitForPlayer(room, 1)
-    const last = fillWindow(room, { type: 'move', dx: 1, dy: 0 })
+    const last = fillWindow(room, { type: 'move', dx: 0, dy: 1 })
     act(room, last + 1, { type: 'selectSlot', slot: 5 }) // refused
     await waitFor('ack of the refused act', () => me(room).lastSeq === last + 1)
     expect(me(room).selectedSlot).toBe(1)
-    expect(me(room).moveX).toBe(1)
+    expect(me(room).moveY).toBe(1)
   }, TEST_TIMEOUT_MS)
 })

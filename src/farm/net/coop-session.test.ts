@@ -110,7 +110,7 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(host.session.state()).toEqual(createFarm(0))
     expect(host.session.status()).toMatchObject({ phase: 'connecting', roomCode: null, players: [], isHost: true, canRetry: false })
     expect(host.connector.calls[0]?.kind).toBe('create')
-    expect(host.connector.calls[0]?.args[0]).toMatchObject({ v: 1, playerId: HOST, name: 'Ada', save: null })
+    expect(host.connector.calls[0]?.args[0]).toMatchObject({ v: 3, playerId: HOST, name: 'Ada', save: null })
 
     const guest = make({ kind: 'guest', code: ' ab-c d23 ' })
     expect(guest.connector.calls[0]).toMatchObject({ kind: 'join', args: ['ABCD23', { playerId: GUEST }] })
@@ -131,7 +131,7 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(session.status().players.map((p) => [p.id, p.isLocal, p.isHost])).toEqual([[HOST, true, true], [GUEST, false, false]])
   })
 
-  it('drops send outside running, repeated moves, and numbers seq from 1', async () => {
+  it('drops send outside running and a repeated stop, sends a repeated direction, and numbers seq from 1', async () => {
     const { session, connector } = make({ kind: 'host', save: null })
     session.send({ type: 'selectSlot', slot: 1 })
     const handle = new FakeHandle('ABC234', 'tok')
@@ -143,8 +143,9 @@ describe('createCoopSession (N-AC-27)', () => {
     session.send({ type: 'move', dx: 1, dy: 0 })
     session.send({ type: 'selectSlot', slot: 2 })
     session.send({ type: 'move', dx: 0, dy: 0 })
+    session.send({ type: 'move', dx: 0, dy: 0 })
     session.send({ type: 'move', dx: 1, dy: 0 })
-    expect(handle.acts().map((a) => [a.seq, a.action.type])).toEqual([[1, 'move'], [2, 'selectSlot'], [3, 'move'], [4, 'move']])
+    expect(handle.acts().map((a) => [a.seq, a.action.type])).toEqual([[1, 'move'], [2, 'move'], [3, 'selectSlot'], [4, 'move'], [5, 'move']])
   })
 
   it('frame returns received events once, in order; rejected reach only their player', async () => {
@@ -317,7 +318,8 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
     clock.now = 0
     handle.setState(base)
     session.frame(0)
-    session.send({ type: 'move', dx: 1, dy: 0 })
+    session.send({ type: 'move', dx: 1, dy: 0 }) // turns
+    session.send({ type: 'move', dx: 1, dy: 0 }) // walks
     clock.now = 100
     session.frame(100)
     const first = session.state()

@@ -1,57 +1,141 @@
 import { describe, expect, it } from 'vitest'
+import { claimedTile, isStepping } from './common.ts'
 import { advance, validateIntent } from './farm.ts'
-import { boxCollides, facingFor, movePlayers, stepPlayer } from './movement.ts'
-import { DIAGONAL_SPEED, PLAYER_SPEED } from './constants.ts'
+import { facingFor, movePlayers, stepPlayer } from './movement.ts'
+import { PLAYER_SPEED, TICK_MS, UNITS_PER_TILE } from './constants.ts'
 import { addPlayer, makeState, playerOf, setCrop } from './test-helpers.ts'
-import type { Axis, Facing, FarmState, Intent } from './types.ts'
+import type { Axis, Facing, FarmState, Intent, TileXY } from './types.ts'
+
+const STEP_MS = (UNITS_PER_TILE / PLAYER_SPEED) * TICK_MS
 
 function move(t: number, playerId: string, dx: Axis, dy: Axis): Intent {
   return { type: 'move', t, playerId, dx, dy }
 }
 
-/** Holds a direction from spawn 0 for `ticks` ticks and returns the player. */
-function hold(dx: Axis, dy: Axis, ticks: number, state: FarmState = makeState()) {
-  if (!state.players.p1) addPlayer(state, 'p1', { spawnIndex: 0 })
-  advance(state, [move(state.time, 'p1', dx, dy)], state.time + ticks * 10)
-  return playerOf(state, 'p1')
+/** A farm with p1 on an open soil tile. */
+function at(tile: TileXY = { x: 10, y: 10 }, facing: Facing = 'down') {
+  const state = makeState()
+  return { state, p: addPlayer(state, 'p1', { tile, facing }) }
 }
 
-describe('speed (rule 6.2)', () => {
-  it('G-AC-26 straight movement is 40 units per tick on each of the 4 axes', () => {
-    for (const [dx, dy] of [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-    ] as const) {
-      const p = hold(dx, dy, 3)
-      expect([p.x - 4500, p.y - 5500]).toEqual([dx * PLAYER_SPEED * 3, dy * PLAYER_SPEED * 3])
+function centre(tile: TileXY): [number, number] {
+  return [tile.x * 1000 + 500, tile.y * 1000 + 500]
+}
+
+function pos(state: FarmState, id: string): [number, number] {
+  const p = playerOf(state, id)
+  return [p.x, p.y]
+}
+
+describe('steps (rules 6.5 to 6.8)', () => {
+  it('a tile is a whole number of ticks: 250 ms', () => {
+    expect(UNITS_PER_TILE % PLAYER_SPEED).toBe(0)
+    expect(STEP_MS).toBe(250)
+  })
+
+  it('G-AC-26 a held key covers one tile per 250 ms in each direction, with no pause at centres', () => {
+    const cases: [Facing, Axis, Axis][] = [
+      ['right', 1, 0],
+      ['left', -1, 0],
+      ['down', 0, 1],
+      ['up', 0, -1],
+    ]
+    for (const [facing, dx, dy] of cases) {
+      const { state, p } = at({ x: 10, y: 10 }, facing)
+      advance(state, [move(0, 'p1', dx, dy)], STEP_MS * 4)
+      // 100 ticks plus the units moved when the intent applied.
+      expect([p.x, p.y]).toEqual([10500 + dx * 101 * PLAYER_SPEED, 10500 + dy * 101 * PLAYER_SPEED])
     }
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 } })
-    advance(state, [move(0, 'p1', 0, -1)], 30)
-    expect(p.y).toBe(10500 - 3 * PLAYER_SPEED)
   })
 
-  it('G-AC-26 diagonal movement is 28 units per axis per tick', () => {
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 } })
-    advance(state, [move(0, 'p1', -1, 1)], 40)
-    expect([p.x, p.y]).toEqual([10500 - 4 * DIAGONAL_SPEED, 10500 + 4 * DIAGONAL_SPEED])
+  it('G-AC-26 letting go mid-step finishes the step and stops on the centre', () => {
+    const { state, p } = at(undefined, 'right')
+    advance(state, [move(0, 'p1', 1, 0), move(50, 'p1', 0, 0)], 60)
+    expect(isStepping(p)).toBe(true)
+    advance(state, [], 2000)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+    expect(isStepping(p)).toBe(false)
   })
 
-  it('move (0,0) stops the player', () => {
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 } })
-    advance(state, [move(0, 'p1', 1, 0), move(20, 'p1', 0, 0)], 100)
-    expect(p.x).toBe(10500 + 2 * PLAYER_SPEED)
+  it('G-AC-26 a tap is exactly one tile, even when the stop applies in the same tick', () => {
+    const { state, p } = at(undefined, 'right')
+    advance(state, [move(0, 'p1', 1, 0), move(0, 'p1', 0, 0)], 1000)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+  })
+
+  it('G-AC-27 from standing a new direction only turns; asking again walks', () => {
+    const { state, p } = at(undefined, 'down')
+    advance(state, [move(0, 'p1', 1, 0)], 1000)
+    expect(p).toMatchObject({ x: 10500, y: 10500, facing: 'right', moveX: 0, moveY: 0 })
+    advance(state, [move(1000, 'p1', 1, 0), move(1010, 'p1', 0, 0)], 2000)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+  })
+
+  it('G-AC-27 a new direction while walking turns at the next centre, with no pause', () => {
+    const { state, p } = at(undefined, 'right')
+    advance(state, [move(0, 'p1', 1, 0), move(100, 'p1', 0, 1)], 110)
+    expect(p.facing).toBe('right')
+    advance(state, [], 260)
+    expect(p.facing).toBe('down')
+    expect(p.x).toBe(11500)
+    expect(p.y).toBeGreaterThan(10500)
+  })
+
+  it('a reversal mid-step finishes the step first', () => {
+    const { state, p } = at(undefined, 'right')
+    advance(state, [move(0, 'p1', 1, 0), move(50, 'p1', -1, 0), move(300, 'p1', 0, 0)], 2000)
+    expect([p.x, p.y]).toEqual(centre({ x: 10, y: 10 }))
+    expect(p.facing).toBe('left')
+  })
+
+  it('G-AC-27 a turn tapped while a step finishes is kept and made at its end, for every facing', () => {
+    const dirs: Record<Facing, [Axis, Axis]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }
+    for (const from of Object.keys(dirs) as Facing[]) {
+      for (const to of Object.keys(dirs) as Facing[]) {
+        const { state, p } = at(undefined, from)
+        const tap = (t: number, d: Facing): Intent[] => [move(t, 'p1', ...dirs[d]), move(t + 40, 'p1', 0, 0)]
+        advance(state, [...tap(0, from), ...tap(100, to), move(200, 'p1', 0, 0)], 220)
+        expect(p.facing).toBe(from)
+        advance(state, [], 2000)
+        const [dx, dy] = dirs[from]
+        expect([p.x, p.y]).toEqual(centre({ x: 10 + dx, y: 10 + dy }))
+        expect(p).toMatchObject({ facing: to, moveX: 0, moveY: 0 })
+      }
+    }
+  })
+
+  it('a kept turn gives way to a new press', () => {
+    const { state, p } = at(undefined, 'right')
+    const log = [move(0, 'p1', 1, 0), move(50, 'p1', 0, -1), move(90, 'p1', 0, 0), move(120, 'p1', 1, 0), move(300, 'p1', 0, 0)]
+    advance(state, log, 2000)
+    expect([p.x, p.y]).toEqual(centre({ x: 12, y: 10 }))
+    expect(p.facing).toBe('right')
+  })
+
+  it('rule 6.9 falling asleep mid-step and waking on a tile now in use: both can walk off', () => {
+    const { state, p } = at({ x: 4, y: 5 }, 'right')
+    advance(state, [move(0, 'p1', 1, 0), { type: 'sleep', t: 50, playerId: 'p1' }], 60)
+    expect(p.asleep).toBe(false) // alone, the day ended at once
+    const two = at({ x: 4, y: 5 }, 'right')
+    const b = addPlayer(two.state, 'p2', { tile: { x: 6, y: 5 }, facing: 'left' })
+    const log: Intent[] = [
+      move(0, 'p1', 1, 0),
+      { type: 'sleep', t: 50, playerId: 'p1' },
+      move(60, 'p2', -1, 0),
+      move(70, 'p2', 0, 0),
+      { type: 'wake', t: 1000, playerId: 'p1' },
+    ]
+    advance(two.state, log, 1500)
+    expect([two.p.x, b.x]).toEqual([5500, 5500])
+    advance(two.state, [move(1500, 'p1', 1, 0), move(1510, 'p1', 0, 0)], 2500)
+    expect([two.p.x, b.x]).toEqual([6500, 5500])
   })
 
   it('an asleep player does not move and its move is rejected asleep', () => {
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 } })
+    const { state, p } = at(undefined, 'right')
     p.moveX = 1
     p.asleep = true
-    stepPlayer(p)
+    stepPlayer(state, p)
     movePlayers(state)
     expect(p.x).toBe(10500)
     expect(validateIntent(state, move(0, 'p1', 1, 0))).toBe('asleep')
@@ -59,77 +143,106 @@ describe('speed (rule 6.2)', () => {
   })
 })
 
-describe('collision (rules 6.1, 6.3, 6.6)', () => {
-  it('boxCollides follows the half-open box', () => {
-    expect(boxCollides(4500, 5500)).toBe(false)
-    expect(boxCollides(4500, 5300)).toBe(false)
-    expect(boxCollides(4500, 5299)).toBe(true)
-    expect(boxCollides(1300, 5500)).toBe(false)
-    expect(boxCollides(1299, 5500)).toBe(true)
-    expect(boxCollides(-5000, -5000)).toBe(true)
+describe('what blocks a step (rule 6.3)', () => {
+  it('G-AC-27 walls, the door and the fence stop a step before it starts', () => {
+    const up = at({ x: 4, y: 5 }, 'up')
+    advance(up.state, [move(0, 'p1', 0, -1)], 1000)
+    expect([up.p.x, up.p.y]).toEqual(centre({ x: 4, y: 5 }))
+    const door = at({ x: 5, y: 5 }, 'up')
+    advance(door.state, [move(0, 'p1', 0, -1)], 1000)
+    expect([door.p.x, door.p.y]).toEqual(centre({ x: 5, y: 5 }))
+    const left = at({ x: 4, y: 5 }, 'left')
+    advance(left.state, [move(0, 'p1', -1, 0)], 5000)
+    expect([left.p.x, left.p.y]).toEqual(centre({ x: 1, y: 5 }))
   })
 
-  it('G-AC-27 holding up from spawn 0 stops at y 5300 after 5 ticks', () => {
-    const state = makeState()
-    addPlayer(state, 'p1', { spawnIndex: 0 })
-    advance(state, [move(0, 'p1', 0, -1)], 50)
-    expect(playerOf(state, 'p1').y).toBe(5300)
-    advance(state, [], 500)
-    expect(playerOf(state, 'p1')).toMatchObject({ x: 4500, y: 5300 })
-  })
-
-  it('G-AC-27 holding left from spawn 0 stops at x 1300', () => {
-    const p = hold(-1, 0, 200)
-    expect([p.x, p.y]).toEqual([1300, 5500])
-  })
-
-  it('G-AC-27 holding up-right slides: y stops at 5300 while x keeps growing by 28 per tick', () => {
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { spawnIndex: 0 })
-    advance(state, [move(0, 'p1', 1, -1)], 80)
-    expect(p.y).toBe(5300)
-    expect(p.x).toBe(4500 + 8 * DIAGONAL_SPEED)
-    advance(state, [], 120)
-    expect(p.y).toBe(5300)
-    expect(p.x).toBe(4500 + 12 * DIAGONAL_SPEED)
-  })
-
-  it('contact stops at the exact boundary even when the step overshoots it', () => {
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { spawnIndex: 0 })
-    p.y = 5310
-    advance(state, [move(0, 'p1', 0, -1)], 10)
-    expect(p.y).toBe(5300)
-  })
-
-  it('G-AC-28 two players at the same spot both move freely', () => {
-    const state = makeState()
-    const a = addPlayer(state, 'a', { tile: { x: 10, y: 10 } })
-    const b = addPlayer(state, 'b', { tile: { x: 10, y: 10 } })
-    advance(state, [move(0, 'a', 1, 0), move(0, 'b', -1, 0)], 50)
-    expect(a.x).toBe(10500 + 5 * PLAYER_SPEED)
-    expect(b.x).toBe(10500 - 5 * PLAYER_SPEED)
-    const c = addPlayer(state, 'c', { tile: { x: 12, y: 12 } })
-    const d = addPlayer(state, 'd', { tile: { x: 12, y: 13 } })
-    advance(state, [move(50, 'c', 0, 1), move(50, 'd', 0, -1)], 150)
-    expect(c.y).toBe(12500 + 10 * PLAYER_SPEED)
-    expect(d.y).toBe(13500 - 10 * PLAYER_SPEED)
+  it('walking into a wall and then along it needs no second press', () => {
+    const { state, p } = at({ x: 4, y: 5 }, 'up')
+    advance(state, [move(0, 'p1', 0, -1), move(100, 'p1', 1, 0), move(150, 'p1', 0, 0)], 1000)
+    expect([p.x, p.y]).toEqual(centre({ x: 5, y: 5 }))
   })
 
   it('G-AC-28 a player walks across a plot with a crop', () => {
-    const state = makeState()
+    const { state, p } = at(undefined, 'right')
     setCrop(state, 11, 10, { kind: 'dewbulb', days: 3 })
     setCrop(state, 12, 10, { kind: 'dewbulb', days: 1, withered: true })
-    const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 } })
+    advance(state, [move(0, 'p1', 1, 0), move(600, 'p1', 0, 0)], 1000)
+    expect([p.x, p.y]).toEqual(centre({ x: 13, y: 10 }))
+  })
+
+  it('G-AC-28 an awake player blocks; an asleep one does not', () => {
+    const { state, p } = at(undefined, 'right')
+    const b = addPlayer(state, 'p2', { tile: { x: 12, y: 10 } })
     advance(state, [move(0, 'p1', 1, 0)], 1000)
-    expect(p.x).toBe(10500 + 100 * PLAYER_SPEED)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+    b.asleep = true
+    advance(state, [move(1000, 'p1', 0, 0), move(1000, 'p1', 1, 0), move(1010, 'p1', 0, 0)], 2000)
+    expect([p.x, p.y]).toEqual(centre({ x: 12, y: 10 }))
+  })
+
+  it('G-AC-28 head-on players both stop, on neighbouring tiles', () => {
+    const { state } = at({ x: 10, y: 10 }, 'right')
+    addPlayer(state, 'p2', { tile: { x: 13, y: 10 }, facing: 'left' })
+    advance(state, [move(0, 'p1', 1, 0), move(0, 'p2', -1, 0)], 3000)
+    expect([pos(state, 'p1'), pos(state, 'p2')]).toEqual([centre({ x: 11, y: 10 }), centre({ x: 12, y: 10 })])
+  })
+
+  it('G-AC-28 two players going for one tile: the earlier intent gets it', () => {
+    for (const order of [['p1', 'p2'], ['p2', 'p1']] as const) {
+      const { state } = at({ x: 10, y: 10 }, 'right')
+      addPlayer(state, 'p2', { tile: { x: 12, y: 10 }, facing: 'left' })
+      const dx = { p1: 1, p2: -1 } as const
+      advance(state, order.map((id) => move(0, id, dx[id], 0)), 1000)
+      expect(pos(state, order[0])).toEqual(centre({ x: 11, y: 10 }))
+      expect(pos(state, order[1])).toEqual(centre({ x: order[1] === 'p1' ? 10 : 12, y: 10 }))
+    }
+  })
+
+  it('G-AC-28 a follower walks in line right behind a leader, whichever id comes first', () => {
+    for (const [leader, follower] of [['a', 'b'], ['b', 'a']] as const) {
+      const state = makeState()
+      addPlayer(state, leader, { tile: { x: 11, y: 10 }, facing: 'right' })
+      addPlayer(state, follower, { tile: { x: 10, y: 10 }, facing: 'right' })
+      advance(state, [move(0, leader, 1, 0), move(0, follower, 1, 0)], 2000)
+      const gap = playerOf(state, leader).x - playerOf(state, follower).x
+      expect(gap).toBeGreaterThanOrEqual(1000)
+      expect(gap).toBeLessThanOrEqual(1000 + 2 * PLAYER_SPEED)
+    }
+  })
+
+  it('players sharing a tile after a wake can both walk off it', () => {
+    const { state, p } = at(undefined, 'right')
+    const b = addPlayer(state, 'p2', { tile: { x: 10, y: 10 }, facing: 'left' })
+    advance(state, [move(0, 'p1', 1, 0), move(0, 'p2', -1, 0), move(10, 'p1', 0, 0), move(10, 'p2', 0, 0)], 1000)
+    expect([p.x, b.x]).toEqual([11500, 9500])
+  })
+
+  it('four players walking at random never share a claimed tile or leave the walkable tiles', () => {
+    const state = makeState()
+    const ids = ['a', 'b', 'c', 'd']
+    ids.forEach((id, i) => addPlayer(state, id, { tile: { x: 9 + (i % 2), y: 1 + (i >> 1) } }))
+    const dirs: [Axis, Axis][] = [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 0]]
+    let seed = 7
+    const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
+    for (let i = 0; i < 3000; i++) {
+      const id = ids[next(4)] as string
+      // The low bits of this generator repeat quickly, so use the high ones for the direction.
+      const [dx, dy] = dirs[Math.floor(next(5000) / 1000)] as [Axis, Axis]
+      advance(state, [move(state.time, id, dx, dy)], state.time + 10 * (1 + next(12)))
+      const claimed = ids.map((k) => claimedTile(playerOf(state, k))).map((t) => `${t.x},${t.y}`)
+      expect(new Set(claimed).size).toBe(4)
+      for (const k of ids) {
+        const q = playerOf(state, k)
+        const crossAxis = q.facing === 'left' || q.facing === 'right' ? q.y : q.x
+        expect(crossAxis % 1000).toBe(500)
+      }
+    }
   })
 })
 
-describe('facing (rule 6.5)', () => {
-  it('G-AC-29 straight moves set the facing; (0,0) keeps it', () => {
-    const all: Facing[] = ['up', 'down', 'left', 'right']
-    for (const current of all) {
+describe('direction of a move (rule 6.4)', () => {
+  it('one component gives that direction; (0,0) keeps the facing', () => {
+    for (const current of ['up', 'down', 'left', 'right'] as const) {
       expect(facingFor(current, 0, -1)).toBe('up')
       expect(facingFor(current, 0, 1)).toBe('down')
       expect(facingFor(current, -1, 0)).toBe('left')
@@ -138,38 +251,11 @@ describe('facing (rule 6.5)', () => {
     }
   })
 
-  it('G-AC-29 diagonals keep a matching facing, else take the horizontal one', () => {
-    const cases: [Facing, Axis, Axis, Facing][] = [
-      ['up', 1, -1, 'up'],
-      ['right', 1, -1, 'right'],
-      ['down', 1, -1, 'right'],
-      ['left', 1, -1, 'right'],
-      ['up', -1, -1, 'up'],
-      ['left', -1, -1, 'left'],
-      ['down', -1, -1, 'left'],
-      ['right', -1, -1, 'left'],
-      ['down', 1, 1, 'down'],
-      ['right', 1, 1, 'right'],
-      ['up', 1, 1, 'right'],
-      ['left', 1, 1, 'right'],
-      ['down', -1, 1, 'down'],
-      ['left', -1, 1, 'left'],
-      ['up', -1, 1, 'left'],
-      ['right', -1, 1, 'left'],
-    ]
-    for (const [current, dx, dy, expected] of cases) expect(facingFor(current, dx, dy)).toBe(expected)
-  })
-
-  it('G-AC-29 a move intent updates facing through the engine', () => {
-    const state = makeState()
-    const p = addPlayer(state, 'p1', { tile: { x: 10, y: 10 }, facing: 'down' })
-    advance(state, [move(0, 'p1', -1, 0)], 10)
-    expect(p.facing).toBe('left')
-    advance(state, [move(10, 'p1', 0, 0)], 20)
-    expect(p.facing).toBe('left')
-    advance(state, [move(20, 'p1', 1, -1)], 30)
-    expect(p.facing).toBe('right')
-    advance(state, [move(30, 'p1', -1, -1)], 40)
-    expect(p.facing).toBe('left')
+  it('G-AC-27 a hand-made diagonal walks one axis only', () => {
+    expect(facingFor('up', 1, -1)).toBe('up')
+    expect(facingFor('down', 1, -1)).toBe('right')
+    const { state, p } = at(undefined, 'right')
+    advance(state, [move(0, 'p1', 1, 1), move(10, 'p1', 0, 0)], 1000)
+    expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
   })
 })

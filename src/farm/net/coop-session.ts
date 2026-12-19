@@ -36,7 +36,7 @@ import type { ConnEffect, ConnInput, ConnState } from './connection.ts'
 import { connectColyseus } from './colyseus-client.ts'
 import { createBuffer, pushSample, sampleAt } from './interpolate.ts'
 import type { InterpBuffer } from './interpolate.ts'
-import { correctionOffset, displayedPosition, predictLocal, prunePending } from './predict.ts'
+import { correctionOffset, displayedPosition, predictLocal, prunePending, withinStep } from './predict.ts'
 import type { Offset, PendingMove } from './predict.ts'
 
 /** Close code the server uses when it shuts down (Colyseus). */
@@ -162,7 +162,9 @@ class CoopSession implements FarmSession {
     if (handle === null || this.publicPhase() !== 'running') return
     let move: { dx: -1 | 0 | 1; dy: -1 | 0 | 1 } | null = null
     if (action.type === 'move') {
-      if (this.lastMove !== null && this.lastMove.dx === action.dx && this.lastMove.dy === action.dy) return
+      // Only a repeated stop is noise: a repeated direction starts the walk after a turn (game.md rule 6.6).
+      const stop = action.dx === 0 && action.dy === 0
+      if (stop && this.lastMove !== null && this.lastMove.dx === 0 && this.lastMove.dy === 0) return
       this.lastMove = { dx: action.dx, dy: action.dy }
       move = { dx: action.dx, dy: action.dy }
     }
@@ -459,7 +461,7 @@ class CoopSession implements FarmSession {
       this.pending = prunePending(this.pending, localSchema.lastSeq, now, this.timeScale)
       this.baseMeta = { lastSeq: localSchema.lastSeq }
       if (this.displayed !== null) {
-        const predicted = predictLocal(local, this.pending, base.time, now)
+        const predicted = predictLocal(local, this.pending, base.time, now, this.othersIn(base))
         this.offset = correctionOffset(this.displayed, predicted)
       } else {
         this.offset = { x: 0, y: 0 }
@@ -482,6 +484,10 @@ class CoopSession implements FarmSession {
     }
   }
 
+  private othersIn(base: FarmState): Player[] {
+    return Object.values(base.players).filter((p) => p.id !== this.playerId)
+  }
+
   private rebuild(nowMs: number): void {
     const base = this.base
     if (base === null) return
@@ -497,8 +503,8 @@ class CoopSession implements FarmSession {
 
     const local = base.players[this.playerId]
     if (local !== undefined && this.baseMeta !== null) {
-      const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs))
-      const shown = displayedPosition(predicted, this.offset, nowMs - this.patchAt)
+      const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base))
+      const shown = withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt))
       this.displayed = shown
       players[this.playerId] = { ...predicted, x: shown.x, y: shown.y }
     }

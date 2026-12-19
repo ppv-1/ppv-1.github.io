@@ -1,5 +1,5 @@
 // Local player prediction and correction (specs/farm/sync.md rules 13.3 and 13.4). Pure.
-import { advance, applyTime, TICK_MS } from '../engine/index.ts'
+import { advance, applyTime, claimedTile, TICK_MS, UNITS_PER_TILE } from '../engine/index.ts'
 import type { FarmState, Player } from '../engine/index.ts'
 import { CORRECTION_MS, PENDING_TTL_MS, SNAP_UNITS } from './constants.ts'
 
@@ -17,10 +17,17 @@ export interface Offset {
 }
 
 /**
- * Runs the engine's movement on a one-player scratch farm from `fromTime` to `toTime`, with the pending
- * moves applied at their client stamps. Returns a new Player; `base` is not touched.
+ * Runs the engine's movement on a scratch farm from `fromTime` to `toTime`, with the pending moves applied at their
+ * client stamps. `others` (last synced state) keep walking there too, so a tile they claim blocks in the prediction as
+ * it will on the server. Returns a new Player; `base` and `others` are not touched.
  */
-export function predictLocal(base: Player, pending: readonly PendingMove[], fromTime: number, toTime: number): Player {
+export function predictLocal(
+  base: Player,
+  pending: readonly PendingMove[],
+  fromTime: number,
+  toTime: number,
+  others: readonly Player[] = [],
+): Player {
   const copy: Player = { ...base, inventory: base.inventory.slice() }
   if (base.asleep) return copy
 
@@ -35,7 +42,8 @@ export function predictLocal(base: Player, pending: readonly PendingMove[], from
     rng: 0,
     plots: {},
     bin: [],
-    players: { [base.id]: copy },
+    // Moves never touch an inventory, so a shallow copy of the others is enough.
+    players: Object.fromEntries([copy, ...others.map((p) => ({ ...p }))].map((p) => [p.id, p])),
     absent: {},
   }
   const ordered = [...pending].sort((a, b) => a.seq - b.seq)
@@ -79,4 +87,24 @@ export function decayOffset(o: number, elapsedMs: number): number {
 /** Displayed position: predicted plus the decayed offset. */
 export function displayedPosition(predicted: Offset, offset: Offset, elapsedMs: number): Offset {
   return { x: predicted.x + decayOffset(offset.x, elapsedMs), y: predicted.y + decayOffset(offset.y, elapsedMs) }
+}
+
+/**
+ * Rule 13.4: the displayed position, never past the centre the player is predicted to stand on or step to. Past it,
+ * the engine would read the player as stepping to the tile beyond, and the target tile would jump ahead.
+ */
+export function withinStep(predicted: Player, shown: Offset): Offset {
+  const goal = claimedTile(predicted)
+  const x = goal.x * UNITS_PER_TILE + UNITS_PER_TILE / 2
+  const y = goal.y * UNITS_PER_TILE + UNITS_PER_TILE / 2
+  switch (predicted.facing) {
+    case 'right':
+      return { x: Math.min(shown.x, x), y: shown.y }
+    case 'left':
+      return { x: Math.max(shown.x, x), y: shown.y }
+    case 'down':
+      return { x: shown.x, y: Math.min(shown.y, y) }
+    case 'up':
+      return { x: shown.x, y: Math.max(shown.y, y) }
+  }
 }

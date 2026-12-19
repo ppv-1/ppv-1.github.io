@@ -1,12 +1,13 @@
 // Join, leave, slot selection and inventory moves (specs/farm/game.md rules 12.4, 12.5, 13). Owner: Group C, FE6.
-// Depends on: constants, common (getPlayer, getAbsent, copyRecord, checkAwakeActor, setOwn), map (spawnCentre),
+// Depends on: constants, common (getPlayer, getAbsent, copyRecord, checkAwakeActor, setOwn), map (spawnCentre, spawnTile), movement (isClaimed),
 // inventory (starterRecord, moveStack).
 // check<X>/apply<X> contract: see the header of economy.ts (check reads only, runs the rule-15.2 row in order;
 // apply assumes the check passed, mutates, stamps events with t = state.time).
 import { checkAwakeActor, copyRecord, getAbsent, getPlayer, setOwn } from './common.ts'
 import { MAX_PLAYERS } from './constants.ts'
 import { moveStack, starterRecord } from './inventory.ts'
-import { spawnCentre } from './map.ts'
+import { spawnCentre, spawnTile } from './map.ts'
+import { isClaimed } from './movement.ts'
 import type {
   FarmState,
   GameEvent,
@@ -34,7 +35,7 @@ export function checkJoin(state: FarmState, intent: JoinIntent): RejectReason | 
 /**
  * Rule 13.2 effect: record = copy of `intent.record` if not null, else the `absent` record if any, else
  * `starterRecord`; `name = intent.name`; delete `absent[playerId]`; `spawnIndex = lowestFreeSpawn(state)`;
- * position = `spawnCentre(spawnIndex)`, facing 'down', moveX = moveY = 0, asleep false. Appends
+ * position = `spawnCentre(freeSpawnPoint(...))`, facing 'down', moveX = moveY = 0, asleep false. Appends
  * `playerJoined { t: state.time, playerId, name, restored }` (restored false only for a starter kit).
  */
 export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEvent[]): void {
@@ -50,7 +51,7 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
   }
   if (absent !== null) Reflect.deleteProperty(state.absent, id)
   const spawnIndex = lowestFreeSpawn(state)
-  const at = spawnCentre(spawnIndex)
+  const at = spawnCentre(freeSpawnPoint(state, spawnIndex, id))
   setOwn(state.players, id, {
     id,
     name: intent.name,
@@ -66,6 +67,20 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
     spawnIndex,
   })
   events.push({ type: 'playerJoined', t: state.time, playerId: id, name: intent.name, restored })
+}
+
+/**
+ * Rule 13.2: the spawn point to arrive on: `preferred`, or the lowest one no awake player claims if it is claimed.
+ * One of the MAX_PLAYERS points is always free, since at most MAX_PLAYERS - 1 others are present.
+ */
+function freeSpawnPoint(state: FarmState, preferred: number, id: string): number {
+  const free = (i: number): boolean => {
+    const tile = spawnTile(i)
+    return !isClaimed(state, tile.x, tile.y, id)
+  }
+  if (free(preferred)) return preferred
+  for (let i = 0; i < MAX_PLAYERS; i++) if (free(i)) return i
+  return preferred
 }
 
 /** Lowest spawn index 0..MAX_PLAYERS-1 not used by a present player. Assumes fewer than MAX_PLAYERS present. */
