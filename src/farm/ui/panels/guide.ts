@@ -1,8 +1,7 @@
-// The "How to play" sheet's text (specs/farm/ui.md rule 17.1). Pure. Every number comes from the engine constants and
-// every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
+// The "How to play" sheet's text (specs/farm/ui.md rule 17.1). Pure. Every number comes from the engine constants or
+// the farm's settings and every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
 import {
   CROPS,
-  DAYS_PER_SEASON,
   DAY_LENGTH_MINUTES,
   DAY_START_MINUTE,
   ENERGY_HARVEST,
@@ -10,19 +9,15 @@ import {
   ENERGY_PLANT,
   ENERGY_WATER,
   ITEM_NAMES,
-  MAX_ENERGY,
-  MS_PER_DAY,
-  PASS_OUT_ENERGY,
   SHOP_CROP_IDS,
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
 } from '../../engine/index.ts'
-import type { CropId } from '../../engine/index.ts'
+import type { CropId, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
 
-const MS_PER_REAL_MINUTE = 60000
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
 const INTERACT_KEY = keyLabel(DEFAULT_BINDINGS.interact[0] ?? '')
 const BAG_KEY = keyLabel(DEFAULT_BINDINGS.inventory[0] ?? '')
@@ -43,7 +38,7 @@ export interface GuideCropRow {
   sellPrice: number
 }
 
-export function guideSections(): GuideSection[] {
+export function guideSections(settings: WorldSettings): GuideSection[] {
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -65,21 +60,21 @@ export function guideSections(): GuideSection[] {
     {
       title: 'Energy',
       text: [
-        `You wake with ${MAX_ENERGY} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Walking, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
+        `You wake with ${settings.energy} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Walking, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
       ],
       steps: [],
     },
     {
       title: 'Time and sleep',
       text: [
-        `A day runs from ${hhmm(DAY_START_MINUTE)} to ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} and lasts ${MS_PER_DAY / MS_PER_REAL_MINUTE} real minutes. Sleep at your front door with ${INTERACT_KEY} to end the day; in co-op the day ends when everyone is asleep. Still awake at ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)}, you pass out and start the next day with ${PASS_OUT_ENERGY} energy instead of ${MAX_ENERGY}.`,
+        `A day runs from ${hhmm(DAY_START_MINUTE)} to ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} and lasts ${settings.dayMinutes} real minutes. Sleep at your front door with ${INTERACT_KEY} to end the day; in co-op the day ends when everyone is asleep. Still awake at ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)}, you pass out and start the next day with ${settings.energy / 2} energy instead of ${settings.energy}.`,
       ],
       steps: [],
     },
     {
       title: 'Seasons',
       text: [
-        `Each season lasts ${DAYS_PER_SEASON} days: ${seasons}. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the ${ITEM_NAMES.hoe}. A crop that is not watered only waits; it never dies.`,
+        `Each season lasts ${settings.seasonDays} days: ${seasons}. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the ${ITEM_NAMES.hoe}. A crop that is not watered only waits; it never dies.`,
       ],
       steps: [],
     },

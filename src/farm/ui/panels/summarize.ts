@@ -1,6 +1,6 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, DAYS_PER_SEASON, ITEM_NAMES, PASS_OUT_ENERGY, SEASONS } from '../../engine/index.ts'
+import { CROPS, ITEM_NAMES, SEASONS } from '../../engine/index.ts'
 import type { CropState, FarmState, GameEvent, ProduceId, Season } from '../../engine/index.ts'
 
 export type DateLabel = (season: Season, day: number, year: number) => string
@@ -78,7 +78,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   const passedOut: string[] = []
-  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${PASS_OUT_ENERGY} energy.`)
+  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${state.settings.energy / 2} energy.`)
   for (const id of ended.passedOut) {
     if (id !== me) passedOut.push(`${nameOf(state, id)} passed out.`)
   }
@@ -92,7 +92,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   let lastDayNote: string | null = null
-  if (ended.day === DAYS_PER_SEASON) {
+  if (ended.day === state.settings.seasonDays) {
     const next = SEASONS[(SEASONS.indexOf(ended.season) + 1) % SEASONS.length] ?? ended.season
     const atRisk = cropNames(state, null, (crop) => !crop.withered && !CROPS[crop.kind].seasons.includes(next))
     lastDayNote = `Last day of ${ended.season}. Crops that do not grow in ${next} wither tonight.${atRisk.length === 0 ? '' : ` At risk: ${atRisk.join(', ')}.`}`

@@ -11,11 +11,12 @@ import type { CoopOptions } from './net/index.ts'
 import type { FarmSession } from './protocol/session.ts'
 import { devSeed } from './ui/dev-seed.ts'
 import { NAV_START, navReduce, pausesSolo } from './ui/nav.ts'
-import { ConflictSheet } from './ui/panels/index.ts'
+import { ConflictSheet, DEFAULT_CHOICE } from './ui/panels/index.ts'
+import type { NewFarmChoice } from './ui/panels/index.ts'
 import { AccountOverlays } from './ui/screens/AccountOverlays.tsx'
 import { CoopScreen, type CoopAttempt } from './ui/screens/CoopScreen.tsx'
 import { MenuScreen } from './ui/screens/MenuScreen.tsx'
-import { beginHostChain, chainSaveWriter, continueStep, newFarmStep, type HostChain } from './ui/screens/start-flow.ts'
+import { beginHostChain, chainSaveWriter, continueStep, needsConfirm, newFarmStep, type HostChain } from './ui/screens/start-flow.ts'
 import { PlayScreen } from './ui/screens/PlayScreen.tsx'
 import { createStoreGate, leaveWorld, prepareShare, type StoreGate } from './ui/screens/world-session.ts'
 import { atWorldLimit, copyWorldName, suggestedWorldName } from './ui/screens/worlds-view.ts'
@@ -76,6 +77,11 @@ function createEnv(accounts: Accounts | undefined): Env {
     playerKey: loadPlayerKey(kv, randomHex32),
     accounts: accounts ?? createBrowserAccounts({ kv, farmUrl: FARM_URL }),
   }
+}
+
+/** The choice made in the World settings sheet. "Host my farm" makes a new farm only if its save is gone by then. */
+function newFarmOf(attempt: CoopAttempt): NewFarmChoice | undefined {
+  return attempt.kind === 'host' || attempt.kind === 'newWorld' ? (attempt.choice ?? DEFAULT_CHOICE) : undefined
 }
 
 /** `worldKey` is made once per Host press and kept for Retry, so a lost answer never makes a second world. */
@@ -211,12 +217,12 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   }, [env, replaceSession, leaveActiveWorld])
 
   const startSolo = useCallback(
-    (start: { kind: 'new'; seed: number } | { kind: 'save'; save: FarmSave }) => {
+    (save: FarmSave) => {
       beginOpen(null)
       const solo = createSoloSession({
         playerId: env.playerKey,
         name: loadName(env.kv),
-        start,
+        start: { kind: 'save', save },
         store: env.store,
         nowMs: performance.now(),
       })
@@ -227,11 +233,11 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   )
 
   const onNewFarm = useCallback(
-    (replace: boolean): boolean => {
-      const seed = newSeed()
+    (choice: NewFarmChoice): boolean => {
+      const save = toSave(createFarm(newSeed(), choice.settings, choice.startingGold))
       // The old save, whatever it holds, goes to the backup key before anything new is written (rule 2.6).
-      if (replace && !env.store.replace(toSave(createFarm(seed)))) return false
-      startSolo({ kind: 'new', seed })
+      if (needsConfirm(env.store.load()) && !env.store.replace(save)) return false
+      startSolo(save)
       return true
     },
     [env, startSolo],
@@ -241,15 +247,13 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   const onRequestNew = useCallback((): boolean => {
     const step = newFarmStep(env.store)
     setLoad(step.load)
-    if (step.confirm) return true
-    onNewFarm(false)
-    return false
-  }, [env, onNewFarm])
+    return step.confirm
+  }, [env])
 
   const onContinue = useCallback(() => {
     const step = continueStep(env.store)
     setLoad(step.load)
-    if (step.save !== null) startSolo({ kind: 'save', save: step.save })
+    if (step.save !== null) startSolo(step.save)
   }, [env, startSolo])
 
   const connectCoop = useCallback(
@@ -266,6 +270,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
         playerId: user?.playerId ?? env.playerKey,
         name,
         role: coopRole(attempt, chain, worldKey),
+        newFarm: newFarmOf(attempt),
         ...(user === null ? {} : { token: () => accounts.token() }),
         storeSave: (save) => {
           coopSaveFailed.current = !write(save)
@@ -281,7 +286,7 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   const startCoop = useCallback(
     (name: string, attempt: CoopAttempt) => {
       saveName(env.kv, name)
-      connectCoop(name, attempt, attempt.kind === 'host' ? beginHostChain(env.store, attempt.useSave) : null, randomHex32())
+      connectCoop(name, attempt, attempt.kind === 'host' ? beginHostChain(env.store, attempt.choice === null) : null, randomHex32())
     },
     [env, connectCoop],
   )
@@ -359,9 +364,9 @@ export function App({ accounts: injected }: { accounts?: Accounts } = {}) {
   )
 
   const onCreateWorld = useCallback(
-    async (name: string): Promise<string | null> => {
+    async (choice: NewFarmChoice, name: string): Promise<string | null> => {
       const seq = beginOpen(null)
-      const made = await accounts.createSolo(name, loadName(env.kv), toSave(createFarm(newSeed())))
+      const made = await accounts.createSolo(name, loadName(env.kv), toSave(createFarm(newSeed(), choice.settings, choice.startingGold)))
       if (!made.ok) return ACCOUNT_ERROR_TEXT[made.error]
       if (seq === openSeq.current) playWorld(made.value, made.value.save())
       else made.value.close()

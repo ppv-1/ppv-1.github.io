@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { SHOP_CROP_IDS } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, SHOP_CROP_IDS } from '../../engine/index.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 
-const allText = (): string => guideSections().flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
-const section = (title: string) => guideSections().find((s) => s.title === title)
+const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
+const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
   it('has the six sections in order, Crops last', () => {
-    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Crops'])
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Crops'])
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -18,6 +18,14 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
+  })
+
+  it("takes day length, season length and energy from the farm's settings", () => {
+    const text = guideSections({ ...DEFAULT_SETTINGS, dayMinutes: 12, seasonDays: 14, energy: 150 }).flatMap((s) => s.text).join(' ')
+    expect(text).toContain('You wake with 150 energy.')
+    expect(text).toContain('lasts 12 real minutes')
+    expect(text).toContain('with 75 energy instead of 150')
+    expect(text).toContain('lasts 14 days')
   })
 
   it('has one crop row per shop crop, in order', () => {

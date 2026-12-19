@@ -16,7 +16,7 @@ import { initializeApp as initAdmin, deleteApp as deleteAdmin } from 'firebase-a
 import { getAuth as getAdminAuth } from 'firebase-admin/auth'
 import { getFirestore as getAdminFirestore } from 'firebase-admin/firestore'
 import { startEmulators } from './farm-emulators.mjs'
-import { createChecks, dialog, face, farm, freePort, launchEdge, press, ROOT, shotTo, shutdown, sleep, startViteDev, waitOverlay, waitUntil, walkTo } from './farm-helpers.mjs'
+import { createChecks, createWithDefaults, dialog, face, farm, freePort, launchEdge, press, ROOT, shotTo, shutdown, sleep, startViteDev, waitOverlay, waitUntil, walkTo } from './farm-helpers.mjs'
 import { startAndWait } from './lib.mjs'
 
 const FOLDER = 'farm-accounts'
@@ -196,6 +196,7 @@ try {
     await sleep(1500)
     check('S5/S1: a signed-out page made no provider request before "Sign in" was pressed', !requests.some((u) => PROVIDER_REQUEST.test(u)), requests.filter((u) => PROVIDER_REQUEST.test(u)).slice(0, 3).join(' | '))
     await g.getByRole('button', { name: 'New farm' }).click()
+    await createWithDefaults(g)
     await toPlay(g, 'S1 guest in play')
     const guestId = await localId(g)
     await plantAt(g, 5, 5)
@@ -272,6 +273,7 @@ try {
     await a.getByLabel('Your name').fill('Ada')
     await a.getByLabel('World name').fill('Shared')
     await a.getByRole('button', { name: 'Host a new world' }).click()
+    await createWithDefaults(a, 'Create world')
     await toPlay(a, 'S2 owner in play')
     const code = await waitUntil(async () => (await farm(a, 'status'))?.roomCode, { what: 'S2 room code' })
     await b.getByRole('button', { name: 'Co-op' }).click()
@@ -489,6 +491,7 @@ try {
     check('S5: with the provider ports closed the menu still shows', (await page.getByRole('button', { name: 'New farm' }).count()) === 1)
     check('S5: no provider request before "Sign in" (closed ports and SDK hosts)', !requests.some((u) => PROVIDER_REQUEST.test(u) || u.includes(`:${closedA}`) || u.includes(`:${closedB}`)), requests.filter((u) => PROVIDER_REQUEST.test(u)).slice(0, 3).join(' | '))
     await page.getByRole('button', { name: 'New farm' }).click()
+    await createWithDefaults(page)
     await toPlay(page, 'S5 guest in play')
     await plantAt(page, 5, 5)
     const s = await farm(page, 'state')

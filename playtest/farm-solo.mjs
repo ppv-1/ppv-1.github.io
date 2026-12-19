@@ -3,6 +3,7 @@
 import {
   canvasLitShare,
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -72,6 +73,7 @@ async function stripChecks(page, size, maxHeight) {
 
 async function newFarm(page) {
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await waitUntil(async () => (await farm(page, 'screen')) === 'play' && (await farm(page, 'player')) !== null, { what: 'play screen' })
   await page.locator('canvas').first().waitFor({ timeout: 15_000 })
   await sleep(500)
@@ -523,6 +525,9 @@ async function corePass(browser, base) {
   check('FU-AC-37 confirmNew text names the farm as unreadable', /unreadable/.test(await dialog(page).innerText()))
   await snap(page, SIZE, 'confirm-new')
   await dialog(page).getByRole('button', { name: 'Replace farm' }).click()
+  await waitOverlay(page, 'newFarm')
+  check('FU-AC-37 nothing is replaced before the settings are chosen', (await page.evaluate(() => localStorage.getItem('farm.save'))) === 'not json {')
+  await createWithDefaults(page)
   await waitUntil(async () => (await farm(page, 'screen')) === 'play', { what: 'new farm after replace' })
   const backup = await page.evaluate(() => localStorage.getItem('farm.save.backup'))
   check('FU-AC-37 after Replace farm the backup holds the old text', backup === 'not json {', String(backup))

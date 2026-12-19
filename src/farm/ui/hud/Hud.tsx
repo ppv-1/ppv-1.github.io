@@ -78,7 +78,7 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud 
 
   const gold = snapshot?.gold ?? 0
   const energy = snapshot?.energy ?? 0
-  const maxEnergy = snapshot?.maxEnergy ?? 100
+  const maxEnergy = snapshot?.maxEnergy ?? 0
   const filled = maxEnergy <= 0 ? 0 : Math.ceil((energy / maxEnergy) * ENERGY_CELLS)
   const hint = splitHint(snapshot?.hint ?? '')
   const chip = saveChip(cloud, mode, snapshot?.saveFailed === true)
@@ -101,7 +101,7 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud 
         <span className="hud-part hud-energy">
           <ItemIcon frame="icon.energy" size={16} />
           <span className="tw-visually-hidden">Energy</span>
-          <span className="hud-num tw-num">{snapshot?.energyText ?? `0/${maxEnergy}`}</span>
+          <span className="hud-num tw-num">{snapshot.energyText}</span>
           <span className="hud-meter" aria-hidden="true">
             {Array.from({ length: ENERGY_CELLS }, (_, i) => (
               <span key={i} className={i < filled ? 'hud-cell hud-cell-on' : 'hud-cell'} />
