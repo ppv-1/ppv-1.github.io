@@ -45,7 +45,7 @@ Each constant is exported by the one module that uses it (named below), so no gr
 | `MIN_VIEW_TILES_W`, `MIN_VIEW_TILES_H` | 24, 14 | `ui/camera.ts` | tiles always visible at the chosen zoom |
 | `MAX_ZOOM` | 4 | `ui/camera.ts` | |
 | `LOW_ENERGY` | 20 | `ui/hud/snapshot.ts` | energy at or under this is the low state |
-| `EFFECT_MS`, `MAX_EFFECTS` | 400, 16 | `render/effects.ts` | life of a tile effect; pooled effect records |
+| `EFFECT_MS`, `MAX_EFFECTS` | 400, 40 | `render/effects.ts` | life of a tile effect; pooled effect records |
 | `WALK_FRAME_MS`, `USE_FRAME_MS` | 120, [90, 120, 150] | `render/effects.ts` | art.md manifest timings |
 | `NIGHT_START_MINUTE`, `NIGHT_FULL_MINUTE`, `NIGHT_REDUCED_MINUTE` | 1080, 1559, 1200 | `render/night.ts` | rule 5.6 |
 
@@ -162,7 +162,7 @@ export interface FarmRenderer {
   destroy(): void                                  // idempotent
 }
 export function createFarmRenderer(options: FarmRendererOptions): Promise<FarmRenderer>
-export const LAYERS: readonly ['terrain', 'water', 'plots', 'crops', 'highlight', 'sorted', 'effects', 'night', 'labels']
+export const LAYERS: readonly ['terrain', 'water', 'plots', 'crops', 'sorted', 'weather', 'highlight', 'effects', 'night', 'labels']
 export const REQUIRED_SPRITES: readonly string[]   // rule 5.3, expanded ids
 export function missingSprites(frameNames: readonly string[]): string[]
 export function nightLevel(dayMinute: number, reduced: boolean): number
@@ -180,11 +180,12 @@ export function compareSorted(a: SortKey, b: SortKey): number
 | 2 | water | One sprite per water tile, frame `floor(nowMs / 400) % 3` (frame 0 with reduced motion) | Per frame, texture swap only on frame change |
 | 3 | plots | One pooled sprite per soil tile (840), `soil.tilled.dry` or `.wet`, hidden without a plot | Diff (rule 5.7) |
 | 4 | crops | One pooled sprite per soil tile, `crop.<kind>.<cropStage>` or `crop.withered`, hidden without a crop | Diff |
-| 5 | highlight | `highlight.reach` at `target`; `highlight.far` at `hovered` when it is not the target | Per frame |
-| 6 | sorted | Trees, house, shop, bin (with `shadow.large`) and present awake players (with `shadow.small`) | Re-sorted each frame |
-| 7 | effects | Rule 5.5 | Per frame |
-| 8 | night | One white sprite over the view, alpha `nightLevel(dayMinute) * NIGHT_MAX_ALPHA` (value and blend from rule 15) | Per frame |
-| 9 | labels | One `BitmapText` per player (pool of 4) above the head: the player name | Text set only when the name changes |
+| 5 | sorted | Trees, house, shop, bin (with `shadow.large`) and present awake players (with `shadow.small`) | Re-sorted each frame |
+| 6 | weather | The day's sky tint and at most `MAX_DROPS` falling drops ([almanac.md](almanac.md) rule 9.8); no drops with reduced motion | Per frame |
+| 7 | highlight | `highlight.reach` at `target`; `highlight.far` at `hovered` when it is not the target | Per frame |
+| 8 | effects | Rule 5.5 | Per frame |
+| 9 | night | One white sprite over the view, alpha `nightLevel(dayMinute) * NIGHT_MAX_ALPHA` (value and blend from rule 15) | Per frame |
+| 10 | labels | One `BitmapText` per player (pool of 4) above the head: the player name | Text set only when the name changes |
 
 5. **Players and effects.** Player texture: `player.<spawnIndex>.<facing>.walk` frame `floor(nowMs / WALK_FRAME_MS) % 4` while the player is stepping or `moveX` or `moveY` is non-zero, else `.idle`. Asleep players are hidden with their label. On `tilled`, `watered`, `planted`, `cleared` or `harvested` by a present player, that player shows `.use` frames for 90/120/150 ms. Tile effects, pooled `MAX_EFFECTS` records (a 17th recycles the oldest), `EFFECT_MS` each: `harvested` → `item.<crop>` rises 8 art px above the tile and fades; `rejected` of the local player's `useItem` or `harvest` → `highlight.far` on that tile. Other events draw nothing. Reduced motion: the harvest icon does not move (fade only) and the water stays on frame 0. Pure timing and pool logic live in `effects.ts` (no Pixi).
 6. **Night**: `nightLevel(m, false) = clamp((m - 1080) / (1559 - 1080), 0, 1)`; reduced: `m >= 1200 ? 2/3 : 0` (one step, no gradual change).
@@ -225,7 +226,7 @@ export function compareSorted(a: SortKey, b: SortKey): number
 9. **Held action** (`src/farm/ui/input/repeater.ts`, pure, built like the walker: `createRepeater(send)` with `start(action, nowMs, state, playerId, hovered)`, `frame(nowMs, state, playerId, hovered)`, `end()`). Holding Space or E keeps acting on each new tile, so a row can be tilled, planted, watered or harvested by walking with the key held.
    - a. The first press is unchanged: `use` and `interact` go through `resolveCommand` as in rules 7.6 and 7.7, with their toast on a refusal. When that press starts a hold (rule 7.2a), the play screen then calls `start`, which records the pair of the press (rule 7.9c) as fired and its time as the last send, whether or not the engine will accept it. `actionUp` calls `end`.
    - b. Once per frame, while a hold is active and the local player is present and awake, `frame` computes the target with `chooseTarget(state, playerId, hovered)` and sends at most one action: for `use`, `useItem { tx, ty }` only when `canUseItem(state, playerId, tx, ty)` is null; for `interact`, `harvest { tx, ty }` only when `validateIntent` of that `harvest` at `state.time` is null.
-   - c. A send needs all of: at least `ACTION_REPEAT_MIN_MS` since the last send of this hold; a target; and a pair not yet fired in this hold. The pair is (target tile, selected slot) for `use` and the target tile alone for `interact` (the slot does not change a harvest). A pair that fails the check of rule 7.9b is not recorded, so it can still fire later in the hold if the state changes; a pair that was sent is never sent again in the same hold, even when the state has not caught up with it yet (co-op).
+   - c. A send needs all of: at least `ACTION_REPEAT_MIN_MS` since the last send of this hold; a target; and a pair not yet fired in this hold. The pair is (target tile, selected slot) for `use` and the target tile alone for `interact` (the slot does not change a harvest). A wide tool records a pair for every tile the sent action works on. A pair that fails the check of rule 7.9b is not recorded, so it can still fire later in the hold if the state changes; a pair that was sent is never sent again in the same hold, even when the state has not caught up with it yet (co-op).
    - d. A refused repeat sends nothing, so it shows no toast. A held `interact` repeats only `harvest`: it never opens the shop, shipping or sleep prompt and never sends `wake`. A held `use` never opens anything. Held mouse buttons do not repeat (rule 7.8).
 
 ### 8. Screens and overlays (`src/farm/ui/nav.ts`, pure)
@@ -262,7 +263,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 | sleep | "Go to sleep? The day ends when everyone is asleep." Sleep (sends `sleep`), Not yet |
 | ended | Co-op room ended: reason text from `status().reason`; Back to menu |
 
-6. **Co-op extras.** The HUD strip shows the room code and "N/4"; Copy (`navigator.clipboard.writeText`, then "Copied" for 2 s; on failure the code is selected) sits beside the code in the pause sheet at every width and also in the strip at 900 px and more. The pause sheet lists each player's name and connection word ("here" / "reconnecting"). A banner shows while `phase` is `reconnecting`. While the local player is asleep in co-op, a banner "Waiting for others to sleep (A of N asleep)" with one button that shows the key cap, `E` Get up (sends `wake`); while the banner shows, the action line is hidden, so the action is named once. Phase `ended` opens `ended`.
+6. **Co-op extras.** The HUD strip shows the room code and "N/4"; Copy (`navigator.clipboard.writeText`, then "Copied" for 2 s; on failure the code is selected) sits beside the code in the pause sheet at every width and also in the strip at 1220 px and more. The pause sheet lists each player's name and connection word ("here" / "reconnecting"). A banner shows while `phase` is `reconnecting`. While the local player is asleep in co-op, a banner "Waiting for others to sleep (A of N asleep)" with one button that shows the key cap, `E` Get up (sends `wake`); while the banner shows, the action line is hidden, so the action is named once. Phase `ended` opens `ended`.
 
 ### 9. HUD (`src/farm/ui/hud/`)
 
@@ -384,7 +385,7 @@ Chosen from three built directions (A carved wood frames, B seed packet, C no fr
 
 5. **Focus.** `:focus-visible` is `outline: 2px solid var(--tw-sun); outline-offset: 2px` plus `box-shadow: 0 0 0 6px var(--tw-ink)` outside it (a sun ring inside an ink ring), the same on every control. It never doubles as the selected state.
 6. **Play screen.** The canvas covers the whole screen. Two HUD groups float over it (revised 2026-12-19 after the first critique of the built game: a taller status card covered the house, its door and the player at the spawn point).
-   - **Status strip, top-left, one row at every width**, so that only the map's tree line and roof tops lie under it and the house door, the shipping bin and the shop counter stay clear. One `tw-card` as wide as its content, in this order: the clock, the date label, gold with its icon, energy (`n/100` and a horizontal bar of 10 notched cells: filled cells ink, empty cells paper with an ink outline; at or under `LOW_ENERGY` the word "Tired" with the `tw-warn` mark), then in co-op the room code and "N/4", then, while a save has failed, a `tw-warn` chip "Not saved". At 900 px and more: inset 16 px, 52 px tall, the clock at 28 px weight 800, the full date ("Spring 3, year 1"), and Copy beside the room code. Nothing else is placed along the top edge.
+   - **Status strip, top-left, one row at every width**, so that only the map's tree line and roof tops lie under it and the house door, the shipping bin and the shop counter stay clear. One `tw-card` as wide as its content, in this order: the clock, the date label, the weather (almanac.md rule 9.3), gold with its icon, energy (`n/100` and a horizontal bar of 10 notched cells: filled cells ink, empty cells paper with an ink outline; at or under `LOW_ENERGY` the word "Tired" with the `tw-warn` mark), then in co-op the room code and "N/4", then, while a save has failed, a `tw-warn` chip "Not saved". At 900 px and more: inset 16 px, 52 px tall, the clock at 28 px weight 800, the full date ("Spring 3, year 1") from 940 px (from 1220 px in co-op, with Copy beside the room code; below that the short date and a narrower energy bar). Nothing else is placed along the top edge.
    - **Hotbar strip, bottom-centre:** 8 slots of 52 px (paper, ink border, 48 px icon = 16 art px x 3, slot number top-left at 11 px, count bottom-right at 13 px weight 700). The selected slot is raised 6 px and carries a straw band with its number along the top edge (and `aria-pressed`). Joined to the strip's left end, the **in-hand card**: label "In hand" and the item name (or "Empty hand"). Directly above the strip, the **action line**: one `tw-card` holding a `tw-kbd` key cap and the hint text. The toast line replaces the action line for `TOAST_MS`.
    - **Banners** (waiting for others to sleep, reconnecting) are one `tw-card` directly above the action line, never along the top.
 7. **Play screen, under 900 px of width.** The same two groups, smaller: the strip is inset 8 px with the clock at 20 px and the short date ("Spr 3, Y1"), and has no Copy button. Hotbar slots are 40 px (32 px icon = 16 art px x 2) and their count is 11 px text set 2 px outside the icon's bottom-right corner, so it covers at most a quarter of the icon; the in-hand card is not shown (the hint names the item).
@@ -418,6 +419,8 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    export function guideCropRows(): GuideCropRow[]                // one row per CROPS entry, in CROPS order
    export interface GuidePanelProps { tips: TipsMemory; onTips(next: TipsMemory): void; onClose(): void }
    ```
+   The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off) and "Upgrades".
+
    Sections, in order (each an `h3` with the `pnl-sub` class, then its paragraphs; `steps` as an `ol`):
    - "Goal": "Grow crops and ship them for gold. There is no end and no score: the farm goes on season after season, at your own pace."
    - "The daily loop", steps: "Till bare ground with the Hoe." / "Plant seeds on the tilled soil. The shop sells this season's seeds from 09:00 to 18:00." / "Water each crop with the Watering can. A crop grows one day each night, but only if it was watered that day." / "Harvest a ripe crop." / "Ship produce at the bin. The bin pays at the end of the day." Then the text: "Use the item in hand: Space or left click. Harvest, open the shop or the bin, or sleep: E or right click. Bag: I." / "Hold Space or E while you walk to keep working along a row." (rule 7.9) (Tool names from `ITEM_NAMES`; hours from `SHOP_OPEN_MINUTE`, `SHOP_CLOSE_MINUTE`.)
@@ -433,6 +436,7 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    - growing, valid use (the Watering can on a dry plot): "Space: Water Dewbulb, 3 days to ripe";
    - growing, any other refusal except `noEnergy`: "Dewbulb: needs water, 3 days to ripe" or "Dewbulb: watered, 3 days to ripe" (so the Hoe no longer says "The hoe cannot work this ground." and a seed no longer says "Something is already growing here.");
    - growing with `noEnergy`: its message.
+   - on a storm day, `n` is one less (never below 1), because the crop grows 2 days that night ([almanac.md](almanac.md) rule 2.1). Only tonight's storm counts, not a storm in the forecast.
    Every other case is unchanged (FU-AC-32). Every hint is 60 characters or less.
 4. **First-steps card** (`hud/tips.ts`, pure; `hud/TipsCard.tsx`):
    ```ts
@@ -449,6 +453,7 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    - `tilled`, `planted`, `watered`, `slept`, `harvested` and `shipped` events whose `playerId` is the local player mark the step till, plant, water, sleep, harvest, ship done (appended to `done`, once each, in any order). Other players' events never count, so in co-op each browser follows its own player. `hidden` is never changed by events.
    - `currentTip` is the first step of `TIP_STEPS` not in `done`; unknown strings in `done` are ignored. `toggleTips`: while a tip shows, `hidden` becomes true; otherwise `hidden` becomes false, and `done` is emptied when every step was done (so Show tips starts again). `tipsToggleLabel` is "Hide tips" while a tip shows, else "Show tips".
    - Texts: till "Select the Hoe, face bare ground and press Space to till it."; plant "Select a seed and press Space on the tilled soil to plant it."; water "Select the Watering can and press Space on the seeds. Crops grow only on watered days."; sleep "Go to your front door and press E to sleep and end the day."; harvest "When a crop is ripe, face it and press E to harvest it."; ship "Take produce to the bin and press E to ship it. The bin pays overnight."
+   - On a day with rain, snow or storm, while no plot is dry (`wetToday(state)`), the water text is "Rain today, so every plot is watered already. When you are done, go to your front door and press E to sleep." ("Snow today", "Storm today"). With a dry plot, as after opening a version 1 save on a wet day, it is the usual text.
    - The card is one `tw-card` in the bottom group directly above the action line (the banner slot, rule 15.6): a `tw-label` line "First steps 1 of 6" (numbers `tw-num`), the text, and a `tw-btn` "Hide tips" (not in the Tab order during play, blurred after a click, like the banner button). The action line stays visible under it. It is not drawn while a banner shows or an overlay is open. Its width is at most the hotbar strip's, so it covers neither the player at the screen centre nor the hotbar.
    - The play screen loads the memory once with `loadTips` when it mounts, runs `tipsAfter` on each frame's events and, when the result is a new object, keeps it and calls `saveTips`. The guide's button saves the same way, on the menu and over play. The guide never opens by itself, also not on a new farm.
 5. **Notices**:

@@ -48,6 +48,7 @@ const EMPTY_SLOTS = Array.from({ length: 8 }, (_, slot) => ({
   slot,
   key: String(slot + 1),
   item: null,
+  frame: '',
   name: '',
   count: 0,
   countText: '',
@@ -77,6 +78,7 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
     countHudCommit()
   })
 
+  const weather = snapshot?.weather ?? null
   const gold = snapshot?.gold ?? 0
   const energy = snapshot?.energy ?? 0
   const maxEnergy = snapshot?.maxEnergy ?? 100
@@ -94,6 +96,18 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
           <span ref={dateRef} className="hud-date" />
           <span ref={shortRef} className="hud-short-date" />
         </span>
+        {weather === null ? null : (
+          <span className="hud-weather">
+            <span className="hud-sky" title={`Today: ${weather.today.word.toLowerCase()}`}>
+              <ItemIcon frame={weather.today.icon} size={16} />
+              <span className="hud-sky-word">{weather.today.word}</span>
+            </span>
+            <span className="hud-sky hud-tomorrow" title={`Tomorrow: ${weather.tomorrow.word.toLowerCase()}`}>
+              <ItemIcon frame={weather.tomorrow.icon} size={16} />
+              <span className="hud-sky-word">Tomorrow: {weather.tomorrow.word.toLowerCase()}</span>
+            </span>
+          </span>
+        )}
         <span className="hud-part hud-gold">
           <ItemIcon frame="icon.gold" size={16} />
           <span className="tw-visually-hidden">Gold</span>

@@ -35,6 +35,9 @@ export function weatherOn(seed: number, dayIndex: number, settings: Pick<WorldSe
   return kind === 'frost' && settings.weather === 'gentle' ? 'clear' : kind
 }
 
+/** Rain (snow in winter) and storm: every plot is watered in the morning and new plots start watered. */
+export const isWet = (weather: Weather): boolean => weather === 'rain' || weather === 'storm'
+
 /** Weather of the farm's current day. */
 export function weatherToday(state: FarmState): Weather {
   return weatherOn(state.seed, dayIndexOf(state, state.settings), state.settings)

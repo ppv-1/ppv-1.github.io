@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../../engine/index.ts'
+import { makeState, setPlot } from '../../engine/test-helpers.ts'
 import type { TipsMemory } from '../storage.ts'
-import { TIP_STEPS, currentTip, tipText, tipsAfter, tipsToggleLabel, toggleTips } from './tips.ts'
+import { TIP_STEPS, currentTip, tipText, tipsAfter, tipsToggleLabel, toggleTips, wetToday } from './tips.ts'
 
 const KEYS = { use: 'Space', interact: 'E' }
 const fresh: TipsMemory = { done: [], hidden: false }
@@ -50,6 +51,17 @@ describe('tips (FU-AC-59)', () => {
     const all: TipsMemory = { done: [...TIP_STEPS], hidden: false }
     expect(tipsToggleLabel(all)).toBe('Show tips')
     expect(toggleTips(all)).toEqual({ done: [], hidden: false })
+  })
+
+  it('on a wet day with no dry plot the water step sends the player to bed', () => {
+    const state = makeState({ seed: 1, day: 3 }) // rain (almanac.md rule 2.4)
+    setPlot(state, 4, 6, { watered: true, crop: null })
+    expect(tipText('water', KEYS, wetToday(state))).toBe('Rain today, so every plot is watered already. When you are done, go to your front door and press E to sleep.')
+    expect(tipText('till', KEYS, wetToday(state))).toBe(tipText('till', KEYS))
+    setPlot(state, 5, 6, { watered: false, crop: null }) // a version 1 save opened on a rainy day
+    expect(wetToday(state)).toBeNull()
+    expect(wetToday(makeState({ seed: 1, day: 1 }))).toBeNull()
+    expect(tipText('water', KEYS, null)).toBe(tipText('water', KEYS))
   })
 
   it('writes the passed keys into the texts', () => {

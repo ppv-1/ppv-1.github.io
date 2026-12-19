@@ -52,9 +52,10 @@ const ALL_REASONS = [
   'notAtBoard',
   'orderDone',
   'wrongItem',
+  'maxLevel',
 ] as const satisfies readonly RejectReason[]
-/** No rule gives these yet. U1, C1 and M1 move theirs into ALL_REASONS, each with a case. */
-type Pending = 'maxLevel' | 'cannotPlace' | 'packSoldOut'
+/** No rule gives these yet. C1 and M1 move theirs into ALL_REASONS, each with a case. */
+type Pending = 'cannotPlace' | 'packSoldOut'
 const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | Pending>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
@@ -222,6 +223,14 @@ const CASES: readonly Case[] = [
     reason: 'wrongItem',
     intent: { type: 'deliver', t: T, playerId: 'p1', order: 0, slot: 0, count: 1 },
     setup: (s) => addPlayer(s, 'p1', { tile: AT_BOARD, spawnIndex: 0 }),
+  },
+  {
+    reason: 'maxLevel',
+    intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice' },
+    setup: (s) => {
+      addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
+      s.upgrades.sluice = 3
+    },
   },
 ]
 

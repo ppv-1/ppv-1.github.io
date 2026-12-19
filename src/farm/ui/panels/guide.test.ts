@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { SHOP_CROP_IDS } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, SHOP_CROP_IDS } from '../../engine/index.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 
 const allText = (): string => guideSections().flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
 const section = (title: string) => guideSections().find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the seven sections in order, Crops last', () => {
-    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Crops'])
+  it('has the nine sections in order, Crops last', () => {
+    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Crops'])
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -15,6 +15,13 @@ describe('guide (FU-AC-56)', () => {
     expect(section('The daily loop')?.text[1]).toBe('Hold Space or E while you walk to keep working along a row.')
     expect(section('The daily loop')?.steps[1]).toContain('from 09:00 to 18:00')
     expect(section('Energy')?.text[0]).toContain('You wake with 100 energy. Tilling costs 4, watering 2, planting 1 and harvesting 1.')
+    expect(section('Energy')?.text[0]).toContain('Each cost is for one tile.')
+    expect(section('Upgrades')?.text).toEqual([
+      'The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what Space works on or, on a ripe crop, what E harvests.',
+      'Hoe: level 2 is 3 tiles wide, at most 8 energy, for 300 gold. Level 3 is 5 tiles wide, at most 10 energy, for 1500 gold.',
+      'Watering can: level 2 is 3 tiles wide, at most 4 energy, for 500 gold. Level 3 is 5 tiles wide, at most 5 energy, for 2500 gold.',
+      'Harvest basket: level 2 is 3 tiles wide, at most 2 energy, for 400 gold. Level 3 is 5 tiles wide, at most 3 energy, for 2000 gold.',
+    ])
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
@@ -25,6 +32,16 @@ describe('guide (FU-AC-56)', () => {
     expect(text).toContain('5 orders each season')
     expect(text).toContain('150 to 175 percent')
     expect(text).toContain('Finish all 5')
+  })
+
+  it('explains the weather of the farm it is read on', () => {
+    const weather = (kind: 'off' | 'gentle' | 'full') => guideSections({ ...DEFAULT_SETTINGS, weather: kind }).find((s) => s.title === 'Weather')?.text.join(' ')
+    expect(section('Weather')?.text.join(' ')).toBe(weather('full'))
+    expect(weather('full')).toContain('watered crops grow 2 days that night instead of 1')
+    expect(weather('full')).toContain('a 30 % chance of one extra item instead of 10 %')
+    expect(weather('full')).toContain('Frost')
+    expect(weather('gentle')).not.toContain('Frost')
+    expect(weather('off')).toBeUndefined()
   })
 
   it('has one crop row per shop crop, in order', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { RejectReason } from '../../engine/index.ts'
+import { plotAt } from '../../engine/index.ts'
+import type { FarmState, RejectReason } from '../../engine/index.ts'
 import { addPlayer, clockMsAt, makeState, setCrop, setEnergy, setPlot, setSelectedSlot } from '../../engine/test-helpers.ts'
 import { hintFor } from './hint.ts'
 
@@ -12,6 +13,11 @@ function farm() {
 // A stand-in message table: hud/ takes messages as a parameter, so tests need not import messages.ts.
 const MESSAGES = new Proxy({} as Record<RejectReason, string>, { get: (_t, key) => `msg:${String(key)}` })
 const SOIL = { x: 4, y: 6 } // below spawn 0, which faces down
+
+function setPlotWatered(state: FarmState): void {
+  const plot = plotAt(state, SOIL.x, SOIL.y)
+  if (plot !== null) plot.watered = true
+}
 
 describe('hintFor (FU-AC-32)', () => {
   it('hoe on untilled soil gives Space: Till', () => {
@@ -51,6 +57,17 @@ describe('hintFor (FU-AC-32)', () => {
     expect(hintFor(state, 'p1', { x: 14, y: 3 }, 'shop', MESSAGES)).toBe('msg:shopClosed')
     state.clockMs = clockMsAt(10, 0)
     expect(hintFor(state, 'p1', { x: 14, y: 3 }, 'shop', MESSAGES)).toBe('E: Open shop')
+  })
+
+  it('on a storm day the days to ripe count the two days of growth tonight', () => {
+    const state = makeState({ seed: 1, day: 2 }) // a storm (almanac.md rule 2.4)
+    addPlayer(state, 'p1')
+    setCrop(state, SOIL.x, SOIL.y, { kind: 'dewbulb', days: 0 })
+    setPlotWatered(state)
+    expect(hintFor(state, 'p1', SOIL, 'none', MESSAGES)).toBe('Dewbulb: watered, 2 days to ripe')
+    setCrop(state, SOIL.x, SOIL.y, { kind: 'dewbulb', days: 2 })
+    setPlotWatered(state)
+    expect(hintFor(state, 'p1', SOIL, 'none', MESSAGES)).toBe('Dewbulb: watered, 1 day to ripe')
   })
 
   it('0 energy gives the noEnergy message', () => {

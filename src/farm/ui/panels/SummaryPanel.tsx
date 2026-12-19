@@ -69,6 +69,7 @@ export function SummaryPanel({ summary, onStart }: SummaryPanelProps) {
       <p className="pnl-line">
         Next morning: <span className="pnl-strong">{summary.dateLabel}</span>
       </p>
+      {summary.weatherNote === null ? null : <p className="pnl-line">{summary.weatherNote}</p>}
       <div className="pnl-actions">
         <button type="button" className="tw-btn tw-btn-primary" onClick={() => {
           if (guard.accepts(performance.now())) onStart()

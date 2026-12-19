@@ -105,6 +105,18 @@ describe('harvest, big day and ribbon (almanac.md rules 3.6 to 3.8)', () => {
     expect(state.gold).toBe(150 + 150)
   })
 
+  it('AL-AC-8 a wide harvest counts every tile and finishes the order once', () => {
+    const state = makeState()
+    state.upgrades.basket = 2
+    state.orders.progress[3] = 14
+    addPlayer(state, 'p1', { tile: { x: 10, y: 10 }, facing: 'down' })
+    for (const x of [9, 10, 11]) setCrop(state, x, 11, { kind: 'dewbulb', days: 3 })
+    const events = run(state, { type: 'harvest', t: 0, playerId: 'p1', tx: 10, ty: 11 })
+    expect(eventsOfType(events, 'harvested')).toHaveLength(3)
+    expect(eventsOfType(events, 'orderDone')).toHaveLength(1)
+    expect(state.orders.progress[3]).toBe(15)
+  })
+
   it('AL-AC-8 bigDay keeps the best night', () => {
     const state = makeState()
     const best = [3, 1, 4].map((count) => {

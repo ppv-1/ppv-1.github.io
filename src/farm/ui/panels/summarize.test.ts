@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_W } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, MAP_W } from '../../engine/index.ts'
 import type { DayEndedEvent, GameEvent, OrderDoneEvent, Season } from '../../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop } from '../../engine/test-helpers.ts'
 import { summarize } from './summarize.ts'
@@ -30,6 +30,7 @@ describe('summarize (FU-AC-35)', () => {
       dateLabel: 'spring 3 y1',
       seasonNote: null,
       lastDayNote: null,
+      weatherNote: 'Clear today. Dry plots need the Watering can.',
       witheredCount: 0,
       day: 3,
       orderLines: [],
@@ -99,6 +100,15 @@ describe('season orders of the night (AL-AC-25)', () => {
       { text: 'Paid back for unfinished deliveries', gold: 250 },
     ])
     expect(summarize([done({ ribbon: true }), dayEnded({ day: 4 })], makeState(), 'p1', label)?.orderLines[1]?.text).toBe('All orders done. Spring ribbon earned.')
+  })
+})
+
+describe('weatherNote (almanac.md rule 9.5d)', () => {
+  it('reads the new day from the event, as snow in winter, and is null with weather off', () => {
+    const note = (over: Partial<DayEndedEvent>, state = makeState()) => summarize([dayEnded(over)], state, 'p1', label)?.weatherNote
+    expect(note({ weather: 'rain' })).toBe('Rain today. Every plot is watered.')
+    expect(note({ weather: 'rain', season: 'winter' })).toBe('Snow today. Every plot is watered.')
+    expect(note({ weather: 'clear' }, makeState({ settings: { ...DEFAULT_SETTINGS, weather: 'off' } }))).toBeNull()
   })
 })
 

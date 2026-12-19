@@ -1,5 +1,5 @@
 // Target tile and context action of specs/farm/ui.md rules 7.5 and 7.6. Pure; reads the state only.
-import { inReach, isRipe, MAP_H, MAP_W, plotAt, targetTile, tileAt } from '../engine/index.ts'
+import { actionTiles, inReach, isRipe, MAP_H, MAP_W, plotAt, targetTile, tileAt } from '../engine/index.ts'
 import type { FarmState, Terrain, TileXY } from '../engine/index.ts'
 import type { LocalAction } from '../protocol/session.ts'
 
@@ -36,6 +36,13 @@ function stations(): readonly { tile: TileXY; action: ContextAction }[] {
 export function chooseTarget(state: FarmState, playerId: string, hovered: TileXY | null): TileXY | null {
   if (hovered !== null && inReach(state, playerId, hovered.x, hovered.y)) return { x: hovered.x, y: hovered.y }
   return targetTile(state, playerId)
+}
+
+/** The tiles to highlight (almanac.md rule 9.4): all that one action would change, or the target alone when it is refused. */
+export function reachTiles(state: FarmState, playerId: string, target: TileXY | null): TileXY[] {
+  if (target === null) return []
+  const tiles = actionTiles(state, playerId, target.x, target.y)
+  return tiles.length === 0 ? [target] : tiles
 }
 
 /**
