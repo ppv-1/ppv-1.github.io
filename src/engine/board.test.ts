@@ -4,7 +4,6 @@ import {
   collides,
   createBoard,
   dropDistance,
-  garbageRow,
   hashBoard,
   insertGarbageRows,
   overflowCells,
@@ -69,11 +68,9 @@ describe('board', () => {
 
   it('E-AC-46: a garbage row has exactly one hole at the given column', () => {
     for (let hole = 0; hole < 10; hole++) {
-      const row = garbageRow(hole)
-      expect(row).toHaveLength(10)
-      expect(row.filter((c) => c === null)).toHaveLength(1)
-      expect(row[hole]).toBeNull()
-      expect(row.filter((c) => c === 'G')).toHaveLength(9)
+      const b = createBoard()
+      insertGarbageRows(b, 1, hole)
+      expect(getRow(b, 0)).toEqual(Array.from({ length: 10 }, (_, x) => (x === hole ? null : 'G')))
     }
   })
 
@@ -82,7 +79,7 @@ describe('board', () => {
     b.cells[0 * 10 + 2] = 'S'
     insertGarbageRows(b, 3, 6)
     expect(b.cells[3 * 10 + 2]).toBe('S')
-    for (let y = 0; y < 3; y++) expect(getRow(b, y)).toEqual(garbageRow(6))
+    for (let y = 0; y < 3; y++) expect(getRow(b, y)).toEqual(Array.from({ length: 10 }, (_, x) => (x === 6 ? null : 'G')))
   })
 
   it('overflow cells are the filled cells in the top n rows, sorted by y then x', () => {

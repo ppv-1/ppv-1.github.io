@@ -87,13 +87,6 @@ export function overflowCells(board: Board, n: number): Cell[] {
   return out
 }
 
-/** One garbage row (rule 17.5): 'G' everywhere except null at `hole`. */
-export function garbageRow(hole: number): BoardCell[] {
-  const row = new Array<BoardCell>(BOARD_WIDTH).fill('G')
-  row[hole] = null
-  return row
-}
-
 /** Moves every row up by n and fills rows 0..n-1 with garbage. The caller checks overflow first. */
 export function insertGarbageRows(board: Board, n: number, hole: number): void {
   const cells = board.cells
