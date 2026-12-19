@@ -177,8 +177,7 @@ img {
   border-bottom: 2px solid var(--tw-ink);
 }
 
-.tw-sheet-head h2,
-.tw-sheet-title {
+.tw-sheet-head h2 {
   font-size: var(--tw-size-sheet-title);
   font-weight: 800;
   line-height: 1.15;
@@ -447,17 +446,6 @@ img {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.tw-field-row {
-  display: flex;
-  gap: 8px;
-  align-items: stretch;
-}
-
-.tw-field-row > .tw-input {
-  flex: 1;
-  min-width: 0;
 }
 
 .tw-code-input {

@@ -19,15 +19,15 @@ describe('pickReduce (FU-AC-33)', () => {
 })
 
 describe('inventorySlots', () => {
-  it('lists 24 slots with names, counts, hotbar, selected and picked flags', () => {
+  it('lists 24 slots with names, counts and the selected flag', () => {
     const state = makeState()
     addPlayer(state, 'p1', { selectedSlot: 1 })
-    const views = inventorySlots(state, 'p1', { picked: 2 })
+    const views = inventorySlots(state, 'p1')
     expect(views).toHaveLength(24)
-    expect(views[1]).toMatchObject({ item: 'wateringCan', name: 'Watering can', countText: '', hotbar: true, selected: true, picked: false })
-    expect(views[2]).toMatchObject({ item: 'dewbulbSeed', count: 9, countText: '9', picked: true, selected: false })
-    expect(views[8]).toEqual({ slot: 8, item: null, name: '', count: 0, countText: '', hotbar: false, selected: false, picked: false })
-    expect(inventorySlots(makeState(), 'p1', PICK_START).every((v) => v.item === null)).toBe(true)
+    expect(views[1]).toMatchObject({ item: 'wateringCan', name: 'Watering can', countText: '', selected: true })
+    expect(views[2]).toMatchObject({ item: 'dewbulbSeed', count: 9, countText: '9', selected: false })
+    expect(views[8]).toEqual({ slot: 8, item: null, name: '', count: 0, countText: '', selected: false })
+    expect(inventorySlots(makeState(), 'p1').every((v) => v.item === null)).toBe(true)
   })
 })
 

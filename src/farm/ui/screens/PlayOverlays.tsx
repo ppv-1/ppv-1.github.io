@@ -16,7 +16,7 @@ import {
   SleepPrompt,
   SummaryPanel,
 } from '../panels/index.ts'
-import { inventorySlots, PICK_START } from '../panels/inventory-pick.ts'
+import { inventorySlots } from '../panels/inventory-pick.ts'
 import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
 import type { DaySummary } from '../panels/summarize.ts'
 
@@ -65,7 +65,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
     case 'inventory':
       return (
         <InventoryPanel
-          slots={inventorySlots(state, me, PICK_START)}
+          slots={inventorySlots(state, me)}
           onMove={(from, to) => session.send({ type: 'moveItem', from, to })}
           onClose={close}
         />

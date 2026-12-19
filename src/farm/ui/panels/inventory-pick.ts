@@ -34,13 +34,11 @@ export interface InventorySlotView {
   name: string
   count: number
   /** The count as text when above 1, else "". */ countText: string
-  /** Slots 0..7 (drawn as the first row). */ hotbar: boolean
   /** The hotbar's selected slot. */ selected: boolean
-  /** The slot held by the current pick. */ picked: boolean
 }
 
 /** All INVENTORY_SLOTS slots of the player in slot order; empty views when the player is absent. */
-export function inventorySlots(state: FarmState, playerId: string, pick: PickState): InventorySlotView[] {
+export function inventorySlots(state: FarmState, playerId: string): InventorySlotView[] {
   const player = state.players[playerId]
   const views: InventorySlotView[] = []
   for (let slot = 0; slot < INVENTORY_SLOTS; slot++) {
@@ -52,9 +50,7 @@ export function inventorySlots(state: FarmState, playerId: string, pick: PickSta
       name: stack === null ? '' : ITEM_NAMES[stack.item],
       count,
       countText: count > 1 ? String(count) : '',
-      hotbar: slot < HOTBAR_SLOTS,
       selected: player !== undefined && player.selectedSlot === slot,
-      picked: pick.picked === slot,
     })
   }
   return views
