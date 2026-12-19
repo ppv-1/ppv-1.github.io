@@ -13,8 +13,7 @@ export interface Stream {
 
 /** One Stream per match; create a new one on each `start`. */
 export function createStream(local: GameState, remote: GameState): Stream {
-  const log: InputEvent[] = []
-  let sent = 0
+  let pending: InputEvent[] = []
   let seq = 0
 
   return {
@@ -22,11 +21,11 @@ export function createStream(local: GameState, remote: GameState): Stream {
       return { type: 'garbage', t: local.time, rows: lines }
     },
     record(events) {
-      log.push(...events)
+      pending.push(...events)
     },
     nextBatch() {
-      const events = log.slice(sent)
-      sent = log.length
+      const events = pending
+      pending = []
       const batch: InputsMsg = { type: 'inputs', seq, upTo: local.time, events }
       seq += 1
       return batch
