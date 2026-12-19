@@ -11,6 +11,8 @@ import { MAX_SHEET } from './pack.ts'
 
 const result = bake()
 const BAKE_CLI = fileURLToPath(new URL('./bake.ts', import.meta.url))
+// Each run starts a new Node process; on a busy machine several of them outlast the default 5 s.
+const CLI_TEST_TIMEOUT_MS = 30_000
 
 describe('atlas', () => {
   it('A-AC-7 holds every manifest id at its declared size and frame count', () => {
@@ -76,7 +78,7 @@ describe('bake', () => {
     bytes[bytes.length - 2] = bytes[bytes.length - 2] === 0x20 ? 0x21 : 0x20
     writeFileSync(atlasPath, bytes)
     expect(run('--check')).toBe(1)
-  })
+  }, CLI_TEST_TIMEOUT_MS)
 
   it('--check ignores CRLF in text outputs but still sees real changes', () => {
     const crlfDir = mkdtempSync(join(tmpdir(), 'farm-art-crlf-'))
