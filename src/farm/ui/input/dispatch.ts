@@ -1,4 +1,5 @@
 // Turns a router command into what the shell does (specs/farm/ui.md rules 7.5 to 7.7). Pure.
+import { claimedTile, targetTile } from '../../engine/index.ts'
 import type { FarmState, TileXY } from '../../engine/index.ts'
 import { chooseTarget, interactResult, type InteractResult } from '../target.ts'
 import { cycleSlot } from './mouse.ts'
@@ -29,6 +30,11 @@ export function resolveCommand(
   }
   const player = Object.prototype.hasOwnProperty.call(state.players, playerId) ? state.players[playerId] : undefined
   if (player === undefined) return { kind: 'none' }
+  if (command.kind === 'ping') {
+    // Rule 9.6: look marks the hovered tile (any tile of the map) or else the faced one; cheer shows above the sender.
+    const at = command.ping === 'cheer' ? claimedTile(player) : (hovered ?? targetTile(state, playerId))
+    return at === null ? { kind: 'none' } : { kind: 'send', action: { type: 'ping', kind: command.ping, tx: at.x, ty: at.y } }
+  }
   if (command.kind === 'cycle') {
     return { kind: 'send', action: { type: 'selectSlot', slot: cycleSlot(player.selectedSlot, command.dir) } }
   }

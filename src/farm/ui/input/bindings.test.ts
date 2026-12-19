@@ -23,6 +23,8 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
       slotNext: ['KeyR'],
       inventory: ['KeyI'],
       pause: ['Escape'],
+      ping: ['KeyF'],
+      cheer: ['KeyC'],
     })
     expect([...FARM_ACTIONS].sort()).toEqual(Object.keys(DEFAULT_BINDINGS).sort())
   })

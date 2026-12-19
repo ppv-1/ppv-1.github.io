@@ -10,16 +10,17 @@ import { Sheet } from './Sheet.tsx'
 
 export interface GuidePanelProps {
   /** The farm's own settings; omit on the menu, where no farm runs. */ settings?: WorldSettings
+  /** A co-op farm; by default only the menu shows the co-op section. */ coop?: boolean
   tips: TipsMemory
   onTips(next: TipsMemory): void
   onClose(): void
 }
 
-export function GuidePanel({ settings, tips, onTips, onClose }: GuidePanelProps) {
+export function GuidePanel({ settings, coop = settings === undefined, tips, onTips, onClose }: GuidePanelProps) {
   return (
     <Sheet title="How to play" onClose={onClose} className="pnl-guide">
       {settings === undefined ? <p className="pnl-line">These are the numbers of a Standard farm.</p> : null}
-      {guideSections(settings ?? DEFAULT_SETTINGS).map((section) => (
+      {guideSections(settings ?? DEFAULT_SETTINGS, coop).map((section) => (
         <section key={section.title}>
           <h3 className="pnl-sub">{section.title}</h3>
           {section.steps.length === 0 ? null : (

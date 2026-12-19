@@ -1,7 +1,7 @@
 // Season orders at the quest board (specs/farm/almanac.md rule 3). Owner: O1.
 // Depends on: constants, board (boardOf), common, crops (sellPrice), inventory (removeFromSlot), map (BOARD_TILE), rarity.
 import { boardOf } from './board.ts'
-import { checkAwakeActor, getPlayer, isCropId, playerInReach, sortedKeys } from './common.ts'
+import { addTally, checkAwakeActor, getPlayer, isCropId, playerInReach, sortedKeys } from './common.ts'
 import { MAX_GOLD, MAX_RIBBONS, ORDERS_PER_SEASON, RARITIES } from './constants.ts'
 import { sellPrice } from './crops.ts'
 import { removeFromSlot } from './inventory.ts'
@@ -123,5 +123,6 @@ export function applyDeliver(state: FarmState, intent: DeliverIntent, events: Ga
   state.gold = Math.min(MAX_GOLD, state.gold + value - count * (sellPrice(item) ?? 0))
   const { playerId } = intent
   events.push(withRarity({ type: 'delivered', t: state.time, playerId, order: intent.order, item, count, value }, rarity))
+  addTally(player, 'earned', value)
   raiseProgress(state, intent.order, before + count, state.time, events)
 }

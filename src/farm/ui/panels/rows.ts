@@ -107,6 +107,11 @@ export function boughtText(event: Pick<BoughtEvent, 'item' | 'count' | 'cost'>):
   return `Bought ${event.count} ${ITEM_NAMES[event.item]} for ${event.cost} gold.`
 }
 
+/** The toast the other players get (almanac.md rule 7.3). */
+export function boughtToast(event: Pick<BoughtEvent, 'item' | 'count' | 'cost'>, buyer: string): string {
+  return `${buyer} bought ${event.count} ${ITEM_NAMES[event.item]} for ${event.cost} gold.`
+}
+
 /** One inventory slot holding produce. Ship sends `ship { slot, count }`; Ship all uses `count`. */
 export interface ShipRow {
   /** Inventory slot, 0..23. */ slot: number

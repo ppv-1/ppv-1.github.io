@@ -11,6 +11,7 @@ import { DOOR_TILE, spawnCentre } from './map.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { isWet, weatherToday } from './weather.ts'
+import { takeTallies } from './tallies.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
 
 /** almanac.md rule 14.6: passing out gives half of the morning energy. */
@@ -156,7 +157,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     player.run = false
   }
 
-  // 9. Emit.
+  // 9. Emit, with the tally rows, which are reset here (almanac.md rule 6.3).
+  const { tallies, seasonTallies } = takeTallies(state, seasonChanged)
   events.push({
     type: 'dayEnded',
     t,
@@ -169,9 +171,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     day: state.day,
     weather,
     paidBack,
-    // Neutral values until the recap (T1) fills them.
-    tallies: [],
-    seasonTallies: null,
+    tallies,
+    seasonTallies,
   })
   if (seasonChanged) events.push({ type: 'seasonChanged', t, season: state.season, year: state.year })
   if (witheredTiles.length > 0) events.push({ type: 'withered', t, tiles: witheredTiles })

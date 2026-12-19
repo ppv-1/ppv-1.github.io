@@ -2,6 +2,7 @@
 import type { DaySummary } from './summarize.ts'
 import { ItemIcon } from './ItemIcon.tsx'
 import { useState } from 'react'
+import { RecapSection } from './RecapSection.tsx'
 import { createOpenGuard } from './open-guard.ts'
 import { Sheet } from './Sheet.tsx'
 
@@ -18,6 +19,7 @@ export function SummaryPanel({ summary, ripeNote, onStart }: SummaryPanelProps) 
   return (
     <Sheet
       title="The day is over"
+      className="pnl-summary"
       focusSheet
       onSheetKey={(event) => {
         if (!guard.keyActivates(event, performance.now())) return
@@ -60,6 +62,13 @@ export function SummaryPanel({ summary, ripeNote, onStart }: SummaryPanelProps) 
             ))}
           </ul>
         </>
+      )}
+      {summary.recap === null ? null : <RecapSection heading="Today's recap" recap={summary.recap} />}
+      {summary.seasonRecap === null ? null : <RecapSection heading={summary.seasonRecap.heading} recap={summary.seasonRecap.recap} />}
+      {summary.paidBack === 0 ? null : (
+        <p className="pnl-total pnl-paid-back">
+          <span>Paid back for unfinished deliveries</span> <span className="tw-num">{summary.paidBack} gold</span>
+        </p>
       )}
       {ripeNote === null ? null : <p className="pnl-line pnl-strong">{ripeNote}</p>}
       {summary.passedOut.map((line) => (

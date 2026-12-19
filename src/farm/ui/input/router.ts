@@ -1,5 +1,6 @@
 // Pure key router of specs/farm/ui.md rule 7.1 to 7.4. It turns key events into game commands and keeps the
 // held movement keys. No DOM and no clock: `keys-dom.ts` feeds it and applies `preventDefault`.
+import type { PingIntent } from '../../engine/index.ts'
 import { actionOf, type FarmAction } from './bindings.ts'
 
 /** One key event as the router sees it. `code` is `KeyboardEvent.code`. */
@@ -24,6 +25,7 @@ export type InputCommand =
   | { kind: 'cycle'; dir: -1 | 1 }
   | { kind: 'inventory' }
   | { kind: 'pause' }
+  | { kind: 'ping'; ping: PingIntent['kind'] }
 
 export interface KeyResult {
   commands: InputCommand[]
@@ -67,6 +69,10 @@ function commandOf(action: FarmAction): InputCommand | null {
       return { kind: 'inventory' }
     case 'pause':
       return { kind: 'pause' }
+    case 'ping':
+      return { kind: 'ping', ping: 'look' }
+    case 'cheer':
+      return { kind: 'ping', ping: 'cheer' }
     default: {
       const slot = SLOT_ACTIONS.indexOf(action)
       return slot >= 0 ? { kind: 'slot', slot } : null

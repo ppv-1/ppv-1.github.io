@@ -1,6 +1,7 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
 import { CROPS, SEASONS, rarityOf } from '../../engine/index.ts'
+import { shownRecap, type Recap } from './recap.ts'
 import { weatherNote } from '../hud/weather-text.ts'
 import type { CropState, FarmState, GameEvent, ProduceId, Rarity, Season } from '../../engine/index.ts'
 import { stackName } from './rarity-text.ts'
@@ -20,8 +21,10 @@ export interface SummaryLine {
 export interface DaySummary {
   /** The bin payout, in bin order. Empty: nothing was shipped. */ lines: SummaryLine[]
   /** Earnings total (gold the bin paid). */ total: number
-  /** The order finished that night, the ribbon, then the gold paid back at the season's end (almanac.md rule 9.5). */
-  orderLines: { text: string; gold: number | null }[]
+  /** The order finished that night, then the ribbon (almanac.md rule 9.5a). */ orderLines: { text: string; gold: number | null }[]
+  /** Who earned and did what today; null in solo, with one row or when the farm's setting is off. */ recap: Recap | null
+  /** "Spring recap" after a season's last day, else null. */ seasonRecap: { heading: string; recap: Recap } | null
+  /** Gold the board paid back at the season's end, 0 when none. */ paidBack: number
   /** True when the day ended at 02:00 by force. */ forced: boolean
   /**
    * One line per player who passed out: the local player first as "You passed out. You start with 50 energy.",
@@ -59,7 +62,7 @@ function nameOf(state: FarmState, id: string): string {
  * Builds the summary from the last `dayEnded` in `events` and the `seasonChanged` and `withered` emitted right after
  * it (game.md rule 4.9). `state` is the state after the day end (for names). Returns null with no `dayEnded`.
  */
-export function summarize(events: readonly GameEvent[], state: FarmState, me: string, dateLabel: DateLabel): DaySummary | null {
+export function summarize(events: readonly GameEvent[], state: FarmState, me: string, dateLabel: DateLabel, coop = false): DaySummary | null {
   let at = -1
   for (let i = events.length - 1; i >= 0; i--) {
     if (events[i]?.type === 'dayEnded') {
@@ -84,16 +87,15 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   // Only the shipping order can finish at night, and its event comes before `dayEnded` (almanac.md rule 3.6).
+  const endedSeason = seasonName(seasonChanged ? (SEASONS.at(SEASONS.indexOf(ended.season) - 1) ?? ended.season) : ended.season)
   const orderLines: DaySummary['orderLines'] = []
   for (const event of events.slice(0, at)) {
     if (event.type !== 'orderDone' || event.t !== ended.t) continue
     orderLines.push({ text: 'Order done: big shipping day', gold: event.reward })
-    if (event.ribbon) {
-      const season = seasonChanged ? (SEASONS.at(SEASONS.indexOf(ended.season) - 1) ?? ended.season) : ended.season
-      orderLines.push({ text: `All orders done. ${seasonName(season)} ribbon earned.`, gold: null })
-    }
+    if (event.ribbon) orderLines.push({ text: `All orders done. ${endedSeason} ribbon earned.`, gold: null })
   }
-  if (ended.paidBack > 0) orderLines.push({ text: 'Paid back for unfinished deliveries', gold: ended.paidBack })
+  const setting = coop ? state.settings.recap : 'off'
+  const season = shownRecap(ended.seasonTallies ?? [], setting, 'Took the season off')
 
   const passedOut: string[] = []
   if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${state.settings.energy / 2} energy.`)
@@ -123,6 +125,9 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     }),
     total: ended.earnings,
     orderLines,
+    recap: shownRecap(ended.tallies, setting),
+    seasonRecap: season === null ? null : { heading: `${endedSeason} recap`, recap: season },
+    paidBack: ended.paidBack,
     forced: ended.forced,
     passedOut,
     dateLabel: dateLabel(ended.season, ended.day, ended.year),

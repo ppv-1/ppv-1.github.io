@@ -13,6 +13,7 @@ import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from 
 import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
 import { createHoverTracker, createWheelGate, mouseClick } from '../input/mouse.ts'
+import { createPingGate } from '../input/ping-gate.ts'
 import { createInputRouter, type InputCommand } from '../input/router.ts'
 import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
@@ -20,7 +21,7 @@ import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
-import { boughtText } from '../panels/rows.ts'
+import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
 import { harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
@@ -90,6 +91,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [router] = useState(() => createInputRouter())
   const walker = useMemo(() => createWalker((action) => session.send(action)), [session])
   const repeater = useMemo(() => createRepeater((action) => session.send(action)), [session])
+  const pingGate = useMemo(() => createPingGate(session.mode === 'coop'), [session])
   const [hover] = useState(createHoverTracker)
   const [wheel] = useState(() => createWheelGate())
   const headingRef = useRef<HTMLHeadingElement | null>(null)
@@ -165,7 +167,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       for (const command of commands) {
         if (command.kind === 'move') walker.command(command.dx, command.dy, command.run, performance.now())
         else if (command.kind === 'actionUp') repeater.end()
-        else {
+        else if (command.kind === 'ping') {
+          const outcome = resolveCommand(session.state(), me, command, hover.get())
+          if (outcome.kind === 'send' && pingGate.allow(performance.now())) applyOutcome(outcome)
+        } else {
           const before = session.state()
           applyOutcome(resolveCommand(before, me, command, hover.get()))
           if ((command.kind === 'use' || command.kind === 'interact') && before.players[me]?.asleep === false) {
@@ -174,7 +179,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         }
       }
     },
-    [session, me, hover, walker, repeater, applyOutcome],
+    [session, me, hover, walker, repeater, pingGate, applyOutcome],
   )
   const commandsRef = useRef(handleCommands)
   useEffect(() => {
@@ -252,14 +257,15 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [nav.overlay, dispatch])
 
-  // Events of each frame: toasts for the local player's refusals and other players' upgrades, panel result lines, the day summary.
+  // Events of each frame: toasts for the local player's refusals and other players' purchases, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
       const dayEnded = events.find((e) => e.type === 'dayEnded')
       for (const event of events) {
-        if (event.type === 'bought' && event.playerId === me) {
-          setShopResult(boughtText(event))
+        if (event.type === 'bought') {
+          if (event.playerId === me) setShopResult(boughtText(event))
+          else showToast(boughtToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
         } else if (event.type === 'upgraded') {
           if (event.playerId === me) setShopResult(upgradedText(event))
           else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
@@ -288,14 +294,14 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       const nextTips = tipsAfter(tipsRef.current, events, me)
       if (nextTips !== tipsRef.current) updateTips(nextTips)
       if (dayEnded !== undefined) {
-        const built = summarize(events, state, me, dateLabel)
+        const built = summarize(events, state, me, dateLabel, session.mode === 'coop')
         if (built !== null) {
           setSummary(built)
           dispatch({ type: 'open', overlay: 'summary' })
         }
       }
     },
-    [me, dispatch, showToast, updateTips],
+    [session, me, dispatch, showToast, updateTips],
   )
   const eventsRef = useRef(onEvents)
   useEffect(() => {

@@ -55,6 +55,9 @@ export interface Tables {
   far: Texture
   rain: Texture
   snow: Texture
+  pingLook: Texture
+  pingCheer: Texture
+  pennant: Texture
 }
 
 export function buildTables(book: TextureBook): Tables {
@@ -106,6 +109,9 @@ export function buildTables(book: TextureBook): Tables {
     far: get('highlight.far'),
     rain: get('fx.rain'),
     snow: get('fx.snow'),
+    pingLook: get('ping.look'),
+    pingCheer: get('ping.cheer'),
+    pennant: get('icon.pennant'),
   }
 }
 

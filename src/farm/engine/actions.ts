@@ -4,7 +4,7 @@
 // isSeedId, cropOfSeed), channels (hasChannel, canHoldChannel), map (tileAt, isTillable, tileIndex, plotAt), crops (growsIn, isRipe,
 // cropDef), inventory (addItems, canAdd, removeFromSlot), orders (countHarvest), rarity, rng (nextInt). check<X>/apply<X> contract: see the header of economy.ts.
 import { canHoldChannel, hasChannel } from './channels.ts'
-import { checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
+import { addTally, checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
 import {
   ENERGY_CHANNEL,
   ENERGY_HARVEST,
@@ -185,6 +185,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
       if (plot === null) {
         state.plots[String(tileIndex(tx, ty))] = { watered: isWet(weatherToday(state)), crop: null }
         events.push({ type: 'tilled', t, playerId, tx, ty })
+        addTally(player, 'tilled', 1)
       } else if (plot.crop !== null) {
         const crop = plot.crop.kind
         plot.crop = null
@@ -194,12 +195,14 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
       if (plot === null) return
       plot.watered = true
       events.push({ type: 'watered', t, playerId, tx, ty })
+      addTally(player, 'watered', 1)
     } else if (isSeedId(item)) {
       if (plot === null) return
       const kind = cropOfSeed(item)
       plot.crop = { kind, days: 0, withered: false }
       removeFromSlot(player.inventory, player.selectedSlot, 1)
       events.push({ type: 'planted', t, playerId, tx, ty, crop: kind })
+      addTally(player, 'planted', 1)
     }
   }
   player.energy -= item === 'hoe' || item === 'wateringCan' ? swathCost(state, item, tiles.length) : (useItemCost(item) ?? 0)
@@ -281,5 +284,7 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
     events.push({ type: 'harvested', t: state.time, playerId, tx: tile.x, ty: tile.y, ...harvest, regrows: regrowDays !== null })
   }
   player.energy -= swathCost(state, 'basket', picked.length)
-  countHarvest(state, picked.reduce((sum, p) => sum + p.count, 0), events)
+  const count = picked.reduce((sum, p) => sum + p.count, 0)
+  addTally(player, 'harvested', count)
+  countHarvest(state, count, events)
 }

@@ -215,6 +215,9 @@ export const ZESTROOT_ENERGY = 20
 export const MAX_PACK_DRAWS = 999999999
 export const MAX_RIBBONS = 9999
 export const MAX_TALLY = 999999999
+/** almanac.md rule 7.1 and 7.2: a `look` mark lasts this long; a client sends at most one ping per cooldown. */
+export const PING_MS = 3000
+export const PING_COOLDOWN_MS = 1000
 
 /** Version 1 to 2: every new field at its new-farm value. A wrong `players` shape throws, so the save is refused. */
 function addAlmanacFields(save: Record<string, unknown>): Record<string, unknown> {

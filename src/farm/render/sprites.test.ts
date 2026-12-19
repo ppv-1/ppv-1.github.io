@@ -3,9 +3,9 @@ import { LAYERS } from './layers.ts'
 import { REQUIRED_SPRITES, TILE_PX, missingSprites } from './sprites.ts'
 
 describe('REQUIRED_SPRITES', () => {
-  it('has no duplicates and the art.md count (242 frames minus 4 DOM icons, plus the order board, the weather, 16 channel pieces and the 4 rarity markers)', () => {
+  it('has no duplicates and the art.md count (242 frames minus 4 DOM icons, plus the order board, the weather, 16 channel pieces the 4 rarity markers and 3 co-op marks)', () => {
     expect(new Set(REQUIRED_SPRITES).size).toBe(REQUIRED_SPRITES.length)
-    expect(REQUIRED_SPRITES.length).toBe(261)
+    expect(REQUIRED_SPRITES.length).toBe(264)
   })
   it('names the frames of every rule 5.3 family', () => {
     for (const n of [

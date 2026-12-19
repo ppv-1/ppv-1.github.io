@@ -5,9 +5,11 @@ import { Room, ServerError, matchMaker } from '@colyseus/core'
 import type { Client } from '@colyseus/core'
 import {
   MAX_PLAYERS,
+  PING_COOLDOWN_MS,
   createFarm,
   fromSave,
   playerIds,
+  sealTallies,
   toSave,
 } from '../../src/farm/engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Intent } from '../../src/farm/engine/index.ts'
@@ -151,6 +153,8 @@ interface Member {
   limiter: RateLimiter
   /** Newest move the limiter refused; the step applies it so a refused stop cannot leave the player walking (rule 9.6). */
   deferredMove: MoveVector | null
+  /** Real ms of the last ping this member got through (rule 7.2). */
+  lastPingAt: number
   /** A leave is queued; the member is removed after the step that applies it. */
   leaving: boolean
   /** The signed-in account, or null for a guest. */
@@ -160,7 +164,7 @@ interface Member {
 }
 
 function newMember(key: string, sessionId: string, uid: string | null): Member {
-  return { key, sessionId, connected: true, lastSeq: 0, lastReceived: 0, limiter: createRateLimiter(), deferredMove: null, leaving: false, uid, evicted: false }
+  return { key, sessionId, connected: true, lastSeq: 0, lastReceived: 0, limiter: createRateLimiter(), deferredMove: null, lastPingAt: -Infinity, leaving: false, uid, evicted: false }
 }
 
 /** The state of a room that runs a saved world (accounts.md rules 5 to 7). */
@@ -703,6 +707,12 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     const act = parseActMessage(message)
     if (act === null) return drop()
     if (act.seq <= member.lastReceived) return
+    if (act.action.type === 'ping') {
+      // The client waits the whole cooldown; half of it leaves room for network jitter.
+      const now = this.config.now()
+      if (now - member.lastPingAt < PING_COOLDOWN_MS / 2) return drop()
+      member.lastPingAt = now
+    }
     member.lastReceived = act.seq
     if (act.action.type === 'move') member.deferredMove = null
     this.queue.push({ playerId: member.key, seq: act.seq, at: this.config.now(), intent: toIntent(act.action, member.key, 0) })
@@ -816,7 +826,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     known.sort((a, b) => (this.lastSeen.get(b) ?? 0) - (this.lastSeen.get(a) ?? 0) || (a < b ? -1 : 1))
     for (const id of known) add(id)
     for (const id of absent) add(id)
-    return pruneSave(toSave(this.farm), keep, MAX_SAVE_RECORDS)
+    return pruneSave(sealTallies(toSave(this.farm)), keep, MAX_SAVE_RECORDS)
   }
 
   /** True if the host was connected and got it. */

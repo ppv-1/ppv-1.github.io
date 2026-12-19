@@ -14,6 +14,7 @@
 //   upgrades.ts   | U1    upgrade, upgradePrice (rule 4.2)
 //   swath.ts      | U1    actionTiles (rule 4.3)
 //   signals.ts    | T1    ping (rule 7.1)
+//   tallies.ts    | T1    the day and season rows of dayEnded (rule 6.3)
 //   stream.ts, weather.ts, board.ts, rarity.ts, packs.ts, channels.ts | AM2   seeded streams and read-only lookups
 //   orders.ts     | O1    currentBoard, deliver, deliverStacks, harvest and bigDay progress, season end (rule 3)
 //   pack-shop.ts  | M1    buyPack (rule 17)
@@ -26,6 +27,7 @@
 //   replay.ts     | C | FE12  replay
 //   actions.ts    | D | FE8   useItem, harvest
 //   day-end.ts    | D | FE10  sleep, wake, endDay
+export { sealTallies } from './tallies.ts'
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
 export { replay } from './replay.ts'
 export { actionTiles, harvestTiles, useItemTiles } from './swath.ts'

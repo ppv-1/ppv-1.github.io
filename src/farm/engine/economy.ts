@@ -8,7 +8,7 @@
 // `t = state.time` (the tick boundary T; farm.ts advances `time` only after the tick). The dispatcher and the
 // `rejected` event live in farm.ts.
 import { isShopOpen } from './clock.ts'
-import { checkAwakeActor, getPlayer, isCropId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
+import { addTally, checkAwakeActor, getPlayer, isCropId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
 import { CHANNEL_PRICE, MAX_BIN_COUNT } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
@@ -109,4 +109,5 @@ export function applyShip(state: FarmState, intent: ShipIntent, events: GameEven
   const value = intent.count * (sellPrice(item, rarity) ?? 0)
   const { playerId, count } = intent
   events.push(withRarity({ type: 'shipped', t: state.time, playerId, item, count, value }, rarity))
+  addTally(player, 'earned', value)
 }

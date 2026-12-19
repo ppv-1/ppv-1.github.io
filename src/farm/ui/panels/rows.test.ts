@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { addPlayer, clockMsAt, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
 import { BIN_TILE, COUNTER_TILE } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import { boughtText, CHANNEL_FACTS, channelRow, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
+import { boughtText, boughtToast, CHANNEL_FACTS, channelRow, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
 
 // Beside the props wherever the map puts them, so a map change does not break these tests.
 const COUNTER_SIDE = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
@@ -58,6 +58,7 @@ describe('shopRows (FU-AC-34)', () => {
     expect(shopHoursText(shopFarm())).toBe('Open now, 09:00 to 18:00')
     expect(shopHoursText(shopFarm(18))).toBe('Closed. Open 09:00 to 18:00')
     expect(boughtText({ item: 'dewbulbSeed', count: 3, cost: 60 })).toBe('Bought 3 Dewbulb seeds for 60 gold.')
+    expect(boughtToast({ item: 'dewbulbSeed', count: 9, cost: 180 }, 'Ada')).toBe('Ada bought 9 Dewbulb seeds for 180 gold.')
   })
 })
 

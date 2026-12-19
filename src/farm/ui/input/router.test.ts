@@ -231,3 +231,38 @@ describe('running (rule 7.3, FU-AC-64)', () => {
     expect(r.key(down('KeyD')).commands).toEqual(right(false))
   })
 })
+
+describe('ping keys (almanac.md rule 9.6)', () => {
+  it('F gives a look ping and C a cheer, and both codes are prevented', () => {
+    const r = on()
+    expect(r.key(down('KeyF'))).toEqual({ commands: [{ kind: 'ping', ping: 'look' }], preventDefault: true, movementDown: false })
+    expect(r.key(down('KeyC'))).toEqual({ commands: [{ kind: 'ping', ping: 'cheer' }], preventDefault: true, movementDown: false })
+  })
+
+  it('does not repeat while held, and the up gives nothing', () => {
+    const r = on()
+    r.key(down('KeyF'))
+    expect(r.key(down('KeyF', { repeat: true })).commands).toEqual([])
+    expect(r.key(up('KeyF')).commands).toEqual([])
+    expect(r.key(down('KeyF')).commands).toEqual([{ kind: 'ping', ping: 'look' }])
+  })
+
+  it('does nothing while a sheet is open, a field takes text, a modifier is held or the player sleeps', () => {
+    const r = on()
+    expect(r.key(down('KeyF', { inTextField: true })).commands).toEqual([])
+    expect(r.key(down('KeyC', { ctrlKey: true })).commands).toEqual([])
+    r.setEnabled(false)
+    expect(r.key(down('KeyF')).commands).toEqual([])
+    r.setEnabled(true)
+    r.setAsleep(true)
+    expect(r.key(down('KeyC')).commands).toEqual([])
+  })
+
+  it('does not stop a held walk or a run', () => {
+    const r = on()
+    r.key(down('ShiftLeft'))
+    r.key(down('KeyD'))
+    expect(r.key(down('KeyF')).commands).toEqual([{ kind: 'ping', ping: 'look' }])
+    expect(r.key(up('KeyD')).commands).toEqual([{ kind: 'move', dx: 0, dy: 0, run: false }])
+  })
+})
