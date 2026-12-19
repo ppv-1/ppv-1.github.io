@@ -1,9 +1,8 @@
 // Browser-side socket wrapper: typed send, parsed receive, no reconnect. Spec: specs/protocol.md rule 9.
-import { parseServerMessage } from './protocol.ts'
+import { CLOSE_NORMAL, parseServerMessage } from './protocol.ts'
 import type { ClientMessage, ServerMessage } from './protocol.ts'
 
 const READY_STATE_OPEN = 1
-const CLOSE_NORMAL = 1000
 
 /** The subset of the DOM WebSocket used here; tests pass a fake. */
 export interface SocketLike {
