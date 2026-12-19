@@ -16,11 +16,12 @@ function shopFarm(gold: number, hour = 10) {
 }
 
 describe('upgradeRows (almanac.md rules 4.2 and 9.2)', () => {
-  it('lists the three tools with the next level and its price, without the sluice', () => {
+  it('lists the three tools and the sluice with the next level and its price', () => {
     expect(upgradeRows(shopFarm(450), 'p1')).toEqual([
       { line: 'hoe', name: 'Hoe', frame: 'item.hoe', level: 1, effect: 'Next: 3 tiles wide, at most 8 energy', price: 300, disabledReason: null, disabledText: null },
       { line: 'wateringCan', name: 'Watering can', frame: 'item.wateringCan', level: 1, effect: 'Next: 3 tiles wide, at most 4 energy', price: 500, disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
       { line: 'basket', name: 'Harvest basket', frame: 'icon.basket.1', level: 1, effect: 'Next: 3 tiles wide, at most 2 energy', price: 400, disabledReason: null, disabledText: null },
+      { line: 'sluice', name: 'Sluice', frame: 'icon.sluice.1', level: 1, effect: 'Next: water runs 28 tiles', price: 800, disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
     ])
   })
 
@@ -41,12 +42,13 @@ describe('upgradeRows (almanac.md rules 4.2 and 9.2)', () => {
 describe('UpgradesSection', () => {
   const html = (state: ReturnType<typeof shopFarm>) => renderToStaticMarkup(createElement(UpgradesSection, { rows: upgradeRows(state, 'p1'), onUpgrade: () => {} }))
 
-  it('has a heading, each level, a reason for a disabled button and no sluice', () => {
+  it('has a heading, each level, a reason for a disabled button and the sluice', () => {
     const text = html(shopFarm(450))
     expect(text).toContain('Upgrades</h3>')
-    expect(text.match(/aria-disabled="true"/g)).toHaveLength(1)
+    expect(text.match(/aria-disabled="true"/g)).toHaveLength(2)
     expect(text).toContain(REJECT_MESSAGES.notEnoughGold)
-    expect(text).not.toMatch(/sluice/i)
+    expect(text).toContain('Sluice')
+    expect(text).toContain('water runs 28 tiles')
   })
 
   it('says "Best there is" at level 3 in place of a price, and keeps the button so focus stays', () => {
@@ -54,14 +56,14 @@ describe('UpgradesSection', () => {
     state.upgrades.hoe = 3
     const text = html(state)
     expect(text).toContain('Best there is')
-    expect(text.match(/<button/g)).toHaveLength(3)
+    expect(text.match(/<button/g)).toHaveLength(4)
     expect(text).not.toContain(REJECT_MESSAGES.maxLevel)
   })
 
   it('leaves the closed shop to the hours line', () => {
     const text = html(shopFarm(9999, 7))
     expect(text).not.toContain(REJECT_MESSAGES.shopClosed)
-    expect(text.match(/aria-disabled="true"/g)).toHaveLength(3)
+    expect(text.match(/aria-disabled="true"/g)).toHaveLength(4)
   })
 })
 

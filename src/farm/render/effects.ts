@@ -110,6 +110,8 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
       case 'watered':
       case 'planted':
       case 'cleared':
+      case 'channelLaid':
+      case 'channelLifted':
         fx.useStarts.set(e.playerId, ctx.nowMs)
         break
       case 'harvested': {

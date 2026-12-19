@@ -1,6 +1,6 @@
 // Held Space or E keeps acting on each newly faced tile (specs/farm/ui.md rule 7.9). Pure: the caller passes the
 // time, the state and the local player, as for the walker.
-import { harvestTiles, useItemTiles } from '../../engine/index.ts'
+import { harvestTiles, hasChannel, selectedItem, tileIndex, useItemTiles } from '../../engine/index.ts'
 import type { FarmState, TileXY } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { chooseTarget } from '../target.ts'
@@ -49,6 +49,8 @@ export function createRepeater(send: (action: LocalAction) => void): Repeater {
       const t = chooseTarget(state, playerId, hovered)
       if (t === null) return
       if (fired.has(pairKey(state, playerId, t))) return
+      // Only a fresh press lifts a channel (almanac.md rule 5.3): a held hoe walks over them.
+      if (action === 'use' && selectedItem(state, playerId)?.item === 'hoe' && hasChannel(state, tileIndex(t.x, t.y))) return
       const tiles = tilesAt(state, playerId, t)
       if (tiles.length === 0) return
       // Before the send: a solo state may change under it.

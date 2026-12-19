@@ -58,9 +58,11 @@ export function cropFacts(item: ItemId): string | null {
   return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${crop.sellPrice} gold.`
 }
 
-/** Today's seeds in shop order; channels get their own heading (almanac.md rule 9.2). `quantities` holds the panel's typed values per seed (missing gives 1). */
-export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
-  return shopStock(state).filter(({ item }) => item !== 'channel').map(({ item, price }) => {
+/** The line under the Channels heading (almanac.md rule 9.2). */
+export const CHANNEL_FACTS = 'Waters the 8 tiles around it each morning, if the pond reaches it.'
+
+function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>, keep: (item: ShopItemId) => boolean): ShopRow[] {
+  return shopStock(state).filter(({ item }) => keep(item)).map(({ item, price }) => {
     const quantity = clampQuantity(quantities[item] ?? MIN_QUANTITY)
     const reason = validateIntent(state, { type: 'buy', t: state.time, playerId, item, count: quantity })
     return {
@@ -71,9 +73,19 @@ export function shopRows(state: FarmState, playerId: string, quantities: Readonl
       total: price * quantity,
       disabledReason: reason,
       disabledText: reason === null ? null : REJECT_MESSAGES[reason],
-      facts: cropFacts(item) ?? '',
+      facts: cropFacts(item) ?? CHANNEL_FACTS,
     }
   })
+}
+
+/** Today's seeds in shop order. `quantities` holds the panel's typed values per item (missing gives 1). */
+export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
+  return rowsFor(state, playerId, quantities, (item) => item !== 'channel')
+}
+
+/** The channel row, under its own heading; null when the shop does not stock it. */
+export function channelRow(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow | null {
+  return rowsFor(state, playerId, quantities, (item) => item === 'channel')[0] ?? null
 }
 
 export function hhmm(dayMinute: number): string {

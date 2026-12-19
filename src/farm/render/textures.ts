@@ -4,6 +4,8 @@ import type { CropId, Facing, Season } from '../engine/index.ts'
 import type { TextureBook } from './atlas.ts'
 import type { ShoreDir } from './shore.ts'
 import {
+  CHANNEL_PARTS,
+  CHANNEL_STATES,
   CROP_LIST,
   CROP_STAGE_COUNT,
   FACINGS,
@@ -40,6 +42,9 @@ export interface Tables {
   soilWet: Texture
   /** [cropIndex][stage] */ crop: Texture[][]
   withered: Texture
+  /** [state][part]: parts are hub, n, e, s, w. */
+  channel: Record<(typeof CHANNEL_STATES)[number], Texture[]>
+  channelGrate: Texture
   item: (name: string) => Texture
   /** [spawnIndex][facing] */ player: Record<Facing, PlayerFrames>[]
   shadowSmall: Texture
@@ -77,6 +82,8 @@ export function buildTables(book: TextureBook): Tables {
     soilWet: get('soil.tilled.wet'),
     crop: CROP_LIST.map((c: CropId) => each(CROP_STAGE_COUNT, (n) => get(`crop.${c}.${n}`))),
     withered: get('crop.withered'),
+    channel: Object.fromEntries(CHANNEL_STATES.map((st) => [st, CHANNEL_PARTS.map((p) => get(`channel.${st}.${p}`))])) as Tables['channel'],
+    channelGrate: get('channel.grate'),
     item: get,
     player: each(PLAYER_COUNT, (p) =>
       Object.fromEntries(
