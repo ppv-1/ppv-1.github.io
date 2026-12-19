@@ -1,4 +1,5 @@
 // The shop sheet (specs/farm/ui.md rule 8, shop row; rule 15.8). Presentational: rows come from `shopRows`.
+import type { ReactNode } from 'react'
 import type { ShopItemId } from '../../engine/index.ts'
 import { MAX_QUANTITY, sharedReason } from './rows.ts'
 import type { ShopRow } from './rows.ts'
@@ -13,15 +14,16 @@ export interface ShopPanelProps {
   /** One result line: `boughtText(event)` or a reject message; null for none. */ result: string | null
   /** The typed quantity of a row changed (already clamped to 1..99). */ onQuantity(item: ShopItemId, quantity: number): void
   /** Buy pressed: the caller sends `buy { item, count }`. */ onBuy(item: ShopItemId, count: number): void
+  /** The other parts of the shop, under the seeds. */ children?: ReactNode
   onClose(): void
 }
 
-export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, onClose }: ShopPanelProps) {
+export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, children, onClose }: ShopPanelProps) {
   // A closed shop refuses every row for the same reason: the hours line says it once, the rows stay quiet (rule 8,
   // shop row). Row-specific reasons (gold, a full bag) stay on their rows.
   const closed = sharedReason(rows) !== null && rows[0]?.disabledReason === 'shopClosed'
   return (
-    <Sheet title="Seed shop" onClose={onClose}>
+    <Sheet title="Seed shop" onClose={onClose} className="pnl-shop">
       <p className="pnl-meta">
         <span className={closed ? 'tw-warn pnl-hours' : 'pnl-hours'}>{hoursText}</span>
         <span>
@@ -65,6 +67,7 @@ export function ShopPanel({ rows, hoursText, gold, result, onQuantity, onBuy, on
           ))}
         </ul>
       )}
+      {children}
       <p className="pnl-result" aria-live="polite">
         {result ?? ''}
       </p>

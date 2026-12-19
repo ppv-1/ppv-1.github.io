@@ -3,6 +3,7 @@
 import { HOTBAR_SLOTS, INVENTORY_SLOTS, ITEM_NAMES } from '../../engine/index.ts'
 import type { FarmState, ItemId } from '../../engine/index.ts'
 import { cropFacts } from './rows.ts'
+import { itemFrame } from './upgrades.ts'
 
 /** `picked` is the slot chosen first, or null. */
 export interface PickState {
@@ -32,6 +33,7 @@ export function pickReduce(state: PickState, action: PickAction): PickResult {
 export interface InventorySlotView {
   /** 0..23. */ slot: number
   item: ItemId | null
+  /** `itemFrame`, or "" for an empty slot. */ frame: string
   name: string
   count: number
   /** The count as text when above 1, else "". */ countText: string
@@ -49,6 +51,7 @@ export function inventorySlots(state: FarmState, playerId: string): InventorySlo
     views.push({
       slot,
       item: stack?.item ?? null,
+      frame: stack === null ? '' : itemFrame(stack.item, state.upgrades),
       name: stack === null ? '' : ITEM_NAMES[stack.item],
       count,
       countText: count > 1 ? String(count) : '',

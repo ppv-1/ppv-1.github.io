@@ -99,8 +99,8 @@ function coopLog(): Intent[] {
 }
 
 /** Advances a fresh farm in chunks of `chunk` ms, passing each chunk exactly the intents that apply in it. */
-function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, chunk: number): { state: FarmState; events: GameEvent[] } {
-  const state = createFarm(seed)
+function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, chunk: number, gold?: number): { state: FarmState; events: GameEvent[] } {
+  const state = createFarm(seed, undefined, gold)
   const events: GameEvent[] = []
   let next = 0
   while (state.time < untilMs) {
@@ -204,6 +204,34 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     expect(state).toEqual(whole.state)
     expect(events).toEqual(whole.events)
     expect([state.day, state.players[A]?.energy]).toEqual([2, 75])
+  })
+
+  it('AL-AC-19 a log with upgrades and wide actions replays equally, in one call and in chunks', () => {
+    const extra: Intent[] = [
+      { type: 'upgrade', t: 80000, playerId: B, line: 'hoe', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'wateringCan', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'basket', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'sluice', level: 2 }, // refused: 1500 gold does not pay for it
+      select(80300, A, HOE),
+      use(80310, A, 3, 6),
+      select(80320, A, SEEDS),
+      use(80330, A, 3, 6),
+      select(80340, A, CAN),
+      use(80350, A, 3, 6),
+    ]
+    const log = [...coopLog(), ...extra].sort((a, b) => a.t - b.t)
+    const whole = replay(SEED, log, UNTIL, undefined, 1500)
+    expect(eventsOfType(whole.events, 'upgraded').map((e) => [e.line, e.level, e.cost])).toEqual([
+      ['hoe', 2, 300],
+      ['wateringCan', 2, 500],
+      ['basket', 2, 400],
+    ])
+    expect(eventsOfType(whole.events, 'rejected').map((e) => e.reason)).toEqual(['notAsleep', 'notEnoughGold'])
+    expect(eventsOfType(whole.events, 'tilled').slice(2).map((e) => [e.tx, e.ty])).toEqual([[3, 6], [2, 6]])
+    expect(eventsOfType(whole.events, 'harvested').map((e) => [e.playerId, e.tx])).toEqual([[A, 4], [A, 3], [B, 6]])
+    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1 })
+    expect(replay(SEED, log, UNTIL, undefined, 1500)).toEqual(whole)
+    for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500)).toEqual(whole)
   })
 
   it('G-AC-45 a different seed or one changed intent gives a different hash', () => {

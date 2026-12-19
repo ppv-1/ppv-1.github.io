@@ -17,10 +17,12 @@ import {
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
+  UPGRADE_PRICES,
 } from '../../engine/index.ts'
 import type { CropId } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { hhmm, seasonsText } from './rows.ts'
+import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
 
 const MS_PER_REAL_MINUTE = 60000
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
@@ -65,7 +67,7 @@ export function guideSections(): GuideSection[] {
     {
       title: 'Energy',
       text: [
-        `You wake with ${MAX_ENERGY} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
+        `You wake with ${MAX_ENERGY} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Each cost is for one tile. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
       ],
       steps: [],
     },
@@ -80,6 +82,14 @@ export function guideSections(): GuideSection[] {
       title: 'Seasons',
       text: [
         `Each season lasts ${DAYS_PER_SEASON} days: ${seasons}. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the ${ITEM_NAMES.hoe}. A crop that is not watered only waits; it never dies.`,
+      ],
+      steps: [],
+    },
+    {
+      title: 'Upgrades',
+      text: [
+        `The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
+        ...TOOL_LINES.map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${UPGRADE_PRICES[line][0]} gold. Level 3 is ${effectText(line, 3)}, for ${UPGRADE_PRICES[line][1]} gold.`),
       ],
       steps: [],
     },

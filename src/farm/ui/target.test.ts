@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { addPlayer, makeState, setCrop } from '../engine/test-helpers.ts'
+import { addPlayer, makeState, setCrop, setEnergy } from '../engine/test-helpers.ts'
 import { createHoverTracker } from './input/mouse.ts'
 import { createInputRouter } from './input/router.ts'
 import { computeCamera, TILE_PX } from './camera.ts'
-import { chooseTarget, contextAction, interactResult } from './target.ts'
+import { chooseTarget, contextAction, interactResult, reachTiles } from './target.ts'
 import { BIN_TILE } from '../engine/index.ts'
 import type { Facing, TileXY } from '../engine/index.ts'
 
@@ -91,5 +91,18 @@ describe('interactResult', () => {
     expect(interactResult(stateWith({ x: 14, y: 4 }, 'up'), 'p', { x: 14, y: 3 })).toEqual({ kind: 'open', overlay: 'shop' })
     expect(interactResult(stateWith({ x: BIN_TILE.x, y: BIN_TILE.y + 1 }, 'down'), 'p', { x: BIN_TILE.x, y: BIN_TILE.y + 2 })).toEqual({ kind: 'open', overlay: 'shipping' })
     expect(interactResult(makeState(), 'p', null)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('reachTiles (almanac.md rule 9.4)', () => {
+  it('is every tile a wide tool would change, and the target alone when the action is refused', () => {
+    const s = stateWith({ x: 10, y: 9 }, 'down')
+    const target = { x: 10, y: 10 }
+    expect(reachTiles(s, 'p', target)).toEqual([target])
+    s.upgrades.hoe = 2
+    expect(reachTiles(s, 'p', target)).toEqual([target, { x: 9, y: 10 }, { x: 11, y: 10 }])
+    setEnergy(s, 'p', 0)
+    expect(reachTiles(s, 'p', target)).toEqual([target])
+    expect(reachTiles(s, 'p', null)).toEqual([])
   })
 })

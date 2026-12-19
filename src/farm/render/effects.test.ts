@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_PLAYERS, SWATH_WIDTH } from '../engine/index.ts'
 import type { GameEvent } from '../engine/index.ts'
 import {
   EFFECT_MS,
@@ -22,13 +23,14 @@ const harvested = (playerId = 'me', tx = 1): GameEvent => ({
 })
 
 describe('effect pool', () => {
-  it('keeps 16 records after 17 harvests and recycles the oldest', () => {
+  it('holds two wide harvests of four players, and one more recycles the oldest', () => {
     const fx = createEffects()
-    for (let i = 0; i < 17; i++) ingestEvents(fx, [harvested('me', i)], ctx(1000 + i))
+    for (let i = 0; i <= MAX_EFFECTS; i++) ingestEvents(fx, [harvested('me', i)], ctx(1000 + i))
     expect(fx.records.length).toBe(MAX_EFFECTS)
-    expect(activeEffectCount(fx, 1017)).toBe(16)
-    // The first (tx 0) was recycled by the 17th (tx 16).
-    expect(fx.records.map((r) => r.tx).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1))
+    expect(MAX_EFFECTS).toBe(2 * MAX_PLAYERS * Math.max(...SWATH_WIDTH))
+    expect(activeEffectCount(fx, 1000 + MAX_EFFECTS)).toBe(MAX_EFFECTS)
+    // The first (tx 0) was recycled by the last.
+    expect(fx.records.map((r) => r.tx).sort((a, b) => a - b)).toEqual(Array.from({ length: MAX_EFFECTS }, (_, i) => i + 1))
   })
   it('a record ends at EFFECT_MS', () => {
     const fx = createEffects()
@@ -46,7 +48,7 @@ describe('effect pool', () => {
     ingestEvents(fx, [harvested('me', 1)], ctx(100))
     ingestEvents(fx, [harvested('me', 2)], ctx(EFFECT_MS + 10)) // the first one finished: its slot is reused
     expect(fx.records.filter((r) => r.active).length).toBe(2)
-    expect(fx.records.map((r) => r.tx).sort()).toEqual([1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0].sort())
+    expect(fx.records.map((r) => r.tx).sort()).toEqual([1, 2, ...Array.from({ length: MAX_EFFECTS - 2 }, () => 0)].sort())
     expect(activeEffectCount(fx, EFFECT_MS + 10)).toBe(2)
   })
   it('only harvested and local rejected tile intents create records', () => {
