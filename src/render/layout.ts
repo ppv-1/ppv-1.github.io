@@ -1,3 +1,4 @@
+import { BOARD_WIDTH, NEXT_COUNT, VISIBLE_ROWS } from '../engine/constants.ts'
 import type { Cell } from '../engine/types.ts'
 
 // Pure layout maths (specs/ui.md rules 2 and 4). All results are integers in backing pixels.
@@ -11,10 +12,10 @@ export const CELL_PX_MIN = 12
 export const CELL_PX_MAX = 64
 /** Board rows drawn: 20 visible plus 2 buffer. */
 export const DRAWN_ROWS = 22
-export const VISIBLE_ROWS = 20
-export const BOARD_COLS = 10
+// Re-exported so the rest of src/render/ shares one source with the engine.
+export { VISIBLE_ROWS, NEXT_COUNT }
+export const BOARD_COLS = BOARD_WIDTH
 export const METER_MAX_ROWS = 20
-export const NEXT_COUNT = 5
 
 /** Fixed parts of the canvas, in cells: x from the left, r from the top (rule 2.3). */
 export interface PartBox {

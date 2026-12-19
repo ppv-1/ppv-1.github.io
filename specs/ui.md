@@ -179,7 +179,7 @@ export const LAYOUT: { readonly cols: 22; readonly colsVersus: 28; readonly rows
 export const GHOST_ALPHA: 0.3
 ```
 
-1. Other exports (not part of the UI contract, for tests): `slotRect(slot)`, `slotForCell(cell, toppedOut)`, `encodeBoard`, `createEffects`, `flashAlpha`, `shakeOffset`, `previewOffset`, `meterRows`, `miniPx`.
+1. Other exports (not part of the UI contract, for tests): `slotRect(slot)`, `slotForCell(cell, toppedOut)`, `encodeBoard`, `createEffects`, `flashAlpha`, `shakeOffset`, `previewOffset`, `meterRows`, `miniPx`, `PARTS` (the canvas parts in cells, so DOM labels and overlays read the same numbers).
 2. `createPlayfield` boots Pixi with `await app.init({ preference: 'webgl', width, height, resolution: 1, autoDensity: false, antialias: false, roundPixels: true, autoStart: false, sharedTicker: false, background: '#0d1017' })`, loads the strip with `Assets.load`, appends `app.canvas`, builds the pools.
 3. `destroy` removes the canvas, calls `app.destroy({ removeView: true }, { children: true })`, and does not unload the shared strip from `Assets` (a second mount reuses it). A second call does nothing. If init fails, the factory destroys what it created and rejects.
 4. `src/render/` never imports React, never touches `localStorage` or the net layer.

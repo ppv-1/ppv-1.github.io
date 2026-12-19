@@ -1,7 +1,7 @@
 // React host for the PixiJS playfield (ui.md rule 9). It draws no frames: the session loop calls render().
 import { useEffect, useRef } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
-import { createPlayfield, fitCell, LAYOUT } from '../render/index.ts'
+import { createPlayfield, fitCell, LAYOUT, PARTS } from '../render/index.ts'
 import type { Playfield } from '../render/index.ts'
 
 export interface PlayfieldViewProps {
@@ -20,13 +20,13 @@ export interface PlayfieldViewProps {
 const CONTEXT_LOST_TEXT = 'Graphics context lost, reload the page'
 const INIT_FAILED_TEXT = 'Graphics could not start'
 // Board region in cells (ui.md rule 2.3), used to place DOM labels and overlays.
-const BOARD_X = 6
-const BOARD_ROWS_TOP = 2
-const BOARD_W = 10
-const BOARD_H = 20
-const HOLD_X = 0
-const NEXT_X = 17
-const OPPONENT_X = 23
+const BOARD_X = PARTS.board.x
+const BOARD_ROWS_TOP = PARTS.board.r
+const BOARD_W = PARTS.board.w
+const BOARD_H = PARTS.board.h
+const HOLD_X = PARTS.hold.x
+const NEXT_X = PARTS.next.x
+const OPPONENT_X = PARTS.mini.x
 const LABEL_ROW = 1
 const STATS_ROW = 7
 const STATS_W = 5

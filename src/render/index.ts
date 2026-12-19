@@ -35,7 +35,7 @@ export interface Playfield {
   /** Idempotent. Safe while init is still pending in the caller. */ destroy(): void
 }
 
-export { LAYOUT, GHOST_ALPHA, HOLD_USED_ALPHA, fitCell, miniPx, previewOffset, meterRows } from './layout.ts'
+export { LAYOUT, PARTS, GHOST_ALPHA, HOLD_USED_ALPHA, fitCell, miniPx, previewOffset, meterRows } from './layout.ts'
 export { slotRect, slotForCell } from './slices.ts'
 export { encodeBoard } from './diff.ts'
 export { createEffects, flashAlpha, shakeOffset } from './effects.ts'
