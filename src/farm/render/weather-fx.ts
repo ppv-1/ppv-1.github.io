@@ -64,7 +64,8 @@ export function placeDrop(i: number, nowMs: number, viewW: number, viewH: number
   const spanX = viewW + 2 * TILE_PX
   const travel = (unit(i, 1) * spanY + (nowMs * style.speed) / 1000) % spanY
   const sway = style.sway === 0 ? 0 : Math.sin((nowMs / 1000) * SWAY_HZ + i) * style.sway
-  const x = unit(i, 2) * spanX - style.slant * travel + sway
+  // One column per drop, so the drops spread over the whole view and do not bunch up.
+  const x = ((i + unit(i, 2)) / style.count) * spanX - style.slant * travel + sway
   out.x = Math.round((((x % spanX) + spanX) % spanX) - TILE_PX)
   out.y = Math.round(travel - TILE_PX)
 }

@@ -3,6 +3,7 @@ import type { RejectReason } from '../../engine/index.ts'
 import { addPlayer, makeState, setEnergy, setSelectedSlot, setSlot } from '../../engine/test-helpers.ts'
 import { hintFor } from './hint.ts'
 import { HUD_SNAPSHOT_MS, LOW_ENERGY, TOAST_MS, createSnapshotGate, hudSnapshot, sameSnapshot } from './snapshot.ts'
+import { weatherView } from './weather-text.ts'
 
 // A stand-in message table: hud/ takes messages as a parameter, so tests need not import messages.ts.
 const MESSAGES = new Proxy({} as Record<RejectReason, string>, { get: (_t, key) => `msg:${String(key)}` })
@@ -66,6 +67,8 @@ describe('hudSnapshot (FU-AC-31)', () => {
     expect(sameSnapshot(a, hudSnapshot(state, 'p1', SOIL, 'none', MESSAGES, false))).toBe(false)
     expect(sameSnapshot(a, { ...a, gold: a.gold + 1 })).toBe(false)
     expect(sameSnapshot(a, { ...a, hint: 'x' })).toBe(false)
+    expect(sameSnapshot(a, { ...a, weather: null })).toBe(false)
+    expect(sameSnapshot(a, { ...a, weather: a.weather === null ? null : { ...a.weather, tomorrow: weatherView('frost', 'winter') } })).toBe(false)
   })
 })
 

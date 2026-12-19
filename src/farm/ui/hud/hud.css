@@ -58,6 +58,63 @@
   display: none;
 }
 
+/* Weather beside the date (almanac.md rule 9.3): two icons with the words only read aloud, and the words drawn where
+   the strip has room for them next to "Tired" and "Not saved": from 1040 px, in co-op from 1320 px. */
+.hud-weather,
+.hud-sky {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--tw-size-label);
+  font-weight: 600;
+}
+
+.hud-tomorrow {
+  color: var(--tw-bark);
+}
+
+.hud-sky-word {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (min-width: 1040px) {
+  .hud-status:not(:has(.hud-room)) .hud-weather {
+    gap: 16px;
+  }
+
+  .hud-status:not(:has(.hud-room)) .hud-sky-word {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .hud-status:not(:has(.hud-room)) .hud-tomorrow .pnl-icon {
+    display: none;
+  }
+}
+
+@media (min-width: 1320px) {
+  .hud-weather {
+    gap: 16px;
+  }
+
+  .hud-sky-word {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+
+  .hud-tomorrow .pnl-icon {
+    display: none;
+  }
+}
+
 /* Each part after the clock starts with a 2 px ink rule, like the columns of a printed label. */
 .hud-part {
   align-self: stretch;
@@ -315,6 +372,25 @@
 @media (prefers-reduced-motion: reduce) {
   .hud-pulse {
     animation: none;
+  }
+}
+
+/* Co-op adds the room code, so the strip takes its short forms earlier. */
+@media (max-width: 1159.98px) {
+  .hud-status:has(.hud-room) {
+    gap: 8px;
+  }
+
+  .hud-status:has(.hud-room) :is(.hud-date, .hud-room-label, .hud-room-wide) {
+    display: none;
+  }
+
+  .hud-status:has(.hud-room) :is(.hud-short-date, .hud-room-narrow) {
+    display: inline;
+  }
+
+  .hud-status:has(.hud-room) .hud-cell {
+    width: 6px;
   }
 }
 

@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { SHOP_CROP_IDS } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, SHOP_CROP_IDS } from '../../engine/index.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 
 const allText = (): string => guideSections().flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
 const section = (title: string) => guideSections().find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the six sections in order, Crops last', () => {
-    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Crops'])
+  it('has the seven sections in order, Crops last', () => {
+    expect(guideSections().map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Weather', 'Crops'])
   })
 
   it('builds its numbers and key names from the constants and bindings', () => {
@@ -18,6 +18,16 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
+  })
+
+  it('explains the weather of the farm it is read on', () => {
+    const weather = (kind: 'off' | 'gentle' | 'full') => guideSections({ ...DEFAULT_SETTINGS, weather: kind }).find((s) => s.title === 'Weather')?.text.join(' ')
+    expect(section('Weather')?.text.join(' ')).toBe(weather('full'))
+    expect(weather('full')).toContain('watered crops grow 2 days that night instead of 1')
+    expect(weather('full')).toContain('a 30 % chance of one extra item instead of 10 %')
+    expect(weather('full')).toContain('Frost')
+    expect(weather('gentle')).not.toContain('Frost')
+    expect(weather('off')).toBeUndefined()
   })
 
   it('has one crop row per shop crop, in order', () => {

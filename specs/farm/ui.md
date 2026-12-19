@@ -162,7 +162,7 @@ export interface FarmRenderer {
   destroy(): void                                  // idempotent
 }
 export function createFarmRenderer(options: FarmRendererOptions): Promise<FarmRenderer>
-export const LAYERS: readonly ['terrain', 'water', 'plots', 'crops', 'highlight', 'sorted', 'effects', 'night', 'labels']
+export const LAYERS: readonly ['terrain', 'water', 'plots', 'crops', 'sorted', 'weather', 'highlight', 'effects', 'night', 'labels']
 export const REQUIRED_SPRITES: readonly string[]   // rule 5.3, expanded ids
 export function missingSprites(frameNames: readonly string[]): string[]
 export function nightLevel(dayMinute: number, reduced: boolean): number
@@ -180,11 +180,12 @@ export function compareSorted(a: SortKey, b: SortKey): number
 | 2 | water | One sprite per water tile, frame `floor(nowMs / 400) % 3` (frame 0 with reduced motion) | Per frame, texture swap only on frame change |
 | 3 | plots | One pooled sprite per soil tile (840), `soil.tilled.dry` or `.wet`, hidden without a plot | Diff (rule 5.7) |
 | 4 | crops | One pooled sprite per soil tile, `crop.<kind>.<cropStage>` or `crop.withered`, hidden without a crop | Diff |
-| 5 | highlight | `highlight.reach` at `target`; `highlight.far` at `hovered` when it is not the target | Per frame |
-| 6 | sorted | Trees, house, shop, bin (with `shadow.large`) and present awake players (with `shadow.small`) | Re-sorted each frame |
-| 7 | effects | Rule 5.5 | Per frame |
-| 8 | night | One white sprite over the view, alpha `nightLevel(dayMinute) * NIGHT_MAX_ALPHA` (value and blend from rule 15) | Per frame |
-| 9 | labels | One `BitmapText` per player (pool of 4) above the head: the player name | Text set only when the name changes |
+| 5 | sorted | Trees, house, shop, bin (with `shadow.large`) and present awake players (with `shadow.small`) | Re-sorted each frame |
+| 6 | weather | The day's sky tint and at most `MAX_DROPS` falling drops ([almanac.md](almanac.md) rule 9.8); no drops with reduced motion | Per frame |
+| 7 | highlight | `highlight.reach` at `target`; `highlight.far` at `hovered` when it is not the target | Per frame |
+| 8 | effects | Rule 5.5 | Per frame |
+| 9 | night | One white sprite over the view, alpha `nightLevel(dayMinute) * NIGHT_MAX_ALPHA` (value and blend from rule 15) | Per frame |
+| 10 | labels | One `BitmapText` per player (pool of 4) above the head: the player name | Text set only when the name changes |
 
 5. **Players and effects.** Player texture: `player.<spawnIndex>.<facing>.walk` frame `floor(nowMs / WALK_FRAME_MS) % 4` while the player is stepping or `moveX` or `moveY` is non-zero, else `.idle`. Asleep players are hidden with their label. On `tilled`, `watered`, `planted`, `cleared` or `harvested` by a present player, that player shows `.use` frames for 90/120/150 ms. Tile effects, pooled `MAX_EFFECTS` records (a 17th recycles the oldest), `EFFECT_MS` each: `harvested` → `item.<crop>` rises 8 art px above the tile and fades; `rejected` of the local player's `useItem` or `harvest` → `highlight.far` on that tile. Other events draw nothing. Reduced motion: the harvest icon does not move (fade only) and the water stays on frame 0. Pure timing and pool logic live in `effects.ts` (no Pixi).
 6. **Night**: `nightLevel(m, false) = clamp((m - 1080) / (1559 - 1080), 0, 1)`; reduced: `m >= 1200 ? 2/3 : 0` (one step, no gradual change).
@@ -262,7 +263,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 | sleep | "Go to sleep? The day ends when everyone is asleep." Sleep (sends `sleep`), Not yet |
 | ended | Co-op room ended: reason text from `status().reason`; Back to menu |
 
-6. **Co-op extras.** The HUD strip shows the room code and "N/4"; Copy (`navigator.clipboard.writeText`, then "Copied" for 2 s; on failure the code is selected) sits beside the code in the pause sheet at every width and also in the strip at 900 px and more. The pause sheet lists each player's name and connection word ("here" / "reconnecting"). A banner shows while `phase` is `reconnecting`. While the local player is asleep in co-op, a banner "Waiting for others to sleep (A of N asleep)" with one button that shows the key cap, `E` Get up (sends `wake`); while the banner shows, the action line is hidden, so the action is named once. Phase `ended` opens `ended`.
+6. **Co-op extras.** The HUD strip shows the room code and "N/4"; Copy (`navigator.clipboard.writeText`, then "Copied" for 2 s; on failure the code is selected) sits beside the code in the pause sheet at every width and also in the strip at 1160 px and more. The pause sheet lists each player's name and connection word ("here" / "reconnecting"). A banner shows while `phase` is `reconnecting`. While the local player is asleep in co-op, a banner "Waiting for others to sleep (A of N asleep)" with one button that shows the key cap, `E` Get up (sends `wake`); while the banner shows, the action line is hidden, so the action is named once. Phase `ended` opens `ended`.
 
 ### 9. HUD (`src/farm/ui/hud/`)
 
@@ -384,7 +385,7 @@ Chosen from three built directions (A carved wood frames, B seed packet, C no fr
 
 5. **Focus.** `:focus-visible` is `outline: 2px solid var(--tw-sun); outline-offset: 2px` plus `box-shadow: 0 0 0 6px var(--tw-ink)` outside it (a sun ring inside an ink ring), the same on every control. It never doubles as the selected state.
 6. **Play screen.** The canvas covers the whole screen. Two HUD groups float over it (revised 2026-12-19 after the first critique of the built game: a taller status card covered the house, its door and the player at the spawn point).
-   - **Status strip, top-left, one row at every width**, so that only the map's tree line and roof tops lie under it and the house door, the shipping bin and the shop counter stay clear. One `tw-card` as wide as its content, in this order: the clock, the date label, gold with its icon, energy (`n/100` and a horizontal bar of 10 notched cells: filled cells ink, empty cells paper with an ink outline; at or under `LOW_ENERGY` the word "Tired" with the `tw-warn` mark), then in co-op the room code and "N/4", then, while a save has failed, a `tw-warn` chip "Not saved". At 900 px and more: inset 16 px, 52 px tall, the clock at 28 px weight 800, the full date ("Spring 3, year 1"), and Copy beside the room code. Nothing else is placed along the top edge.
+   - **Status strip, top-left, one row at every width**, so that only the map's tree line and roof tops lie under it and the house door, the shipping bin and the shop counter stay clear. One `tw-card` as wide as its content, in this order: the clock, the date label, the weather (almanac.md rule 9.3), gold with its icon, energy (`n/100` and a horizontal bar of 10 notched cells: filled cells ink, empty cells paper with an ink outline; at or under `LOW_ENERGY` the word "Tired" with the `tw-warn` mark), then in co-op the room code and "N/4", then, while a save has failed, a `tw-warn` chip "Not saved". At 900 px and more: inset 16 px, 52 px tall, the clock at 28 px weight 800, the full date ("Spring 3, year 1"), and Copy beside the room code. Nothing else is placed along the top edge.
    - **Hotbar strip, bottom-centre:** 8 slots of 52 px (paper, ink border, 48 px icon = 16 art px x 3, slot number top-left at 11 px, count bottom-right at 13 px weight 700). The selected slot is raised 6 px and carries a straw band with its number along the top edge (and `aria-pressed`). Joined to the strip's left end, the **in-hand card**: label "In hand" and the item name (or "Empty hand"). Directly above the strip, the **action line**: one `tw-card` holding a `tw-kbd` key cap and the hint text. The toast line replaces the action line for `TOAST_MS`.
    - **Banners** (waiting for others to sleep, reconnecting) are one `tw-card` directly above the action line, never along the top.
 7. **Play screen, under 900 px of width.** The same two groups, smaller: the strip is inset 8 px with the clock at 20 px and the short date ("Spr 3, Y1"), and has no Copy button. Hotbar slots are 40 px (32 px icon = 16 art px x 2) and their count is 11 px text set 2 px outside the icon's bottom-right corner, so it covers at most a quarter of the icon; the in-hand card is not shown (the hint names the item).

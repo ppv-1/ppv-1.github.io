@@ -396,7 +396,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
                 <TipsCard
                   step={tipStep}
                   total={TIP_STEPS.length}
-                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) })}
+                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) }, snapshot?.weather?.today)}
                   onHide={() => updateTips(toggleTips(tipsRef.current))}
                 />
               )

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { GameEvent } from '../../engine/index.ts'
 import type { TipsMemory } from '../storage.ts'
 import { TIP_STEPS, currentTip, tipText, tipsAfter, tipsToggleLabel, toggleTips } from './tips.ts'
+import { weatherView } from './weather-text.ts'
 
 const KEYS = { use: 'Space', interact: 'E' }
 const fresh: TipsMemory = { done: [], hidden: false }
@@ -50,6 +51,13 @@ describe('tips (FU-AC-59)', () => {
     const all: TipsMemory = { done: [...TIP_STEPS], hidden: false }
     expect(tipsToggleLabel(all)).toBe('Show tips')
     expect(toggleTips(all)).toEqual({ done: [], hidden: false })
+  })
+
+  it('does not send the player to the can on a wet day', () => {
+    expect(tipText('water', KEYS, weatherView('rain', 'spring'))).toBe('Rain today, so every plot is watered already. Crops grow only on watered days.')
+    expect(tipText('water', KEYS, weatherView('rain', 'winter'))).toContain('Snow today')
+    expect(tipText('water', KEYS, weatherView('bright', 'spring'))).toBe(tipText('water', KEYS))
+    expect(tipText('till', KEYS, weatherView('storm', 'spring'))).toBe(tipText('till', KEYS))
   })
 
   it('writes the passed keys into the texts', () => {
