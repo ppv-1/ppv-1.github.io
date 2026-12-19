@@ -137,6 +137,7 @@ Server actions:
 | `ROOM_IDLE_MS` | 600000 ms with no frame from either player in `waiting`, `lobby` or `result` | close both with 4010, delete room |
 | `NO_ROOM_IDLE_MS` | 60000 ms connected without a room | close 4010 |
 | `HEARTBEAT_MS` | 15000 ms | server sends a `ws` ping; a socket with no pong since the previous ping is terminated (a disconnect) |
+| `MAX_BUFFERED_BYTES` | 1048576 bytes (1 MiB) queued but unsent to one socket (`ws` `bufferedAmount`) | instead of sending, the server terminates that socket (a disconnect) |
 
 Close codes: 1000 normal, 1009 too big, 4001 bad version, 4002 too many invalid frames, 4008 rate limit, 4010 idle. All server timings are options of `startRelay` so tests can shorten them.
 
@@ -233,6 +234,7 @@ All [unit] criteria run in Vitest with an in-process server from `startRelay({ p
 - P-AC-26 [unit] `createStream`: three `nextBatch` calls give `seq` 0, 1, 2 and `upTo` = `local.time` each time; recorded events appear in exactly one batch, in log order; a batch with nothing recorded has `events` [].
 - P-AC-27 [unit] With `local.time` 1234, `stampGarbage(4)` returns `{ type: 'garbage', t: 1234, rows: 4 }`; after it is passed to `advance` and `record`ed, it is in the next batch and none after.
 - P-AC-28 [playtest] A page hidden for 15 s during play does not lose by `stall`, and within 1000 ms of becoming visible the opponent's mini view equals its board.
+- P-AC-29 [unit] In a match, a client that stops reading while its opponent floods valid `inputs` is terminated once more than `MAX_BUFFERED_BYTES` is queued for it, well before a heartbeat, and the opponent gets `result` with reason `disconnect`.
 
 ## Task breakdown
 
@@ -242,7 +244,7 @@ All [unit] criteria run in Vitest with an in-process server from `startRelay({ p
 | N2 Room codes and registry (pure) | `server/src/rooms.ts`, `server/src/rooms.test.ts` | code format, `MAX_ROOMS` | `npx vitest run server/src/rooms.test.ts` |
 | N3 Relay server: `startRelay(options)`, connect, welcome, create, join, leave, version | `server/src/relay.ts`, `server/src/index.ts`, `server/src/relay.test.ts` | P-AC-1..5, 13, 18 | `npx vitest run server/src/relay.test.ts` |
 | N4 Ready, start, countdown, relay of inputs and attacks, result, rematch, disconnect | `server/src/relay.ts`, `server/src/match.test.ts` | P-AC-6..12, 14 | `npx vitest run server/src/match.test.ts` |
-| N5 Limits: invalid frames, size, rate, stall, idle, heartbeat | `server/src/relay.ts`, `server/src/limits.test.ts` | P-AC-15..17, 19..21 | `npx vitest run server/src/limits.test.ts` |
+| N5 Limits: invalid frames, size, rate, stall, idle, heartbeat | `server/src/relay.ts`, `server/src/limits.test.ts` | P-AC-15..17, 19..21, 29 | `npx vitest run server/src/limits.test.ts` |
 | N6 Client socket wrapper, rule 9 (connect, typed send, parsed receive, reconnect not attempted) | `src/net/client.ts`, `src/net/client.test.ts` | P-AC-25; P-AC-1, 3 from the client side | `npx vitest run src/net/client.test.ts` |
 | N7 Stream helper, rule 9: batching, watermark, garbage stamping, remote game feeding | `src/net/stream.ts`, `src/net/stream.test.ts` | P-AC-23, 26, 27 | `npx vitest run src/net/stream.test.ts` |
 
