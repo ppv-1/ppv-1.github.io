@@ -32,14 +32,11 @@ import type { LocalAction } from './session.ts'
 /** Message type names on the wire. */
 export const MSG = {
   /** Client -> server: ActMessage. */ act: 'act',
-  /** Client -> server, host only: RequestSaveMessage; answered with a `request` snapshot. */ requestSave: 'requestSave',
+  /** Client -> server, host only, no payload; answered with a `request` snapshot. */ requestSave: 'requestSave',
   /** Server -> each connected member: EventsMessage. */ events: 'events',
   /** Server -> host: SnapshotMessage. */ snapshot: 'snapshot',
   /** Server -> everyone before the room disconnects: EndedMessage. */ ended: 'ended',
 } as const
-
-export type ClientMessageType = typeof MSG.act | typeof MSG.requestSave
-export type ServerMessageType = typeof MSG.events | typeof MSG.snapshot | typeof MSG.ended
 
 /** Options of `client.create(ROOM_NAME, ...)`. */
 export interface CreateOptions {
@@ -69,8 +66,6 @@ export const LOCAL_ACTION_TYPES = [
   'wake',
 ] as const satisfies readonly LocalAction['type'][]
 
-export type LocalActionType = (typeof LOCAL_ACTION_TYPES)[number]
-
 /** An intent the server builds from a client action: every intent except join and leave. */
 export type ActionIntent = Exclude<Intent, JoinIntent | LeaveIntent>
 
@@ -79,9 +74,6 @@ export interface ActMessage {
   seq: number
   action: LocalAction
 }
-
-/** `requestSave` payload; ignored by the server. */
-export type RequestSaveMessage = Record<string, never>
 
 /** `events` payload: the step's events after it ran, `rejected` filtered to the receiver. */
 export interface EventsMessage {
