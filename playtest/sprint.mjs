@@ -116,6 +116,16 @@ try {
   await page.setViewportSize({ width: 1280, height: 720 })
   await sleep(500)
 
+  // sprint.md 3.3: the timer node is replaced when the layout flips at 900 px; it must keep running.
+  await page.setViewportSize({ width: 800, height: 700 })
+  await sleep(500)
+  const n1 = await timerText()
+  await sleep(300)
+  const n2 = await timerText()
+  check('timer keeps running after the layout switches to narrow', n1 !== n2 && n2 !== '0:00.000', `${n1} -> ${n2}`)
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await sleep(500)
+
   const last = await autoplay(page, { well: false, deadlineMs: 240_000 })
   await waitUntil(async () => (await tet(page, 'phase')) === 'finished', { timeoutMs: 10_000, what: 'finished phase' })
   await page.getByRole('heading', { name: 'Finished' }).waitFor({ timeout: 5000 })
