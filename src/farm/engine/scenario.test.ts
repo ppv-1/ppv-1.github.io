@@ -167,8 +167,8 @@ describe('required coverage (CLAUDE.md verification 6)', () => {
     const log: Intent[] = [
       joinIntent(0, P),
       use(10, WET.x, WET.y),
-      { type: 'move', t: 20, playerId: P, dx: 1, dy: 1 },
-      { type: 'move', t: 2000, playerId: P, dx: 0, dy: 0 },
+      { type: 'move', run: false, t: 20, playerId: P, dx: 1, dy: 1 },
+      { type: 'move', run: false, t: 2000, playerId: P, dx: 0, dy: 0 },
     ]
     const until = 2 * MS_PER_DAY
     const hash = hashState(replay(7, log, until).state)
@@ -211,7 +211,7 @@ describe('performance guard', () => {
 
   it('runs a full day with a player held against a wall (every tick simulated) inside the bound', () => {
     const state = createFarm(3)
-    advance(state, [joinIntent(0, P), { type: 'move', t: 0, playerId: P, dx: 1, dy: -1 }], TICK_MS)
+    advance(state, [joinIntent(0, P), { type: 'move', run: false, t: 0, playerId: P, dx: 1, dy: -1 }], TICK_MS)
     advance(state, [], MS_PER_DAY + TICK_MS)
     expect(state.day).toBe(2)
     expect(playerOf(state, P).x).toBe(4500)

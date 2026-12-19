@@ -8,6 +8,7 @@ export interface PendingMove {
   seq: number
   dx: -1 | 0 | 1
   dy: -1 | 0 | 1
+  run: boolean
   ct: number
 }
 
@@ -51,7 +52,7 @@ export function predictLocal(
   const moves = ordered.map((p) => {
     const t = Math.max(p.ct, previous, fromTime)
     previous = t
-    return { type: 'move' as const, t, playerId: base.id, dx: p.dx, dy: p.dy }
+    return { type: 'move' as const, t, playerId: base.id, dx: p.dx, dy: p.dy, run: p.run }
   })
   const lastApply = moves.length > 0 ? applyTime(previous) + TICK_MS : 0
   const until = Math.max(toTime, lastApply)

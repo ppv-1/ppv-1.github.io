@@ -59,6 +59,8 @@ export const MAP_ROWS: readonly string[] = [
 export const UNITS_PER_TILE = 1000
 /** Units per tick (4 tiles/s). Must divide UNITS_PER_TILE, so a step ends exactly on a tile centre. */
 export const PLAYER_SPEED = 40
+/** Units per tick while running: 14 ticks per tile, about 7 tiles/s. The last tick of a step is cut at the centre. */
+export const RUN_SPEED = 72
 /** Chebyshev distance in tiles. */
 export const REACH = 1
 

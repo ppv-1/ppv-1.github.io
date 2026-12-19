@@ -63,6 +63,7 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
     facing: 'down',
     moveX: 0,
     moveY: 0,
+    run: false,
     asleep: false,
     spawnIndex,
   })

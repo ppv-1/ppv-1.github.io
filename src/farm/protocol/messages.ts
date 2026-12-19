@@ -212,7 +212,7 @@ function parseAction(a: unknown): LocalAction | null {
   if (!isObj(a)) return null
   switch (a.type) {
     case 'move':
-      return isAxis(a.dx) && isAxis(a.dy) ? { type: 'move', dx: a.dx, dy: a.dy } : null
+      return isAxis(a.dx) && isAxis(a.dy) && typeof a.run === 'boolean' ? { type: 'move', dx: a.dx, dy: a.dy, run: a.run } : null
     case 'selectSlot':
       return isIntIn(a.slot, 0, HOTBAR_SLOTS - 1) ? { type: 'selectSlot', slot: a.slot } : null
     case 'moveItem':

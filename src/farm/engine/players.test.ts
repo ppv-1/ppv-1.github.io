@@ -29,7 +29,7 @@ describe('join (rule 13.2)', () => {
       y: 5500,
       facing: 'down',
       moveX: 0,
-      moveY: 0,
+      moveY: 0, run: false,
       asleep: false,
       spawnIndex: 0,
     })
@@ -149,7 +149,7 @@ describe('join (rule 13.2)', () => {
 describe('unknown players (rule 15.2)', () => {
   const intents: Intent[] = [
     { type: 'leave', t: 0, playerId: 'ghost' },
-    { type: 'move', t: 0, playerId: 'ghost', dx: 1, dy: 0 },
+    { type: 'move', run: false, t: 0, playerId: 'ghost', dx: 1, dy: 0 },
     { type: 'selectSlot', t: 0, playerId: 'ghost', slot: 1 },
     { type: 'moveItem', t: 0, playerId: 'ghost', from: 0, to: 1 },
     { type: 'useItem', t: 0, playerId: 'ghost', tx: 4, ty: 6 },

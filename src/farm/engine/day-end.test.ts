@@ -285,10 +285,10 @@ describe('through advance', () => {
     advance(
       state,
       [
-        { type: 'move', t, playerId: 'p1', dx, dy },
-        { type: 'move', t, playerId: 'p1', dx, dy },
+        { type: 'move', run: false, t, playerId: 'p1', dx, dy },
+        { type: 'move', run: false, t, playerId: 'p1', dx, dy },
         // Let go during the last step; it finishes by itself.
-        { type: 'move', t: stop - 100, playerId: 'p1', dx: 0, dy: 0 },
+        { type: 'move', run: false, t: stop - 100, playerId: 'p1', dx: 0, dy: 0 },
       ],
       stop + TICK_MS,
     )
@@ -331,7 +331,7 @@ describe('through advance', () => {
     events = advance(
       state,
       [
-        { type: 'move', t: 100, playerId: 'p1', dx: 1, dy: 0 },
+        { type: 'move', run: false, t: 100, playerId: 'p1', dx: 1, dy: 0 },
         wake('p1', 110),
         wake('p1', 120),
         sleep('p1', 130),

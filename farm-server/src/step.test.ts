@@ -6,7 +6,7 @@ import { createStepClock, floorTick, runStep } from './step.ts'
 import type { QueueEntry } from './step.ts'
 
 const join = (id: string): Intent => ({ type: 'join', t: 0, playerId: id, name: 'Ada', record: null })
-const move = (id: string, dx: -1 | 0 | 1): Intent => ({ type: 'move', t: 0, playerId: id, dx, dy: 0 })
+const move = (id: string, dx: -1 | 0 | 1): Intent => ({ type: 'move', run: false, t: 0, playerId: id, dx, dy: 0 })
 
 function fresh(timeScale = 1): { state: FarmState; clock: ReturnType<typeof createStepClock>; queue: QueueEntry[] } {
   const state = createFarm(7)
@@ -92,11 +92,11 @@ describe('step core (N-AC-10)', () => {
       for (let key = 0; key < 8; key++) {
         const [dx, dy] = dirs[rand(4)] as (typeof dirs)[number]
         t += 10 * (1 + rand(30))
-        log.push({ type: 'move', t, playerId: 'p1', dx, dy })
+        log.push({ type: 'move', run: false, t, playerId: 'p1', dx, dy })
         const hold = 10 * (1 + rand(40))
-        if (hold > 100) log.push({ type: 'move', t: t + 100, playerId: 'p1', dx, dy })
+        if (hold > 100) log.push({ type: 'move', run: false, t: t + 100, playerId: 'p1', dx, dy })
         t += hold
-        log.push({ type: 'move', t, playerId: 'p1', dx: 0, dy: 0 })
+        log.push({ type: 'move', run: false, t, playerId: 'p1', dx: 0, dy: 0 })
       }
       advance(local, log, t + 1000)
       let next = 0
@@ -127,7 +127,7 @@ describe('step core (N-AC-10)', () => {
 
   it('drops an intent that fails isIntent instead of throwing', () => {
     const { state, clock, queue } = fresh()
-    queue.push({ playerId: 'p1', seq: 1, intent: { type: 'move', t: 0, playerId: 'p1', dx: 5 } as unknown as Intent })
+    queue.push({ playerId: 'p1', seq: 1, intent: { type: 'move', run: false, t: 0, playerId: 'p1', dx: 5 } as unknown as Intent })
     const r = runStep(state, clock, queue, 1050)
     expect(r.intents).toHaveLength(0)
     expect(r.acks.get('p1')).toBe(1)
