@@ -8,7 +8,7 @@
 //   hash.ts       | A | FE2   fnv1a, canonicalJson, hashState
 //   map.ts        | A | FE3   terrain, tile index, walkable, spawn tiles, plotAt, player tile, reach, target tile
 //   crops.ts      | A | FE4   cropDef, cropStage, isRipe, growsIn, sellPrice
-//   clock.ts      | A | FE4   clockOf, seasonOf, isShopOpen, nextDate
+//   clock.ts      | A | FE4   clockOf, isShopOpen, nextDate
 //   inventory.ts  | A | FE5   maxStackOf, starter kit, canAdd, addItems, removeFromSlot, moveStack, selectedItem
 //   economy.ts    | B | FE9   shopStock, binValue, buy and ship
 //   save.ts       | B | FE11  toSave, fromSave(With), validateSave, isPlayerRecord, playerRecord
@@ -23,16 +23,11 @@ export { createFarm, advance, validateIntent, canUseItem, playerIds } from './fa
 export { replay } from './replay.ts'
 export { hashState } from './hash.ts'
 export { isIntent, applyTime } from './intents.ts'
-export { toSave, fromSave, isPlayerRecord, playerRecord } from './save.ts'
+export { toSave, fromSave, isPlayerRecord } from './save.ts'
 export {
   tileAt,
   tileIndex,
-  tileOfIndex,
-  isWalkable,
-  spawnTile,
   plotAt,
-  playerTile,
-  reachOf,
   inReach,
   targetTile,
   DOOR_TILE,
@@ -40,7 +35,7 @@ export {
   BIN_TILE,
 } from './map.ts'
 export { cropDef, cropStage, isRipe, sellPrice } from './crops.ts'
-export { clockOf, seasonOf, isShopOpen } from './clock.ts'
+export { clockOf, isShopOpen } from './clock.ts'
 export { shopStock, binValue } from './economy.ts'
 export { maxStackOf, selectedItem } from './inventory.ts'
 export type * from './types.ts'

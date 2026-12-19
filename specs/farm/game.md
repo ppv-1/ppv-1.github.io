@@ -164,7 +164,7 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 
 ### 7. Reach
 
-Every tile action (`useItem`, `harvest`) names `(tx, ty)`; it is valid only if the tile is in reach. `buy` needs the counter tile in reach, `ship` the bin tile, `sleep` the door tile. `targetTile` = player tile + facing offset (`up` = y - 1); `reachOf` = the 9 tiles in reach that lie in the map, ordered by y then x.
+Every tile action (`useItem`, `harvest`) names `(tx, ty)`; it is valid only if the tile is in reach. `buy` needs the counter tile in reach, `ship` the bin tile, `sleep` the door tile. `targetTile` = player tile + facing offset (`up` = y - 1); `inReach` is true for the 9 tiles around the player that lie in the map.
 
 ### 8. Tools and tile actions (`useItem` with the selected hotbar slot)
 
@@ -299,26 +299,19 @@ export function validateIntent(state: FarmState, intent: Intent): RejectReason |
 export function toSave(state: FarmState): FarmSave
 export function fromSave(value: unknown): FarmState | null
 export function isPlayerRecord(value: unknown): value is PlayerRecord
-export function playerRecord(state: FarmState, playerId: string): PlayerRecord | null // present or absent, deep copy
 export function playerIds(state: FarmState): string[]                // present ids, ascending
 export function tileAt(x: number, y: number): Terrain | null         // null outside the map
 export function tileIndex(x: number, y: number): number
-export function tileOfIndex(index: number): TileXY
-export function isWalkable(terrain: Terrain): boolean
-export function spawnTile(spawnIndex: number): TileXY
 export function plotAt(state: FarmState, x: number, y: number): Plot | null
 export function cropDef(id: CropId): CropDef
 export function cropStage(crop: CropState): CropStage
 export function isRipe(crop: CropState): boolean
 export function clockOf(state: FarmState): Clock
-export function seasonOf(state: FarmState): Season
 export function isShopOpen(state: FarmState): boolean
 export function shopStock(state: FarmState): ShopOffer[]
 export function binValue(state: FarmState): number
 export function sellPrice(item: ItemId): number | null               // null for tools and seeds
 export function maxStackOf(item: ItemId): number
-export function playerTile(player: Player): TileXY
-export function reachOf(state: FarmState, playerId: string): TileXY[] // [] if not present
 export function inReach(state: FarmState, playerId: string, tx: number, ty: number): boolean
 export function targetTile(state: FarmState, playerId: string): TileXY | null
 export function selectedItem(state: FarmState, playerId: string): ItemStack | null
@@ -367,7 +360,7 @@ Energy
 - G-AC-24 [unit] At energy 0 a player can still move, buy, ship and sleep.
 
 Reach and movement
-- G-AC-25 [unit] A tile action at Chebyshev distance 2 is `outOfReach`; all 9 tiles in reach accept a hoe when they are soil; `reachOf` lists 9 tiles by y then x; `targetTile` follows facing.
+- G-AC-25 [unit] A tile action at Chebyshev distance 2 is `outOfReach`; all 9 tiles in reach accept a hoe when they are soil; `targetTile` follows facing.
 - G-AC-26 [unit] Straight movement is 40 units per tick; diagonal is 28 per axis.
 - G-AC-27 [unit] The rule-6.6 examples hold: stop at y 5300 moving up, at x 1300 moving left, and sliding along x while moving up-right.
 - G-AC-28 [unit] Two players at the same spot both move freely; a player walks across a plot with a crop.

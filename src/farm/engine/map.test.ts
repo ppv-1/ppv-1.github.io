@@ -9,7 +9,6 @@ import {
   isWalkable,
   plotAt,
   playerTile,
-  reachOf,
   spawnCentre,
   spawnTile,
   targetTile,
@@ -183,27 +182,6 @@ describe('map (rule 5)', () => {
 })
 
 describe('reach (rule 7)', () => {
-  it('G-AC-25 reachOf lists the 9 tiles in reach ordered by y then x', () => {
-    const s = makeState()
-    addPlayer(s, 'p1', { tile: { x: 6, y: 9 } })
-    const expected: TileXY[] = []
-    for (let y = 8; y <= 10; y++) for (let x = 5; x <= 7; x++) expected.push({ x, y })
-    expect(reachOf(s, 'p1')).toEqual(expected)
-  })
-
-  it('reachOf clips to the map and is [] for an unknown player', () => {
-    const s = makeState()
-    addPlayer(s, 'p1', { tile: { x: 0, y: 0 } })
-    expect(reachOf(s, 'p1')).toEqual([
-      { x: 0, y: 0 },
-      { x: 1, y: 0 },
-      { x: 0, y: 1 },
-      { x: 1, y: 1 },
-    ])
-    expect(reachOf(s, 'nobody')).toEqual([])
-    expect(reachOf(s, 'constructor')).toEqual([])
-  })
-
   it('G-AC-25 inReach: Chebyshev distance 1 is in reach, 2 is not', () => {
     const s = makeState()
     addPlayer(s, 'p1', { tile: { x: 6, y: 9 } })

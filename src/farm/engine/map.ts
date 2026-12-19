@@ -2,7 +2,7 @@
 // (specs/farm/game.md rules 5 and 7). Owner: Group A, task FE3.
 // Depends on: constants, common (tileOfPoint, playerInReach, getPlayer, inMap).
 import { getPlayer, inMap, playerInReach, tileOfPoint } from './common.ts'
-import { MAP_ROWS, MAP_W, MAX_PLAYERS, REACH, UNITS_PER_TILE } from './constants.ts'
+import { MAP_ROWS, MAP_W, MAX_PLAYERS, UNITS_PER_TILE } from './constants.ts'
 import type { Facing, FarmState, Player, Plot, Terrain, TileXY } from './types.ts'
 
 /** A point in units (UNITS_PER_TILE per tile), for example a player's feet centre. Not in types.ts (frozen). */
@@ -115,21 +115,6 @@ export function plotAt(state: FarmState, x: number, y: number): Plot | null {
 /** Definitions: the tile of the player's feet centre, `common.tileOfPoint(player.x, player.y)`. Pure. */
 export function playerTile(player: Player): TileXY {
   return tileOfPoint(player.x, player.y)
-}
-
-/**
- * Rule 7: the tiles in reach of a present player that lie inside the map, ordered by y then x (9 tiles away
- * from the border). [] if `playerId` is not present. Reads only.
- */
-export function reachOf(state: FarmState, playerId: string): TileXY[] {
-  const player = getPlayer(state, playerId)
-  if (player === null) return []
-  const p = playerTile(player)
-  const tiles: TileXY[] = []
-  for (let y = p.y - REACH; y <= p.y + REACH; y++) {
-    for (let x = p.x - REACH; x <= p.x + REACH; x++) if (inMap(x, y)) tiles.push({ x, y })
-  }
-  return tiles
 }
 
 /** Rule 7: true if `playerId` is present and (tx, ty) is in the map and in reach. Reads only. */
