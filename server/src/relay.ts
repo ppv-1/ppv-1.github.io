@@ -5,7 +5,7 @@ import { WebSocketServer } from 'ws'
 import type { RawData, WebSocket } from 'ws'
 import {
   CLOSE_BAD_VERSION, CLOSE_IDLE, CLOSE_RATE_LIMIT, CLOSE_TOO_MANY_INVALID,
-  COUNTDOWN_MS, DEFAULT_PORT, HEARTBEAT_MS, MAX_FRAME_BYTES, MAX_INVALID_FRAMES, MAX_ROOMS, MAX_SEED,
+  COUNTDOWN_MS, DEFAULT_PORT, HEARTBEAT_MS, MAX_BUFFERED_BYTES, MAX_FRAME_BYTES, MAX_INVALID_FRAMES, MAX_ROOMS, MAX_SEED,
   NO_ROOM_IDLE_MS, PROTOCOL_VERSION, RATE_LIMIT_FRAMES, RATE_LIMIT_WINDOW_MS, ROOM_IDLE_MS, STALL_MS,
   parseClientMessage,
 } from '../../src/net/protocol.ts'
@@ -105,7 +105,13 @@ export async function startRelay(options: RelayOptions = {}): Promise<Relay> {
   const port = typeof address === 'object' && address !== null ? address.port : 0
 
   function send(conn: Conn, msg: ServerMessage): void {
-    if (conn.ws.readyState === OPEN) conn.ws.send(JSON.stringify(msg))
+    if (conn.ws.readyState !== OPEN) return
+    // A client that stops reading would otherwise grow this queue without limit; the close handler treats it as a disconnect.
+    if (conn.ws.bufferedAmount > MAX_BUFFERED_BYTES) {
+      conn.ws.terminate()
+      return
+    }
+    conn.ws.send(JSON.stringify(msg))
   }
 
   function sendError(conn: Conn, code: ErrorCode, message: string): void {

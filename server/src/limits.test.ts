@@ -65,6 +65,31 @@ describe('invalid frames, size, rate', () => {
     expect((await c.next('error')).code).toBe('bad-phase')
   })
 
+  it('P-AC-29 a client that stops reading is terminated once its send buffer passes the limit', async () => {
+    // A high rate limit only makes the flood fast; the buffer limit itself is the real one.
+    const s = await setup({ rateLimit: 1_000_000 })
+    const a = await connected(s)
+    const b = await connected(s)
+    await s.lobby(a, b)
+    await s.startMatch(a, b)
+    b.ws.pause()
+    const batchEvents = 256
+    let seq = 0
+    let result: unknown = null
+    const started = Date.now()
+    while (result === null && Date.now() - started < 4000) {
+      for (let k = 0; k < 20; k++) {
+        const events = Array.from({ length: batchEvents }, (_, i) => ({ type: 'press', t: seq * batchEvents + i, action: 'moveLeft' }))
+        a.send({ type: 'inputs', seq, upTo: (seq + 1) * batchEvents, events })
+        seq += 1
+      }
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      result = a.inbox.find((m) => m.type === 'result') ?? null
+    }
+    expect(result).toEqual({ type: 'result', winner: 0, reason: 'disconnect' })
+    expect(a.ws.readyState).toBe(1)
+  })
+
   it('P-AC-17 the 61st frame within 1000 ms gets rate-limit and closes 4008', async () => {
     const s = await setup()
     const c = await connected(s)

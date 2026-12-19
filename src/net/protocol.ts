@@ -16,6 +16,8 @@ export const STALL_MS = 10000
 export const ROOM_IDLE_MS = 600000
 export const NO_ROOM_IDLE_MS = 60000
 export const HEARTBEAT_MS = 15000
+/** Bytes queued but unsent to one socket before the relay drops it (a client that stops reading). */
+export const MAX_BUFFERED_BYTES = 1 << 20
 export const DEFAULT_PORT = 8787
 export const MAX_INVALID_FRAMES = 5
 
