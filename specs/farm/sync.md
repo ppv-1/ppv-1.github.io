@@ -424,6 +424,7 @@ Tests co-located; each task also runs `npm run typecheck`.
 5. A takeover while the room holds 4 members including the dropped one succeeds: the player cap counts members, not Colyseus's reserved seats.
 6. Retry after `error` repeats the original create or join; a host retry makes a new room code.
 7. One farm server per process (`matchMaker` is a process singleton), so tests start one at a time.
+8. A held Space or E (ui.md rule 7.9) is plain `act` messages, at most one per `ACTION_REPEAT_MIN_MS` (125 ms, 8 a second) plus moves, so it stays inside `RATE_LIMIT_MESSAGES` per `RATE_WINDOW_MS`; the server neither knows nor checks that a key is held.
 
 ## Out of scope
 

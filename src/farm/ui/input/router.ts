@@ -19,6 +19,7 @@ export type InputCommand =
   | { kind: 'move'; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }
   | { kind: 'use' }
   | { kind: 'interact' }
+  | { kind: 'actionUp'; action: 'use' | 'interact' }
   | { kind: 'slot'; slot: number }
   | { kind: 'cycle'; dir: -1 | 1 }
   | { kind: 'inventory' }
@@ -35,16 +36,16 @@ export interface KeyResult {
 export interface InputRouter {
   /** Feed one key event. */
   key(input: KeyInput): KeyResult
-  /** Window blur or tab hidden: release every held code; one `move(0,0)` if the last move was non-zero. */
+  /** Window blur or tab hidden: release every held code; one `move(0,0)` if the last move was non-zero, one `actionUp` if an action key was held. */
   releaseAll(): InputCommand[]
   /** Enable on the play screen with no overlay open. Disabling releases every held code like `releaseAll`. */
   setEnabled(enabled: boolean): InputCommand[]
   /**
    * The local player fell asleep or woke. While asleep only `pause` and `interact` pass. Falling asleep forgets
    * the held movement keys without emitting `move(0,0)`: the engine already cleared the move vector on `sleep`,
-   * and a `move` sent while asleep would only be rejected.
+   * and a `move` sent while asleep would only be rejected. It does end a held action: one `actionUp` (rule 7.2a).
    */
-  setAsleep(asleep: boolean): void
+  setAsleep(asleep: boolean): InputCommand[]
   readonly enabled: boolean
 }
 
@@ -81,6 +82,15 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
   const held = new Map<string, FarmAction>()
   let lastDx: -1 | 0 | 1 = 0
   let lastDy: -1 | 0 | 1 = 0
+  // At most one held action key (rule 7.2a).
+  let heldAction: { code: string; action: 'use' | 'interact' } | null = null
+
+  function endAction(): InputCommand[] {
+    if (heldAction === null) return []
+    const { action } = heldAction
+    heldAction = null
+    return [{ kind: 'actionUp', action }]
+  }
 
   function moveIfChanged(): InputCommand[] {
     // A Map keeps insertion order, so the last entry is the newest held key (rule 7.3).
@@ -95,7 +105,7 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
 
   function releaseAll(): InputCommand[] {
     held.clear()
-    return moveIfChanged()
+    return [...moveIfChanged(), ...endAction()]
   }
 
   function key(input: KeyInput): KeyResult {
@@ -103,6 +113,7 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
     if (action === null) return NONE
     if (input.type === 'up') {
       // An up always releases a code the router saw go down, even in a text field or while disabled.
+      if (heldAction?.code === input.code) return { commands: endAction(), preventDefault: !input.inTextField, movementDown: false }
       if (!held.has(input.code)) return NONE
       held.delete(input.code)
       return { commands: moveIfChanged(), preventDefault: !input.inTextField, movementDown: false }
@@ -117,7 +128,12 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
       return { commands: moveIfChanged(), preventDefault: true, movementDown: true }
     }
     const command = commandOf(action)
-    return { commands: command === null ? [] : [command], preventDefault: true, movementDown: false }
+    const commands = command === null ? [] : [command]
+    if ((action === 'use' || action === 'interact') && !asleep) {
+      commands.unshift(...endAction())
+      heldAction = { code: input.code, action }
+    }
+    return { commands, preventDefault: true, movementDown: false }
   }
 
   return {
@@ -127,13 +143,16 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
       enabled = next
       return next ? [] : releaseAll()
     },
-    setAsleep(next: boolean): void {
+    setAsleep(next: boolean): InputCommand[] {
+      let commands: InputCommand[] = []
       if (next && !asleep) {
         held.clear()
         lastDx = 0
         lastDy = 0
+        commands = endAction()
       }
       asleep = next
+      return commands
     },
     get enabled(): boolean {
       return enabled

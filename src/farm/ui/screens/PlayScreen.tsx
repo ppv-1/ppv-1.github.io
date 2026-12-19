@@ -14,6 +14,7 @@ import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
 import { createHoverTracker, createWheelGate, mouseClick } from '../input/mouse.ts'
 import { createInputRouter, type InputCommand } from '../input/router.ts'
+import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import type { NavAction, NavState } from '../nav.ts'
@@ -81,6 +82,7 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
   const [clock] = useState(createClockWriter)
   const [router] = useState(() => createInputRouter())
   const walker = useMemo(() => createWalker((action) => session.send(action)), [session])
+  const repeater = useMemo(() => createRepeater((action) => session.send(action)), [session])
   const [hover] = useState(createHoverTracker)
   const [wheel] = useState(() => createWheelGate())
   const headingRef = useRef<HTMLHeadingElement | null>(null)
@@ -141,10 +143,17 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
     (commands: readonly InputCommand[]) => {
       for (const command of commands) {
         if (command.kind === 'move') walker.command(command.dx, command.dy, performance.now())
-        else applyOutcome(resolveCommand(session.state(), me, command, hover.get()))
+        else if (command.kind === 'actionUp') repeater.end()
+        else {
+          const before = session.state()
+          applyOutcome(resolveCommand(before, me, command, hover.get()))
+          if ((command.kind === 'use' || command.kind === 'interact') && before.players[me]?.asleep === false) {
+            repeater.start(command.kind, performance.now(), before, me, hover.get())
+          }
+        }
       }
     },
-    [session, me, hover, walker, applyOutcome],
+    [session, me, hover, walker, repeater, applyOutcome],
   )
   const commandsRef = useRef(handleCommands)
   useEffect(() => {
@@ -270,14 +279,17 @@ export function PlayScreen({ session, nav, dispatch, saveFailed, onQuit, onSumma
       onFrame: (info: LoopFrameInfo) => {
         cameraRef.current = info.camera
         const player = info.state.players[me]
-        router.setAsleep(player?.asleep === true)
+        commandsRef.current(router.setAsleep(player?.asleep === true))
         if (player?.asleep === true) walker.reset()
-        else walker.frame(performance.now(), player)
+        else {
+          walker.frame(performance.now(), player)
+          repeater.frame(performance.now(), info.state, me, hover.get())
+        }
         if (info.events.length > 0) eventsRef.current(info.events, info.state)
       },
     })
     return () => loop.stop()
-  }, [renderer, session, hover, clock, router, walker, me])
+  }, [renderer, session, hover, clock, router, walker, repeater, me])
 
   // Co-op: the room strip, banners and the ended notice follow the session status.
   useEffect(() => {

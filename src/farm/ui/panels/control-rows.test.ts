@@ -18,4 +18,9 @@ describe('controlRows', () => {
       ['Num 1', 'Num 8'],
     ])
   })
+
+  it('says that use and interact repeat while held', () => {
+    const held = controlRows().filter((row) => row.label.endsWith('(hold to repeat)'))
+    expect(held).toHaveLength(2)
+  })
 })

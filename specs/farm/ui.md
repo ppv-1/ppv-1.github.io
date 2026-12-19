@@ -39,6 +39,7 @@ Each constant is exported by the one module that uses it (named below), so no gr
 | `HUD_SNAPSHOT_MS` | 100 | `ui/hud/snapshot.ts` | minimum real ms between React HUD updates |
 | `TOAST_MS` | 2500 | `ui/hud/snapshot.ts` | life of a message line |
 | `WHEEL_STEP_MS` | 80 | `ui/input/mouse.ts` | minimum gap between two wheel hotbar steps |
+| `ACTION_REPEAT_MIN_MS` | 125 | `ui/input/repeater.ts` | minimum real ms between two sends of one held action (rule 7.9) |
 | `MIN_VIEW_TILES_W`, `MIN_VIEW_TILES_H` | 24, 14 | `ui/camera.ts` | tiles always visible at the chosen zoom |
 | `MAX_ZOOM` | 4 | `ui/camera.ts` | |
 | `LOW_ENERGY` | 20 | `ui/hud/snapshot.ts` | energy at or under this is the low state |
@@ -203,16 +204,22 @@ export function compareSorted(a: SortKey, b: SortKey): number
 
 ### 7. Input behaviour (`src/farm/ui/input/router.ts` pure, `keys-dom.ts` binder, `mouse.ts` pure; `src/farm/ui/target.ts` pure)
 
-1. The router takes `{ type: 'down' | 'up', code, repeat, ctrlKey, metaKey, altKey, inTextField }` and returns `InputCommand[]`: `{ kind: 'move', dx, dy }`, `use`, `interact`, `{ kind: 'slot', slot }`, `{ kind: 'cycle', dir: -1 | 1 }`, `inventory`, `pause`. It calls `preventDefault` on bound codes it handles.
+1. The router takes `{ type: 'down' | 'up', code, repeat, ctrlKey, metaKey, altKey, inTextField }` and returns `InputCommand[]`: `{ kind: 'move', dx, dy }`, `use`, `interact`, `{ kind: 'actionUp', action: 'use' | 'interact' }`, `{ kind: 'slot', slot }`, `{ kind: 'cycle', dir: -1 | 1 }`, `inventory`, `pause`. It calls `preventDefault` on bound codes it handles. `actionUp` ends a held action (rule 7.9); it is the only command an `up` of a `use` or `interact` key can give.
 2. Ignored (no command, no `preventDefault`): `repeat` downs; downs with Ctrl, Meta or Alt; every event with `inTextField` (target is `input`, `textarea`, `select` or contenteditable); everything while disabled. An `up` of a code that was pressed through the router always releases it.
+   - a. **Held action.** The router holds at most one action key. A fresh (non-repeat) down of a `use` or `interact` key, accepted while enabled and awake, makes it the held action key; if another action key was held, `actionUp` for that one comes first, then the new command. `actionUp` for the held action is emitted exactly once, by the first of: an `up` of that code, `releaseAll` (window `blur`, tab hidden), `setEnabled(false)` (any overlay opens, the screen unmounts) or `setAsleep(true)` on falling asleep (which therefore returns `InputCommand[]`). A down of `interact` while asleep still gives `interact` (it sends `wake`) but starts no hold. An `up` of an action code that is not the held one gives nothing.
 3. **Held keys to `move`.** The newest held movement key wins; releasing it goes back to the one held before it. A `move` command always has exactly one non-zero component, or is (0,0) when no key is held, and is emitted only when it differs from the last one emitted.
    - a. **Walker** (`src/farm/ui/input/walker.ts`, pure) turns those commands into `move` actions. A direction is sent at once: the engine walks if the player faces it, else turns (game.md rule 6.6). While the direction is still held and the player stands still with a zero vector, it is sent again every `TURN_HOLD_MS` (100), which starts the walk after a turn and repairs a start the server did not see.
    - b. Only a direction whose key is down is ever repeated, so a stop always follows it. The walker is fed the local player once per frame by the play loop. Falling asleep clears it.
-4. Window `blur`, `visibilitychange` to hidden, and disabling the router release every held code; if the last `move` was non-zero, exactly one `move(0, 0)` is emitted. The router is enabled only on the play screen with no overlay open. While the local player is asleep only `pause` and `interact` pass.
+4. Window `blur`, `visibilitychange` to hidden, and disabling the router release every held code; if the last `move` was non-zero, exactly one `move(0, 0)` is emitted, and if an action key was held, exactly one `actionUp` (rule 7.2a). The router is enabled only on the play screen with no overlay open. While the local player is asleep only `pause` and `interact` pass.
 5. **Target** `chooseTarget(state, playerId, hovered)`: `hovered` when it is non-null and `inReach`; else `targetTile` (the faced tile). `hovered` is set by `mousemove` on the canvas, cleared on `mouseleave` and on any movement key down.
 6. **Context action** `export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'` (in `ui/target.ts`). `contextAction(state, playerId, target): ContextAction` returns `harvest` (target holds a ripe crop), `sleep` (target is the door), `shop` (counter), `ship` (bin), else the first of door, counter, bin that is in reach, else `none`. `interact` then sends `harvest { tx, ty }`, opens the sleep prompt, the shop or shipping overlay; when the local player is asleep it sends `wake`.
 7. `use` sends `useItem` at the target. Slot commands send `selectSlot`; `cycle` sends `selectSlot((selected + dir + 8) % 8)`.
 8. **Mouse** (`mouse.ts`): left button on a tile in reach → `useItem` there; right button → context action on that tile; a click on a tile out of reach sends nothing and shows the `outOfReach` message; `contextmenu` is prevented on the canvas only. Wheel: one `cycle` per event with `deltaY != 0`, then ignored for `WHEEL_STEP_MS`; the wheel is prevented on the canvas (non-passive listener).
+9. **Held action** (`src/farm/ui/input/repeater.ts`, pure, built like the walker: `createRepeater(send)` with `start(action, nowMs, state, playerId, hovered)`, `frame(nowMs, state, playerId, hovered)`, `end()`). Holding Space or E keeps acting on each new tile, so a row can be tilled, planted, watered or harvested by walking with the key held.
+   - a. The first press is unchanged: `use` and `interact` go through `resolveCommand` as in rules 7.6 and 7.7, with their toast on a refusal. When that press starts a hold (rule 7.2a), the play screen then calls `start`, which records the pair of the press (rule 7.9c) as fired and its time as the last send, whether or not the engine will accept it. `actionUp` calls `end`.
+   - b. Once per frame, while a hold is active and the local player is present and awake, `frame` computes the target with `chooseTarget(state, playerId, hovered)` and sends at most one action: for `use`, `useItem { tx, ty }` only when `canUseItem(state, playerId, tx, ty)` is null; for `interact`, `harvest { tx, ty }` only when `validateIntent` of that `harvest` at `state.time` is null.
+   - c. A send needs all of: at least `ACTION_REPEAT_MIN_MS` since the last send of this hold; a target; and a pair not yet fired in this hold. The pair is (target tile, selected slot) for `use` and the target tile alone for `interact` (the slot does not change a harvest). A pair that fails the check of rule 7.9b is not recorded, so it can still fire later in the hold if the state changes; a pair that was sent is never sent again in the same hold, even when the state has not caught up with it yet (co-op).
+   - d. A refused repeat sends nothing, so it shows no toast. A held `interact` repeats only `harvest`: it never opens the shop, shipping or sleep prompt and never sends `wake`. A held `use` never opens anything. Held mouse buttons do not repeat (rule 7.8).
 
 ### 8. Screens and overlays (`src/farm/ui/nav.ts`, pure)
 
@@ -413,6 +420,11 @@ Input and target
 - FU-AC-7 [unit] `chooseTarget` returns the hovered tile in reach, else the faced tile; a hovered tile at distance 2 is ignored; a movement key clears hover.
 - FU-AC-8 [unit] `contextAction`: ripe crop → harvest; door/counter/bin target → sleep/shop/ship; facing soil next to the bin → ship; nothing near → none; asleep → interact sends `wake`.
 - FU-AC-9 [unit] Mouse: left click in reach → `useItem` at that tile; right → context; out of reach → no intent and the `outOfReach` message; two wheel events 50 ms apart cycle once; cycle wraps 7 → 0 and 0 → 7.
+- FU-AC-50 [unit] Router (rule 7.2a): a Space or E down gives `use` / `interact`; its up gives `actionUp` for that action; a repeat down gives nothing; blur, `setEnabled(false)` or `setAsleep(true)` during a hold gives exactly one `actionUp`, and a later up of that key gives nothing; E down while asleep gives `interact` and its up gives nothing; E down while Space is held gives `actionUp` for `use`, then `interact`.
+- FU-AC-51 [unit] Repeater (rule 7.9): on the seed-1 farm with the hoe selected and Space held, walking right 5 tiles sends exactly one `useItem` per newly faced tile, in order; standing still for 2 s after that sends nothing more; any two sends are at least 125 ms apart.
+- FU-AC-52 [unit] Repeater: nothing is sent with the target on a path tile, at 0 energy, or on an already watered plot; a slot change during the hold acts once on the same tile; no pair is sent twice in one hold even when the state passed in has not changed.
+- FU-AC-53 [unit] Repeater: a held E sends only `harvest`; it never opens an overlay and never sends `wake`, also when the target is the door, the counter or the bin, or the player is asleep.
+- FU-AC-54 [playtest] Solo: Space and ArrowRight held for 1.5 s from a soil tile make at least 4 tilled plots in a row; holding Space next to the bin leaves no overlay open. Co-op: the guest sees the plots of the host's held row.
 
 Camera
 - FU-AC-10 [unit] `zoomFor` gives 3 (1440x900), 2 (800x700), 4 (1800x1125), 1 (300x200), 4 (3840x2160).
@@ -507,7 +519,7 @@ farm-ui-shell (opus)
 5. A tile out of reach under the mouse is shown with `highlight.far` and never targeted.
 6. Names in the canvas use a PixiJS v8 dynamic `BitmapText`; tet's no-text rule does not apply here.
 7. `farm.save.backup` keeps only the latest replaced or unreadable save.
-8. One action per key press; holding `use` does not repeat, so a held key cannot drain energy by accident.
+8. Holding Space or E repeats only onto a tile (and, for Space, a slot) not acted on yet in that hold and only when the action would succeed (rule 7.9), so standing still with a key held spends no energy; walking with Space held does spend energy on every new tile, which is the point. Held mouse buttons do not repeat.
 9. Asleep players are drawn hidden (they are inside the house).
 
 ## Out of scope
