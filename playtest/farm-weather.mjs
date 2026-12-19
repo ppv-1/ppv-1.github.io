@@ -2,6 +2,7 @@
 // Starts its own Vite dev server and farm server on free ports. Run: node playtest/farm-weather.mjs [--headed]. Exit 0 = pass.
 import {
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -100,6 +101,7 @@ async function stripFits(page, label, width, height, words) {
 async function soloPass(browser, base) {
   const page = await openPage(browser, base, 'solo')
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await inPlay(page)
   await page.locator('.hud-weather').waitFor()
   await walkTo(page, 5, 5)
@@ -203,6 +205,7 @@ async function coopPass(browser, base) {
   await page.getByRole('button', { name: 'Co-op' }).click()
   await page.getByLabel('Your name').fill('Ada')
   await page.getByRole('button', { name: 'Host a new farm' }).click()
+  await createWithDefaults(page)
   await inPlay(page)
   await page.locator('.hud-room').waitFor()
   // The server picks the seed here, so only day 1 is known.

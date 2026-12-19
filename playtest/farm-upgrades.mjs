@@ -3,6 +3,7 @@
 // Only the gold of the save is edited; levels, plots and water come from real key presses.
 import {
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -124,6 +125,7 @@ const levels = async (page) => (await farm(page, 'state')).upgrades
 async function solo(browser, base) {
   const page = await openPage(browser, base, 'solo')
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await inPlay(page)
 
   // Level 1: one tile at a time.
