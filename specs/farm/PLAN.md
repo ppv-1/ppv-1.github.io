@@ -121,6 +121,126 @@ Owners: opus lead (spec, review); sonnet A `src/farm/ui/hud/**`, `src/farm/ui/pa
 - [x] G6 Playtests | FU-AC-62, 63 | `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`
 - [x] G7 Full run: typecheck, test, lint, build, name search | all | haiku report
 
+## Phase 9: almanac update ([almanac.md](almanac.md))
+
+The user approved the build and its `types.ts` change on 2026-12-19, and asked for a split by model and effort, handoffs in `asd-ste100`, a game or technical skill per agent, and `ponytail` for every coding agent. **Each spec opens one PR** (user decision, 2026-12-19), so the main session commits and pushes these feature branches. It never pushes `master` and never merges.
+
+### Pull requests
+
+The eight specs of almanac.md share types, one save change and one spritesheet. Those go first, in a foundation PR that changes nothing a player sees. Each later PR has the branch above it in this table as its base, so its diff shows one spec only. Merge them from top to bottom.
+
+| # | Branch | Spec (almanac.md) | Built on | Covers (AL-AC) |
+|---|---|---|---|---|
+| 0 | `feat/farm-almanac-base` | Rules 1, 10, 11, 13: types, save 2, protocol, seeded modules, all art | `master` | 1, 6, 15, 18, 20 to 22, 31, 32, 35, 39, 43, 44, 47 |
+| 1 | `feat/farm-upgrades` | Rule 4 | 0 | 10 to 13 |
+| 2 | `feat/farm-weather` | Rule 2 | 0 | 2 to 4, 27, 33 |
+| 3 | `feat/farm-orders` | Rule 3 | 0 | 7 to 9, 16, 26, 34 |
+| 4 | `feat/farm-world-settings` | Rule 14 | 0 | 36 to 38, 45 |
+| 5 | `feat/farm-channels` | Rule 5 | 2 | 5, 14 |
+| 6 | `feat/farm-rarity` | Rule 15 | 3 | 40 to 42, 46 |
+| 7 | `feat/farm-recap` | Rules 6, 7 | 3 | 17, 23 to 25, 29 |
+| 8 | `feat/farm-mystery-seeds` | Rule 17 | 2, 6 | 48 to 55 |
+
+AL-AC-19, 28 and 30 hold for every PR: replay covers its new intents, its browser check passes, and the full run is clean. Each PR adds its own part of How to play, the day summary and the playtest. A PR that changes a rule raises `PROTOCOL_VERSION` and `ACCOUNT_PROTOCOL_VERSION` by 1, because each can ship alone.
+
+### Agents
+
+| Task | Agent | Model, effort | Skills |
+|---|---|---|---|
+| AM0 | main session: types, constants, plan, rebases, commits, PRs | n/a | `ponytail`, `asd-ste100` |
+| AM1 | base: existing engine files, `settings.ts` | opus, medium | `ponytail`, `save-systems` |
+| AM2 | base: `stream.ts`, `weather.ts`, `board.ts`, `rarity.ts`, `packs.ts`, `channels.ts` | sonnet, medium | `ponytail`, `procedural-gen` |
+| AM3 | base: `src/farm/protocol/**` | sonnet, high | `ponytail`, `save-systems` |
+| AM4 | base: `tools/farm-art/**`, `src/farm/assets/**`, `art.md` | opus, medium | `ponytail`, `create-game-assets` |
+| AM5 | base: server and net code (about 20 lines, so the main session did it) | n/a | `ponytail` |
+| U1, U2 | upgrades: rules, then interface | opus high, opus medium | `rpg`; `game-ui-ux`, `no-ai-slop` |
+| W1, W2 | weather: rules and canvas, then interface | sonnet high, opus low | `pixijs`, `pixijs-rendering`; `game-ui-ux` |
+| O1, O2 | orders: rules, then board overlay | opus medium, opus medium | `survival-crafting`; `game-ui-ux`, `impeccable` |
+| S1, S2 | world settings: create options and server, then sheet | sonnet medium, opus medium | `save-systems`; `game-ui-ux`, `no-ai-slop` |
+| C1, C2 | channels: rules, then canvas and shop row | opus medium, sonnet medium | `survival-crafting`; `pixijs`, `game-ui-ux` |
+| R1, R2 | rarity: rules, then markers and texts | opus high, sonnet high | `rpg`; `pixijs`, `game-ui-ux` |
+| T1, T2 | recap: tallies and pings, then interface | sonnet high, opus medium | `input-systems`; `game-ui-ux`, `game-feel` |
+| M1, M2 | mystery seeds: effects and shop, then opening | opus high, opus medium | `procedural-gen`; `game-ui-ux`, `game-feel` |
+| V1 | review of each PR, read only | opus, medium | `ponytail-review` |
+| V2 | full run of each PR, read only | haiku, low | none: it only runs commands |
+
+Every coding agent also loads `ponytail`, and `web-game-playtest` if it edits a playtest. Opus has the rules that interact and the design work. Sonnet has work that a vector, a type or a round trip checks. Haiku only runs commands.
+
+### Waves
+
+1. AM1 to AM4 at the same time, then AM5. The main session opens PR 0.
+2. PRs 1 to 4 at the same time, each in its own git worktree. In a PR, the second agent starts from the first agent's handoff.
+3. PRs 5 to 7 at the same time.
+4. PR 8.
+
+The main session rebases each finished branch on the branch above it, solves the conflicts, runs V1 and V2, and opens the PR.
+
+### Contract between the new engine modules
+
+AM0 fixes these signatures, so an agent can write a call before the other file exists. Only the main session changes them.
+
+```ts
+// settings.ts (AM1)
+isWorldSettings(value: unknown): value is WorldSettings
+copySettings(settings: WorldSettings): WorldSettings            // the eight fields only
+msPerGameMinute(settings): number; msPerDay(settings): number; moveSpeedUnits(settings): number
+// stream.ts (AM2): the result works with nextInt of rng.ts
+stream(seed: number, index: number, salt: number): { rng: number }
+// weather.ts (AM2)
+seasonIndexOf(date: FarmDate): number; dayIndexOf(date: FarmDate, settings): number
+weatherOn(seed: number, dayIndex: number, settings): Weather
+weatherToday(state): Weather; weatherTomorrow(state): Weather
+// board.ts (AM2): five orders, or [] when settings.orders is 'off'
+boardOf(seed: number, year: number, season: Season, size: number, settings): Order[]
+// rarity.ts (AM2): luck 1 is no luck; the caller multiplies, the function caps at MAX_LUCK
+rarityOf(thing: { rarity?: Rarity }): Rarity
+withRarity<T extends object>(thing: T, rarity: Rarity): T & { rarity?: Rarity }   // leaves the key out for 'common'
+rollRarity(seed: number, dayIndex: number, tileIndex: number, luck: number): Rarity
+settingsLuck(settings): number                                  // 0 for 'off' (always common), 1, or 2
+// packs.ts (AM2)
+bagOf(seed: number, bag: number): SeedId[]
+drawSeeds(seed: number, packDraws: number, size: PackSize): SeedId[]
+bagLeft(state): Record<PackCropId, number>
+// channels.ts (AM2): reads only
+hasChannel(state, tile: number): boolean
+canHoldChannel(tile: number): boolean                           // soil, or path that is not a spawn tile
+fedChannels(state): number[]
+wateredByChannels(state): number[]                              // plot tiles beside a fed channel, ascending
+// swath.ts (U1)
+actionTiles(state, playerId: string, tx: number, ty: number): TileXY[]
+// tallies: AM1 puts in common.ts
+zeroTally(): Tally; addTally(record: PlayerRecord, field: keyof Tally, amount: number): void   // both tallies, capped
+```
+
+### Handoffs
+
+When an agent finishes, it writes `specs/farm/handoffs/<task>.md` in Simplified Technical English, strict mode of the `asd-ste100` skill, at most 40 lines. It checks the note with `python .claude/skills/asd-ste100/scripts/ste-lint.py <file>`. The next agent reads only the notes of the tasks it needs. The note has these headings:
+
+1. **Result**: what now works, with each check command and its last output line.
+2. **Interfaces**: each exported name that another task uses, with its file.
+3. **Open**: what is not done, and who must do it.
+4. **Do not**: traps for the next agent.
+
+An agent that needs a change in a path it does not own writes it under "Open" and does not edit that path.
+
+### Tasks
+
+- [x] AM0 Types, constants and this split
+- [x] AM1 engine
+- [x] AM2 seeded modules
+- [x] AM3 protocol
+- [x] AM4 art
+- [x] AM5 server, net, account
+- [ ] PR 0 base
+- [ ] PR 1 upgrades
+- [ ] PR 2 weather
+- [ ] PR 3 orders
+- [ ] PR 4 world settings
+- [ ] PR 5 channels
+- [ ] PR 6 rarity
+- [ ] PR 7 recap
+- [ ] PR 8 mystery seeds
+
 ## Check log
 
 - 2026-12-19 engine, protocol, server, net: `npx vitest run farm-server src/farm/net src/farm/engine src/farm/protocol` gave `Test Files 36 passed (36)`, `Tests 506 passed (506)`; `npx tsc --noEmit -p farm-server` exit 0; `npx eslint farm-server src/farm/net src/farm/engine src/farm/protocol` exit 0.

@@ -1,14 +1,15 @@
 // Hand-built FarmState fixtures for unit tests. They build plain data directly, so a module's tests do not go
 // through the tick loop. Tests only: nothing under src/ outside *.test.ts imports this file.
 // Depends on: constants, common (getPlayer, setOwn).
-import { getPlayer, setOwn } from './common.ts'
+import { getPlayer, setOwn, zeroTally } from './common.ts'
 import {
   DAY_START_MINUTE,
+  DEFAULT_SETTINGS,
   FIRST_YEAR,
   INVENTORY_SLOTS,
   MAP_W,
-  MAX_ENERGY,
   MS_PER_GAME_MINUTE,
+  ORDERS_PER_SEASON,
   STARTER_SEED,
   STARTER_SEED_COUNT,
   STARTING_GOLD,
@@ -27,7 +28,9 @@ import type {
   PlayerRecord,
   Plot,
   Season,
+  Tally,
   TileXY,
+  WorldSettings,
 } from './types.ts'
 
 /** Spawn tiles of rule 5.2, copied here so fixtures do not depend on map.ts. */
@@ -47,6 +50,7 @@ export interface StateOptions {
   /** Default 'spring'. */ season?: Season
   /** Default 1. */ day?: number
   /** Default STARTING_GOLD. */ gold?: number
+  /** Merged over DEFAULT_SETTINGS. */ settings?: Partial<WorldSettings>
 }
 
 /** An empty farm (no plots, bin, players or absent records) at the given seed, date and clock. */
@@ -65,10 +69,17 @@ export function makeState(options: StateOptions = {}): FarmState {
     bin: [],
     players: {},
     absent: {},
+    settings: { ...DEFAULT_SETTINGS, ...options.settings },
+    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1 },
+    channels: [],
+    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
+    ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
+    packDraws: 0,
+    packBought: false,
   }
 }
 
-/** `clockMs` of a wall-clock time of the current day: `clockMsAt(9, 0)` is 72000; hours 0 and 1 are after midnight. */
+/** `clockMs` of a wall-clock time of the current day: `clockMsAt(9, 0)` is 72000; on default settings; hours 0 and 1 are after midnight. */
 export function clockMsAt(hour: number, minute: number): number {
   const dayMinute = hour * 60 + minute + (hour < DAY_START_MINUTE / 60 ? 24 * 60 : 0)
   return (dayMinute - DAY_START_MINUTE) * MS_PER_GAME_MINUTE
@@ -94,7 +105,7 @@ export function starterSlots(): InventorySlot[] {
  */
 export function slotsWith(stacks: Readonly<Record<number, ItemStack>>): InventorySlot[] {
   const slots = emptySlots()
-  for (const [slot, stack] of Object.entries(stacks)) slots[Number(slot)] = { item: stack.item, count: stack.count }
+  for (const [slot, stack] of Object.entries(stacks)) slots[Number(slot)] = { ...stack }
   return slots
 }
 
@@ -109,10 +120,12 @@ export interface PlayerOptions {
   /** Default: the lowest spawn index no present player uses. */ spawnIndex?: number
   /** Tile whose centre the player stands on. Default: the spawn tile of `spawnIndex`. */ tile?: TileXY
   /** Default: `starterSlots()`. Copied. */ inventory?: InventorySlot[]
-  /** Default MAX_ENERGY. */ energy?: number
+  /** Default: the farm's `settings.energy`. */ energy?: number
   /** Default 0. */ selectedSlot?: number
   /** Default 'down'. */ facing?: Facing
   /** Default false. */ asleep?: boolean
+  /** Merged over zeros. */ today?: Partial<Tally>
+  /** Merged over zeros. */ thisSeason?: Partial<Tally>
 }
 
 /**
@@ -129,7 +142,9 @@ export function addPlayer(state: FarmState, playerId: string, options: PlayerOpt
     name: options.name ?? playerId,
     inventory: (options.inventory ?? starterSlots()).map((s) => (s === null ? null : { ...s })),
     selectedSlot: options.selectedSlot ?? 0,
-    energy: options.energy ?? MAX_ENERGY,
+    energy: options.energy ?? state.settings.energy,
+    today: { ...zeroTally(), ...options.today },
+    thisSeason: { ...zeroTally(), ...options.thisSeason },
     x: at.x,
     y: at.y,
     facing: options.facing ?? 'down',
@@ -149,7 +164,9 @@ export function addAbsent(state: FarmState, playerId: string, overrides: Partial
     name: overrides.name ?? playerId,
     inventory: overrides.inventory ?? starterSlots(),
     selectedSlot: overrides.selectedSlot ?? 0,
-    energy: overrides.energy ?? MAX_ENERGY,
+    energy: overrides.energy ?? state.settings.energy,
+    today: overrides.today ?? zeroTally(),
+    thisSeason: overrides.thisSeason ?? zeroTally(),
   }
   setOwn(state.absent, playerId, record)
   return record
@@ -177,7 +194,7 @@ export function setCrop(
   crop: Pick<CropState, 'kind'> & Partial<CropState>,
   watered = false,
 ): Plot {
-  return setPlot(state, x, y, { watered, crop: { kind: crop.kind, days: crop.days ?? 0, withered: crop.withered ?? false } })
+  return setPlot(state, x, y, { watered, crop: { days: 0, withered: false, ...crop } })
 }
 
 /** Sets the shared gold. */
@@ -197,13 +214,13 @@ export function setSelectedSlot(state: FarmState, playerId: string, slot: number
 
 /** Puts a copy of `stack` (or null) into one inventory slot of a present player. */
 export function setSlot(state: FarmState, playerId: string, slot: number, stack: ItemStack | null): void {
-  playerOf(state, playerId).inventory[slot] = stack === null ? null : { item: stack.item, count: stack.count }
+  playerOf(state, playerId).inventory[slot] = stack === null ? null : { ...stack }
 }
 
 /** Fills every empty slot of a present player with `stack` copies, for `inventoryFull` tests. */
 export function fillInventory(state: FarmState, playerId: string, stack: ItemStack): void {
   const inv = playerOf(state, playerId).inventory
-  for (let i = 0; i < inv.length; i++) if (inv[i] === null) inv[i] = { item: stack.item, count: stack.count }
+  for (let i = 0; i < inv.length; i++) if (inv[i] === null) inv[i] = { ...stack }
 }
 
 /** The events of one type, narrowed. Example: `eventsOfType(events, 'rejected')[0].reason`. */

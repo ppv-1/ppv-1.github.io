@@ -1,5 +1,5 @@
 // The shop sheet (specs/farm/ui.md rule 8, shop row; rule 15.8). Presentational: rows come from `shopRows`.
-import type { SeedId } from '../../engine/index.ts'
+import type { ShopItemId } from '../../engine/index.ts'
 import { MAX_QUANTITY, sharedReason } from './rows.ts'
 import type { ShopRow } from './rows.ts'
 import { ItemIcon } from './ItemIcon.tsx'
@@ -11,8 +11,8 @@ export interface ShopPanelProps {
   /** `shopHoursText(state)`. */ hoursText: string
   /** `state.gold`. */ gold: number
   /** One result line: `boughtText(event)` or a reject message; null for none. */ result: string | null
-  /** The typed quantity of a row changed (already clamped to 1..99). */ onQuantity(item: SeedId, quantity: number): void
-  /** Buy pressed: the caller sends `buy { item, count }`. */ onBuy(item: SeedId, count: number): void
+  /** The typed quantity of a row changed (already clamped to 1..99). */ onQuantity(item: ShopItemId, quantity: number): void
+  /** Buy pressed: the caller sends `buy { item, count }`. */ onBuy(item: ShopItemId, count: number): void
   onClose(): void
 }
 

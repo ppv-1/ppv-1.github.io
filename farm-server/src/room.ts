@@ -222,7 +222,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     } else {
       this.roomId = await this.drawCode()
       await this.setPrivate(true)
-      if (parsed.save === null) farm = createFarm(crypto.randomInt(0, 2 ** 32))
+      if (parsed.save === null) farm = createFarm(crypto.randomInt(0, 2 ** 32), parsed.settings, parsed.startingGold)
       else farm = fromSave(parsed.save)
       if (farm === null) throw reject(ERR.badSave)
       this.hostId = parsed.playerId
@@ -352,7 +352,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
         if (state === null) throw reject(ERR.badSave)
         farm = state
       } else if ('create' in choice) {
-        farm = createFarm(crypto.randomInt(0, 2 ** 32))
+        farm = createFarm(crypto.randomInt(0, 2 ** 32), parsed.settings, parsed.startingGold)
         let made: OpenResult
         try {
           made = await backend.createWorld({

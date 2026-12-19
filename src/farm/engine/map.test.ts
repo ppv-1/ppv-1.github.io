@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAP_H, MAP_ROWS, MAP_W, UNITS_PER_TILE } from './constants.ts'
 import {
   BIN_TILE,
+  BOARD_TILE,
   COUNTER_TILE,
   DOOR_TILE,
   inReach,
@@ -21,8 +22,8 @@ import type { Terrain, TileXY } from './types.ts'
 import { addPlayer, makeState, setPlot } from './test-helpers.ts'
 import * as engineIndex from './index.ts'
 
-const LEGEND = '.=1234#DSB~TF'
-const ALL_TERRAIN: readonly Terrain[] = ['soil', 'path', 'wall', 'door', 'counter', 'bin', 'water', 'tree', 'fence']
+const LEGEND = '.=1234#DSBQ~TF'
+const ALL_TERRAIN: readonly Terrain[] = ['soil', 'path', 'wall', 'door', 'counter', 'bin', 'water', 'tree', 'fence', 'board']
 
 function countChar(ch: string): number {
   return MAP_ROWS.join('').split(ch).length - 1
@@ -49,6 +50,14 @@ describe('map (rule 5)', () => {
     expect(soil).toBe(840)
   })
 
+  it('almanac.md 3.1 the board is in reach from the path below and beside it, not from two tiles away', () => {
+    const state = makeState()
+    for (const [x, y, near] of [[15, 5, true], [16, 5, true], [17, 5, true], [15, 4, true], [14, 5, false]] as const) {
+      addPlayer(state, 'p1', { tile: { x, y } })
+      expect(inReach(state, 'p1', BOARD_TILE.x, BOARD_TILE.y)).toBe(near)
+    }
+  })
+
   it('G-AC-48 DOOR_TILE, COUNTER_TILE, BIN_TILE and the spawn tiles match MAP_ROWS', () => {
     expect(DOOR_TILE).toEqual({ x: 5, y: 4 })
     expect(COUNTER_TILE).toEqual({ x: 14, y: 3 })
@@ -58,6 +67,9 @@ describe('map (rule 5)', () => {
     expect(engineIndex.BIN_TILE).toBe(BIN_TILE)
     expect(charAt(DOOR_TILE)).toBe('D')
     expect(charAt(COUNTER_TILE)).toBe('S')
+    expect(BOARD_TILE).toEqual({ x: 16, y: 4 })
+    expect(engineIndex.BOARD_TILE).toBe(BOARD_TILE)
+    expect(isWalkable('board')).toBe(false)
     expect(charAt(BIN_TILE)).toBe('B')
     expect(tileAt(DOOR_TILE.x, DOOR_TILE.y)).toBe('door')
     expect(tileAt(COUNTER_TILE.x, COUNTER_TILE.y)).toBe('counter')

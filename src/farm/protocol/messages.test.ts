@@ -10,11 +10,12 @@ import {
   pruneSave,
   toIntent,
 } from './messages.ts'
-import { fromSave, isIntent, toSave } from '../engine/index.ts'
+import { DEFAULT_SETTINGS, MAX_TALLY, cropDef, fromSave, isIntent, toSave } from '../engine/index.ts'
 import type { FarmSave, GameEvent } from '../engine/index.ts'
-import { addAbsent, addPlayer, makeState, setPlot } from '../engine/test-helpers.ts'
+import { addAbsent, addPlayer, makeState, setCrop, setPlot, setSlot } from '../engine/test-helpers.ts'
 
 const KEY = '0123456789abcdef0123456789abcdef'
+const NEW_FARM = { settings: { ...DEFAULT_SETTINGS }, startingGold: 150 }
 
 function validSave(): FarmSave {
   const s = makeState({ gold: 321 })
@@ -27,8 +28,8 @@ function validSave(): FarmSave {
 describe('parseCreateOptions and parseJoinOptions (N-AC-4)', () => {
   const base = { v: PROTOCOL_VERSION, playerId: KEY, name: '  Ada\n  Lovelace ' }
 
-  it('N-AC-4 returns version for v 0 and 2', () => {
-    for (const v of [0, 2]) {
+  it('N-AC-4 returns version for v 0, 2, 3 and 4', () => {
+    for (const v of [0, 2, 3, 4]) {
       expect(parseJoinOptions({ ...base, v })).toBe(ERR.version)
       expect(parseCreateOptions({ ...base, v, save: null })).toBe(ERR.version)
     }
@@ -41,11 +42,11 @@ describe('parseCreateOptions and parseJoinOptions (N-AC-4)', () => {
     }
     for (const playerId of ['ABC', KEY.toUpperCase(), KEY + '0', 5]) {
       expect(parseJoinOptions({ ...base, playerId })).toBe(ERR.badOptions)
-      expect(parseCreateOptions({ ...base, playerId, save: null })).toBe(ERR.badOptions)
+      expect(parseCreateOptions({ ...base, playerId, save: null, ...NEW_FARM })).toBe(ERR.badOptions)
     }
     for (const name of ['', '   ', 3]) {
       expect(parseJoinOptions({ ...base, name })).toBe(ERR.badOptions)
-      expect(parseCreateOptions({ ...base, name, save: null })).toBe(ERR.badOptions)
+      expect(parseCreateOptions({ ...base, name, save: null, ...NEW_FARM })).toBe(ERR.badOptions)
     }
   })
 
@@ -68,8 +69,27 @@ describe('parseCreateOptions and parseJoinOptions (N-AC-4)', () => {
     expect(created).toEqual({ v: PROTOCOL_VERSION, playerId: KEY, name: 'Ada Lovelace', save })
     if (typeof created === 'number' || created.save === null) throw new Error('expected options')
     expect(created.save).not.toBe(save)
-    expect(parseCreateOptions({ ...base, save: null })).toEqual({ v: 3, playerId: KEY, name: 'Ada Lovelace', save: null })
-    expect(parseJoinOptions({ ...base, save, extra: 1 })).toEqual({ v: 3, playerId: KEY, name: 'Ada Lovelace' })
+    expect(parseCreateOptions({ ...base, save: null, ...NEW_FARM })).toEqual({ v: PROTOCOL_VERSION, playerId: KEY, name: 'Ada Lovelace', save: null, ...NEW_FARM })
+    expect(parseJoinOptions({ ...base, save, extra: 1 })).toEqual({ v: PROTOCOL_VERSION, playerId: KEY, name: 'Ada Lovelace' })
+  })
+
+  it('AL-AC-36 a new farm needs listed settings and starting gold; with a save they are ignored', () => {
+    const fresh = parseCreateOptions({ ...base, save: null, settings: { ...DEFAULT_SETTINGS, junk: 1 }, startingGold: 1500 })
+    expect(fresh).toEqual({ v: PROTOCOL_VERSION, playerId: KEY, name: 'Ada Lovelace', save: null, settings: DEFAULT_SETTINGS, startingGold: 1500 })
+    const none = { ...base, save: null }
+    expect(parseCreateOptions(none)).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...none, settings: DEFAULT_SETTINGS })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...none, startingGold: 150 })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...none, ...NEW_FARM, startingGold: 151 })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...none, ...NEW_FARM, startingGold: '150' })).toBe(ERR.badOptions)
+    for (const settings of [null, 5, [], { ...DEFAULT_SETTINGS, energy: 120 }, { ...DEFAULT_SETTINGS, weather: undefined }]) {
+      expect(parseCreateOptions({ ...none, settings, startingGold: 150 }), JSON.stringify(settings)).toBe(ERR.badOptions)
+    }
+    // Every listed starting gold is taken.
+    for (const startingGold of [150, 500, 1500]) expect(parseCreateOptions({ ...none, ...NEW_FARM, startingGold })).toMatchObject({ startingGold })
+    // A save wins: the extras are neither checked nor kept.
+    const withSave = parseCreateOptions({ ...base, save: validSave(), settings: 'junk', startingGold: -1 })
+    expect(withSave).toEqual({ v: PROTOCOL_VERSION, playerId: KEY, name: 'Ada Lovelace', save: validSave() })
   })
 })
 
@@ -83,10 +103,19 @@ const ACTIONS = [
   { type: 'ship', slot: 23, count: 1 },
   { type: 'sleep' },
   { type: 'wake' },
+  { type: 'buy', item: 'channel', count: 1 },
+  { type: 'buy', item: 'gildplumSeed', count: 1 },
+  { type: 'deliver', order: 4, slot: 23, count: 99 },
+  { type: 'deliver', order: 0, slot: 0, count: 1 },
+  { type: 'upgrade', line: 'sluice' },
+  { type: 'buyPack', size: 3 },
+  { type: 'buyPack', size: 10 },
+  { type: 'ping', kind: 'look', tx: 39, ty: 27 },
+  { type: 'ping', kind: 'cheer', tx: 0, ty: 0 },
 ] as const
 
 describe('parseActMessage (N-AC-5)', () => {
-  it('N-AC-5 accepts one example of each of the 9 action types', () => {
+  it('N-AC-5 accepts the limits of each of the 14 action cases', () => {
     for (const action of ACTIONS) {
       expect(parseActMessage({ seq: 1, action })).toEqual({ seq: 1, action })
     }
@@ -136,6 +165,27 @@ describe('parseActMessage (N-AC-5)', () => {
       { type: 'ship', slot: 0, count: 0 },
       { type: 'ship', slot: 0, count: 100 },
       { type: 'ship', slot: 0.5, count: 1 },
+      { type: 'deliver', order: 5, slot: 0, count: 1 },
+      { type: 'deliver', order: -1, slot: 0, count: 1 },
+      { type: 'deliver', order: 0.5, slot: 0, count: 1 },
+      { type: 'deliver', order: 0, slot: 24, count: 1 },
+      { type: 'deliver', order: 0, slot: 0, count: 0 },
+      { type: 'deliver', order: 0, slot: 0, count: 100 },
+      { type: 'deliver', slot: 0, count: 1 },
+      { type: 'upgrade', line: 'plough' },
+      { type: 'upgrade', line: 1 },
+      { type: 'upgrade' },
+      { type: 'buyPack', size: 4 },
+      { type: 'buyPack', size: '3' },
+      { type: 'buyPack', size: 0 },
+      { type: 'buyPack' },
+      { type: 'ping', kind: 'shout', tx: 0, ty: 0 },
+      { type: 'ping', kind: 'look', tx: 40, ty: 0 },
+      { type: 'ping', kind: 'look', tx: 0, ty: 28 },
+      { type: 'ping', kind: 'look', tx: -1, ty: 0 },
+      { type: 'ping', kind: 'look', tx: 0.5, ty: 0 },
+      { type: 'ping', tx: 0, ty: 0 },
+      { type: 'buy', item: 'channelSeed', count: 1 },
     ]
     for (const action of bad) expect(parseActMessage({ seq: 1, action }), JSON.stringify(action)).toBeNull()
   })
@@ -147,6 +197,14 @@ describe('parseActMessage (N-AC-5)', () => {
     expect(parsed).toEqual({ seq: 5, action: { type: 'useItem', tx: 3, ty: 4 } })
     expect(parsed?.action).not.toBe(action)
     expect(Object.keys(parsed?.action ?? {})).toEqual(['type', 'tx', 'ty'])
+  })
+
+  it('AL-AC-20 drops unknown fields of the new actions', () => {
+    const extra = { t: 1, playerId: 'evil', more: true }
+    expect(parseActMessage({ seq: 1, action: { type: 'deliver', order: 1, slot: 2, count: 3, ...extra } })?.action).toEqual({ type: 'deliver', order: 1, slot: 2, count: 3 })
+    expect(parseActMessage({ seq: 1, action: { type: 'upgrade', line: 'hoe', ...extra } })?.action).toEqual({ type: 'upgrade', line: 'hoe' })
+    expect(parseActMessage({ seq: 1, action: { type: 'buyPack', size: 5, ...extra } })?.action).toEqual({ type: 'buyPack', size: 5 })
+    expect(parseActMessage({ seq: 1, action: { type: 'ping', kind: 'cheer', tx: 1, ty: 2, ...extra } })?.action).toEqual({ type: 'ping', kind: 'cheer', tx: 1, ty: 2 })
   })
 })
 
@@ -186,6 +244,30 @@ describe('pruneSave (N-AC-8)', () => {
     expect(pruned).toEqual({ ...save, players: save.players.filter((r) => r.id === KEY) })
     expect(pruned.plots).not.toBe(save.plots)
   })
+
+  it('AL-AC-20 keeps rarity, tallies, channels, orders and settings, and shares nothing with the input', () => {
+    const s = makeState({ settings: { orders: 'hard' } })
+    const a = addPlayer(s, KEY, { name: 'Ada', today: { earned: 5, harvested: 2 }, thisSeason: { earned: 50 } })
+    setSlot(s, KEY, 3, { item: 'dewbulb', count: 2, rarity: 'epic' })
+    setCrop(s, 5, 8, { kind: 'dewbulb', days: cropDef('dewbulb').growthDays, rarity: 'rare' })
+    s.bin = [{ item: 'dewbulb', count: 1, rarity: 'mythic' }]
+    s.channels = [172, 173]
+    s.upgrades.hoe = 2
+    s.orders = { size: 3, progress: [1, 2, 0, 0, 4] }
+    s.ribbons.winter = 2
+    s.packDraws = 7
+    s.packBought = true
+    expect(a.today.earned).toBe(5)
+    const save = toSave(s)
+    const pruned = pruneSave(save, [KEY], 8)
+    expect(pruned).toEqual(save)
+    expect(pruned.settings).not.toBe(save.settings)
+    expect(pruned.channels).not.toBe(save.channels)
+    expect(pruned.orders.progress).not.toBe(save.orders.progress)
+    expect(pruned.players[0]?.inventory[3]).not.toBe(save.players[0]?.inventory[3])
+    expect(pruned.bin[0]).not.toBe(save.bin[0])
+    expect(fromSave(pruned)).not.toBeNull()
+  })
 })
 
 describe('server message validators (N-AC-9)', () => {
@@ -193,7 +275,17 @@ describe('server message validators (N-AC-9)', () => {
     { type: 'playerJoined', t: 0, playerId: KEY, name: 'Ada', restored: false },
     { type: 'tilled', t: 10, playerId: KEY, tx: 4, ty: 6 },
     { type: 'harvested', t: 10, playerId: KEY, tx: 4, ty: 6, crop: 'sunpod', count: 2, bonus: true, regrows: false },
+    { type: 'harvested', t: 10, playerId: KEY, tx: 4, ty: 6, crop: 'gildplum', count: 4, rarity: 'mythic', bonus: true, regrows: false },
     { type: 'bought', t: 10, playerId: KEY, item: 'sunpodSeed', count: 3, cost: 60 },
+    { type: 'bought', t: 10, playerId: KEY, item: 'channel', count: 3, cost: 90 },
+    { type: 'shipped', t: 11, playerId: KEY, item: 'dewbulb', count: 2, rarity: 'epic', value: 200 },
+    { type: 'delivered', t: 11, playerId: KEY, order: 4, item: 'echopod', count: 2, value: 80 },
+    { type: 'orderDone', t: 11, order: 0, reward: 225, ribbon: true },
+    { type: 'upgraded', t: 12, playerId: KEY, line: 'wateringCan', level: 3, cost: 2500 },
+    { type: 'channelLaid', t: 12, playerId: KEY, tx: 4, ty: 6 },
+    { type: 'channelLifted', t: 12, playerId: KEY, tx: 4, ty: 6 },
+    { type: 'pinged', t: 12, playerId: KEY, kind: 'look', tx: 39, ty: 27 },
+    { type: 'packOpened', t: 13, playerId: KEY, size: 3, seeds: ['hastebloomSeed', 'mistcupSeed', 'charmwortSeed'], cost: 150 },
     {
       type: 'dayEnded',
       t: 20,
@@ -204,6 +296,25 @@ describe('server message validators (N-AC-9)', () => {
       year: 1,
       season: 'summer',
       day: 1,
+      weather: 'storm',
+      paidBack: 150,
+      tallies: [{ playerId: KEY, name: 'Ada', earned: MAX_TALLY, tilled: 0, planted: 3, watered: 4, harvested: 5 }],
+      seasonTallies: null,
+    },
+    {
+      type: 'dayEnded',
+      t: 20,
+      earnings: 0,
+      breakdown: [{ item: 'duskgourd', count: 1, rarity: 'legendary', gold: 595 }],
+      passedOut: [],
+      forced: false,
+      year: 1,
+      season: 'autumn',
+      day: 1,
+      weather: 'frost',
+      paidBack: 0,
+      tallies: [],
+      seasonTallies: [{ playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5 }],
     },
     { type: 'withered', t: 20, tiles: [1, 2] },
     { type: 'rejected', t: 30, playerId: KEY, intent: 'useItem', reason: 'outOfReach' },
@@ -216,6 +327,7 @@ describe('server message validators (N-AC-9)', () => {
   })
 
   it('N-AC-9 parseEventsMessage rejects wrong shapes', () => {
+    const day = events.find((e) => e.type === 'dayEnded')
     const bad: unknown[] = [
       null,
       [],
@@ -231,9 +343,37 @@ describe('server message validators (N-AC-9)', () => {
       { t: 1, events: [{ type: 'planted', t: 0, playerId: KEY, tx: 4, ty: 6, crop: 'weed' }] },
       { t: 1, events: [{ type: 'rejected', t: 0, playerId: KEY, intent: 'useItem', reason: 'because' }] },
       { t: 1, events: [{ type: 'withered', t: 0, tiles: [1.5] }] },
-      { t: 1, events: [{ ...events[4], breakdown: [{ item: 'dewbulb', count: 1 }] }] },
+      { t: 1, events: [{ ...day, breakdown: [{ item: 'dewbulb', count: 1 }] }] },
       { t: 1, events: [{ type: 'toString', t: 0 }] },
     ]
+    const row = { playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5 }
+    const event = (type: string, fields: object) => ({ t: 1, events: [{ type, t: 0, ...fields }] })
+    bad.push(
+      event('harvested', { playerId: KEY, tx: 4, ty: 6, crop: 'sunpod', count: 1, rarity: 'common', bonus: false, regrows: false }),
+      event('harvested', { playerId: KEY, tx: 4, ty: 6, crop: 'sunpod', count: 1, rarity: 'rarest', bonus: false, regrows: false }),
+      event('shipped', { playerId: KEY, item: 'dewbulb', count: 1, rarity: 3, value: 1 }),
+      event('bought', { playerId: KEY, item: 'hoe', count: 1, cost: 1 }),
+      event('delivered', { playerId: KEY, order: 5, item: 'dewbulb', count: 1, value: 1 }),
+      event('delivered', { playerId: KEY, order: 0, item: 'hoe', count: 1, value: 1 }),
+      event('orderDone', { order: 0, reward: 1 }),
+      event('upgraded', { playerId: KEY, line: 'hoe', level: 4, cost: 1 }),
+      event('upgraded', { playerId: KEY, line: 'plough', level: 1, cost: 1 }),
+      event('channelLaid', { playerId: KEY, tx: 1 }),
+      event('pinged', { playerId: KEY, kind: 'shout', tx: 1, ty: 1 }),
+      event('packOpened', { playerId: KEY, size: 4, seeds: [], cost: 1 }),
+      event('packOpened', { playerId: KEY, size: 3, seeds: ['dewbulb'], cost: 1 }),
+      event('packOpened', { playerId: KEY, size: 3, seeds: Array(11).fill('dewbulbSeed'), cost: 1 }),
+      { t: 1, events: [{ ...day, weather: 'hail' }] },
+      { t: 1, events: [{ ...day, paidBack: undefined }] },
+      { t: 1, events: [{ ...day, tallies: undefined }] },
+      { t: 1, events: [{ ...day, seasonTallies: undefined }] },
+      { t: 1, events: [{ ...day, tallies: [{ ...row, earned: MAX_TALLY + 1 }] }] },
+      { t: 1, events: [{ ...day, tallies: [{ ...row, earned: -1 }] }] },
+      { t: 1, events: [{ ...day, tallies: [{ ...row, name: 5 }] }] },
+      { t: 1, events: [{ ...day, tallies: [{ playerId: KEY, name: 'Ada', earned: 1 }] }] },
+      { t: 1, events: [{ ...day, seasonTallies: [null] }] },
+      { t: 1, events: [{ ...day, breakdown: [{ item: 'dewbulb', count: 1, gold: 1, rarity: 'common' }] }] },
+    )
     for (const v of bad) expect(parseEventsMessage(v), JSON.stringify(v)).toBeNull()
   })
 
@@ -246,7 +386,7 @@ describe('server message validators (N-AC-9)', () => {
     expect(parseSnapshotMessage(null)).toBeNull()
     expect(parseSnapshotMessage({ reason: 'later', save })).toBeNull()
     expect(parseSnapshotMessage({ reason: 'dayEnd' })).toBeNull()
-    expect(parseSnapshotMessage({ reason: 'dayEnd', save: { ...save, version: 2 } })).toBeNull()
+    expect(parseSnapshotMessage({ reason: 'dayEnd', save: { ...save, version: 3 } })).toBeNull()
   })
 
   it('N-AC-9 parseEndedMessage accepts the two reasons and rejects wrong shapes', () => {

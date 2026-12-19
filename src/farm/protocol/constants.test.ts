@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+  ACCOUNT_PROTOCOL_VERSION,
   ERR,
   MAX_SAVE_CHARS,
   MAX_SEQ,
@@ -15,7 +16,8 @@ import { BinEntrySchema, FarmRoomState, PlayerSchema, PlotSchema } from './schem
 
 describe('protocol constants (sync.md rule 2)', () => {
   it('pins the rule-2 values', () => {
-    expect(PROTOCOL_VERSION).toBe(3)
+    expect(PROTOCOL_VERSION).toBe(5)
+    expect(ACCOUNT_PROTOCOL_VERSION).toBe(6)
     expect(ROOM_NAME).toBe('farm')
     expect(ROOM_CODE_ALPHABET).toHaveLength(32)
     expect(ROOM_CODE_ALPHABET).not.toMatch(/[IO01]/)
@@ -28,7 +30,7 @@ describe('protocol constants (sync.md rule 2)', () => {
   })
 
   it('has the rule-5 table sizes and brindlehusk codes', () => {
-    expect(ITEM_CODES).toHaveLength(15)
+    expect(ITEM_CODES).toHaveLength(28)
     expect(ITEM_CODES[6]).toBe('brindlehuskSeed')
     expect(ITEM_CODES[12]).toBe('brindlehusk')
     expect(CROP_CODES[4]).toBe('brindlehusk')
@@ -42,6 +44,8 @@ describe('FarmRoomState (sync.md rule 6)', () => {
     const s = new FarmRoomState()
     expect([s.seed, s.time, s.clockMs, s.year, s.season, s.day, s.gold, s.timeScale]).toEqual([0, 0, 0, 1, 0, 1, 0, 1])
     expect(s.hostId).toBe('')
+    expect([s.orderSize, s.packDraws, s.packBought]).toEqual([1, 0, false])
+    expect(s.upgrades.length + s.orderProgress.length + s.ribbons.length + s.settings.length + s.channels.size).toBe(0)
   })
 
   it('holds a player, a plot and a bin entry', () => {

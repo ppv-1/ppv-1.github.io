@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CROPS } from '../../engine/index.ts'
+import { SHOP_CROP_IDS } from '../../engine/index.ts'
 import { guideCropRows, guideSections } from './guide.ts'
 
 const allText = (): string => guideSections().flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
@@ -20,9 +20,9 @@ describe('guide (FU-AC-56)', () => {
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
   })
 
-  it('has one crop row per CROPS entry, in order', () => {
+  it('has one crop row per shop crop, in order', () => {
     const rows = guideCropRows()
-    expect(rows.map((r) => r.item)).toEqual(Object.keys(CROPS))
+    expect(rows.map((r) => r.item)).toEqual(SHOP_CROP_IDS)
     expect(rows[0]).toEqual({ item: 'dewbulb', name: 'Dewbulb', seasons: 'Spring', seedPrice: 20, ripeIn: '3 days', regrows: 'No', sellPrice: 50 })
     expect(rows.find((r) => r.item === 'sunpod')).toMatchObject({ seasons: 'Spring, summer', regrows: 'In 2 days' })
   })

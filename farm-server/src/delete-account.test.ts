@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createFarm, toSave } from '../../src/farm/engine/index.ts'
+import { createFarm, toSave, zeroTally } from '../../src/farm/engine/index.ts'
 import { DELETE_ACCOUNT_PATH, DELETE_WORLD_PATH, worldSlotIds } from '../../src/farm/protocol/index.ts'
 import type { WorldDoc } from '../../src/farm/protocol/index.ts'
 import { MemoryAccounts } from './accounts/memory.ts'
@@ -36,6 +36,8 @@ function seed(backend: MemoryAccounts, id: string, users: TestUser[]): void {
     inventory: Array.from({ length: 24 }, () => null),
     selectedSlot: 0,
     energy: 100,
+    today: zeroTally(),
+    thisSeason: zeroTally(),
   }))
   save.players.sort((x, y) => (x.id < y.id ? -1 : 1))
   const members: WorldDoc['members'] = {}

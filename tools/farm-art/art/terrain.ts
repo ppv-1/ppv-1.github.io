@@ -1,5 +1,6 @@
 // Ground, path, water, shore, tree, fence and tilled soil. Light comes from the top-left (design brief section 4).
-import { art, blank, fill, flipX, put, rows, stamp, type Canvas } from '../canvas.ts'
+import { art, assemble, blank, fill, flipX, put, rows, stamp, type Canvas } from '../canvas.ts'
+import { CHANNEL_PARTS } from '../manifest.ts'
 import type { Drawing } from '../sprite.ts'
 
 const T = 16
@@ -195,6 +196,85 @@ function tilled(base: string, ridge: string, sheen: boolean): string[] {
   return rows(c)
 }
 
+/**
+ * Clay channel. Across its run a channel is 10 px: dark lip, lit lip, 6 px bed, shaded lip, dark lip (px 3..12).
+ * The hub is a closed basin; each arm opens its own side of the hub and runs to the tile edge, and no two arms
+ * write the same pixel, so any set of arms joins in any draw order.
+ */
+const CHANNEL_HUB = [
+  'cccccccccc',
+  'cEEEEEEEEc',
+  'cE......ec',
+  'cE......ec',
+  'cE......ec',
+  'cE......ec',
+  'cE......ec',
+  'cE......ec',
+  'ceeeeeeeec',
+  'cccccccccc',
+]
+
+/** Draws one channel part; `bed` gives the key of a bed pixel. */
+function channel(part: 'hub' | 'n' | 'e' | 's' | 'w', bed: (x: number, y: number) => string): string[] {
+  const c = blank(T, T)
+  if (part === 'hub') {
+    for (let y = 5; y < 11; y++) for (let x = 5; x < 11; x++) put(c, x, y, bed(x, y))
+    stamp(c, 3, 3, CHANNEL_HUB)
+    return rows(c)
+  }
+  const near = part === 'n' || part === 'w'
+  for (let i = 0; i < 5; i++) {
+    const along = near ? i : T - 1 - i
+    for (let across = 3; across < 13; across++) {
+      const inBed = across > 4 && across < 11
+      // The hub keeps its corners, except that a vertical run carries its own lip past them.
+      const lip = (part === 's' && across === 4) || (part === 'n' && across === 11)
+      if (!inBed && !lip && (i === 4 || (i === 3 && (across === 3 || across === 12)))) continue
+      const [x, y] = part === 'n' || part === 's' ? [across, along] : [along, across]
+      put(c, x, y, inBed ? bed(x, y) : across === 4 ? 'E' : across === 11 ? 'e' : 'c')
+    }
+  }
+  return rows(c)
+}
+
+/** Dry bed: bare soil with cracks. */
+const DRY_CRACKS = new Set(['7,6', '8,7', '8,8', '6,10', '10,9', '2,8', '3,7', '13,9', '14,9', '8,1', '8,2', '7,13', '9,5', '5,8'])
+const dryBed = (x: number, y: number): string => (DRY_CRACKS.has(`${x},${y}`) ? 'w' : 's')
+
+/** Wet bed: pond water with ripple dashes. */
+const WET_RIPPLES = new Set(['6,6', '7,6', '8,6', '9,9', '10,9', '1,7', '2,7', '13,8', '14,8', '6,2', '7,2', '8,13', '9,13'])
+const wetBed = (x: number, y: number): string => (WET_RIPPLES.has(`${x},${y}`) ? 'f' : 'q')
+
+const CHANNELS: Readonly<Record<string, Drawing>> = Object.fromEntries(
+  CHANNEL_PARTS.flatMap((p) => [
+    [`channel.dry.${p}`, [channel(p, dryBed)]],
+    [`channel.wet.${p}`, [channel(p, wetBed)]],
+  ]),
+)
+
+/** A wet bend, the shop's and bag's picture of a channel (items.ts). */
+export const CHANNEL_BEND = assemble(T, T, ...(['hub', 'e', 's'] as const).map((p) => [-2, -2, channel(p, wetBed)] as const))
+
+/** Iron grate over a path channel: the bed shows between the bars. */
+const GRATE = art(T, T, [
+  '',
+  '.kkkkkkkkkkkkkk',
+  '.kiiiiiiiiiiitk',
+  '.kikkikkikkiktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kik.ik.ik.iktk',
+  '.kttttttttttttk',
+  '.kkkkkkkkkkkkkk',
+  '',
+])
+
 export const TERRAIN: Readonly<Record<string, Drawing>> = {
   'ground.{season}': GROUND,
   path: PATH,
@@ -215,4 +295,6 @@ export const TERRAIN: Readonly<Record<string, Drawing>> = {
   'fence.rail.w': [flipX(FENCE_RAIL_E)],
   'soil.tilled.dry': [tilled('s', 'S', false)],
   'soil.tilled.wet': [tilled('w', 'S', true)],
+  ...CHANNELS,
+  'channel.grate': [GRATE],
 }

@@ -1,5 +1,7 @@
 # Farm co-op sync spec (Tillwick)
 
+Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
+
 Status: signed off by the main session on 2026-12-19. Engine contract: [game.md](game.md), [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts) (frozen). Hosting: [site.md](site.md) rule 5. Rules: [CLAUDE.md](../../CLAUDE.md).
 
 ## Purpose

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, createFarm, fromSave, toSave } from '../engine/index.ts'
+import { DEFAULT_SETTINGS, advance, createFarm, fromSave, toSave } from '../engine/index.ts'
 import type { FarmSave } from '../engine/index.ts'
 import { ACCOUNT_PROTOCOL_VERSION, ERR, MAX_TOKEN_CHARS, MAX_WORLDS_PER_ACCOUNT, PROTOCOL_VERSION } from './constants.ts'
 import { isPlayerKey } from './identity.ts'
@@ -61,10 +61,19 @@ describe('account options (W-AC-2)', () => {
   it('takes a world choice and never a save', () => {
     const base = { v: ACCOUNT_PROTOCOL_VERSION, playerId: key(1), name: 'Ada', token: 'tok', save: null }
     expect(parseCreateOptions({ ...base, world: { open: 'uid-3' } })).toEqual({ ...base, world: { open: 'uid-3' } })
-    expect(parseCreateOptions({ ...base, world: { create: '  Our\n farm ', key: key(5) } })).toEqual({ ...base, world: { create: 'Our farm', key: key(5) } })
+    const fresh = { settings: { ...DEFAULT_SETTINGS }, startingGold: 500 }
+    const created = { ...base, ...fresh, world: { create: 'Our farm', key: key(5) } }
+    expect(parseCreateOptions({ ...base, ...fresh, world: { create: '  Our\n farm ', key: key(5) } })).toEqual(created)
     for (const world of [undefined, null, {}, { open: 'x' }, { open: 'a/b-1' }, { create: ' ', key: key(5) }, { create: 'a' }, { create: 'a', key: 'x' }, { open: 'uid-3', create: 'a' }]) {
-      expect(parseCreateOptions({ ...base, world })).toBe(ERR.badOptions)
+      expect(parseCreateOptions({ ...base, ...fresh, world })).toBe(ERR.badOptions)
     }
+    // AL-AC-36: creating needs listed settings and starting gold; opening ignores them.
+    expect(parseCreateOptions({ ...created, settings: undefined })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...created, settings: { ...DEFAULT_SETTINGS, seasonDays: 8 } })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...created, startingGold: undefined })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...created, startingGold: 200 })).toBe(ERR.badOptions)
+    expect(parseCreateOptions({ ...base, ...fresh, world: { open: 'uid-3' } })).toEqual({ ...base, world: { open: 'uid-3' } })
+    expect(parseCreateOptions({ ...base, settings: 'junk', world: { open: 'uid-3' } })).toEqual({ ...base, world: { open: 'uid-3' } })
     expect(parseCreateOptions({ ...base, world: { open: 'uid-3' }, save: saveWith(key(1)) })).toBe(ERR.badOptions)
   })
 
@@ -92,7 +101,7 @@ describe('save helpers (W-AC-4)', () => {
     expect(readSaveText(JSON.stringify(save))).toMatchObject({ kind: 'ok', save })
     expect(readSaveText('{')).toEqual({ kind: 'corrupt' })
     expect(readSaveText('{}')).toEqual({ kind: 'corrupt' })
-    expect(readSaveText(JSON.stringify({ ...save, version: 2 }))).toEqual({ kind: 'newer', version: 2 })
+    expect(readSaveText(JSON.stringify({ ...save, version: 3 }))).toEqual({ kind: 'newer', version: 3 })
   })
 
   it('moves the local record to the account and keeps the others', async () => {

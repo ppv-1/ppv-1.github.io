@@ -1,7 +1,7 @@
 // Shared fixtures for the room tests (not part of the server). Tests boot a real server and use SDK clients.
 import { Client } from '@colyseus/sdk'
 import type { Room as ClientRoom } from '@colyseus/sdk'
-import { advance, createFarm, toSave } from '../../src/farm/engine/index.ts'
+import { advance, createFarm, DEFAULT_SETTINGS, STARTING_GOLD, toSave } from '../../src/farm/engine/index.ts'
 import type { FarmSave, FarmState, GameEvent } from '../../src/farm/engine/index.ts'
 import { FarmRoomState, MSG, PROTOCOL_VERSION, ROOM_NAME } from '../../src/farm/protocol/index.ts'
 import type { CreateOptions, FarmRoomStateType, JoinOptions } from '../../src/farm/protocol/index.ts'
@@ -20,7 +20,7 @@ export function pkey(n: number): string {
 }
 
 export function createOptions(n: number, name = `Player${n}`, save: FarmSave | null = null): CreateOptions {
-  return { v: PROTOCOL_VERSION, playerId: pkey(n), name, save }
+  return { v: PROTOCOL_VERSION, playerId: pkey(n), name, save, settings: DEFAULT_SETTINGS, startingGold: STARTING_GOLD }
 }
 
 export function joinOptions(n: number, name = `Player${n}`): JoinOptions {

@@ -1,5 +1,7 @@
 # Farm UI and rendering spec (Tillwick)
 
+Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
+
 Status: signed off by the main session on 2026-12-19, with the visual direction (rule 15). Engine: [game.md](game.md) (public API rule 19), types [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts). Session and wire: [sync.md](sync.md). Art: [art.md](art.md). Pages: [site.md](site.md). Look: [design-brief.md](design-brief.md), applied later as rule 15.
 
 ## Purpose

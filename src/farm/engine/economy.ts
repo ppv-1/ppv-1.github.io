@@ -8,21 +8,27 @@
 // `t = state.time` (the tick boundary T; farm.ts advances `time` only after the tick). The dispatcher and the
 // `rejected` event live in farm.ts.
 import { isShopOpen } from './clock.ts'
-import { CROP_IDS, checkAwakeActor, cropOfSeed, getPlayer, isCropId, playerInReach, seedOf } from './common.ts'
+import { checkAwakeActor, getPlayer, isCropId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
 import { MAX_BIN_COUNT } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { BIN_TILE, COUNTER_TILE } from './map.ts'
-import type { BuyIntent, FarmState, GameEvent, RejectReason, ShipIntent, ShopOffer } from './types.ts'
+import type { BuyIntent, FarmState, GameEvent, RejectReason, ShipIntent, ShopItemId, ShopOffer } from './types.ts'
 
-/** Rule 11.2: `{ item: seedOf(crop), price: seedPrice }` for every crop that grows in `state.season`, in CROPS
+/** Rule 11.2: `{ item: seedOf(crop), price: seedPrice }` for every shop crop that grows in `state.season`, in CROPS
  * table order (spring: dewbulbSeed 20, sunpodSeed 40). Reads only; returns new objects. */
 export function shopStock(state: FarmState): ShopOffer[] {
   const offers: ShopOffer[] = []
-  for (const crop of CROP_IDS) {
-    if (growsIn(crop, state.season)) offers.push({ item: seedOf(crop), price: cropDef(crop).seedPrice })
+  for (const crop of SHOP_CROP_IDS) {
+    const price = cropDef(crop).seedPrice
+    if (price !== null && growsIn(crop, state.season)) offers.push({ item: seedOf(crop), price })
   }
   return offers
+}
+
+/** Today's price of one `item`, or null when the shop does not sell it today (out of season, a pack seed, or a channel). */
+function priceOf(state: FarmState, item: ShopItemId): number | null {
+  return shopStock(state).find((offer) => offer.item === item)?.price ?? null
 }
 
 /** Rule 11.3: sum of `count * sellPrice(item)` over `state.bin`, what the bin would pay now. Reads only. */
@@ -34,8 +40,8 @@ export function binValue(state: FarmState): number {
 
 /**
  * Rule 15.2 `buy` row, in order: `unknownPlayer`, `asleep` (common.checkAwakeActor), `notAtShop` (COUNTER_TILE
- * not in reach), `shopClosed` (!isShopOpen), `notInStock` (crop of `item` does not grow in the season),
- * `notEnoughGold` (seedPrice * count > gold), `inventoryFull` (!canAdd). Reads only.
+ * not in reach), `shopClosed` (!isShopOpen), `notInStock` (`item` is not in `shopStock`),
+ * `notEnoughGold` (price * count > gold), `inventoryFull` (!canAdd). Reads only.
  */
 export function checkBuy(state: FarmState, intent: BuyIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -44,21 +50,22 @@ export function checkBuy(state: FarmState, intent: BuyIntent): RejectReason | nu
   if (player === null) return 'unknownPlayer'
   if (!playerInReach(player, COUNTER_TILE.x, COUNTER_TILE.y)) return 'notAtShop'
   if (!isShopOpen(state)) return 'shopClosed'
-  const crop = cropOfSeed(intent.item)
-  if (!growsIn(crop, state.season)) return 'notInStock'
-  if (cropDef(crop).seedPrice * intent.count > state.gold) return 'notEnoughGold'
+  const price = priceOf(state, intent.item)
+  if (price === null) return 'notInStock'
+  if (price * intent.count > state.gold) return 'notEnoughGold'
   if (!canAdd(player.inventory, intent.item, intent.count)) return 'inventoryFull'
   return null
 }
 
 /**
- * Rule 11.2 effect: `gold -= seedPrice * count`; add `count` of `item` to the buyer's inventory (rule 12.3).
+ * Rule 11.2 effect: `gold -= price * count`; add `count` of `item` to the buyer's inventory (rule 12.3).
  * Appends `bought { t: state.time, playerId, item, count, cost }`.
  */
 export function applyBuy(state: FarmState, intent: BuyIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
-  if (player === null) return
-  const cost = cropDef(cropOfSeed(intent.item)).seedPrice * intent.count
+  const price = priceOf(state, intent.item)
+  if (player === null || price === null) return
+  const cost = price * intent.count
   state.gold -= cost
   addItems(player.inventory, intent.item, intent.count)
   events.push({ type: 'bought', t: state.time, playerId: intent.playerId, item: intent.item, count: intent.count, cost })

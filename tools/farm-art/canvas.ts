@@ -48,6 +48,21 @@ export function art(w: number, h: number, lines: readonly string[]): string[] {
   })
 }
 
+/** Stamps parts on one transparent w x h drawing, in order. */
+export function assemble(w: number, h: number, ...parts: readonly (readonly [number, number, readonly string[]])[]): string[] {
+  const c = blank(w, h)
+  for (const [x, y, part] of parts) stamp(c, x, y, part)
+  return rows(c)
+}
+
+/** The drawing with ink on every transparent pixel that touches it on a side. */
+export function outline(input: readonly string[]): string[] {
+  const solid = (x: number, y: number): boolean => (input[y]?.[x] ?? '.') !== '.'
+  return input.map((row, y) =>
+    [...row].map((k, x) => (k === '.' && (solid(x - 1, y) || solid(x + 1, y) || solid(x, y - 1) || solid(x, y + 1)) ? 'k' : k)).join(''),
+  )
+}
+
 /** Stacks row blocks vertically. */
 export function vstack(...blocks: (readonly string[])[]): string[] {
   return blocks.flat()

@@ -1,4 +1,4 @@
-// Public API of the farm engine: exactly specs/farm/game.md rule 19. Everything else is internal.
+// Public API of the farm engine: specs/farm/game.md rule 19 and the almanac.md additions. Everything else is internal.
 //
 // Module map (file | group | task):
 //   constants.ts  | skeleton | FE1  rule-2 numbers, MAP_ROWS, CROPS, ITEM_NAMES, SAVE_MIGRATIONS
@@ -10,6 +10,12 @@
 //   crops.ts      | A | FE4   cropDef, cropStage, isRipe, growsIn, sellPrice
 //   clock.ts      | A | FE4   clockOf, isShopOpen, nextDate
 //   inventory.ts  | A | FE5   maxStackOf, starter kit, canAdd, addItems, removeFromSlot, moveStack, selectedItem
+//   settings.ts   | AM1   isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits (almanac.md rule 14)
+//   upgrades.ts   | U1    upgrade (rule 4)
+//   signals.ts    | T1    ping (rule 7.1)
+//   stream.ts, weather.ts, board.ts, rarity.ts, packs.ts, channels.ts | AM2   seeded streams and read-only lookups
+//   orders.ts     | O1    deliver (rule 3)
+//   pack-shop.ts  | M1    buyPack (rule 17)
 //   economy.ts    | B | FE9   shopStock, binValue, buy and ship
 //   save.ts       | B | FE11  toSave, fromSave(With), validateSave, isPlayerRecord, playerRecord
 //   intents.ts    | C | FE6   isIntent, applyTime
@@ -22,7 +28,7 @@
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
 export { replay } from './replay.ts'
 export { hashState } from './hash.ts'
-export { claimedTile, isStepping } from './common.ts'
+export { claimedTile, isStepping, SHOP_CROP_IDS, UPGRADE_LINES, zeroTally } from './common.ts'
 export { isIntent, applyTime } from './intents.ts'
 export { toSave, fromSave, isPlayerRecord } from './save.ts'
 export {
@@ -34,10 +40,17 @@ export {
   DOOR_TILE,
   COUNTER_TILE,
   BIN_TILE,
+  BOARD_TILE,
 } from './map.ts'
 export { cropDef, cropStage, isRipe, sellPrice } from './crops.ts'
 export { clockOf, isShopOpen } from './clock.ts'
 export { shopStock, binValue } from './economy.ts'
 export { maxStackOf, selectedItem } from './inventory.ts'
+export { isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits } from './settings.ts'
+export { weatherOn, weatherToday, weatherTomorrow, dayIndexOf } from './weather.ts'
+export { boardOf } from './board.ts'
+export { rarityOf } from './rarity.ts'
+export { bagLeft } from './packs.ts'
+export { fedChannels, hasChannel } from './channels.ts'
 export type * from './types.ts'
 export * from './constants.ts'

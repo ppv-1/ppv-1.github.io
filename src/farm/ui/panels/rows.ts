@@ -11,7 +11,7 @@ import {
   shopStock,
   validateIntent,
 } from '../../engine/index.ts'
-import type { BoughtEvent, FarmState, ItemId, ProduceId, RejectReason, SeedId } from '../../engine/index.ts'
+import type { BoughtEvent, FarmState, ItemId, ProduceId, RejectReason, ShopItemId } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 
 export const MIN_QUANTITY = 1
@@ -23,9 +23,9 @@ export function clampQuantity(value: number, max: number = MAX_QUANTITY): number
   return Math.min(Math.max(Math.floor(value), MIN_QUANTITY), Math.max(MIN_QUANTITY, max))
 }
 
-/** One seed on sale. `disabledText` non-null means Buy is disabled and the text is shown next to it. */
+/** One item on sale. `disabledText` non-null means Buy is disabled and the text is shown next to it. */
 export interface ShopRow {
-  item: SeedId
+  item: ShopItemId
   /** "Dewbulb seeds". */ name: string
   /** Gold per seed. */ price: number
   /** The requested quantity clamped to 1..99. */ quantity: number
@@ -59,7 +59,7 @@ export function cropFacts(item: ItemId): string | null {
 }
 
 /** Today's stock in shop order. `quantities` holds the panel's typed values per seed (missing gives 1). */
-export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<SeedId, number>>>): ShopRow[] {
+export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
   return shopStock(state).map(({ item, price }) => {
     const quantity = clampQuantity(quantities[item] ?? MIN_QUANTITY)
     const reason = validateIntent(state, { type: 'buy', t: state.time, playerId, item, count: quantity })

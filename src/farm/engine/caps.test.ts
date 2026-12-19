@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { nextDate } from './clock.ts'
 import {
   DAYS_PER_SEASON,
+  DEFAULT_SETTINGS,
   FIRST_YEAR,
   MAX_BIN_COUNT,
   MAX_GOLD,
@@ -134,10 +135,10 @@ describe('saturation at the caps (rule 17.6)', () => {
   })
 
   it('G-AC-54 below MAX_YEAR the year still rolls over', () => {
-    expect(nextDate({ year: MAX_YEAR - 1, season: 'winter', day: DAYS_PER_SEASON })).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
-    expect(nextDate({ year: MAX_YEAR, season: 'winter', day: DAYS_PER_SEASON })).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
-    expect(nextDate({ year: MAX_YEAR, season: 'autumn', day: DAYS_PER_SEASON })).toEqual({ year: MAX_YEAR, season: 'winter', day: 1 })
-    expect(nextDate({ year: FIRST_YEAR, season: 'winter', day: DAYS_PER_SEASON }).year).toBe(FIRST_YEAR + 1)
+    expect(nextDate({ year: MAX_YEAR - 1, season: 'winter', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS)).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
+    expect(nextDate({ year: MAX_YEAR, season: 'winter', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS)).toEqual({ year: MAX_YEAR, season: 'spring', day: 1 })
+    expect(nextDate({ year: MAX_YEAR, season: 'autumn', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS)).toEqual({ year: MAX_YEAR, season: 'winter', day: 1 })
+    expect(nextDate({ year: FIRST_YEAR, season: 'winter', day: DAYS_PER_SEASON }, DEFAULT_SETTINGS).year).toBe(FIRST_YEAR + 1)
   })
 
   it('G-AC-54 time stops at MAX_TIME: advance runs no tick at or past it and the state stays accepted', () => {

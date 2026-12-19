@@ -28,4 +28,10 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   notAtBed: 'Go to your front door to sleep.',
   alreadyWatered: 'Already watered today.',
   outOfSeason: 'That seed does not grow this season.',
+  notAtBoard: 'Stand next to the order board.',
+  orderDone: 'That order is already done.',
+  wrongItem: 'That order asks for something else.',
+  cannotPlace: 'A channel cannot go there.',
+  maxLevel: 'That is already the best there is.',
+  packSoldOut: 'Sold out until tomorrow.',
 })

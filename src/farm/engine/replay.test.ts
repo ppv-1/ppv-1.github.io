@@ -1,7 +1,7 @@
 // G-AC-45, G-AC-46: determinism. The same seed and intent log give the same state, events and hash, in one call,
 // in chunks, through a JSON clone or through `replay`. G-AC-53: purity of every source file of this folder.
 import { describe, expect, it } from 'vitest'
-import { MS_PER_DAY, TICK_MS } from './constants.ts'
+import { DEFAULT_SETTINGS, MS_PER_DAY, TICK_MS } from './constants.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
 import { applyTime } from './intents.ts'
@@ -37,7 +37,7 @@ function sleep(t: number, playerId: string): Intent {
 }
 
 /**
- * A two-player co-op log over four days with every intent type: till, water and plant on day 1; bo walks to the
+ * A two-player co-op log over four days with every intent type of game.md: till, water and plant on day 1; bo walks to the
  * counter and buys; ana sleeps, wakes and sleeps again; bo leaves and rejoins on day 2; both harvest on day 4,
  * ana walks to the bin and ships; day 4 ends by force. A tile takes 250 ms; a
  * new direction from standing needs a turn and then the walk, and letting go mid-step finishes the step.
@@ -113,7 +113,7 @@ function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, 
 }
 
 describe('the co-op log', () => {
-  it('uses every intent type, two players and four day ends, and its actions succeed', () => {
+  it('uses every intent type of game.md, two players and four day ends, and its actions succeed', () => {
     const log = coopLog()
     const types = new Set<IntentType>(log.map((i) => i.type))
     expect([...types].sort()).toEqual(
@@ -192,6 +192,18 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
       recorded.push(...batch)
     }
     expect(hashState(replay(SEED, recorded, UNTIL).state)).toBe(hashState(live))
+  })
+
+  it('AL-AC-19 replay with other settings and gold equals a chunked run with the same two', () => {
+    const settings = { ...DEFAULT_SETTINGS, dayMinutes: 6, seasonDays: 14, energy: 150, moveSpeed: 'fast' } as const
+    const log = coopLog().filter((i) => i.t < 85000)
+    const until = 370000
+    const whole = replay(SEED, log, until, settings, 1500)
+    const state = createFarm(SEED, settings, 1500)
+    const events = [...advance(state, log.filter((i) => i.t < 5000), 5000), ...advance(state, log.filter((i) => i.t >= 5000), until)]
+    expect(state).toEqual(whole.state)
+    expect(events).toEqual(whole.events)
+    expect([state.day, state.players[A]?.energy]).toEqual([2, 75])
   })
 
   it('G-AC-45 a different seed or one changed intent gives a different hash', () => {

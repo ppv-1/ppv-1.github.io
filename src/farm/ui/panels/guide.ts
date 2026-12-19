@@ -13,6 +13,7 @@ import {
   MAX_ENERGY,
   MS_PER_DAY,
   PASS_OUT_ENERGY,
+  SHOP_CROP_IDS,
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
@@ -87,11 +88,11 @@ export function guideSections(): GuideSection[] {
 }
 
 export function guideCropRows(): GuideCropRow[] {
-  return Object.values(CROPS).map((crop) => ({
+  return SHOP_CROP_IDS.map((id) => CROPS[id]).map((crop) => ({
     item: crop.id,
     name: crop.name,
     seasons: seasonsText(crop.seasons),
-    seedPrice: crop.seedPrice,
+    seedPrice: crop.seedPrice ?? 0,
     ripeIn: `${crop.growthDays} days`,
     regrows: crop.regrowDays === null ? 'No' : `In ${crop.regrowDays} days`,
     sellPrice: crop.sellPrice,

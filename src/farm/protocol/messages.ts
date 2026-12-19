@@ -7,8 +7,16 @@ import {
   MAP_H,
   MAP_W,
   MAX_STACK,
+  MAX_TALLY,
+  ORDERS_PER_SEASON,
+  RARITIES,
   SEASONS,
+  STARTING_GOLD_CHOICES,
+  UPGRADE_LINES,
+  WEATHERS,
+  copySettings,
   fromSave,
+  isWorldSettings,
   toSave,
 } from '../engine/index.ts'
 import type {
@@ -17,23 +25,24 @@ import type {
   GameEventType,
   Intent,
   IntentType,
-  ItemStack,
   JoinIntent,
   LeaveIntent,
-  PlayerRecord,
-  Plot,
   RejectReason,
+  Tally,
+  WorldSettings,
 } from '../engine/index.ts'
 import {
   ACCOUNT_PROTOCOL_VERSION,
   ERR,
   MAX_SAVE_CHARS,
+  MAX_KNOWN_KEYS,
   MAX_SEQ,
   MAX_TOKEN_CHARS,
   MAX_WORLD_NAME_LENGTH,
   PROTOCOL_VERSION,
 } from './constants.ts'
 import type { ErrCode } from './constants.ts'
+import { PACK_SIZES } from './codes.ts'
 import { cleanName, cleanText, isPlayerKey } from './identity.ts'
 import type { LocalAction } from './session.ts'
 import { isAccountPlayerId, isWorldId } from './world.ts'
@@ -56,6 +65,8 @@ export interface CreateOptions {
   save: FarmSave | null
   /** Account only: the provider's id token. */ token?: string
   /** Account only, and then required: the saved world to run. `save` must be null. */ world?: WorldChoice
+  /** Present exactly when a new farm is made (no save, or a world to create); otherwise dropped. */ settings?: WorldSettings
+  /** Present with `settings`: one of STARTING_GOLD_CHOICES. */ startingGold?: number
 }
 
 /**
@@ -83,6 +94,10 @@ export const LOCAL_ACTION_TYPES = [
   'ship',
   'sleep',
   'wake',
+  'deliver',
+  'upgrade',
+  'ping',
+  'buyPack',
 ] as const satisfies readonly LocalAction['type'][]
 
 /** An intent the server builds from a client action: every intent except join and leave. */
@@ -137,6 +152,8 @@ function isAxis(v: unknown): v is -1 | 0 | 1 {
 
 const CROP_IDS: readonly string[] = Object.keys(CROPS)
 const SEED_IDS: readonly string[] = CROP_IDS.map((c) => `${c}Seed`)
+const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel']
+const PING_KINDS: readonly string[] = ['look', 'cheer']
 
 /** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
 function parseCommon(v: unknown): JoinOptions | ErrCode {
@@ -171,7 +188,9 @@ function parseWorldChoice(v: unknown): WorldChoice | null {
 /**
  * FP3, rule 8.1. In order: not an object -> badOptions; v !== PROTOCOL_VERSION -> version; playerId not
  * isPlayerKey -> badOptions; cleanName(name) null -> badOptions; save not null and (JSON length >
- * MAX_SAVE_CHARS or fromSave null) -> badSave. Returns fresh options carrying the cleaned name.
+ * MAX_SAVE_CHARS or fromSave null) -> badSave. Returns fresh options carrying the cleaned name. A new farm (no save,
+ * or a world to create) also needs listed `settings` and `startingGold`, else badOptions; with a save or a world to
+ * open they are ignored (almanac.md rule 14.11).
  */
 export function parseCreateOptions(v: unknown): CreateOptions | ErrCode {
   const common = parseCommon(v)
@@ -180,12 +199,24 @@ export function parseCreateOptions(v: unknown): CreateOptions | ErrCode {
   if (common.token !== undefined) {
     // The server loads a saved world itself and never takes a client's copy (accounts.md rule 5.2).
     const world = parseWorldChoice((v as Obj).world)
-    return world === null || raw !== null ? ERR.badOptions : { ...common, save: null, world }
+    if (world === null || raw !== null) return ERR.badOptions
+    if (!('create' in world)) return { ...common, save: null, world }
+    const fresh = parseNewFarm(v as Obj)
+    return fresh === null ? ERR.badOptions : { ...common, save: null, world, ...fresh }
   }
-  if (raw === null) return { ...common, save: null }
+  if (raw === null) {
+    const fresh = parseNewFarm(v as Obj)
+    return fresh === null ? ERR.badOptions : { ...common, save: null, ...fresh }
+  }
   const save = parseSave(raw)
   if (save === null) return ERR.badSave
   return { ...common, save }
+}
+
+/** Almanac.md rule 14.11: a new farm needs listed settings and a listed starting gold. Anything else is null. */
+function parseNewFarm(o: Obj): { settings: WorldSettings; startingGold: number } | null {
+  if (!isWorldSettings(o.settings) || !STARTING_GOLD_CHOICES.includes(o.startingGold as number)) return null
+  return { settings: copySettings(o.settings), startingGold: o.startingGold as number }
 }
 
 /** FP3, rule 8.1. As parseCreateOptions without the save check. */
@@ -223,12 +254,24 @@ function parseAction(a: unknown): LocalAction | null {
     case 'harvest':
       return isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1) ? { type: a.type, tx: a.tx, ty: a.ty } : null
     case 'buy':
-      return typeof a.item === 'string' && SEED_IDS.includes(a.item) && isIntIn(a.count, 1, MAX_STACK)
+      return typeof a.item === 'string' && SHOP_ITEMS.includes(a.item) && isIntIn(a.count, 1, MAX_STACK)
         ? ({ type: 'buy', item: a.item, count: a.count } as LocalAction)
         : null
     case 'ship':
       return isIntIn(a.slot, 0, INVENTORY_SLOTS - 1) && isIntIn(a.count, 1, MAX_STACK)
         ? { type: 'ship', slot: a.slot, count: a.count }
+        : null
+    case 'deliver':
+      return isIntIn(a.order, 0, ORDERS_PER_SEASON - 1) && isIntIn(a.slot, 0, INVENTORY_SLOTS - 1) && isIntIn(a.count, 1, MAX_STACK)
+        ? ({ type: 'deliver', order: a.order, slot: a.slot, count: a.count } as LocalAction)
+        : null
+    case 'upgrade':
+      return (UPGRADE_LINES as readonly unknown[]).includes(a.line) ? ({ type: 'upgrade', line: a.line } as LocalAction) : null
+    case 'buyPack':
+      return (PACK_SIZES as readonly unknown[]).includes(a.size) ? ({ type: 'buyPack', size: a.size } as LocalAction) : null
+    case 'ping':
+      return PING_KINDS.includes(a.kind as string) && isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1)
+        ? ({ type: 'ping', kind: a.kind, tx: a.tx, ty: a.ty } as LocalAction)
         : null
     case 'sleep':
     case 'wake':
@@ -254,11 +297,26 @@ export function toIntent(action: LocalAction, playerId: string, t: number): Acti
   return { ...action, t, playerId } as ActionIntent
 }
 
-type FieldKind = 'string' | 'int' | 'bool' | 'crop' | 'seed' | 'season' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines'
+/** Fields whose value must be one of a list. */
+const ENUMS = {
+  crop: CROP_IDS,
+  seed: SEED_IDS,
+  shopItem: SHOP_ITEMS,
+  season: SEASONS,
+  weather: WEATHERS,
+  /** Above common only: 'common' is never written. */ rarity: RARITIES.slice(1),
+  order: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => i),
+  level: [1, 2, 3],
+  line: UPGRADE_LINES,
+  pingKind: PING_KINDS,
+  packSize: PACK_SIZES,
+} as const satisfies Record<string, readonly unknown[]>
+
+type FieldKind = keyof typeof ENUMS | 'string' | 'int' | 'bool' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines' | 'seeds' | 'rows' | 'rowsOrNull'
 
 const TILE_FIELDS = { playerId: 'string', tx: 'int', ty: 'int' } as const
 
-/** Payload fields of each event type (game.md rule 16); `t` is checked for all. */
+/** Payload fields of each event type (game.md rule 16); `t` is checked for all. An absent `rarity` is allowed. */
 const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, FieldKind>>>> = {
   playerJoined: { playerId: 'string', name: 'string', restored: 'bool' },
   playerLeft: { playerId: 'string' },
@@ -266,9 +324,9 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   watered: TILE_FIELDS,
   cleared: { ...TILE_FIELDS, crop: 'crop' },
   planted: { ...TILE_FIELDS, crop: 'crop' },
-  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', bonus: 'bool', regrows: 'bool' },
-  bought: { playerId: 'string', item: 'seed', count: 'int', cost: 'int' },
-  shipped: { playerId: 'string', item: 'crop', count: 'int', value: 'int' },
+  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', rarity: 'rarity', bonus: 'bool', regrows: 'bool' },
+  bought: { playerId: 'string', item: 'shopItem', count: 'int', cost: 'int' },
+  shipped: { playerId: 'string', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
   slept: { playerId: 'string' },
   woke: { playerId: 'string' },
   dayEnded: {
@@ -279,9 +337,20 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
     year: 'int',
     season: 'season',
     day: 'int',
+    weather: 'weather',
+    paidBack: 'int',
+    tallies: 'rows',
+    seasonTallies: 'rowsOrNull',
   },
   seasonChanged: { season: 'season', year: 'int' },
   withered: { tiles: 'ints' },
+  delivered: { playerId: 'string', order: 'order', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
+  orderDone: { order: 'order', reward: 'int', ribbon: 'bool' },
+  upgraded: { playerId: 'string', line: 'line', level: 'level', cost: 'int' },
+  channelLaid: TILE_FIELDS,
+  channelLifted: TILE_FIELDS,
+  pinged: { ...TILE_FIELDS, kind: 'pingKind' },
+  packOpened: { playerId: 'string', size: 'packSize', seeds: 'seeds', cost: 'int' },
   rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
 }
 
@@ -297,6 +366,10 @@ const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
   ship: true,
   sleep: true,
   wake: true,
+  deliver: true,
+  upgrade: true,
+  buyPack: true,
+  ping: true,
 }
 
 const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
@@ -326,10 +399,34 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   cannotShip: true,
   notEnoughItems: true,
   notAtBed: true,
+  notAtBoard: true,
+  orderDone: true,
+  wrongItem: true,
+  cannotPlace: true,
+  maxLevel: true,
+  packSoldOut: true,
 }
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v)
+}
+
+const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested'] as const satisfies readonly (keyof Tally)[]
+
+/** The rows of a TallyRow list copied with known fields only, or undefined for a bad row. */
+function copyRows(v: unknown): Obj[] | undefined {
+  if (!Array.isArray(v) || v.length > MAX_KNOWN_KEYS) return undefined
+  const out: Obj[] = []
+  for (const row of v) {
+    if (!isObj(row) || typeof row.playerId !== 'string' || typeof row.name !== 'string') return undefined
+    const copy: Obj = { playerId: row.playerId, name: row.name }
+    for (const field of TALLY_FIELDS) {
+      if (!isIntIn(row[field], 0, MAX_TALLY)) return undefined
+      copy[field] = row[field]
+    }
+    out.push(copy)
+  }
+  return out
 }
 
 /** The field value copied when it has the kind, else undefined. */
@@ -341,12 +438,6 @@ function copyField(v: unknown, kind: FieldKind): unknown {
       return isInt(v) ? v : undefined
     case 'bool':
       return typeof v === 'boolean' ? v : undefined
-    case 'crop':
-      return typeof v === 'string' && CROP_IDS.includes(v) ? v : undefined
-    case 'seed':
-      return typeof v === 'string' && SEED_IDS.includes(v) ? v : undefined
-    case 'season':
-      return typeof v === 'string' && (SEASONS as readonly string[]).includes(v) ? v : undefined
     case 'intent':
       return typeof v === 'string' && Object.hasOwn(INTENT_TYPES, v) ? v : undefined
     case 'reason':
@@ -355,6 +446,12 @@ function copyField(v: unknown, kind: FieldKind): unknown {
       return Array.isArray(v) && v.every(isInt) ? [...v] : undefined
     case 'strings':
       return Array.isArray(v) && v.every((s) => typeof s === 'string') ? [...v] : undefined
+    case 'seeds':
+      return Array.isArray(v) && v.length <= Math.max(...PACK_SIZES) && v.every((s) => SEED_IDS.includes(s)) ? [...v] : undefined
+    case 'rows':
+      return copyRows(v)
+    case 'rowsOrNull':
+      return v === null ? null : copyRows(v)
     case 'lines': {
       if (!Array.isArray(v)) return undefined
       const out: Obj[] = []
@@ -362,10 +459,14 @@ function copyField(v: unknown, kind: FieldKind): unknown {
         if (!isObj(line)) return undefined
         const item = copyField(line.item, 'crop')
         if (item === undefined || !isInt(line.count) || !isInt(line.gold)) return undefined
-        out.push({ item, count: line.count, gold: line.gold })
+        const rarity = line.rarity === undefined ? undefined : copyField(line.rarity, 'rarity')
+        if (line.rarity !== undefined && rarity === undefined) return undefined
+        out.push({ item, count: line.count, ...(rarity === undefined ? {} : { rarity }), gold: line.gold })
       }
       return out
     }
+    default:
+      return (ENUMS[kind] as readonly unknown[]).includes(v) ? v : undefined
   }
 }
 
@@ -374,6 +475,7 @@ function parseEvent(e: unknown): GameEvent | null {
   const fields = EVENT_FIELDS[e.type as GameEventType]
   const out: Obj = { type: e.type, t: e.t }
   for (const [key, kind] of Object.entries(fields)) {
+    if (kind === 'rarity' && e[key] === undefined) continue
     const value = copyField(e[key], kind)
     if (value === undefined) return null
     out[key] = value
@@ -416,31 +518,13 @@ export function parseCloudMessage(v: unknown): CloudMessage | null {
   return { state: v.state, at: v.at }
 }
 
-function copyRecord(r: PlayerRecord): PlayerRecord {
-  return {
-    id: r.id,
-    name: r.name,
-    inventory: r.inventory.map((s) => (s === null ? null : { item: s.item, count: s.count })),
-    selectedSlot: r.selectedSlot,
-    energy: r.energy,
-  }
-}
-
 /**
  * FP3, rule 15.4. Keeps the player records whose id is among the first `max` entries of `keep`, in the
  * save's id order. Pure: returns a new save; the result passes fromSave.
  */
 export function pruneSave(save: FarmSave, keep: readonly string[], max: number): FarmSave {
   const kept = new Set(keep.slice(0, Math.max(0, max)))
-  const plots: Record<string, Plot> = {}
-  for (const [key, plot] of Object.entries(save.plots)) {
-    plots[key] = { watered: plot.watered, crop: plot.crop === null ? null : { ...plot.crop } }
-  }
-  const bin: ItemStack[] = save.bin.map((e) => ({ item: e.item, count: e.count }))
-  return {
-    ...save,
-    plots,
-    bin,
-    players: save.players.filter((r) => kept.has(r.id)).map(copyRecord),
-  }
+  const out = structuredClone(save)
+  out.players = out.players.filter((r) => kept.has(r.id))
+  return out
 }

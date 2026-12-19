@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STARTING_GOLD } from './constants.ts'
+import { SEASONS, STARTING_GOLD } from './constants.ts'
 import { applyBuy, applyShip, binValue, checkBuy, checkShip, shopStock } from './economy.ts'
 import { BIN_TILE } from './map.ts'
 import {
@@ -14,7 +14,7 @@ import {
   slotsWith,
   starterSlots,
 } from './test-helpers.ts'
-import type { BuyIntent, FarmState, GameEvent, SeedId, ShipIntent, TileXY } from './types.ts'
+import type { BuyIntent, FarmState, GameEvent, ShipIntent, ShopItemId, TileXY } from './types.ts'
 
 /** Path tile below the counter (14,3): the counter is in reach. */
 const AT_COUNTER: TileXY = { x: 14, y: 4 }
@@ -23,7 +23,7 @@ const AT_BIN: TileXY = { x: BIN_TILE.x, y: BIN_TILE.y + 1 }
 /** Spawn 0 (4,5): neither the counter nor the bin is in reach. */
 const AWAY: TileXY = { x: 4, y: 5 }
 
-function buy(item: SeedId, count: number, playerId = 'p1'): BuyIntent {
+function buy(item: ShopItemId, count: number, playerId = 'p1'): BuyIntent {
   return { type: 'buy', t: 0, playerId, item, count }
 }
 
@@ -122,6 +122,14 @@ describe('shop (rule 11.2)', () => {
     ])
     expect(checkBuy(state, buy('dewbulbSeed', 1))).toBe('notInStock')
     expect(checkBuy(state, buy('snowknotSeed', 1))).toBeNull()
+  })
+
+  it('almanac.md 17.13 pack seeds and channels are not in stock, in any season', () => {
+    const state = shopState()
+    for (const season of SEASONS) {
+      state.season = season
+      for (const item of ['mistcupSeed', 'gildplumSeed', 'channel'] as const) expect(checkBuy(state, buy(item, 1))).toBe('notInStock')
+    }
   })
 
   it('G-AC-32 notInStock comes before notEnoughGold', () => {

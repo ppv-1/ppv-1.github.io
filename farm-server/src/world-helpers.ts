@@ -1,6 +1,7 @@
 // Shared fixtures for the saved-world tests (not part of the server): a memory provider, signed-in clients, and a
 // restart that keeps the provider's data.
 import { randomBytes } from 'node:crypto'
+import { DEFAULT_SETTINGS, STARTING_GOLD } from '../../src/farm/engine/index.ts'
 import { FarmRoomState, ACCOUNT_PROTOCOL_VERSION, MSG, ROOM_NAME, accountPlayerId } from '../../src/farm/protocol/index.ts'
 import type { CloudMessage, CreateOptions, JoinOptions, WorldChoice } from '../../src/farm/protocol/index.ts'
 import type { MemoryAccounts } from './accounts/memory.ts'
@@ -28,7 +29,7 @@ export async function makeUser(backend: MemoryAccounts, n: number): Promise<Test
 /** A create without a key gets a new random one, as a client's first try would. */
 export function accountCreate(user: TestUser, choice: WorldChoice | { create: string }): CreateOptions {
   const world: WorldChoice = 'create' in choice && !('key' in choice) ? { create: choice.create, key: randomBytes(16).toString('hex') } : (choice as WorldChoice)
-  return { v: ACCOUNT_PROTOCOL_VERSION, playerId: user.playerId, name: user.name, save: null, token: user.token, world }
+  return { v: ACCOUNT_PROTOCOL_VERSION, playerId: user.playerId, name: user.name, save: null, token: user.token, world, settings: DEFAULT_SETTINGS, startingGold: STARTING_GOLD }
 }
 
 export function accountJoin(user: TestUser): JoinOptions {

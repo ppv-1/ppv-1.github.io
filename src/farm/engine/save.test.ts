@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_W, MAX_GOLD, MS_PER_DAY, SAVE_MIGRATIONS, SAVE_VERSION, TICK_MS } from './constants.ts'
+import { boardOf } from './board.ts'
+import { DEFAULT_SETTINGS, MAP_W, MAX_GOLD, MS_PER_DAY, SAVE_MIGRATIONS, SAVE_VERSION, TICK_MS } from './constants.ts'
+import { zeroTally } from './common.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
 import { fromSave, fromSaveWith, isPlayerRecord, playerRecord, toSave, validateSave } from './save.ts'
@@ -16,8 +18,28 @@ import {
 } from './test-helpers.ts'
 import type { FarmState, SaveMigration } from './types.ts'
 
-const SAVE_KEYS = ['bin', 'clockMs', 'day', 'gold', 'players', 'plots', 'rng', 'season', 'seed', 'time', 'version', 'year']
-const RECORD_KEYS = ['energy', 'id', 'inventory', 'name', 'selectedSlot']
+const SAVE_KEYS = [
+  'bin',
+  'channels',
+  'clockMs',
+  'day',
+  'gold',
+  'orders',
+  'packBought',
+  'packDraws',
+  'players',
+  'plots',
+  'ribbons',
+  'rng',
+  'season',
+  'seed',
+  'settings',
+  'time',
+  'upgrades',
+  'version',
+  'year',
+]
+const RECORD_KEYS = ['energy', 'id', 'inventory', 'name', 'selectedSlot', 'thisSeason', 'today']
 
 /** Soil tiles (row 10 is soil except x 0, 20, 39) and one path tile. */
 const SOIL_A = { x: 5, y: 10 }
@@ -52,7 +74,7 @@ function sampleSave(): Record<string, unknown> {
 }
 
 function sampleRecord(): Record<string, unknown> {
-  return { id: 'p1', name: 'Pat', inventory: starterSlots(), selectedSlot: 0, energy: 100 }
+  return { id: 'p1', name: 'Pat', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally() }
 }
 
 /** Runs `edit` on a fresh save and expects fromSave to give null without throwing. */
@@ -82,7 +104,7 @@ describe('toSave (rule 17.1)', () => {
     expect(save.version).toBe(SAVE_VERSION)
     expect(save.players.map((p) => p.id)).toEqual(['amy', 'mo', 'zed'])
     for (const p of save.players) expect(Object.keys(p).sort()).toEqual(RECORD_KEYS)
-    expect(save.players[2]).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40 })
+    expect(save.players[2]).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40, today: zeroTally(), thisSeason: zeroTally() })
     expect(JSON.parse(JSON.stringify(save))).toEqual(save)
     expect(save).toMatchObject({ seed: 77, time: 123450, clockMs: 72000, year: 2, season: 'spring', day: 4, gold: 321 })
     expect(save.rng).toBe(4000000000)
@@ -108,7 +130,7 @@ describe('playerRecord (rule 19)', () => {
     const state = sampleState()
     const amy = playerRecord(state, 'amy')
     expect(amy && Object.keys(amy).sort()).toEqual(RECORD_KEYS)
-    expect(playerRecord(state, 'mo')).toEqual({ id: 'mo', name: 'Mo', inventory: starterSlots(), selectedSlot: 0, energy: 7 })
+    expect(playerRecord(state, 'mo')).toEqual({ id: 'mo', name: 'Mo', inventory: starterSlots(), selectedSlot: 0, energy: 7, today: zeroTally(), thisSeason: zeroTally() })
     expect(playerRecord(state, 'nobody')).toBeNull()
     expect(playerRecord(state, 'constructor')).toBeNull()
     const slot = amy?.inventory[0]
@@ -131,7 +153,7 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
     const loaded = fromSave(toSave(sampleState()))
     expect(loaded?.players).toEqual({})
     expect(Object.keys(loaded?.absent ?? {}).sort()).toEqual(['amy', 'mo', 'zed'])
-    expect(loaded?.absent.zed).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40 })
+    expect(loaded?.absent.zed).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40, today: zeroTally(), thisSeason: zeroTally() })
   })
 
   it("ids '__proto__' and 'constructor' keep their records through a save, a migration and a rejoin", () => {
@@ -216,8 +238,8 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
       expect(fromSave(value)).toBeNull()
     }
     expectRejected((s) => (s.version = 0))
-    expectRejected((s) => (s.version = 2))
-    expectRejected((s) => (s.version = '1'))
+    expectRejected((s) => (s.version = 3))
+    expectRejected((s) => (s.version = '2'))
     expectRejected((s) => (s.version = 1.5))
     expect(fromSave(Object.create({ version: 1 }) as unknown)).toBeNull()
   })
@@ -335,7 +357,7 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
       ['selectedSlot', 8],
       ['selectedSlot', 0.5],
       ['energy', -1],
-      ['energy', 101],
+      ['energy', 201],
       ['energy', 50.5],
     ]
     for (const [key, value] of bad) expect(isPlayerRecord({ ...sampleRecord(), [key]: value })).toBe(false)
@@ -377,6 +399,9 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
 })
 
 describe('migration (rule 17.4)', () => {
+  /** These tests bring their own table, so the fields are current and only the version is old. */
+  const v1Save = (): Record<string, unknown> => ({ ...sampleSave(), version: 1 })
+
   it('G-AC-52 SAVE_MIGRATIONS.length == SAVE_VERSION - 1', () => {
     expect(SAVE_MIGRATIONS.length).toBe(SAVE_VERSION - 1)
   })
@@ -399,7 +424,7 @@ describe('migration (rule 17.4)', () => {
 
   it('G-AC-52 a version-1 save is migrated step by step in order', () => {
     const log: number[] = []
-    const save = sampleSave()
+    const save = v1Save()
     const before = JSON.parse(JSON.stringify(save)) as unknown
     const loaded = fromSaveWith(save, testTable(log))
     expect(log).toEqual([1, 2])
@@ -409,19 +434,19 @@ describe('migration (rule 17.4)', () => {
 
   it('G-AC-52 a version-2 save runs only the second step; a current save runs none', () => {
     const log: number[] = []
-    const v2 = sampleSave()
+    const v2 = v1Save()
     v2.coins = v2.gold
     delete v2.gold
     v2.version = 2
     expect(fromSaveWith(v2, testTable(log))?.gold).toBe(321)
     expect(log).toEqual([2])
-    const v3 = { ...sampleSave(), version: 3 }
+    const v3 = { ...v1Save(), version: 3 }
     expect(fromSaveWith(v3, testTable(log))?.gold).toBe(321)
     expect(log).toEqual([2])
   })
 
   it('G-AC-52 a step that edits its input in place does not mutate the caller value', () => {
-    const save = sampleSave()
+    const save = v1Save()
     const before = JSON.parse(JSON.stringify(save)) as unknown
     const inPlace: SaveMigration = (s) => {
       s.version = 2
@@ -436,17 +461,194 @@ describe('migration (rule 17.4)', () => {
     const throwing: SaveMigration = () => {
       throw new Error('bad migration')
     }
-    expect(() => fromSaveWith(sampleSave(), [throwing])).not.toThrow()
-    expect(fromSaveWith(sampleSave(), [throwing])).toBeNull()
-    expect(fromSaveWith(sampleSave(), [(s) => s])).toBeNull()
-    expect(fromSaveWith({ ...sampleSave(), version: 3 }, [(s) => ({ ...s, version: 2 })])).toBeNull()
-    expect(fromSaveWith(sampleSave(), [() => null as unknown as Record<string, unknown>])).toBeNull()
-    expect(fromSaveWith(sampleSave(), [])).not.toBeNull()
+    expect(() => fromSaveWith(v1Save(), [throwing])).not.toThrow()
+    expect(fromSaveWith(v1Save(), [throwing])).toBeNull()
+    expect(fromSaveWith(v1Save(), [(s) => s])).toBeNull()
+    expect(fromSaveWith({ ...v1Save(), version: 3 }, [(s) => ({ ...s, version: 2 })])).toBeNull()
+    expect(fromSaveWith(v1Save(), [() => null as unknown as Record<string, unknown>])).toBeNull()
+    expect(fromSaveWith(v1Save(), [])).not.toBeNull()
   })
 
   it('G-AC-52 a migrated save is still fully validated', () => {
     const breaking: SaveMigration = (s) => ({ ...s, version: 2, gold: -5 })
-    expect(fromSaveWith(sampleSave(), [breaking])).toBeNull()
+    expect(fromSaveWith(v1Save(), [breaking])).toBeNull()
   })
 })
 
+describe('version 2 fields (almanac.md rule 10)', () => {
+  const CHANNEL_SOIL = 10 * MAP_W + 7
+  const CHANNEL_PATH = PATH.y * MAP_W + PATH.x
+
+  /** A farm that uses every new field. */
+  function almanacState(): FarmState {
+    const state = sampleState()
+    Object.assign(state, {
+      day: 14,
+      clockMs: 16 * 60000 - TICK_MS,
+      settings: {
+        dayMinutes: 16,
+        seasonDays: 14,
+        weather: 'gentle',
+        orders: 'hard',
+        energy: 200,
+        recap: 'off',
+        moveSpeed: 'fast',
+        rarity: 'lucky',
+      },
+      upgrades: { hoe: 1, wateringCan: 2, basket: 3, sluice: 1 },
+      channels: [CHANNEL_SOIL, CHANNEL_PATH],
+      ribbons: { spring: 1, summer: 0, autumn: 9999, winter: 2 },
+      packDraws: 41,
+      packBought: true,
+    })
+    state.orders = { size: 3, progress: boardOf(state.seed, state.year, state.season, 3, state.settings).map((o) => o.amount) }
+    setCrop(state, SOIL_B.x, SOIL_B.y, { kind: 'sunpod', days: 4, rarity: 'mythic' })
+    state.bin = [
+      { item: 'sunpod', count: 3 },
+      { item: 'sunpod', count: 1, rarity: 'rare' },
+    ]
+    addPlayer(state, 'amy', {
+      energy: 200,
+      inventory: slotsWith({ 0: { item: 'channel', count: 99 }, 1: { item: 'gildplum', count: 2, rarity: 'epic' } }),
+      today: { earned: 12 },
+      thisSeason: { earned: 999999999, harvested: 3 },
+    })
+    return state
+  }
+
+  function almanacSave(): Record<string, unknown> {
+    return JSON.parse(JSON.stringify(toSave(almanacState()))) as Record<string, unknown>
+  }
+
+  function rejects(edit: (save: Record<string, unknown>) => void): void {
+    const save = almanacSave()
+    edit(save)
+    expect(fromSave(save)).toBeNull()
+  }
+
+  const V1 = {
+    version: 1,
+    seed: 77,
+    time: 487330,
+    clockMs: 7330,
+    year: 1,
+    season: 'spring',
+    day: 2,
+    gold: 151,
+    rng: 5,
+    plots: { '244': { watered: false, crop: { kind: 'dewbulb', days: 3, withered: false } } },
+    bin: [{ item: 'dewbulb', count: 4 }],
+    players: [{ id: 'ana', name: 'Ana', inventory: slotsWith({ 2: { item: 'dewbulb', count: 7 } }), selectedSlot: 1, energy: 50 }],
+  }
+
+  it('AL-AC-18, AL-AC-43 a version 1 save gets the new-farm values and keeps the rest, all common', () => {
+    const before = JSON.stringify(V1)
+    const state = fromSave(V1)
+    if (state === null) throw new Error('the version 1 save was refused')
+    const { settings, upgrades, channels, orders, ribbons, packDraws, packBought } = createFarm(77)
+    const fresh = { settings, upgrades, channels, orders, ribbons, packDraws, packBought }
+    expect(toSave(state)).toEqual({
+      ...V1,
+      ...fresh,
+      version: 2,
+      players: V1.players.map((p) => ({ ...p, today: zeroTally(), thisSeason: zeroTally() })),
+    })
+    expect(JSON.stringify(state.plots) + JSON.stringify(state.bin) + JSON.stringify(state.absent)).not.toContain('rarity')
+    expect(JSON.stringify(V1)).toBe(before)
+  })
+
+  it('AL-AC-18 broken version 1 player lists are refused, not thrown', () => {
+    for (const list of [undefined, null, {}, 'ana', [null], ['ana'], [7]]) expect(fromSave({ ...V1, players: list })).toBeNull()
+  })
+
+  it('AL-AC-18 a version 2 round trip is equal, rarities and tallies included', () => {
+    const save = almanacSave()
+    const loaded = fromSave(save)
+    if (loaded === null) throw new Error('the version 2 save was refused')
+    expect(toSave(loaded)).toEqual(save)
+  })
+
+  it('the save shares nothing with the state', () => {
+    const state = almanacState()
+    const before = JSON.stringify(state)
+    const save = toSave(state)
+    save.settings.energy = 100
+    save.upgrades.hoe = 3
+    save.channels.push(1)
+    save.orders.progress[0] = 0
+    save.ribbons.spring = 7
+    for (const p of save.players) p.today.earned = 1
+    expect(JSON.stringify(state)).toBe(before)
+  })
+
+  it('AL-AC-18 every invalid new field gives null', () => {
+    const oneUpgrade = (hoe: unknown) => ({ hoe, wateringCan: 1, basket: 1, sluice: 1 })
+    const oneRibbon = (spring: unknown) => ({ spring, summer: 0, autumn: 0, winter: 0 })
+    const bad: Record<string, unknown[]> = {
+      settings: [null, [], {}, { ...DEFAULT_SETTINGS, energy: 120 }, { ...DEFAULT_SETTINGS, weather: undefined }],
+      upgrades: [null, [1, 1, 1, 1], { hoe: 1, wateringCan: 1, basket: 1 }, ...[0, 4, 1.5, '1'].map(oneUpgrade)],
+      ribbons: [null, {}, ...[-1, 10000, 0.5, '0'].map(oneRibbon)],
+      packDraws: [-1, 1000000000, 0.5, '0', null],
+      packBought: [0, 1, 'true', null],
+      channels: [
+        null,
+        {},
+        [CHANNEL_PATH, CHANNEL_SOIL],
+        [CHANNEL_SOIL, CHANNEL_SOIL],
+        [-1],
+        [CHANNEL_SOIL + 0.5],
+        [String(CHANNEL_SOIL)],
+        [MAP_W * 28],
+        [0], // a tree
+        [5 * MAP_W + 4], // a spawn tile
+        [Number(indexOf(SOIL_A))], // a plot
+      ],
+    }
+    for (const [key, values] of Object.entries(bad)) for (const value of values) rejects((s) => (s[key] = value))
+  })
+
+  it('AL-AC-18 orders: size 1..4, five entries, each at most the amount of its order', () => {
+    const full = almanacState().orders.progress
+    for (const size of [0, 5, 1.5, '3', null]) rejects((s) => (s.orders = { size, progress: [0, 0, 0, 0, 0] }))
+    for (const progress of [null, {}, [0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, '0'], [0, 0, 0.5, 0, 0], [-1, 0, 0, 0, 0]]) {
+      rejects((s) => (s.orders = { size: 3, progress }))
+    }
+    full.forEach((_, i) => rejects((s) => (s.orders = { size: 3, progress: full.map((n, j) => (i === j ? n + 1 : n)) })))
+    rejects((s) => (s.orders = { size: 1, progress: full }))
+    const off = (progress: number[]) =>
+      fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress } })
+    expect(off([0, 0, 0, 0, 0])).not.toBeNull()
+    expect(off([0, 0, 0, 1, 0])).toBeNull()
+  })
+
+  it('AL-AC-18 rarity: only listed ones above common, only on produce and ripe crops; bin unique by item and rarity', () => {
+    const slot = (stack: unknown) => (s: Record<string, unknown>) => ((players(s)[0]!.inventory as unknown[])[5] = stack)
+    const crop = (days: number, withered: boolean, rarity: unknown) => (s: Record<string, unknown>) =>
+      (plots(s)[indexOf(SOIL_B)] = { watered: false, crop: { kind: 'sunpod', days, withered, rarity } })
+    for (const rarity of ['common', 'shiny', 1, null, '']) {
+      rejects(slot({ item: 'dewbulb', count: 1, rarity }))
+      rejects((s) => (s.bin = [{ item: 'dewbulb', count: 1, rarity }]))
+      rejects(crop(4, false, rarity))
+    }
+    for (const item of ['dewbulbSeed', 'hoe', 'channel']) rejects(slot({ item, count: 1, rarity: 'rare' }))
+    rejects(crop(3, false, 'rare'))
+    rejects(crop(4, true, 'rare'))
+    rejects((s) => (s.bin = [{ item: 'dewbulb', count: 1, rarity: 'rare' }, { item: 'dewbulb', count: 2, rarity: 'rare' }]))
+  })
+
+  it('AL-AC-18 tallies: five integers 0..MAX_TALLY in both', () => {
+    for (const key of ['today', 'thisSeason']) {
+      for (const value of [undefined, null, [], {}, ...[-1, 1000000000, 0.5, '1'].map((earned) => ({ ...zeroTally(), earned }))]) {
+        rejects((s) => (players(s)[0]![key] = value))
+      }
+    }
+  })
+
+  it("AL-AC-32, AL-AC-35 day, clockMs and energy are checked against the farm's own settings", () => {
+    rejects((s) => (s.day = 15))
+    rejects((s) => (s.clockMs = 16 * 60000))
+    rejects((s) => (players(s)[0]!.energy = 201))
+    expectRejected((s) => (players(s)[0]!.energy = 150))
+    expectRejected((s) => Object.assign(s, { settings: { ...DEFAULT_SETTINGS, dayMinutes: 6 }, clockMs: 6 * 60000 }))
+  })
+})

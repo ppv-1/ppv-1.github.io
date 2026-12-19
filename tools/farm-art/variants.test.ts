@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CROPS, FACINGS } from './manifest.ts'
+import { CROPS, CROP_STAGES, FACINGS, PACK_CROPS, RARITIES, UPGRADE_LEVELS, WEATHER_ICONS } from './manifest.ts'
 import { BASE_PALETTE, PLAYER_COUNT, SEASONS, hexToRgb } from './palette.ts'
 import { bake } from './pipeline.ts'
 import type { Frame } from './variants.ts'
@@ -71,11 +71,66 @@ describe('readability', () => {
     expect(sheen).toBeGreaterThanOrEqual(3)
   })
 
-  it('A-AC-14 the six ripe crops have different silhouettes', () => {
-    const masks = CROPS.map((c) => {
-      const f = get(`crop.${c}.3`)
-      return Uint8Array.from({ length: f.w * f.h }, (_, i) => (f.rgba[i * 4 + 3] > 0 ? 1 : 0))
-    })
-    for (let i = 0; i < masks.length; i++) for (let j = i + 1; j < masks.length; j++) expect(same(masks[i], masks[j])).toBe(false)
+  /** Alpha mask of a frame: its silhouette. */
+  const mask = (name: string): Uint8Array => {
+    const f = get(name)
+    return Uint8Array.from({ length: f.w * f.h }, (_, i) => (f.rgba[i * 4 + 3] > 0 ? 1 : 0))
+  }
+  const differentMasks = (names: readonly string[]): void => {
+    for (let i = 0; i < names.length; i++) {
+      for (let j = i + 1; j < names.length; j++) expect(same(mask(names[i]), mask(names[j])), `${names[i]} vs ${names[j]}`).toBe(false)
+    }
+  }
+
+  it('A-AC-14 the twelve ripe crops have different silhouettes, and so do the pack crops at every stage', () => {
+    differentMasks(CROPS.map((c) => `crop.${c}.3`))
+    for (let s = 0; s < CROP_STAGES; s++) differentMasks(PACK_CROPS.map((c) => `crop.${c}.${s}`))
+  })
+
+  it('A-AC-16 weather icons, rarity markers and upgrade levels differ in silhouette', () => {
+    differentMasks(WEATHER_ICONS.map((w) => `icon.weather.${w}`))
+    differentMasks(RARITIES.map((r) => `rarity.${r}`))
+    for (const u of ['icon.basket', 'item.hoe', 'item.wateringCan']) {
+      differentMasks(UPGRADE_LEVELS.map((l) => (u.startsWith('item.') && l === 1 ? u : `${u}.${l}`)))
+    }
+    // The sluice frame never changes; its gate does.
+    pairwiseDifferent(UPGRADE_LEVELS.map((l) => `icon.sluice.${l}`))
+  })
+})
+
+describe('channels', () => {
+  const ARMS = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0] } as const
+  const hex = (f: Frame, x: number, y: number): string => [...f.rgba.subarray((y * f.w + x) * 4, (y * f.w + x) * 4 + 4)].join()
+  const compose = (names: readonly string[]): Frame => {
+    const base = { ...get(names[0]), rgba: get(names[0]).rgba.slice() }
+    for (const f of names.slice(1).map(get)) {
+      for (let i = 0; i < f.rgba.length; i += 4) if (f.rgba[i + 3] > 0) base.rgba.set(f.rgba.subarray(i, i + 4), i)
+    }
+    return base
+  }
+
+  it('A-AC-17 the hub and any arms join without a gap, in any draw order, and lips close the other sides', () => {
+    const lips = new Set((['skin-light', 'skin-mid', 'skin-dark'] as const).map((r) => [...hexToRgb(BASE_PALETTE[r]), 255].join()))
+    for (const state of ['dry', 'wet']) {
+      for (let set = 0; set < 16; set++) {
+        const arms = (['n', 'e', 's', 'w'] as const).filter((_, i) => (set >> i) & 1)
+        const ids = arms.map((a) => `channel.${state}.${a}`)
+        const tile = compose([`channel.${state}.hub`, ...ids])
+        expect(same(tile.rgba, compose([`channel.${state}.hub`, ...ids.slice().reverse()]).rgba)).toBe(true)
+        for (const [arm, [dx, dy]] of Object.entries(ARMS)) {
+          // Walk from the hub's bed to the tile edge over the 6 px wide bed.
+          for (let across = 5; across < 11; across++) {
+            for (let d = 3; d < 8; d++) {
+              const x = dx === 0 ? across : dx < 0 ? 7 - d : 8 + d
+              const y = dy === 0 ? across : dy < 0 ? 7 - d : 8 + d
+              const key = hex(tile, x, y)
+              const label = `${state} ${set} ${arm} ${x},${y}`
+              if ((arms as readonly string[]).includes(arm)) expect(key.endsWith(',255') && !lips.has(key), label).toBe(true)
+              else expect(lips.has(key) || key.endsWith(',0'), label).toBe(true)
+            }
+          }
+        }
+      }
+    }
   })
 })
