@@ -55,13 +55,13 @@ describe('repeater walking with the hoe (FU-AC-51)', () => {
       advance(state, [{ ...a, t: state.time, playerId: 'p' }], state.time + 10)
     })
     repeater.start('use', state.time, state, 'p', null)
-    advance(state, [{ type: 'move', t: state.time, playerId: 'p', dx: 1, dy: 0 }], state.time + 10)
+    advance(state, [{ type: 'move', run: false, t: state.time, playerId: 'p', dx: 1, dy: 0 }], state.time + 10)
     const targetX = x0 + 5
     while (Math.floor(p.x / 1000) < targetX) {
       advance(state, [], state.time + 10)
       repeater.frame(state.time, state, 'p', null)
     }
-    advance(state, [{ type: 'move', t: state.time, playerId: 'p', dx: 0, dy: 0 }], state.time + 10)
+    advance(state, [{ type: 'move', run: false, t: state.time, playerId: 'p', dx: 0, dy: 0 }], state.time + 10)
     for (let i = 0; i < 40; i++) {
       advance(state, [], state.time + 10)
       repeater.frame(state.time, state, 'p', null)
@@ -92,7 +92,7 @@ describe('repeater on a fast farm (AL-AC-45)', () => {
     const state = createFarm(1, { ...DEFAULT_SETTINGS, moveSpeed: 'fast', energy: 200 })
     const p = addPlayer(state, 'p', { tile: { x: soil.x, y: soil.y }, facing: 'right', selectedSlot: 0 })
     p.energy = 200
-    const pending: LocalAction[] = [{ type: 'move', dx: 1, dy: 0 }]
+    const pending: LocalAction[] = [{ type: 'move', dx: 1, dy: 0, run: false }]
     const repeater = createRepeater((a) => pending.push(a))
     repeater.start('use', 0, state, 'p', null)
     pending.push({ type: 'useItem', tx: soil.x + 1, ty: soil.y })

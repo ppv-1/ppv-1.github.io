@@ -18,7 +18,7 @@ function rig(facing: Facing) {
     p,
     walker,
     sends: () => sends,
-    press: (dx: Axis, dy: Axis) => walker.command(dx, dy, state.time),
+    press: (dx: Axis, dy: Axis, run = false) => walker.command(dx, dy, run, state.time),
     run(ms: number) {
       for (const end = state.time + ms; state.time < end; ) {
         const intents = pending
@@ -61,6 +61,14 @@ describe('walker (FU-AC-6)', () => {
     expect(r.sends()).toBe(2)
     r.run(1000)
     expect(r.sends()).toBe(2)
+  })
+
+  it('a run survives the turn and the repeated send', () => {
+    const r = rig('down')
+    r.press(1, 0, true)
+    r.run(TURN_HOLD_MS + 30)
+    expect(r.p).toMatchObject({ facing: 'right', run: true })
+    expect(r.p.x).toBeGreaterThan(10500)
   })
 
   it('holding against a wall does not send again', () => {

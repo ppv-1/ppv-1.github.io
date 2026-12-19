@@ -162,18 +162,18 @@ class CoopSession implements FarmSession {
   send(action: LocalAction): void {
     const handle = this.handle
     if (handle === null || this.publicPhase() !== 'running') return
-    let move: { dx: -1 | 0 | 1; dy: -1 | 0 | 1 } | null = null
+    let move: { dx: -1 | 0 | 1; dy: -1 | 0 | 1; run: boolean } | null = null
     if (action.type === 'move') {
       // Only a repeated stop is noise: a repeated direction starts the walk after a turn (game.md rule 6.6).
       const stop = action.dx === 0 && action.dy === 0
       if (stop && this.lastMove !== null && this.lastMove.dx === 0 && this.lastMove.dy === 0) return
       this.lastMove = { dx: action.dx, dy: action.dy }
-      move = { dx: action.dx, dy: action.dy }
+      move = { dx: action.dx, dy: action.dy, run: action.run }
     }
     this.seq += 1
     handle.send('act', { seq: this.seq, action })
     if (move !== null) {
-      this.pending.push({ seq: this.seq, dx: move.dx, dy: move.dy, ct: serverNow(this.clock, this.now()) })
+      this.pending.push({ seq: this.seq, ...move, ct: serverNow(this.clock, this.now()) })
     }
   }
 

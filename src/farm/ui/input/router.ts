@@ -16,7 +16,7 @@ export interface KeyInput {
 
 /** `slot` is the hotbar index 0..7 (`Digit1` gives 0), the value `selectSlot` takes. */
 export type InputCommand =
-  | { kind: 'move'; dx: -1 | 0 | 1; dy: -1 | 0 | 1 }
+  | { kind: 'move'; dx: -1 | 0 | 1; dy: -1 | 0 | 1; run: boolean }
   | { kind: 'use' }
   | { kind: 'interact' }
   | { kind: 'actionUp'; action: 'use' | 'interact' }
@@ -82,6 +82,9 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
   const held = new Map<string, FarmAction>()
   let lastDx: -1 | 0 | 1 = 0
   let lastDy: -1 | 0 | 1 = 0
+  // Held Shift codes: either one runs (rule 7.3).
+  const heldRun = new Set<string>()
+  let lastRun = false
   // At most one held action key (rule 7.2a).
   let heldAction: { code: string; action: 'use' | 'interact' } | null = null
 
@@ -97,14 +100,18 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
     const newest = [...held.values()].at(-1)
     const dx = newest === 'moveRight' ? 1 : newest === 'moveLeft' ? -1 : 0
     const dy = newest === 'moveDown' ? 1 : newest === 'moveUp' ? -1 : 0
-    if (dx === lastDx && dy === lastDy) return []
+    // Shift without a direction says nothing.
+    const run = heldRun.size > 0 && newest !== undefined
+    if (dx === lastDx && dy === lastDy && run === lastRun) return []
     lastDx = dx
     lastDy = dy
-    return [{ kind: 'move', dx, dy }]
+    lastRun = run
+    return [{ kind: 'move', dx, dy, run }]
   }
 
   function releaseAll(): InputCommand[] {
     held.clear()
+    heldRun.clear()
     return [...moveIfChanged(), ...endAction()]
   }
 
@@ -114,8 +121,7 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
     if (input.type === 'up') {
       // An up always releases a code the router saw go down, even in a text field or while disabled.
       if (heldAction?.code === input.code) return { commands: endAction(), preventDefault: !input.inTextField, movementDown: false }
-      if (!held.has(input.code)) return NONE
-      held.delete(input.code)
+      if (!held.delete(input.code) && !heldRun.delete(input.code)) return NONE
       return { commands: moveIfChanged(), preventDefault: !input.inTextField, movementDown: false }
     }
     if (input.repeat || input.ctrlKey || input.metaKey || input.altKey || input.inTextField || !enabled) return NONE
@@ -126,6 +132,10 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
     if (isMove) {
       held.set(input.code, action)
       return { commands: moveIfChanged(), preventDefault: true, movementDown: true }
+    }
+    if (action === 'run') {
+      heldRun.add(input.code)
+      return { commands: moveIfChanged(), preventDefault: true, movementDown: false }
     }
     const command = commandOf(action)
     const commands = command === null ? [] : [command]
@@ -147,8 +157,10 @@ export function createInputRouter(options: { enabled?: boolean } = {}): InputRou
       let commands: InputCommand[] = []
       if (next && !asleep) {
         held.clear()
+        heldRun.clear()
         lastDx = 0
         lastDy = 0
+        lastRun = false
         commands = endAction()
       }
       asleep = next

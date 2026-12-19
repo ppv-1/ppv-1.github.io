@@ -43,7 +43,7 @@ The wire contract (room options, messages, synced schema, code tables), the auth
 
 | Name | Value | Note |
 |---|---|---|
-| `PROTOCOL_VERSION` | 3 | rule 11; 3 since grid movement (1 and 2 were free movement) |
+| `PROTOCOL_VERSION` | 5 | rule 11; 5 since running (3 was grid movement, 4 is an older `ACCOUNT_PROTOCOL_VERSION`) |
 | `ROOM_NAME` | `'farm'` | |
 | `ROOM_CODE_ALPHABET` | `'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'` | 32 symbols, no I, O, 0, 1 |
 | `ROOM_CODE_LENGTH`, `MAX_CODE_TRIES` | 6, 20 | |
@@ -106,7 +106,7 @@ export const PlayerSchema = schema({
   name: t.string().default(''),
   x: t.uint16().default(0), y: t.uint16().default(0),
   facing: t.uint8().default(1),          // FACING_CODES
-  moveX: t.int8().default(0), moveY: t.int8().default(0),
+  moveX: t.int8().default(0), moveY: t.int8().default(0), run: t.boolean().default(false),
   asleep: t.boolean().default(false),
   energy: t.uint8().default(0), selectedSlot: t.uint8().default(0), spawnIndex: t.uint8().default(0),
   invItem: t.array('uint8'),             // exactly INVENTORY_SLOTS entries, ITEM_CODES
@@ -165,7 +165,7 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 | `act` | `{ seq: number; action: LocalAction }` | any member | rule 9.2 |
 | `requestSave` | `{}` (ignored) | host | reply `snapshot` with reason `request`; ignored from a guest |
 
-1. `parseActMessage(v: unknown): ActMessage | null`: object; `seq` safe integer 1..`MAX_SEQ`; `action` object whose `type` is one of `LOCAL_ACTION_TYPES` = `move, selectSlot, moveItem, useItem, harvest, buy, ship, sleep, wake` and whose fields are in the game.md rule 15.1 ranges (`move` dx, dy ∈ {-1,0,1}; `selectSlot` slot 0..7; `moveItem` from, to 0..23; `useItem`, `harvest` tx 0..39, ty 0..27; `buy` item a `SeedId`, count 1..99; `ship` slot 0..23, count 1..99; all integers). Returns a fresh object with only the known fields (any `t`, `playerId` or extra field is dropped).
+1. `parseActMessage(v: unknown): ActMessage | null`: object; `seq` safe integer 1..`MAX_SEQ`; `action` object whose `type` is one of `LOCAL_ACTION_TYPES` = `move, selectSlot, moveItem, useItem, harvest, buy, ship, sleep, wake` and whose fields are in the game.md rule 15.1 ranges (`move` dx, dy ∈ {-1,0,1} and `run` a boolean; `selectSlot` slot 0..7; `moveItem` from, to 0..23; `useItem`, `harvest` tx 0..39, ty 0..27; `buy` item a `SeedId`, count 1..99; `ship` slot 0..23, count 1..99; all integers). Returns a fresh object with only the known fields (any `t`, `playerId` or extra field is dropped).
 2. Per message, in order: (a) the connection's rate limiter (rule 9.4) refuses → drop; (b) `parseActMessage` null → drop; (c) `seq` ≤ the connection's last received seq → drop; (d) build `toIntent(action, playerId, t)` and queue it. Dropped messages with a readable integer `seq` above the last received are still queued as `{ seq, intent: null }` so the ack passes them. A queue entry is `{ seq, intent }`.
 3. The server registers `onMessage('*', ...)` so unknown types are dropped quietly and count toward the rate limit.
 4. Rate limiter (pure, `farm-server/src/rate-limit.ts`): `allow(limiter, nowMs): boolean`, fixed windows of `RATE_WINDOW_MS` starting at the first message; the 31st message inside one window is refused. No disconnect.
@@ -185,7 +185,7 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 
 ### 11. Protocol version
 
-`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 4, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
+`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 6, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement and running did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
 
 ### 12. Session interface (`src/farm/protocol/session.ts`, types only)
 
@@ -243,8 +243,8 @@ export function createCoopSession(options: CoopOptions): FarmSession
 ```
 
 Co-op behaviour:
-1. `state()` before the first decoded state is `createFarm(0)` (no players). After, it is `buildFarmState(room.state)` with the local player's `x, y, facing, moveX, moveY` replaced by the prediction (rule 13.2) and each remote player's `x, y, facing` by interpolation (rule 13.4). It is rebuilt at most once per `frame` call and is the same object between calls.
-2. `send(action)`: dropped unless phase is `running`. A `move` (0,0) right after another (0,0) is dropped; a repeated direction is sent, because the second one starts the walk (game.md rule 6.6). Otherwise `seq += 1`, `room.send('act', { seq, action })`; a `move` also becomes a pending move `{ seq, dx, dy, ct: serverNow(now()) }`.
+1. `state()` before the first decoded state is `createFarm(0)` (no players). After, it is `buildFarmState(room.state)` with the local player's `x, y, facing, moveX, moveY, run` replaced by the prediction (rule 13.2) and each remote player's `x, y, facing` by interpolation (rule 13.4). It is rebuilt at most once per `frame` call and is the same object between calls.
+2. `send(action)`: dropped unless phase is `running`. A `move` (0,0) right after another (0,0) is dropped; a repeated direction is sent, because the second one starts the walk (game.md rule 6.6). Otherwise `seq += 1`, `room.send('act', { seq, action })`; a `move` also becomes a pending move `{ seq, dx, dy, run, ct: serverNow(now()) }`.
 3. `frame(nowMs)`: drives the connection machine (`tick`), returns all `events` received since the last call (in order) and clears them.
 4. The phase becomes `running` only when the local player is in `room.state.players`.
 5. `dispose()`: first call only. Host in `running`: send `requestSave`, then `room.leave()` when that snapshot is stored or after `SAVE_FLUSH_TIMEOUT_MS`. Guest: `room.leave()` at once. Phase becomes `ended`, reason null. Late connect results are left at once.

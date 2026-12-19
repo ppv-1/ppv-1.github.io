@@ -24,6 +24,7 @@ function player(over: Partial<Player> = {}): Player {
     facing: 'right',
     moveX: 0,
     moveY: 0,
+    run: false,
     asleep: false,
     spawnIndex: 0,
     ...over,
@@ -37,12 +38,12 @@ describe('predictLocal (N-AC-24)', () => {
       const farm = createFarm(0, settings)
       advance(farm, [{ type: 'join', t: 0, playerId: 'p1', name: 'Ada', record: null }], 1000)
       const base = structuredClone(farm.players['p1'] as Player)
-      const moves = [{ seq: 1, dx: 1 as const, dy: 0 as const, ct: 1000 }, { seq: 2, dx: 1 as const, dy: 0 as const, ct: 1100 }, { seq: 3, dx: 0 as const, dy: 1 as const, ct: 1570 }, { seq: 4, dx: 0 as const, dy: 0 as const, ct: 1900 }]
+      const moves = [{ seq: 1, dx: 1 as const, dy: 0 as const, run: false, ct: 1000 }, { seq: 2, dx: 1 as const, dy: 0 as const, run: true, ct: 1100 }, { seq: 3, dx: 0 as const, dy: 1 as const, run: false, ct: 1570 }, { seq: 4, dx: 0 as const, dy: 0 as const, run: false, ct: 1900 }]
       const positions = new Set<number>()
       for (let t = 1010; t <= 2500; t += 90) {
         const truth = structuredClone(farm)
         const sent = moves.filter((m) => m.ct < t)
-        advance(truth, sent.map((m) => ({ type: 'move' as const, t: m.ct, playerId: 'p1', dx: m.dx, dy: m.dy })), t)
+        advance(truth, sent.map((m) => ({ type: 'move' as const, t: m.ct, playerId: 'p1', dx: m.dx, dy: m.dy, run: m.run })), t)
         expect(predictLocal(base, sent, 1000, t, [], settings), `${moveSpeed} at ${t}`).toEqual(truth.players['p1'])
         positions.add(truth.players['p1']?.x ?? 0)
       }
@@ -52,7 +53,7 @@ describe('predictLocal (N-AC-24)', () => {
 
   it('applies a pending move at its stamp: ticks 1000 and 1010 idle, then the start and 8 ticks of 40', () => {
     const base = player()
-    const out = predictLocal(base, [{ seq: 7, dx: 1, dy: 0, ct: 1020 }], 1000, 1100)
+    const out = predictLocal(base, [{ seq: 7, dx: 1, dy: 0, run: false, ct: 1020 }], 1000, 1100)
     expect(out.x).toBe(4860)
     expect(out.facing).toBe('right')
     expect(base.x).toBe(4500)
@@ -63,20 +64,26 @@ describe('predictLocal (N-AC-24)', () => {
     expect(predictLocal(player({ moveX: 1, facing: 'right' }), [], 1000, 1100).x).toBe(4900)
   })
 
+  it('a pending run is predicted at RUN_SPEED, and an acked one keeps running', () => {
+    // The start and 8 ticks of 72; then 10 ticks of 72.
+    expect(predictLocal(player(), [{ seq: 7, dx: 1, dy: 0, run: true, ct: 1020 }], 1000, 1100).x).toBe(4500 + 9 * 72)
+    expect(predictLocal(player({ moveX: 1, run: true }), [], 1000, 1100).x).toBe(4500 + 10 * 72)
+  })
+
   it('raises until for a future move: the start and 1 tick to x 4580', () => {
-    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, ct: 1100 }], 1000, 1100).x).toBe(4580)
+    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, run: false, ct: 1100 }], 1000, 1100).x).toBe(4580)
   })
 
   it('a move stamped before fromTime runs at fromTime', () => {
-    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, ct: 900 }], 1000, 1100).x).toBe(4940)
+    expect(predictLocal(player(), [{ seq: 1, dx: 1, dy: 0, run: false, ct: 900 }], 1000, 1100).x).toBe(4940)
   })
 
   it('later pending moves replace earlier ones; stamps never go backwards', () => {
     const out = predictLocal(
       player(),
       [
-        { seq: 2, dx: 0, dy: 0, ct: 1040 },
-        { seq: 1, dx: 1, dy: 0, ct: 1000 },
+        { seq: 2, dx: 0, dy: 0, run: false, ct: 1040 },
+        { seq: 1, dx: 1, dy: 0, run: false, ct: 1000 },
       ],
       1000,
       1100,
@@ -87,7 +94,7 @@ describe('predictLocal (N-AC-24)', () => {
 
   it('returns an unchanged copy for a sleeping base', () => {
     const base = player({ asleep: true, moveX: 1 })
-    const out = predictLocal(base, [{ seq: 1, dx: 1, dy: 0, ct: 1000 }], 1000, 1100)
+    const out = predictLocal(base, [{ seq: 1, dx: 1, dy: 0, run: false, ct: 1000 }], 1000, 1100)
     expect(out).toEqual(base)
     expect(out).not.toBe(base)
   })
@@ -99,7 +106,7 @@ describe('predictLocal (N-AC-24)', () => {
 
 describe('grid steps in the prediction (N-AC-24)', () => {
   it('a move in a new direction only turns', () => {
-    const out = predictLocal(player({ facing: 'down' }), [{ seq: 1, dx: 1, dy: 0, ct: 1000 }], 1000, 1100)
+    const out = predictLocal(player({ facing: 'down' }), [{ seq: 1, dx: 1, dy: 0, run: false, ct: 1000 }], 1000, 1100)
     expect([out.x, out.facing, out.moveX]).toEqual([4500, 'right', 0])
   })
 
@@ -129,9 +136,9 @@ describe('grid steps in the prediction (N-AC-24)', () => {
 
 describe('prunePending (N-AC-24)', () => {
   const p = [
-    { seq: 5, dx: 1 as const, dy: 0 as const, ct: 1000 },
-    { seq: 6, dx: 0 as const, dy: 0 as const, ct: 2500 },
-    { seq: 7, dx: -1 as const, dy: 0 as const, ct: 3000 },
+    { seq: 5, dx: 1 as const, dy: 0 as const, run: false, ct: 1000 },
+    { seq: 6, dx: 0 as const, dy: 0 as const, run: false, ct: 2500 },
+    { seq: 7, dx: -1 as const, dy: 0 as const, run: false, ct: 3000 },
   ]
   it('removes acked moves', () => {
     expect(prunePending(p, 6, 3000).map((m) => m.seq)).toEqual([7])

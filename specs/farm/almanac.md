@@ -247,7 +247,7 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 
 ### 11. Protocol changes
 
-1. `PROTOCOL_VERSION` 5 and `ACCOUNT_PROTOCOL_VERSION` 6. **The page and the Render server must be released together**; in between, co-op players see "This page is out of date".
+1. `PROTOCOL_VERSION` 7 and `ACCOUNT_PROTOCOL_VERSION` 8 (running took 5 and 6). Each later PR of this update that changes a rule raises both by 2, so neither number is ever one the other had. **The page and the Render server must be released together**; in between, co-op players see "This page is out of date".
 2. `ITEM_CODES` gains 15 `channel`, 16 to 21 the pack seeds and 22 to 27 the pack produce; `CROP_CODES` gains 7 to 12; all in the order of rule 17.2. `LOCAL_ACTION_TYPES` gains `deliver`, `upgrade`, `ping`, `buyPack`, with the ranges of rule 10.
 3. `FarmRoomState` gains `upgrades` (array of 4 `uint8`, order hoe, wateringCan, basket, sluice), `orderSize` `uint8`, `orderProgress` (array of 5 `uint32`), `ribbons` (array of 4 `uint16`, `SEASONS` order) and `channels` (map, key = tile index as text, value `uint8` 1) and `settings` (array of 8 `uint8`, rule 14.1 order, value = position in that setting's list). It also gains `packDraws` `uint32` and `packBought` `boolean`. `FarmPlot` and `FarmBinEntry` gain `rarity` `uint8`, and `FarmPlayer` gains `invRarity` (array of `uint8`, as long as `invItem`), by position in the rarity list, 0 for anything without one.
 4. Not synced: both tallies, as well as `rng` and `absent`. `buildFarmState` fills tallies with zeros. The round trip of sync.md 7.3 holds with tallies zeroed.
@@ -276,6 +276,7 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 | `RARITY_PER_MILLE` | common 780, rare 160, epic 45, legendary 12, mythic 3 |
 | `RARITY_YIELD`, `RARITY_PRICE_PERCENT` | 1, 1, 2, 2, 3; 100, 150, 200, 350, 700 |
 | `MOVE_SPEED_UNITS` | slow 25, normal 40, brisk 50, fast 80 |
+| `RUN_SPEED_UNITS` | slow 45, normal 72, brisk 80, fast 80 |
 | `PACK_PRICES`, `PACK_SALT` | 3: 150, 5: 250, 10: 500; `0x5041434B` |
 | `PACK_BAG` | mistcup 4, zestroot 4, hastebloom 4, charmwort 3, echopod 3, gildplum 2 |
 | `ZESTROOT_ENERGY`, `CHARM_LUCK`, `MAX_LUCK`, `MAX_PACK_DRAWS` | 20, 2, 4, 999999999 |
@@ -347,7 +348,9 @@ Check on the canvas that the board's top half does not hide the shop's sign: the
 | `brisk` | 50 | 200 ms | 5 |
 | `fast` | 80 | 130 ms | 7.7 |
 
-   A step still ends exactly on the tile centre, because the last tick moves only what is left. `fast` is the limit: one tile must take longer than `ACTION_REPEAT_MIN_MS` (125), or holding Space or E while walking would skip tiles. The walk animation's frame time scales with the speed. Speed is a farm setting and not a player's own, so nobody outruns their friends and the server needs no per-player rule.
+   **Running** (game.md rule 6.11) is 1.8 times walking, but never above `fast`: 45, 72, 80 and 80 units (`RUN_SPEED_UNITS`). So on a `fast` farm Shift changes nothing.
+
+   A step still ends exactly on the tile centre, because the last tick moves only what is left. `fast` is the limit: one tile must take longer than `ACTION_REPEAT_MIN_MS` (90; it was 125, which left too little room for frame times at `fast`), or holding Space or E while walking would skip tiles. The walk animation's frame time scales with the speed. Speed is a farm setting and not a player's own, so nobody outruns their friends and the server needs no per-player rule.
 14. `MAX_TIME` keeps its value. A farm with the longest days and seasons reaches it before `MAX_YEAR`, after more than 2,000 game years, and then stands still as game.md 17.6 says.
 
 ```ts

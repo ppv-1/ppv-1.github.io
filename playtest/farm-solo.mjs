@@ -258,6 +258,23 @@ async function corePass(browser, base) {
   check('FU-AC-36 walking 3 s commits the HUD at most 30 times', hc1 - hc0 <= 30, `${hc1 - hc0} commits`)
   check('FU-AC-36 the clock text changes with the game minute', seen.size >= 3, JSON.stringify([...seen]))
   check('walking right with real keys moved the player', moved > 4500 + 3000, String(moved))
+  // FU-AC-64: Shift with a direction runs, at about 7 tiles per second of game time against 4 walking.
+  const pace = async (keys) => {
+    for (const k of keys) await page.keyboard.down(k)
+    await sleep(400) // turned and under way
+    const read = () => page.evaluate(() => { const s = window.__farm.state; const p = Object.values(s.players)[0]; return { t: s.time, x: p.x, run: p.run } })
+    const p0 = await read()
+    await sleep(700)
+    const p1 = await read()
+    for (const k of [...keys].reverse()) await page.keyboard.up(k)
+    await standStill(page)
+    return { run: p1.run, tilesPerS: Math.abs(p1.x - p0.x) / (p1.t - p0.t) }
+  }
+  await standStill(page)
+  const ran = await pace(['Shift', 'ArrowLeft'])
+  const walked = await pace(['ArrowRight'])
+  check('FU-AC-64 holding Shift runs at about 7 tiles/s', ran.run && ran.tilesPerS > 6.4 && ran.tilesPerS < 7.8, JSON.stringify(ran))
+  check('FU-AC-64 without Shift the farmer walks at 4 tiles/s', !walked.run && walked.tilesPerS > 3.5 && walked.tilesPerS < 4.5, JSON.stringify(walked))
   const clkState = await farm(page, 'clock')
   const clockText = await clockNode.innerText()
   check('clock text equals the state clock', clockText === `${String(clkState.hour).padStart(2, '0')}:${String(clkState.minute).padStart(2, '0')}`, `${clockText} vs ${clkState.hour}:${clkState.minute}`)
