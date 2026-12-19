@@ -4,7 +4,7 @@ import { applyTime, isIntent } from './intents.ts'
 import { replay } from './replay.ts'
 import { clockOf } from './clock.ts'
 import { zeroTally } from './common.ts'
-import { DEFAULT_SETTINGS, MAX_GOLD, MS_PER_DAY, PLAYER_SPEED, SETTING_VALUES, STARTING_GOLD, TICK_MS } from './constants.ts'
+import { DEFAULT_SETTINGS, MAX_GOLD, MOVE_SPEED_UNITS, MS_PER_DAY, SETTING_VALUES, STARTING_GOLD, TICK_MS } from './constants.ts'
 import { addPlayer, clockMsAt, eventTypes, joinIntent, makeState, playerOf, starterSlots } from './test-helpers.ts'
 import type { GameEvent, Intent, WorldSettings } from './types.ts'
 
@@ -96,7 +96,7 @@ describe('advance timing', () => {
     expect(playerOf(state, 'p1').y).toBe(5500)
     advance(state, [{ type: 'move', t: 1, playerId: 'p1', dx: 0, dy: 1 }], 20)
     expect(state.time).toBe(20)
-    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * MOVE_SPEED_UNITS.normal)
   })
 
   it('advance with untilMs equal to time runs no tick', () => {
@@ -153,7 +153,7 @@ describe('tick order (rule 1.1)', () => {
     expect(eventTypes(events)).toEqual(['playerJoined', 'rejected'])
     expect(events.map((e) => e.t)).toEqual([0, 0])
     // Joined, then the move started a step, then the simulation phase of the same tick moved the player.
-    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * PLAYER_SPEED)
+    expect(playerOf(state, 'p1').y).toBe(5500 + 2 * MOVE_SPEED_UNITS.normal)
   })
 
   it('runTick applies the intents, steps the clock and advances time by TICK_MS', () => {

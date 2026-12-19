@@ -73,8 +73,6 @@ export const MAP_ROWS: readonly string[] = [
 
 // Movement and reach (rules 6 and 7)
 export const UNITS_PER_TILE = 1000
-/** Units per tick (4 tiles/s). Must divide UNITS_PER_TILE, so a step ends exactly on a tile centre. */
-export const PLAYER_SPEED = 40
 /** Chebyshev distance in tiles. */
 export const REACH = 1
 

@@ -12,7 +12,7 @@ import {
   MAX_YEAR,
   MS_PER_DAY,
   SEASONS,
-  PLAYER_SPEED,
+  MOVE_SPEED_UNITS,
   TICK_MS,
   UNITS_PER_TILE,
 } from './constants.ts'
@@ -190,8 +190,8 @@ const FIELD = [
   { x: 4, y: 6 },
   { x: 5, y: 6 },
 ]
-/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at PLAYER_SPEED. */
-const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / PLAYER_SPEED) * TICK_MS
+/** Time to walk from spawn 0 (4,5) east to the tile below the bin, at the normal speed. */
+const WALK_MS = (((BIN_TILE.x - spawnTile(0).x) * UNITS_PER_TILE) / MOVE_SPEED_UNITS.normal) * TICK_MS
 
 /** Random noise from player B: walking, tools, trades and sleep, mostly rejected, at time t. */
 function noise(rand: (n: number) => number, t: number): Intent[] {

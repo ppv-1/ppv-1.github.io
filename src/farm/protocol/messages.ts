@@ -36,6 +36,7 @@ import {
   ERR,
   MAX_SAVE_CHARS,
   MAX_KNOWN_KEYS,
+  MAX_WORLD_MEMBERS,
   MAX_SEQ,
   MAX_TOKEN_CHARS,
   MAX_WORLD_NAME_LENGTH,
@@ -414,8 +415,9 @@ function isInt(v: unknown): v is number {
 const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested'] as const satisfies readonly (keyof Tally)[]
 
 /** The rows of a TallyRow list copied with known fields only, or undefined for a bad row. */
+/** A saved world holds at most its members and MAX_KNOWN_KEYS more records, and each can have a row. */
 function copyRows(v: unknown): Obj[] | undefined {
-  if (!Array.isArray(v) || v.length > MAX_KNOWN_KEYS) return undefined
+  if (!Array.isArray(v) || v.length > MAX_WORLD_MEMBERS + MAX_KNOWN_KEYS) return undefined
   const out: Obj[] = []
   for (const row of v) {
     if (!isObj(row) || typeof row.playerId !== 'string' || typeof row.name !== 'string') return undefined

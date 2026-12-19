@@ -347,6 +347,10 @@ describe('server message validators (N-AC-9)', () => {
       { t: 1, events: [{ type: 'toString', t: 0 }] },
     ]
     const row = { playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5 }
+    // A saved world can hold 12 members and 16 more records, and all of them can have a row.
+    const rows = (n: number) => ({ t: 1, events: [{ ...day, tallies: Array(n).fill(row) }] })
+    expect(parseEventsMessage(rows(28))).not.toBeNull()
+    expect(parseEventsMessage(rows(29))).toBeNull()
     const event = (type: string, fields: object) => ({ t: 1, events: [{ type, t: 0, ...fields }] })
     bad.push(
       event('harvested', { playerId: KEY, tx: 4, ty: 6, crop: 'sunpod', count: 1, rarity: 'common', bonus: false, regrows: false }),
