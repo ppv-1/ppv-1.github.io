@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cancelAndSend, scoreLock } from './attack.ts'
 import { advance } from './index.ts'
-import { fillRow, garbage, setActive, newGame, ofType, press, release, snapshot } from './test-helpers.ts'
+import { fillCells, fillRow, garbage, setActive, newGame, ofType, press, release, snapshot } from './test-helpers.ts'
 import type { ClearKind, GameEvent, GameState, PieceKind } from './types.ts'
 
 // Typed by hand from specs/engine.md rules 2 and 17.1.
@@ -142,6 +142,24 @@ describe('garbage entry', () => {
       expect(row[hole], `row ${y}`).toBeNull()
     }
     expect(s.stats).toMatchObject({ garbageReceived: 11, garbageEntered: 8 })
+  })
+
+  it('E-AC-33 and rule 17.4: a later batch that overflows keeps the earlier batch counted and reported before topOut', () => {
+    const s = newGame({}, { garbage: true, seed: 1 })
+    // Batch 1 lifts these cells from row 36 to row 39, so batch 2 (3 rows) overflows.
+    fillCells(s, [[2, 36], [6, 36]])
+    const ev = advance(s, [garbage(0, 3), garbage(0, 3), press(1, 'hardDrop')], 2)
+    const lock = ev.filter((e) => e.type === 'garbageEntered' || e.type === 'topOut')
+    expect(lock).toEqual([
+      { type: 'garbageEntered', t: 1, rows: 3 },
+      expect.objectContaining({ type: 'topOut', reason: 'garbageOut' }),
+    ])
+    expect(ofType(ev, 'topOut')[0].topOutCells).toEqual([
+      { x: 2, y: 39 },
+      { x: 6, y: 39 },
+    ])
+    expect(s.stats.garbageEntered).toBe(3)
+    expect(s.pendingGarbage).toHaveLength(1)
   })
 
   it('E-AC-46: holes come from the garbage stream at arrival; seed 1 gives 1, 3, 7, 5, 7', () => {
