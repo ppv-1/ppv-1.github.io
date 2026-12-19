@@ -1,6 +1,7 @@
 // Sprite ids the renderer needs (specs/farm/ui.md rule 5.3, art.md rule 5) and the names of their frames.
 // Pure data: no Pixi. Frame names follow art.md rule 7: a one-frame sprite is `<id>`, a sprite with n > 1 frames
 // has `<id>.0` .. `<id>.<n-1>`.
+import { RARITIES } from '../engine/index.ts'
 import type { CropId, Facing, ItemId, Season } from '../engine/index.ts'
 
 /** Art px per tile (art.md rule 1). ui/camera.ts keeps its own copy; FU-AC-24 checks they match. */
@@ -19,6 +20,9 @@ export const GROUND_VARIANTS = 2
 export const PLAYER_COUNT = 4
 export const WALK_FRAMES = 4
 export const USE_FRAMES = 3
+/** Channel art states (art.md rule 10) and parts: the hub first, then the arms n, e, s, w. */
+export const CHANNEL_STATES = ['dry', 'wet', 'frozen'] as const
+export const CHANNEL_PARTS = ['hub', 'n', 'e', 's', 'w'] as const
 
 /** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds and produce. */
 export const ITEM_LIST: readonly ItemId[] = [
@@ -45,6 +49,9 @@ function build(): string[] {
   out.push('house', 'shop', 'bin', 'board', 'soil.tilled.dry', 'soil.tilled.wet')
   for (const c of CROP_LIST) for (let n = 0; n < CROP_STAGE_COUNT; n++) out.push(`crop.${c}.${n}`)
   out.push('crop.withered')
+  for (const r of RARITIES.slice(1)) out.push(`rarity.${r}`)
+  for (const st of CHANNEL_STATES) for (const part of CHANNEL_PARTS) out.push(`channel.${st}.${part}`)
+  out.push('channel.grate')
   for (const i of ITEM_LIST) out.push(`item.${i}`)
   for (let p = 0; p < PLAYER_COUNT; p++) {
     for (const f of FACINGS) {

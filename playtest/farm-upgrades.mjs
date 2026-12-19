@@ -3,6 +3,7 @@
 // Only the gold of the save is edited; levels, plots and water come from real key presses.
 import {
   createChecks,
+  createWithDefaults,
   dialog,
   face,
   farm,
@@ -124,6 +125,7 @@ const levels = async (page) => (await farm(page, 'state')).upgrades
 async function solo(browser, base) {
   const page = await openPage(browser, base, 'solo')
   await page.getByRole('button', { name: 'New farm' }).click()
+  await createWithDefaults(page)
   await inPlay(page)
 
   // Level 1: one tile at a time.
@@ -142,7 +144,7 @@ async function solo(browser, base) {
 
   await openShop(page)
   const poor = await dialog(page).innerText()
-  check('with 150 gold each upgrade gives its reason as text', (poor.match(/Not enough gold\./g) ?? []).length === 3, poor.replace(/\n/g, ' | '))
+  check('with 150 gold each upgrade gives its reason as text', (poor.match(/Not enough gold\./g) ?? []).length === 4, poor.replace(/\n/g, ' | '))
   await shot(page, '1440x900-shop-poor')
   await closeSheet(page)
 
@@ -162,7 +164,7 @@ async function solo(browser, base) {
   // The sheet at both sizes.
   await openShop(page)
   const text = await dialog(page).innerText()
-  check('seed rows come first, then Upgrades with three tools and no sluice', text.indexOf('Dewbulb seeds') > 0 && text.indexOf('Dewbulb seeds') < text.indexOf('Upgrades') && /Harvest basket/.test(text) && !/sluice/i.test(text), text.replace(/\n/g, ' | '))
+  check('seed rows come first, then Channels, then Upgrades with three tools and the sluice', text.indexOf('Dewbulb seeds') > 0 && text.indexOf('Dewbulb seeds') < text.indexOf('Channels') && text.indexOf('Channels') < text.indexOf('Upgrades') && /Harvest basket/.test(text) && /Sluice/.test(text), text.replace(/\n/g, ' | '))
   await shot(page, '1440x900-shop')
   const wide = await sheetFits(page)
   check('1440x900: the sheet is inside the screen', wide.inside && wide.noSideways, JSON.stringify(wide))
@@ -171,7 +173,7 @@ async function solo(browser, base) {
   const narrow = await sheetFits(page)
   check('800x700: the sheet is inside the screen', narrow.inside && narrow.noSideways, JSON.stringify(narrow))
   await shot(page, '800x700-shop')
-  await tabTo(page, 'Upgrade Harvest basket')
+  await tabTo(page, 'Upgrade Sluice')
   const atEnd = await focusState(page)
   check('800x700: Tab reaches the last upgrade, in view with a focus ring', atEnd.seen && atEnd.outline !== 'none', JSON.stringify(atEnd))
   await shot(page, '800x700-shop-end')

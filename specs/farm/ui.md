@@ -230,6 +230,7 @@ export function compareSorted(a: SortKey, b: SortKey): number
    - b. Once per frame, while a hold is active and the local player is present and awake, `frame` computes the target with `chooseTarget(state, playerId, hovered)` and sends at most one action: for `use`, `useItem { tx, ty }` only when `canUseItem(state, playerId, tx, ty)` is null; for `interact`, `harvest { tx, ty }` only when `validateIntent` of that `harvest` at `state.time` is null.
    - c. A send needs all of: at least `ACTION_REPEAT_MIN_MS` since the last send of this hold; a target; and a pair not yet fired in this hold. The pair is (target tile, selected slot) for `use` and the target tile alone for `interact` (the slot does not change a harvest). A wide tool records a pair for every tile the sent action works on. A pair that fails the check of rule 7.9b is not recorded, so it can still fire later in the hold if the state changes; a pair that was sent is never sent again in the same hold, even when the state has not caught up with it yet (co-op).
    - d. A refused repeat sends nothing, so it shows no toast. A held `interact` repeats only `harvest`: it never opens the shop, shipping or sleep prompt and never sends `wake`. A held `use` never opens anything. Held mouse buttons do not repeat (rule 7.8).
+   - e. A held `use` with the hoe selected never lifts a channel: when the target holds a channel, `frame` sends nothing and records no pair. Only the fresh press of rule 7.9a can lift one (almanac.md rule 5.3).
 
 ### 8. Screens and overlays (`src/farm/ui/nav.ts`, pure)
 

@@ -25,17 +25,23 @@ export interface IconCss {
   backgroundPosition?: string
 }
 
-/** Background CSS for `frame` drawn `size` px wide; an unknown frame gives the box only. */
-export function iconStyle(frame: string, size: number): IconCss {
+/**
+ * Background CSS for `frame` drawn `size` px wide; an unknown frame gives the box only. A known `overlay` frame (the rarity
+ * marker, almanac.md rule 15.11) is drawn over it in the same box: the first layer of a CSS background list is on top.
+ */
+export function iconStyle(frame: string, size: number, overlay?: string): IconCss {
   const box = { width: `${size}px`, height: `${size}px` }
-  const entry = frames[frame]
-  if (entry === undefined || sheetUrl === '' || sheetW === 0) return box
   const k = Math.max(1, Math.floor(size / ICON_ART_PX))
+  const layers = [overlay, frame].flatMap((id) => {
+    const entry = id === undefined ? undefined : frames[id]
+    return entry === undefined || sheetUrl === '' || sheetW === 0 ? [] : [entry]
+  })
+  if (layers.length === 0 || frames[frame] === undefined) return box
   return {
     ...box,
-    backgroundImage: `url("${sheetUrl}")`,
-    backgroundSize: `${sheetW * k}px ${sheetH * k}px`,
-    backgroundPosition: `${-entry.frame.x * k}px ${-entry.frame.y * k}px`,
+    backgroundImage: layers.map(() => `url("${sheetUrl}")`).join(', '),
+    backgroundSize: layers.map(() => `${sheetW * k}px ${sheetH * k}px`).join(', '),
+    backgroundPosition: layers.map((entry) => `${-entry.frame.x * k}px ${-entry.frame.y * k}px`).join(', '),
   }
 }
 

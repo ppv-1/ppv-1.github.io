@@ -111,7 +111,7 @@ describe('channels', () => {
 
   it('A-AC-17 the hub and any arms join without a gap, in any draw order, and lips close the other sides', () => {
     const lips = new Set((['skin-light', 'skin-mid', 'skin-dark'] as const).map((r) => [...hexToRgb(BASE_PALETTE[r]), 255].join()))
-    for (const state of ['dry', 'wet']) {
+    for (const state of ['dry', 'wet', 'frozen']) {
       for (let set = 0; set < 16; set++) {
         const arms = (['n', 'e', 's', 'w'] as const).filter((_, i) => (set >> i) & 1)
         const ids = arms.map((a) => `channel.${state}.${a}`)

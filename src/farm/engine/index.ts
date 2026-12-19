@@ -55,7 +55,7 @@ export { isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnit
 export { weatherOn, weatherToday, weatherTomorrow, isWet, dayIndexOf } from './weather.ts'
 export { boardOf } from './board.ts'
 export { currentBoard, deliverStacks } from './orders.ts'
-export { rarityOf } from './rarity.ts'
+export { rarityOf, settingsLuck } from './rarity.ts'
 export { bagLeft } from './packs.ts'
 export { fedChannels, hasChannel } from './channels.ts'
 export type * from './types.ts'

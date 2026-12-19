@@ -1,16 +1,18 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, ITEM_NAMES, SEASONS } from '../../engine/index.ts'
+import { CROPS, SEASONS, rarityOf } from '../../engine/index.ts'
 import { shownRecap, type Recap } from './recap.ts'
 import { weatherNote } from '../hud/weather-text.ts'
-import type { CropState, FarmState, GameEvent, ProduceId, Season } from '../../engine/index.ts'
+import type { CropState, FarmState, GameEvent, ProduceId, Rarity, Season } from '../../engine/index.ts'
+import { stackName } from './rarity-text.ts'
 
 export type DateLabel = (season: Season, day: number, year: number) => string
 
 /** One payout line of the day. */
 export interface SummaryLine {
   item: ProduceId
-  /** "Dewbulb". */ name: string
+  rarity: Rarity
+  /** "Dewbulb", "Epic Dewbulb". */ name: string
   count: number
   gold: number
 }
@@ -117,7 +119,10 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   return {
-    lines: ended.breakdown.map((line) => ({ item: line.item, name: ITEM_NAMES[line.item], count: line.count, gold: line.gold })),
+    lines: ended.breakdown.map((line) => {
+      const rarity = rarityOf(line)
+      return { item: line.item, rarity, name: stackName(line.item, rarity), count: line.count, gold: line.gold }
+    }),
     total: ended.earnings,
     orderLines,
     recap: shownRecap(ended.tallies, setting),

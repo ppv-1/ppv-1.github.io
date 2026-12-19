@@ -83,7 +83,7 @@ export function InventoryPanel({ slots, onMove, onClose }: InventoryPanelProps) 
                     onFocus={() => setFocus(view.slot)}
                     onClick={() => dispatch({ type: 'pick', slot: view.slot })}
                   >
-                    {view.item === null ? null : <ItemIcon frame={view.frame} size={32} />}
+                    {view.item === null ? null : <ItemIcon frame={view.frame} size={32} rarity={view.rarity} />}
                     {view.countText === '' ? null : <span className="pnl-slot-count tw-num">{view.countText}</span>}
                   </button>
                 )

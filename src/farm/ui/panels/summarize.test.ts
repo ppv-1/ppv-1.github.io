@@ -12,6 +12,14 @@ function dayEnded(over: Partial<DayEndedEvent> = {}): DayEndedEvent {
 }
 
 describe('summarize (FU-AC-35)', () => {
+  it('names the rarity of a line, so two lines of one item stay apart (almanac.md rule 15.11)', () => {
+    const state = makeState()
+    addPlayer(state, 'p1')
+    const events: GameEvent[] = [dayEnded({ earnings: 250, breakdown: [{ item: 'dewbulb', count: 1, gold: 50 }, { item: 'dewbulb', count: 1, gold: 200, rarity: 'epic' }] })]
+    const lines = summarize(events, state, 'p1', label)?.lines
+    expect(lines?.map((l) => [l.name, l.rarity])).toEqual([['Dewbulb', 'common'], ['Epic Dewbulb', 'epic']])
+  })
+
   it('builds the breakdown, total, date label and button', () => {
     const state = makeState()
     addPlayer(state, 'p1')
@@ -21,8 +29,8 @@ describe('summarize (FU-AC-35)', () => {
     ]
     expect(summarize(events, state, 'p1', label)).toEqual({
       lines: [
-        { item: 'dewbulb', name: 'Dewbulb', count: 2, gold: 100 },
-        { item: 'brindlehusk', name: 'Brindlehusk', count: 1, gold: 70 },
+        { item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 2, gold: 100 },
+        { item: 'brindlehusk', rarity: 'common', name: 'Brindlehusk', count: 1, gold: 70 },
       ],
       total: 170,
       forced: false,

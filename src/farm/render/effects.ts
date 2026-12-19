@@ -11,6 +11,18 @@ export const WALK_FRAME_MS = 120
 export const USE_FRAME_MS: readonly number[] = [90, 120, 150]
 const WALK_FRAMES = 4
 
+/** One glimmer takes this long, real ms; each tile starts at its own point so the field does not pulse as one. */
+export const TWINKLE_MS = 2400
+const TWINKLE_LOW = 0.7
+const TWINKLE_PHASE_MS = 370
+
+/** Alpha of a marker at `nowMs`: between TWINKLE_LOW and 1; exactly 1 when `reduced`. */
+export function twinkleAlpha(tile: number, nowMs: number, reduced: boolean): number {
+  if (reduced) return 1
+  const wave = (Math.sin(((nowMs + tile * TWINKLE_PHASE_MS) / TWINKLE_MS) * 2 * Math.PI) + 1) / 2
+  return TWINKLE_LOW + (1 - TWINKLE_LOW) * wave
+}
+
 export type EffectKind = 'harvest' | 'reject'
 
 export interface EffectRecord {
@@ -110,6 +122,8 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
       case 'watered':
       case 'planted':
       case 'cleared':
+      case 'channelLaid':
+      case 'channelLifted':
         fx.useStarts.set(e.playerId, ctx.nowMs)
         break
       case 'harvested': {

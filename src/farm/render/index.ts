@@ -8,6 +8,7 @@ import { bootApplication } from './app.ts'
 import { loadAtlas } from './atlas.ts'
 import type { Camera } from './camera-type.ts'
 import { createEffects, ingestEvents } from './effects.ts'
+import { createChannels } from './channels.ts'
 import { createField } from './field.ts'
 import { LAYERS } from './layers.ts'
 import { createEffectSprites, createHighlights, createNight, createWeather } from './overlay.ts'
@@ -85,6 +86,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     const overscan = createOverscanGround(tables)
     const water = createWaterLayer(tables)
     const field = createField(tables)
+    const channels = createChannels(tables)
     const highlights = createHighlights(tables)
     const actors = createActors(tables)
     const pings = createPingLayer(tables)
@@ -109,6 +111,8 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     // The overscan ground sits under terrain, outside the map; it is part of the terrain band, not a new layer.
     world.addChild(overscan.container)
     for (const name of LAYERS) if (name !== 'labels') world.addChild(layerNodes[name])
+    // Channels share the plots band: no plot ever sits on a channel tile (almanac.md rule 5.2).
+    field.plots.addChild(channels.container)
     app.stage.addChild(world)
     app.stage.addChild(actors.labels)
 
@@ -144,6 +148,8 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         terrain.update(state.season)
         water.update(state.season, nowMs, reduced)
         field.update(state)
+        field.twinkle(nowMs, reduced)
+        channels.update(state)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
         highlights.update(frame.reach, frame.hovered)
         actors.update(state, camera, nowMs, fx, frame.pennants)

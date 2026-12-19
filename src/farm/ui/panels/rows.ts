@@ -7,12 +7,14 @@ import {
   SHOP_OPEN_MINUTE,
   binValue,
   isShopOpen,
+  rarityOf,
   sellPrice,
   shopStock,
   validateIntent,
 } from '../../engine/index.ts'
-import type { BoughtEvent, FarmState, ItemId, ProduceId, RejectReason, ShopItemId } from '../../engine/index.ts'
+import type { BoughtEvent, FarmState, ItemId, ProduceId, Rarity, RejectReason, ShopItemId } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
+import { stackName } from './rarity-text.ts'
 
 export const MIN_QUANTITY = 1
 export const MAX_QUANTITY = MAX_STACK
@@ -50,17 +52,19 @@ export function seasonsText(seasons: readonly string[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** "Ripe in 3 days. Spring. Sells for 50 gold." (rule 17.2); null for tools. */
-export function cropFacts(item: ItemId): string | null {
+/** "Ripe in 3 days. Spring. Sells for 50 gold." (rule 17.2); null for tools. A rare stack names its own price. */
+export function cropFacts(item: ItemId, rarity: Rarity = 'common'): string | null {
   const crop = cropOfItem(item)
   if (crop === null) return null
   const ripe = `Ripe in ${crop.growthDays} days${crop.regrowDays === null ? '' : `, regrows in ${crop.regrowDays}`}`
-  return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${crop.sellPrice} gold.`
+  return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${sellPrice(crop.id, rarity) ?? crop.sellPrice} gold.`
 }
 
-/** Today's seeds in shop order; channels get their own heading (almanac.md rule 9.2). `quantities` holds the panel's typed values per seed (missing gives 1). */
-export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
-  return shopStock(state).filter(({ item }) => item !== 'channel').map(({ item, price }) => {
+/** The line under the Channels heading (almanac.md rule 9.2). */
+export const CHANNEL_FACTS = 'Waters the 8 tiles around it each morning, if the pond reaches it.'
+
+function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>, keep: (item: ShopItemId) => boolean): ShopRow[] {
+  return shopStock(state).filter(({ item }) => keep(item)).map(({ item, price }) => {
     const quantity = clampQuantity(quantities[item] ?? MIN_QUANTITY)
     const reason = validateIntent(state, { type: 'buy', t: state.time, playerId, item, count: quantity })
     return {
@@ -71,9 +75,19 @@ export function shopRows(state: FarmState, playerId: string, quantities: Readonl
       total: price * quantity,
       disabledReason: reason,
       disabledText: reason === null ? null : REJECT_MESSAGES[reason],
-      facts: cropFacts(item) ?? '',
+      facts: cropFacts(item) ?? CHANNEL_FACTS,
     }
   })
+}
+
+/** Today's seeds in shop order. `quantities` holds the panel's typed values per item (missing gives 1). */
+export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
+  return rowsFor(state, playerId, quantities, (item) => item !== 'channel')
+}
+
+/** The channel row, under its own heading; null when the shop does not stock it. */
+export function channelRow(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow | null {
+  return rowsFor(state, playerId, quantities, (item) => item === 'channel')[0] ?? null
 }
 
 export function hhmm(dayMinute: number): string {
@@ -102,9 +116,10 @@ export function boughtToast(event: Pick<BoughtEvent, 'item' | 'count' | 'cost'>,
 export interface ShipRow {
   /** Inventory slot, 0..23. */ slot: number
   item: ProduceId
-  name: string
+  /** Absent in the stack means common. */ rarity: Rarity
+  /** "Epic Dewbulb". */ name: string
   /** Items in the slot. */ count: number
-  /** Gold per item at day end. */ valueEach: number
+  /** Gold per item at day end, at this rarity. */ valueEach: number
   /** count * valueEach. */ valueAll: number
   /** `validateIntent` of `ship { slot, count: 1 }`, or null when Ship is enabled. */
   disabledReason: RejectReason | null
@@ -114,7 +129,8 @@ export interface ShipRow {
 /** One bin entry, in bin order. */
 export interface BinLine {
   item: ProduceId
-  name: string
+  rarity: Rarity
+  /** "Epic Dewbulb". */ name: string
   count: number
   valueEach: number
   /** count * valueEach. */ value: number
@@ -136,12 +152,14 @@ export function shipRows(state: FarmState, playerId: string): ShipPanelData {
   const player = state.players[playerId]
   player?.inventory.forEach((stack, slot) => {
     if (stack === null || !isProduce(stack.item)) return
-    const valueEach = sellPrice(stack.item) ?? 0
+    const rarity = rarityOf(stack)
+    const valueEach = sellPrice(stack.item, rarity) ?? 0
     const reason = validateIntent(state, { type: 'ship', t: state.time, playerId, slot, count: 1 })
     rows.push({
       slot,
       item: stack.item,
-      name: ITEM_NAMES[stack.item],
+      rarity,
+      name: stackName(stack.item, rarity),
       count: stack.count,
       valueEach,
       valueAll: valueEach * stack.count,
@@ -151,10 +169,12 @@ export function shipRows(state: FarmState, playerId: string): ShipPanelData {
   })
   const bin: BinLine[] = []
   // The bin only ever holds produce (game.md rule 11.3); the guard narrows ItemStack's wider item type.
-  for (const { item, count } of state.bin) {
+  for (const entry of state.bin) {
+    const { item, count } = entry
     if (!isProduce(item)) continue
-    const valueEach = sellPrice(item) ?? 0
-    bin.push({ item, name: ITEM_NAMES[item], count, valueEach, value: valueEach * count })
+    const rarity = rarityOf(entry)
+    const valueEach = sellPrice(item, rarity) ?? 0
+    bin.push({ item, rarity, name: stackName(item, rarity), count, valueEach, value: valueEach * count })
   }
   return { rows, bin, binTotal: binValue(state) }
 }

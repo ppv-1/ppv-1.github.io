@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
-import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
+import type { FarmState, GameEvent, ShopItemId } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
@@ -23,6 +23,7 @@ import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
 import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
+import { harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
@@ -82,7 +83,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [boardResult, setBoardResult] = useState<string | null>(null)
-  const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
+  const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
   const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
 
@@ -274,6 +275,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
+        } else if (event.type === 'harvested') {
+          // Rule 15.12: epic or better is news for everyone on the farm.
+          const text = harvestToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
+          if (text !== null) showToast(text, true)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
         } else if (event.type === 'delivered' && event.playerId === me) {
