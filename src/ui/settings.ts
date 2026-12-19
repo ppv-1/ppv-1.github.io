@@ -8,6 +8,7 @@ import {
   DEFAULT_ARR_MS,
   DEFAULT_DAS_MS,
   DEFAULT_SDF,
+  INPUT_ACTIONS,
   SDF_MAX,
   SDF_MIN,
 } from '../engine/constants.ts'
@@ -25,17 +26,7 @@ export interface Settings {
 }
 
 /** Engine order first, then restart. Release order of held keys follows this list. */
-export const BINDABLE_ACTIONS: readonly BindableAction[] = [
-  'moveLeft',
-  'moveRight',
-  'softDrop',
-  'hardDrop',
-  'rotateCW',
-  'rotateCCW',
-  'rotate180',
-  'hold',
-  'restart',
-]
+export const BINDABLE_ACTIONS: readonly BindableAction[] = [...INPUT_ACTIONS, 'restart']
 
 export const ACTION_LABELS: Readonly<Record<BindableAction, string>> = {
   moveLeft: 'Move left',

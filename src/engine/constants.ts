@@ -1,4 +1,5 @@
 // Every rule number of specs/engine.md rule 2. Names match the spec table.
+import type { InputAction } from './types.ts'
 
 export const BOARD_WIDTH = 10
 export const VISIBLE_ROWS = 20
@@ -37,3 +38,15 @@ export const FNV_OFFSET = 0x811c9dc5
 export const FNV_PRIME = 0x01000193
 export const REPLAY_VERSION = 1
 export const SEED_MAX = 0xffffffff
+
+/** The keyed actions, in the order held keys are pressed and released. Shared by the engine, the wire parser and the UI. */
+export const INPUT_ACTIONS: readonly InputAction[] = [
+  'moveLeft',
+  'moveRight',
+  'softDrop',
+  'hardDrop',
+  'rotateCW',
+  'rotateCCW',
+  'rotate180',
+  'hold',
+]

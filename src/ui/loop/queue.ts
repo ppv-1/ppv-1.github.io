@@ -1,4 +1,5 @@
 // Input queue (ui.md rule 12.2): holds key events until the frame that advances past them.
+import { INPUT_ACTIONS } from '../../engine/index.ts'
 import type { InputAction, InputEvent } from '../../engine/index.ts'
 
 export interface InputQueue {
@@ -62,23 +63,12 @@ export function createInputQueue(): InputQueue {
   }
 }
 
-const INPUT_ACTION_ORDER: readonly InputAction[] = [
-  'moveLeft',
-  'moveRight',
-  'softDrop',
-  'hardDrop',
-  'rotateCW',
-  'rotateCCW',
-  'rotate180',
-  'hold',
-]
-
 /**
  * Held-at-start rule (ui.md rule 12.4): a `press` at game time 0 for each action that is physically
  * down, in `InputAction` list order. Call it before any other push.
  */
 export function pushHeldAtStart(queue: InputQueue, held: readonly InputAction[]): void {
-  for (const action of INPUT_ACTION_ORDER) {
+  for (const action of INPUT_ACTIONS) {
     if (held.includes(action)) queue.push(action, 'press', 0)
   }
 }

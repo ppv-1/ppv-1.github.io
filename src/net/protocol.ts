@@ -1,5 +1,9 @@
 // Wire protocol shared by the browser client and the Node relay. Spec: specs/protocol.md.
 // Erasable syntax only and `.ts` imports: Node runs this file directly (type stripping).
+import {
+  ARR_MAX_MS, DAS_MAX_MS, GARBAGE_EVENT_MAX_ROWS, INPUT_ACTIONS, SDF_MAX as ENGINE_SDF_MAX,
+  SDF_MIN as ENGINE_SDF_MIN, SEED_MAX,
+} from '../engine/constants.ts'
 import type { GarbageInputEvent, HandlingSettings, InputAction, InputEvent, KeyInputEvent } from '../engine/types.ts'
 
 export const PROTOCOL_VERSION = 1
@@ -36,13 +40,13 @@ export const ROOM_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/
 
 // Field bounds (rule 6).
 export const MAX_UP_TO = 2 ** 31 - 1
-export const MAX_SEED = 2 ** 32 - 1
+export const MAX_SEED = SEED_MAX
 export const MIN_ATTACK_LINES = 1
 export const MAX_ATTACK_LINES = 20
-export const DAS_MAX = 500
-export const ARR_MAX = 200
-export const SDF_MIN = 1
-export const SDF_MAX = 40
+export const DAS_MAX = DAS_MAX_MS
+export const ARR_MAX = ARR_MAX_MS
+export const SDF_MIN = ENGINE_SDF_MIN
+export const SDF_MAX = ENGINE_SDF_MAX
 
 export type Slot = 0 | 1
 export type RoomPhase = 'waiting' | 'lobby' | 'countdown' | 'playing' | 'result'
@@ -85,9 +89,6 @@ const ERROR_CODES: readonly string[] = [
   'bad-message', 'bad-version', 'bad-phase', 'no-room', 'room-full',
   'server-full', 'rate-limit', 'already-in-room',
 ]
-const INPUT_ACTIONS: readonly string[] = [
-  'moveLeft', 'moveRight', 'softDrop', 'hardDrop', 'rotateCW', 'rotateCCW', 'rotate180', 'hold',
-]
 
 type Json = Record<string, unknown>
 
@@ -120,12 +121,12 @@ function parseInputEvent(value: unknown): InputEvent | null {
   if (!isObject(value) || !isInt(value.t, 0, MAX_UP_TO)) return null
   const t = value.t
   if (value.type === 'garbage') {
-    if (!isInt(value.rows, 1, MAX_ATTACK_LINES)) return null
+    if (!isInt(value.rows, 1, GARBAGE_EVENT_MAX_ROWS)) return null
     const event: GarbageInputEvent = { type: 'garbage', t, rows: value.rows }
     return event
   }
   if (value.type !== 'press' && value.type !== 'release') return null
-  if (typeof value.action !== 'string' || !INPUT_ACTIONS.includes(value.action)) return null
+  if (typeof value.action !== 'string' || !(INPUT_ACTIONS as readonly string[]).includes(value.action)) return null
   const event: KeyInputEvent = { type: value.type, t, action: value.action as InputAction }
   return event
 }
