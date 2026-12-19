@@ -302,7 +302,7 @@ export function classifyError(e: unknown): ConnError
 
 1. The wrapper fails an attempt that has not settled after `ATTEMPT_TIMEOUT_MS` with `unreachable`; a result that arrives when the machine is not waiting for it is left at once.
 2. `classifyError`: an object with numeric `code` 522 and a `message` containing `locked` → `full`, containing `not found` → `notFound`; codes `ERR.version`, `ERR.badSave`, `ERR.duplicate`, `ERR.full` → that kind; other 4100..4199 codes → `unknown`; no numeric `code`, code 0, or code 500..599 other than 522 → `unreachable`; anything else → `unknown`.
-3. Drops: the client turns off SDK auto-reconnect (`room.reconnection.enabled = false`) and keeps `room.reconnectionToken`. A socket close after an `ended` message → `ended` with that reason; close code 4001 → `ended`, `serverShutdown`; a close the client started → `ended`, null; any other close → `dropped`; the effect `reconnect` calls `client.reconnect(token, FarmRoomState)`.
+3. Drops: the client turns off SDK auto-reconnect (`room.reconnection.enabled = false`) and keeps `room.reconnectionToken`. A socket close after an `ended` message → `ended` with that reason; close code 4001 → `ended`, `serverShutdown`; close code `ERR.duplicate` (4103, another tab took the seat) → `ended`, `duplicate`, no reconnect; a close the client started → `ended`, null; any other close → `dropped`; the effect `reconnect` calls `client.reconnect(token, FarmRoomState)`.
 4. User texts (`REASON_TEXT` in `src/farm/net/connection.ts`):
 
 | Reason | Text |

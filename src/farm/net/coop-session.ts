@@ -9,6 +9,7 @@ import {
   parseEndedMessage,
   parseEventsMessage,
   parseSnapshotMessage,
+  ERR,
   PROTOCOL_VERSION,
   roomMembers,
 } from '../protocol/index.ts'
@@ -304,6 +305,9 @@ class CoopSession implements FarmSession {
       this.feed({ type: 'ended', now: this.now(), reason: this.endedReason })
     } else if (code === CLOSE_SERVER_SHUTDOWN) {
       this.feed({ type: 'ended', now: this.now(), reason: 'serverShutdown' })
+    } else if (code === ERR.duplicate) {
+      // Another tab took over this seat; reconnecting would only fail until the give-up window ends.
+      this.feed({ type: 'ended', now: this.now(), reason: 'duplicate' })
     } else {
       this.feed({ type: 'dropped', now: this.now() })
     }

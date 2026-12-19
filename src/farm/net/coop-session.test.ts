@@ -273,6 +273,14 @@ describe('connection handling (N-AC-26, N-AC-27, N-AC-28)', () => {
     expect(session.status()).toMatchObject({ phase: 'ended', reasonCode: 'serverShutdown' })
   })
 
+  it('close 4103 gives duplicate and makes no reconnect call', async () => {
+    const { session, handle, connector } = await running()
+    handle.drop(4103)
+    expect(session.status()).toMatchObject({ phase: 'ended', reasonCode: 'duplicate' })
+    expect(session.status().reason).toBe('You are already on this farm in another tab.')
+    expect(connector.calls.filter((c) => c.kind === 'reconnect')).toHaveLength(0)
+  })
+
   it('another close gives reconnecting, then running again on a new handle', async () => {
     const { session, handle, connector } = await running()
     session.send({ type: 'move', dx: 1, dy: 0 })
