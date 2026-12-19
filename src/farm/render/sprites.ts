@@ -42,7 +42,7 @@ function build(): string[] {
   for (const s of SEASON_LIST) out.push(`tree.${s}`)
   out.push('fence.post')
   for (const d of FENCE_RAILS) out.push(`fence.rail.${d}`)
-  out.push('house', 'shop', 'bin', 'soil.tilled.dry', 'soil.tilled.wet')
+  out.push('house', 'shop', 'bin', 'board', 'soil.tilled.dry', 'soil.tilled.wet')
   for (const c of CROP_LIST) for (let n = 0; n < CROP_STAGE_COUNT; n++) out.push(`crop.${c}.${n}`)
   out.push('crop.withered')
   for (const i of ITEM_LIST) out.push(`item.${i}`)
@@ -53,7 +53,7 @@ function build(): string[] {
       out.push(...frames(`player.${p}.${f}.use`, USE_FRAMES))
     }
   }
-  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far')
+  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far', 'fx.rain', 'fx.snow')
   return out
 }
 

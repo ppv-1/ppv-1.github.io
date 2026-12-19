@@ -29,7 +29,7 @@ export function controlRows(): ControlRow[] {
     { label: 'Walk right', keys: keysOf('moveRight'), mouse: '' },
     { label: 'Run (hold while walking)', keys: keysOf('run'), mouse: '' },
     { label: 'Use the item in hand (hold to repeat)', keys: keysOf('use'), mouse: 'Left click a tile in reach' },
-    { label: 'Harvest, sleep, shop, ship (hold to repeat)', keys: keysOf('interact'), mouse: 'Right click a tile in reach' },
+    { label: 'Harvest, sleep, shop, ship, orders (hold to repeat)', keys: keysOf('interact'), mouse: 'Right click a tile in reach' },
     { label: 'Pick a hotbar slot', keys: slotKeys(), mouse: 'Click a hotbar slot' },
     { label: 'Previous slot', keys: keysOf('slotPrev'), mouse: 'Wheel up over the field' },
     { label: 'Next slot', keys: keysOf('slotNext'), mouse: 'Wheel down over the field' },

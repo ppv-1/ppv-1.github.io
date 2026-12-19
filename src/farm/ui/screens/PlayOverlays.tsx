@@ -3,11 +3,12 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { SeedId } from '../../engine/index.ts'
+import type { SeedId, UpgradeLevel } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
 import {
+  BoardPanel,
   cloudSaveLine,
   ControlsPanel,
   EndedNotice,
@@ -19,10 +20,13 @@ import {
   ShopPanel,
   SleepPrompt,
   SummaryPanel,
+  UpgradesSection,
 } from '../panels/index.ts'
 import { inventorySlots } from '../panels/inventory-pick.ts'
+import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
 import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
 import type { DaySummary } from '../panels/summarize.ts'
+import { upgradeRows } from '../panels/upgrades.ts'
 
 /** Panels showing live farm data re-read the state this often while open, real ms. */
 const PANEL_REFRESH_MS = 250
@@ -36,6 +40,7 @@ export interface PlayOverlaysProps {
   summary: DaySummary | null
   shopResult: string | null
   shipResult: string | null
+  boardResult: string | null
   quantities: Partial<Record<SeedId, number>>
   /** Co-op players for the pause sheet, else null. */
   players: readonly SessionPlayer[] | null
@@ -45,7 +50,7 @@ export interface PlayOverlaysProps {
   tips: TipsMemory
   onTips(next: TipsMemory): void
   onQuantity(item: SeedId, quantity: number): void
-  /** A buy or ship was sent: the old result line is cleared. */
+  /** A buy, upgrade or ship was sent: the old result line is cleared. */
   onShopAction(): void
   onQuit(): void
   onSummaryClosed(): void
@@ -56,7 +61,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const overlay = nav.overlay
   const [, setTick] = useState(0)
   // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
-  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'pause'
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'pause'
 
   useEffect(() => {
     if (!live) return
@@ -91,7 +96,15 @@ export function PlayOverlays(props: PlayOverlaysProps) {
             session.send({ type: 'buy', item, count })
           }}
           onClose={close}
-        />
+        >
+          <UpgradesSection
+            rows={upgradeRows(state, me)}
+            onUpgrade={(row) => {
+              props.onShopAction()
+              session.send({ type: 'upgrade', line: row.line, level: (row.level + 1) as UpgradeLevel })
+            }}
+          />
+        </ShopPanel>
       )
     case 'shipping':
       return (
@@ -99,6 +112,18 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           data={shipRows(state, me)}
           result={props.shipResult}
           onShip={(slot, count) => session.send({ type: 'ship', slot, count })}
+          onClose={close}
+        />
+      )
+    case 'board':
+      return (
+        <BoardPanel
+          cards={orderCards(state, me)}
+          daysLeft={daysLeftText(state)}
+          ribbons={state.ribbons}
+          result={props.boardResult}
+          // Read the state at the press: the cards on screen can be one refresh old.
+          onDeliver={(order) => deliverActions(session.state(), me, order).forEach((action) => session.send(action))}
           onClose={close}
         />
       )

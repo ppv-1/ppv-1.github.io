@@ -25,6 +25,7 @@ export interface HudProps {
   clock: ClockWriter
   /** The current toast (rule 10), or null. It replaces the action line while set; the caller clears it after TOAST_MS. */
   toast: string | null
+  /** Good news: the toast carries no warning mark. */ toastGood?: boolean
   /** A hotbar slot was clicked (the caller sends `selectSlot`). */
   onSelectSlot(slot: number): void
   /** Co-op only: room code and player count for the strip. Null or absent in solo. */
@@ -47,6 +48,7 @@ const EMPTY_SLOTS = Array.from({ length: 8 }, (_, slot) => ({
   slot,
   key: String(slot + 1),
   item: null,
+  frame: '',
   name: '',
   count: 0,
   countText: '',
@@ -59,7 +61,7 @@ function splitHint(hint: string): { key: string | null; text: string } {
   return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
 }
 
-export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
+export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
   const shortRef = useRef<HTMLSpanElement>(null)
@@ -76,6 +78,7 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud 
     countHudCommit()
   })
 
+  const weather = snapshot?.weather ?? null
   const gold = snapshot?.gold ?? 0
   const energy = snapshot?.energy ?? 0
   const maxEnergy = snapshot?.maxEnergy ?? 0
@@ -93,6 +96,18 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud 
           <span ref={dateRef} className="hud-date" />
           <span ref={shortRef} className="hud-short-date" />
         </span>
+        {weather === null ? null : (
+          <span className="hud-weather">
+            <span className="hud-sky" title={`Today: ${weather.today.word.toLowerCase()}`}>
+              <ItemIcon frame={weather.today.icon} size={16} />
+              <span className="hud-sky-word">{weather.today.word}</span>
+            </span>
+            <span className="hud-sky hud-tomorrow" title={`Tomorrow: ${weather.tomorrow.word.toLowerCase()}`}>
+              <ItemIcon frame={weather.tomorrow.icon} size={16} />
+              <span className="hud-sky-word">Tomorrow: {weather.tomorrow.word.toLowerCase()}</span>
+            </span>
+          </span>
+        )}
         <span className="hud-part hud-gold">
           <ItemIcon frame="icon.gold" size={16} />
           <span className="tw-visually-hidden">Gold</span>
@@ -136,7 +151,7 @@ export function Hud({ snapshot, clock, toast, onSelectSlot, room, banner, cloud 
           aria-live="polite"
         >
           {toast !== null ? (
-            <span className="tw-warn hud-action-text">{toast}</span>
+            <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
           ) : (
             <>
               {hint.key === null ? null : <kbd className="tw-kbd">{hint.key}</kbd>}

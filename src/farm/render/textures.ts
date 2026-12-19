@@ -35,6 +35,7 @@ export interface Tables {
   house: Texture
   shop: Texture
   bin: Texture
+  board: Texture
   soilDry: Texture
   soilWet: Texture
   /** [cropIndex][stage] */ crop: Texture[][]
@@ -45,6 +46,8 @@ export interface Tables {
   shadowLarge: Texture
   reach: Texture
   far: Texture
+  rain: Texture
+  snow: Texture
 }
 
 export function buildTables(book: TextureBook): Tables {
@@ -69,6 +72,7 @@ export function buildTables(book: TextureBook): Tables {
     house: get('house'),
     shop: get('shop'),
     bin: get('bin'),
+    board: get('board'),
     soilDry: get('soil.tilled.dry'),
     soilWet: get('soil.tilled.wet'),
     crop: CROP_LIST.map((c: CropId) => each(CROP_STAGE_COUNT, (n) => get(`crop.${c}.${n}`))),
@@ -90,6 +94,8 @@ export function buildTables(book: TextureBook): Tables {
     shadowLarge: get('shadow.large'),
     reach: get('highlight.reach'),
     far: get('highlight.far'),
+    rain: get('fx.rain'),
+    snow: get('fx.snow'),
   }
 }
 

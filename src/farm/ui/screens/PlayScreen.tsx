@@ -2,13 +2,13 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, MAX_PLAYERS } from '../../engine/index.ts'
+import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
 import type { FarmState, GameEvent, SeedId } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
-import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips } from '../hud/index.ts'
+import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips, wetToday } from '../hud/index.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from '../hud/snapshot.ts'
 import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
@@ -18,8 +18,10 @@ import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import type { NavAction, NavState } from '../nav.ts'
+import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
+import { orderDoneText } from '../panels/orders.ts'
 import { boughtText } from '../panels/rows.ts'
+import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
@@ -74,10 +76,11 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [renderer, setRenderer] = useState<FarmRenderer | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<HudSnapshot | null>(null)
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<{ text: string; good: boolean } | null>(null)
   const [summary, setSummary] = useState<DaySummary | null>(null)
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
+  const [boardResult, setBoardResult] = useState<string | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<SeedId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
   const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
@@ -92,6 +95,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const cameraRef = useRef<CameraView | null>(null)
   const navRef = useRef(nav)
   const toastTimer = useRef<number | null>(null)
+  /** An order finished by day in the batch that ended the day: the summary hides toasts, so it shows after it. */
+  const afterSummary = useRef<string | null>(null)
   const saveFailedRef = useRef(saveFailed)
   const me = session.playerId
   const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
@@ -111,9 +116,9 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     saveFailedRef.current = saveFailed
   })
 
-  const showToast = useCallback((text: string) => {
+  const showToast = useCallback((text: string, good = false) => {
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
-    setToast(text)
+    setToast({ text, good })
     toastTimer.current = window.setTimeout(() => {
       toastTimer.current = null
       setToast(null)
@@ -138,6 +143,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         case 'open':
           if (outcome.overlay === 'shop') setShopResult(null)
           if (outcome.overlay === 'shipping') setShipResult(null)
+          if (outcome.overlay === 'board') setBoardResult(null)
           dispatch({ type: 'open', overlay: outcome.overlay })
           break
         case 'ui':
@@ -236,8 +242,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         return
       }
       if (isTypingTarget(e.target)) return
-      const ownKey = (overlay === 'inventory' && e.code === 'KeyI') || ((overlay === 'shop' || overlay === 'shipping') && e.code === 'KeyE')
-      if (ownKey) {
+      if (e.code === OWN_KEY[overlay]) {
         e.preventDefault()
         dispatch({ type: 'close' })
       }
@@ -246,25 +251,38 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [nav.overlay, dispatch])
 
-  // Events of each frame: toasts for the local player's refusals, panel result lines, the day summary.
+  // Events of each frame: toasts for the local player's refusals and other players' upgrades, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
+      const dayEnded = events.find((e) => e.type === 'dayEnded')
       for (const event of events) {
         if (event.type === 'bought' && event.playerId === me) {
           setShopResult(boughtText(event))
+        } else if (event.type === 'upgraded') {
+          if (event.playerId === me) setShopResult(upgradedText(event))
+          else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
         } else if (event.type === 'rejected' && event.playerId === me) {
           const text = REJECT_MESSAGES[event.reason]
-          if (event.intent === 'buy' && overlay === 'shop') setShopResult(text)
+          if ((event.intent === 'buy' || event.intent === 'upgrade') && overlay === 'shop') setShopResult(text)
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
+          else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
+        } else if (event.type === 'delivered' && event.playerId === me) {
+          setBoardResult('Delivered.')
+        } else if (event.type === 'orderDone' && event.t !== dayEnded?.t) {
+          // For everyone on the farm; at night the summary says it instead.
+          const text = orderDoneText(events.some((e) => e.type === 'seasonChanged') ? [] : currentBoard(state), event)
+          if (dayEnded !== undefined) afterSummary.current = text
+          else if (overlay === 'board') setBoardResult(text)
+          else showToast(text, true)
         }
       }
       const nextTips = tipsAfter(tipsRef.current, events, me)
       if (nextTips !== tipsRef.current) updateTips(nextTips)
-      if (events.some((e) => e.type === 'dayEnded')) {
+      if (dayEnded !== undefined) {
         const built = summarize(events, state, me, dateLabel)
         if (built !== null) {
           setSummary(built)
@@ -385,7 +403,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           <Hud
             snapshot={snapshot}
             clock={clock}
-            toast={toast}
+            toast={toast?.text ?? null}
+            toastGood={toast?.good}
             onSelectSlot={onSelectSlot}
             room={room}
             cloud={status === null ? soloCloud : (status.cloud ?? null)}
@@ -396,7 +415,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
                 <TipsCard
                   step={tipStep}
                   total={TIP_STEPS.length}
-                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) })}
+                  text={tipText(tip, { use: keyLabel(DEFAULT_BINDINGS.use[0]), interact: keyLabel(DEFAULT_BINDINGS.interact[0]) }, wetToday(session.state()))}
                   onHide={() => updateTips(toggleTips(tipsRef.current))}
                 />
               )
@@ -430,6 +449,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           summary={summary}
           shopResult={shopResult}
           shipResult={shipResult}
+          boardResult={boardResult}
           quantities={quantities}
           tips={tips}
           onTips={updateTips}
@@ -442,6 +462,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           onSummaryClosed={() => {
             dispatch({ type: 'close' })
             onSummaryClosed()
+            if (afterSummary.current !== null) showToast(afterSummary.current, true)
+            afterSummary.current = null
           }}
         />
       </FarmView>

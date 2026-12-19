@@ -3,9 +3,9 @@ import { LAYERS } from './layers.ts'
 import { REQUIRED_SPRITES, TILE_PX, missingSprites } from './sprites.ts'
 
 describe('REQUIRED_SPRITES', () => {
-  it('has no duplicates and the art.md count (242 frames minus 4 DOM icons)', () => {
+  it('has no duplicates and the art.md count (242 frames minus 4 DOM icons, plus the order board and the weather)', () => {
     expect(new Set(REQUIRED_SPRITES).size).toBe(REQUIRED_SPRITES.length)
-    expect(REQUIRED_SPRITES.length).toBe(238)
+    expect(REQUIRED_SPRITES.length).toBe(241)
   })
   it('names the frames of every rule 5.3 family', () => {
     for (const n of [
@@ -20,6 +20,7 @@ describe('REQUIRED_SPRITES', () => {
       'house',
       'shop',
       'bin',
+      'board',
       'soil.tilled.dry',
       'soil.tilled.wet',
       'crop.snowknot.3',
@@ -59,6 +60,6 @@ describe('TILE_PX', () => {
 
 describe('LAYERS', () => {
   it('is the rule 5.4 order', () => {
-    expect([...LAYERS]).toEqual(['terrain', 'water', 'plots', 'crops', 'highlight', 'sorted', 'effects', 'night', 'labels'])
+    expect([...LAYERS]).toEqual(['terrain', 'water', 'plots', 'crops', 'sorted', 'weather', 'highlight', 'effects', 'night', 'labels'])
   })
 })

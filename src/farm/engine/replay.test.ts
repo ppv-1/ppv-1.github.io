@@ -7,7 +7,7 @@ import { hashState } from './hash.ts'
 import { applyTime } from './intents.ts'
 import { replay } from './replay.ts'
 import { cloneState, eventsOfType, eventTypes, joinIntent } from './test-helpers.ts'
-import type { FarmState, GameEvent, Intent, IntentType } from './types.ts'
+import type { FarmState, GameEvent, Intent, IntentType, WorldSettings } from './types.ts'
 
 const SEED = 1
 const A = 'ana' // spawn 0, (4,5): reaches the door and the soil (4,6)
@@ -37,7 +37,7 @@ function sleep(t: number, playerId: string): Intent {
 }
 
 /**
- * A two-player co-op log over four days with every intent type of game.md: till, water and plant on day 1; bo walks to the
+ * A two-player co-op log over four days with every intent type of game.md and `deliver`: till, water and plant on day 1; bo walks to the
  * counter and buys; ana sleeps, wakes and sleeps again; bo leaves and rejoins on day 2; both harvest on day 4,
  * ana walks to the bin and ships; day 4 ends by force. A tile takes 250 ms; a
  * new direction from standing needs a turn and then the walk, and letting go mid-step finishes the step.
@@ -95,12 +95,17 @@ function coopLog(): Intent[] {
     move(DAY4 + 4200, A, 0, 0),
     { type: 'ship', t: DAY4 + 4350, playerId: A, slot: 3, count: 1 },
     select(DAY4 + 4360, A, HOE),
+    move(DAY4 + 5000, B, 1, 0),
+    move(DAY4 + 5010, B, 1, 0), // 9 tiles: (6,6) to (15,6)
+    move(DAY4 + 7200, B, 0, -1), // up at the next centre, to (15,5), below the quest board
+    move(DAY4 + 7500, B, 0, 0),
+    { type: 'deliver', t: DAY4 + 8000, playerId: B, order: 1, slot: 4, count: 1 },
   ]
 }
 
 /** Advances a fresh farm in chunks of `chunk` ms, passing each chunk exactly the intents that apply in it. */
-function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, chunk: number): { state: FarmState; events: GameEvent[] } {
-  const state = createFarm(seed)
+function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, chunk: number, gold?: number, settings?: WorldSettings): { state: FarmState; events: GameEvent[] } {
+  const state = createFarm(seed, settings, gold)
   const events: GameEvent[] = []
   let next = 0
   while (state.time < untilMs) {
@@ -113,13 +118,13 @@ function advanceInChunks(seed: number, log: readonly Intent[], untilMs: number, 
 }
 
 describe('the co-op log', () => {
-  it('uses every intent type of game.md, two players and four day ends, and its actions succeed', () => {
+  it('uses every intent type of game.md and deliver, two players and four day ends, and its actions succeed', () => {
     const log = coopLog()
     const types = new Set<IntentType>(log.map((i) => i.type))
     expect([...types].sort()).toEqual(
-      ['buy', 'harvest', 'join', 'leave', 'move', 'moveItem', 'selectSlot', 'ship', 'sleep', 'useItem', 'wake'].sort(),
+      ['buy', 'deliver', 'harvest', 'join', 'leave', 'move', 'moveItem', 'selectSlot', 'ship', 'sleep', 'useItem', 'wake'].sort(),
     )
-    const { state, events } = replay(SEED, log, UNTIL)
+    const { state, events } = replay(SEED, log, UNTIL, { ...DEFAULT_SETTINGS, weather: 'off' }) // rain would make the can reject
     expect(eventsOfType(events, 'rejected').map((e) => [e.playerId, e.reason])).toEqual([[B, 'notAsleep']])
     const days = eventsOfType(events, 'dayEnded')
     expect(days.map((d) => [d.day, d.forced])).toEqual([
@@ -134,6 +139,8 @@ describe('the co-op log', () => {
       [A, 'dewbulb'],
       [B, 'dewbulb'],
     ])
+    expect(eventsOfType(events, 'delivered').map((e) => [e.playerId, e.order, e.count])).toEqual([[B, 1, 1]])
+    expect(state.orders.progress).toEqual([0, 1, 0, 3, 50]) // three harvested: one was a bonus
     expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([50])
     expect(eventsOfType(events, 'playerJoined').map((e) => e.restored)).toEqual([false, false, true])
     expect(eventTypes(events).filter((t) => t === 'woke')).toHaveLength(1)
@@ -204,6 +211,35 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     expect(state).toEqual(whole.state)
     expect(events).toEqual(whole.events)
     expect([state.day, state.players[A]?.energy]).toEqual([2, 75])
+  })
+
+  it('AL-AC-19 a log with upgrades and wide actions replays equally, in one call and in chunks', () => {
+    const extra: Intent[] = [
+      { type: 'upgrade', t: 80000, playerId: B, line: 'hoe', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'wateringCan', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'basket', level: 2 },
+      { type: 'upgrade', t: 80000, playerId: B, line: 'sluice', level: 2 }, // refused: 1500 gold does not pay for it
+      select(80300, A, HOE),
+      use(80310, A, 3, 6),
+      select(80320, A, SEEDS),
+      use(80330, A, 3, 6),
+      select(80340, A, CAN),
+      use(80350, A, 3, 6),
+    ]
+    const dry: WorldSettings = { ...DEFAULT_SETTINGS, weather: 'off' } // rain would make the can reject
+    const log = [...coopLog(), ...extra].sort((a, b) => a.t - b.t)
+    const whole = replay(SEED, log, UNTIL, dry, 1500)
+    expect(eventsOfType(whole.events, 'upgraded').map((e) => [e.line, e.level, e.cost])).toEqual([
+      ['hoe', 2, 300],
+      ['wateringCan', 2, 500],
+      ['basket', 2, 400],
+    ])
+    expect(eventsOfType(whole.events, 'rejected').map((e) => e.reason)).toEqual(['notAsleep', 'notEnoughGold'])
+    expect(eventsOfType(whole.events, 'tilled').slice(2).map((e) => [e.tx, e.ty])).toEqual([[3, 6], [2, 6]])
+    expect(eventsOfType(whole.events, 'harvested').map((e) => [e.playerId, e.tx])).toEqual([[A, 4], [A, 3], [B, 6]])
+    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1 })
+    expect(replay(SEED, log, UNTIL, dry, 1500)).toEqual(whole)
+    for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500, dry)).toEqual(whole)
   })
 
   it('G-AC-45 a different seed or one changed intent gives a different hash', () => {

@@ -3,6 +3,7 @@ import type { RejectReason } from '../../engine/index.ts'
 import { addPlayer, makeState, setEnergy, setSelectedSlot, setSlot } from '../../engine/test-helpers.ts'
 import { hintFor } from './hint.ts'
 import { HUD_SNAPSHOT_MS, LOW_ENERGY_PERCENT, TOAST_MS, createSnapshotGate, hudSnapshot, sameSnapshot } from './snapshot.ts'
+import { weatherView } from './weather-text.ts'
 
 // A stand-in message table: hud/ takes messages as a parameter, so tests need not import messages.ts.
 const MESSAGES = new Proxy({} as Record<RejectReason, string>, { get: (_t, key) => `msg:${String(key)}` })
@@ -32,12 +33,21 @@ describe('hudSnapshot (FU-AC-31)', () => {
     expect(snap.energyText).toBe('100/100')
     expect(snap.selectedSlot).toBe(2)
     expect(snap.hotbar).toHaveLength(8)
-    expect(snap.hotbar[0]).toEqual({ slot: 0, key: '1', item: 'hoe', name: 'Hoe', count: 1, countText: '', selected: false })
-    expect(snap.hotbar[2]).toEqual({ slot: 2, key: '3', item: 'dewbulbSeed', name: 'Dewbulb seeds', count: 9, countText: '9', selected: true })
-    expect(snap.hotbar[7]).toEqual({ slot: 7, key: '8', item: null, name: '', count: 0, countText: '', selected: false })
+    expect(snap.hotbar[0]).toEqual({ slot: 0, key: '1', item: 'hoe', frame: 'item.hoe', name: 'Hoe', count: 1, countText: '', selected: false })
+    expect(snap.hotbar[2]).toEqual({ slot: 2, key: '3', item: 'dewbulbSeed', frame: 'item.dewbulbSeed', name: 'Dewbulb seeds', count: 9, countText: '9', selected: true })
+    expect(snap.hotbar[7]).toEqual({ slot: 7, key: '8', item: null, frame: '', name: '', count: 0, countText: '', selected: false })
     expect(snap.hint).toBe(hintFor(state, 'p1', SOIL, 'none', MESSAGES))
     expect(snap.saveFailed).toBe(false)
     expect(hudSnapshot(state, 'p1', SOIL, 'none', MESSAGES, true).saveFailed).toBe(true)
+  })
+
+  it('a tool upgrade changes the art and publishes a new snapshot', () => {
+    const state = farm()
+    const before = hudSnapshot(state, 'p1', null, 'none', MESSAGES, false)
+    state.upgrades.hoe = 2
+    const after = hudSnapshot(state, 'p1', null, 'none', MESSAGES, false)
+    expect(after.hotbar[0]?.frame).toBe('item.hoe.2')
+    expect(sameSnapshot(before, after)).toBe(false)
   })
 
   it('is low at 20 energy and not at 21', () => {
@@ -75,6 +85,8 @@ describe('hudSnapshot (FU-AC-31)', () => {
     expect(sameSnapshot(a, hudSnapshot(state, 'p1', SOIL, 'none', MESSAGES, false))).toBe(false)
     expect(sameSnapshot(a, { ...a, gold: a.gold + 1 })).toBe(false)
     expect(sameSnapshot(a, { ...a, hint: 'x' })).toBe(false)
+    expect(sameSnapshot(a, { ...a, weather: null })).toBe(false)
+    expect(sameSnapshot(a, { ...a, weather: a.weather === null ? null : { ...a.weather, tomorrow: weatherView('frost', 'winter') } })).toBe(false)
   })
 })
 

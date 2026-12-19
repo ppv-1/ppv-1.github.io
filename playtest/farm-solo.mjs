@@ -30,7 +30,10 @@ const screenshots = []
 
 const bodyText = (page) => page.locator('body').innerText()
 
-async function openPage(browser, base, viewport, label, url = '/farm/?seed=1') {
+// Seed 2097 has no rain or storm before summer 7: the checks below count dry days.
+const DRY_SEED = 2097
+
+async function openPage(browser, base, viewport, label, url = `/farm/?seed=${DRY_SEED}`) {
   const context = await browser.newContext({ viewport })
   const page = await context.newPage()
   watchErrors(page, label, errors)
@@ -200,7 +203,7 @@ async function corePass(browser, base) {
   await newFarm(page)
   check('solo: mode solo, screen play', (await farm(page, 'mode')) === 'solo' && (await farm(page, 'screen')) === 'play')
   const st0 = await farm(page, 'state')
-  check('seed 1 from ?seed=1', st0.seed === 1, String(st0.seed))
+  check('the seed from ?seed=', st0.seed === DRY_SEED, String(st0.seed))
   check('FU-AC-29 backend is webgl', (await farm(page, 'backend')) === 'webgl', String(await farm(page, 'backend')))
   check('one canvas', (await page.locator('canvas').count()) === 1)
   const lit = await canvasLitShare(page)

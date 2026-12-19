@@ -1,12 +1,14 @@
 // Sleep, wake and the day-end procedure (specs/farm/game.md rules 4, 13.3, 15.4). Owner: Group D, task FE10.
 // Depends on: constants, common (getPlayer, checkAwakeActor, playerInReach, sortedKeys, sortedPlotIndices),
-// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (cropDef, growsIn, sellPrice). check<X>/apply<X> contract: see
-// the header of economy.ts.
+// map (DOOR_TILE, spawnCentre), clock (nextDate), crops (cropDef, growsIn, sellPrice), orders (countBigDay, endSeasonOrders).
+// check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
-import { MAX_GOLD, TICK_MS } from './constants.ts'
+import { MAX_GOLD, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
+import { countBigDay, endSeasonOrders } from './orders.ts'
+import { isWet, weatherToday } from './weather.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
 
 /** almanac.md rule 14.6: passing out gives half of the morning energy. */
@@ -59,12 +61,12 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
 
 /**
  * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
- * MAX_GOLD, bin emptied); 2 grow watered live crops by one day up to growthDays, ascending index; 3 clear every
- * `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
+ * MAX_GOLD, bin emptied, best night kept for the `bigDay` order); 2 grow watered live crops by one day
+ * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index; 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
  * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
- * new season; 7 everyone `asleep = false`; 8 present players to `spawnCentre(spawnIndex)`, facing 'down', move 0;
- * 9 append `dayEnded` (passedOut = present awake ids ascending when forced, else []), then `seasonChanged` if
- * the season changed, then `withered { tiles }` (ascending) if any crop withered.
+ * new season, pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot; 7 everyone `asleep = false`; 8 present players to
+ * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1, `dayEnded` (passedOut =
+ * present awake ids ascending when forced, else []), then `seasonChanged` if the season changed, then `withered { tiles }` (ascending) if any crop withered.
  * Called by farm.runTick in the simulation phase BEFORE `state.time` advances, so every event gets
  * `t = state.time + TICK_MS`. MUTATES `state`.
  */
@@ -81,12 +83,14 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   const earnings = breakdown.reduce((sum, line) => sum + line.gold, 0)
   state.gold = Math.min(MAX_GOLD, state.gold + earnings)
   state.bin = []
+  countBigDay(state, earnings, t, events)
 
-  // 2. Grow watered live crops. 3. Clear watered flags.
+  // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2). 3. Clear watered flags.
+  const growth = weatherToday(state) === 'storm' ? STORM_GROWTH_DAYS : 1
   const plots = plotsInOrder(state)
   for (const { plot } of plots) {
     const crop = plot.crop
-    if (crop !== null && !crop.withered && plot.watered && crop.days < cropDef(crop.kind).growthDays) crop.days += 1
+    if (crop !== null && !crop.withered && plot.watered) crop.days = Math.min(cropDef(crop.kind).growthDays, crop.days + growth)
   }
   for (const { plot } of plots) plot.watered = false
 
@@ -109,13 +113,13 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   }
 
   // 5. Advance the date.
-  const oldSeason = state.season
   const date = nextDate(state, state.settings)
+  const seasonChanged = date.season !== state.season
+  const paidBack = seasonChanged ? endSeasonOrders(state) : 0
   state.year = date.year
   state.season = date.season
   state.day = date.day
   state.clockMs = 0
-  const seasonChanged = state.season !== oldSeason
 
   // 6. Season change withers.
   const witheredTiles: number[] = []
@@ -128,6 +132,10 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
       }
     }
   }
+
+  // Rule 8 step 8, weather part: rain and storm water every plot in the morning. Channels and mistcups come later.
+  const weather = weatherToday(state)
+  if (isWet(weather)) for (const { plot } of plots) plot.watered = true
 
   // 7. Wake everyone. 8. Spawn.
   for (const id of presentIds) {
@@ -154,9 +162,9 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     year: state.year,
     season: state.season,
     day: state.day,
-    // Neutral values until weather (W1), orders (O1) and the recap (T1) fill them.
-    weather: 'clear',
-    paidBack: 0,
+    weather,
+    paidBack,
+    // Neutral values until the recap (T1) fills them.
     tallies: [],
     seasonTallies: null,
   })

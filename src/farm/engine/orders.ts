@@ -1,12 +1,103 @@
-// Season orders at the quest board (specs/farm/almanac.md rule 3). Stub: O1 writes the rules; until then every
-// delivery is refused.
-import { checkAwakeActor } from './common.ts'
-import type { DeliverIntent, FarmState, GameEvent, RejectReason } from './types.ts'
+// Season orders at the quest board (specs/farm/almanac.md rule 3). Owner: O1.
+// Depends on: constants, board (boardOf), common, crops (sellPrice), inventory (removeFromSlot), map (BOARD_TILE).
+import { boardOf } from './board.ts'
+import { checkAwakeActor, getPlayer, isCropId, playerInReach, sortedKeys } from './common.ts'
+import { MAX_GOLD, MAX_RIBBONS, ORDERS_PER_SEASON } from './constants.ts'
+import { sellPrice } from './crops.ts'
+import { removeFromSlot } from './inventory.ts'
+import { BOARD_TILE } from './map.ts'
+import type { DeliverIntent, FarmState, GameEvent, Order, OrderIndex, RejectReason } from './types.ts'
 
-export function checkDeliver(state: FarmState, intent: DeliverIntent): RejectReason | null {
-  return checkAwakeActor(state, intent.playerId) ?? 'notAtBoard'
+/** Rule 3.2: the positions of the two orders that count by themselves. */
+const HARVEST_ORDER: OrderIndex = 3
+const BIG_DAY_ORDER: OrderIndex = 4
+
+/** The five orders of the current season, or [] on a farm without orders. Reads only. */
+export function currentBoard(state: FarmState): Order[] {
+  return boardOf(state.seed, state.year, state.season, state.orders.size, state.settings)
 }
 
+function progressOf(state: FarmState, index: number): number {
+  return state.orders.progress[index] ?? 0
+}
+
+/**
+ * Rules 3.7 and 3.8: raises the progress of one order to `value`, at most its amount. When that finishes it, pays the
+ * reward, adds the ribbon if it was the last open order, and appends `orderDone`. Progress never goes down.
+ */
+function raiseProgress(state: FarmState, index: OrderIndex, value: number, t: number, events: GameEvent[]): void {
+  const board = currentBoard(state)
+  const order = board[index]
+  const before = progressOf(state, index)
+  if (order === undefined || before >= order.amount || value <= before) return
+  state.orders.progress[index] = Math.min(order.amount, value)
+  if (value < order.amount) return
+  state.gold = Math.min(MAX_GOLD, state.gold + order.reward)
+  const ribbon = board.every((o, i) => progressOf(state, i) >= o.amount)
+  if (ribbon) state.ribbons[state.season] = Math.min(MAX_RIBBONS, state.ribbons[state.season] + 1)
+  events.push({ type: 'orderDone', t, order: index, reward: order.reward, ribbon })
+}
+
+/** Rule 3.6: adds `count` harvested items, bonus items included. */
+export function countHarvest(state: FarmState, count: number, events: GameEvent[]): void {
+  raiseProgress(state, HARVEST_ORDER, progressOf(state, HARVEST_ORDER) + count, state.time, events)
+}
+
+/** Rule 3.6: the bin paid `earnings` tonight; the order keeps the best night. `t` is the time of the day-end events. */
+export function countBigDay(state: FarmState, earnings: number, t: number, events: GameEvent[]): void {
+  raiseProgress(state, BIG_DAY_ORDER, earnings, t, events)
+}
+
+/**
+ * Rules 3.9 and 8.7, at a season's end and before the date changes: pays back unfinished deliveries and starts the new
+ * board for the players present. Returns the gold paid back, before the MAX_GOLD clamp. MUTATES `state`.
+ */
+export function endSeasonOrders(state: FarmState): number {
+  let paidBack = 0
+  currentBoard(state).forEach((order, i) => {
+    const progress = progressOf(state, i)
+    if (order.kind === 'deliver' && progress < order.amount) paidBack += progress * (sellPrice(order.crop) ?? 0)
+  })
+  state.gold = Math.min(MAX_GOLD, state.gold + paidBack)
+  // An empty farm still needs a legal size.
+  const size = Math.max(1, sortedKeys(state.players).length)
+  state.orders = { size, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) }
+  return paidBack
+}
+
+/**
+ * Rule 10.1 `deliver` row, in order: `unknownPlayer`, `asleep`, `notAtBoard` (BOARD_TILE not in reach, or no orders on
+ * this farm), `orderDone`, `emptySlot`, `wrongItem` (another item, or an order that is not `deliver`),
+ * `notEnoughItems` (count > stack count). Reads only.
+ */
+export function checkDeliver(state: FarmState, intent: DeliverIntent): RejectReason | null {
+  const actor = checkAwakeActor(state, intent.playerId)
+  if (actor !== null) return actor
+  const player = getPlayer(state, intent.playerId)
+  if (player === null) return 'unknownPlayer'
+  const order = currentBoard(state)[intent.order]
+  if (order === undefined || !playerInReach(player, BOARD_TILE.x, BOARD_TILE.y)) return 'notAtBoard'
+  if (progressOf(state, intent.order) >= order.amount) return 'orderDone'
+  const stack = player.inventory[intent.slot] ?? null
+  if (stack === null) return 'emptySlot'
+  if (order.kind !== 'deliver' || stack.item !== order.crop) return 'wrongItem'
+  if (intent.count > stack.count) return 'notEnoughItems'
+  return null
+}
+
+/**
+ * Rule 3.5: moves `min(count, amount left)` from the slot into the order; the rest stays in the slot. Appends
+ * `delivered { t: state.time, playerId, order, item, count, value }`, then `orderDone` if that finished it.
+ */
 export function applyDeliver(state: FarmState, intent: DeliverIntent, events: GameEvent[]): void {
-  void [state, intent, events]
+  const player = getPlayer(state, intent.playerId)
+  const order = currentBoard(state)[intent.order]
+  const item = player?.inventory[intent.slot]?.item
+  if (player === null || order === undefined || !isCropId(item)) return
+  const before = progressOf(state, intent.order)
+  const count = Math.min(intent.count, order.amount - before)
+  removeFromSlot(player.inventory, intent.slot, count)
+  const value = count * (sellPrice(item) ?? 0)
+  events.push({ type: 'delivered', t: state.time, playerId: intent.playerId, order: intent.order, item, count, value })
+  raiseProgress(state, intent.order, before + count, state.time, events)
 }

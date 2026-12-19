@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { addPlayer, makeState, setCrop } from '../engine/test-helpers.ts'
+import { addPlayer, makeState, setCrop, setEnergy } from '../engine/test-helpers.ts'
 import { createHoverTracker } from './input/mouse.ts'
 import { createInputRouter } from './input/router.ts'
 import { computeCamera, TILE_PX } from './camera.ts'
-import { chooseTarget, contextAction, interactResult } from './target.ts'
-import { BIN_TILE } from '../engine/index.ts'
+import { chooseTarget, contextAction, interactResult, reachTiles } from './target.ts'
+import { BIN_TILE, BOARD_TILE } from '../engine/index.ts'
 import type { Facing, TileXY } from '../engine/index.ts'
 
 function stateWith(tile: TileXY, facing: Facing, asleep = false) {
@@ -69,6 +69,14 @@ describe('contextAction (FU-AC-8)', () => {
     expect(contextAction(stateWith({ x: 20, y: 15 }, 'down'), 'p', null)).toBe('none')
   })
 
+  it('the board gives orders when faced or near; beside the counter the shop still comes first', () => {
+    expect(contextAction(stateWith({ x: 16, y: 5 }, 'up'), 'p', BOARD_TILE)).toBe('orders')
+    expect(contextAction(stateWith({ x: 16, y: 5 }, 'down'), 'p', { x: 16, y: 6 })).toBe('orders')
+    expect(contextAction(stateWith({ x: 15, y: 4 }, 'right'), 'p', BOARD_TILE)).toBe('orders')
+    expect(contextAction(stateWith({ x: 15, y: 4 }, 'down'), 'p', { x: 15, y: 5 })).toBe('shop')
+    expect(interactResult(stateWith({ x: 16, y: 5 }, 'up'), 'p', BOARD_TILE)).toEqual({ kind: 'open', overlay: 'board' })
+  })
+
   it('falls back in the order door, counter, bin', () => {
     // (4,5) and (6,5) reach the door only; nothing reaches both a station pair, so check each alone.
     expect(contextAction(stateWith({ x: 6, y: 5 }, 'down'), 'p', { x: 6, y: 6 })).toBe('sleep')
@@ -91,5 +99,18 @@ describe('interactResult', () => {
     expect(interactResult(stateWith({ x: 14, y: 4 }, 'up'), 'p', { x: 14, y: 3 })).toEqual({ kind: 'open', overlay: 'shop' })
     expect(interactResult(stateWith({ x: BIN_TILE.x, y: BIN_TILE.y + 1 }, 'down'), 'p', { x: BIN_TILE.x, y: BIN_TILE.y + 2 })).toEqual({ kind: 'open', overlay: 'shipping' })
     expect(interactResult(makeState(), 'p', null)).toEqual({ kind: 'none' })
+  })
+})
+
+describe('reachTiles (almanac.md rule 9.4)', () => {
+  it('is every tile a wide tool would change, and the target alone when the action is refused', () => {
+    const s = stateWith({ x: 10, y: 9 }, 'down')
+    const target = { x: 10, y: 10 }
+    expect(reachTiles(s, 'p', target)).toEqual([target])
+    s.upgrades.hoe = 2
+    expect(reachTiles(s, 'p', target)).toEqual([target, { x: 9, y: 10 }, { x: 11, y: 10 }])
+    setEnergy(s, 'p', 0)
+    expect(reachTiles(s, 'p', target)).toEqual([target])
+    expect(reachTiles(s, 'p', null)).toEqual([])
   })
 })

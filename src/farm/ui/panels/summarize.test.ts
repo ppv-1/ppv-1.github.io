@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_W } from '../../engine/index.ts'
-import type { DayEndedEvent, GameEvent, Season } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, MAP_W } from '../../engine/index.ts'
+import type { DayEndedEvent, GameEvent, OrderDoneEvent, Season } from '../../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop } from '../../engine/test-helpers.ts'
 import { summarize } from './summarize.ts'
 
@@ -30,8 +30,10 @@ describe('summarize (FU-AC-35)', () => {
       dateLabel: 'spring 3 y1',
       seasonNote: null,
       lastDayNote: null,
+      weatherNote: 'Clear today. Dry plots need the Watering can.',
       witheredCount: 0,
       day: 3,
+      orderLines: [],
       buttonText: 'Start Spring 3',
     })
   })
@@ -84,6 +86,35 @@ describe('summarize (FU-AC-35)', () => {
     expect(summary?.day).toBe(3)
     expect(summary?.witheredCount).toBe(0)
     expect(summarize([], state, 'p1', label)).toBeNull()
+  })
+})
+
+describe('season orders of the night (AL-AC-25)', () => {
+  const done = (over: Partial<OrderDoneEvent> = {}): OrderDoneEvent => ({ type: 'orderDone', t: T, order: 4, reward: 100, ribbon: false, ...over })
+
+  it('lists the order of that night, not one finished by day', () => {
+    const events: GameEvent[] = [done({ t: T - 10, order: 3, reward: 150 }), done(), dayEnded()]
+    expect(summarize(events, makeState(), 'p1', label)?.orderLines).toEqual([{ text: 'Order done: big shipping day', gold: 100 }])
+  })
+
+  it('adds the ribbon of the season that ended, then the gold paid back', () => {
+    const summer: GameEvent[] = [dayEnded({ season: 'summer', day: 1, paidBack: 250 }), { type: 'seasonChanged', t: T, season: 'summer', year: 1 }]
+    const state = makeState({ season: 'summer' })
+    expect(summarize([done({ ribbon: true }), ...summer], state, 'p1', label)?.orderLines).toEqual([
+      { text: 'Order done: big shipping day', gold: 100 },
+      { text: 'All orders done. Spring ribbon earned.', gold: null },
+      { text: 'Paid back for unfinished deliveries', gold: 250 },
+    ])
+    expect(summarize([done({ ribbon: true }), dayEnded({ day: 4 })], makeState(), 'p1', label)?.orderLines[1]?.text).toBe('All orders done. Spring ribbon earned.')
+  })
+})
+
+describe('weatherNote (almanac.md rule 9.5d)', () => {
+  it('reads the new day from the event, as snow in winter, and is null with weather off', () => {
+    const note = (over: Partial<DayEndedEvent>, state = makeState()) => summarize([dayEnded(over)], state, 'p1', label)?.weatherNote
+    expect(note({ weather: 'rain' })).toBe('Rain today. Every plot is watered.')
+    expect(note({ weather: 'rain', season: 'winter' })).toBe('Snow today. Every plot is watered.')
+    expect(note({ weather: 'clear' }, makeState({ settings: { ...DEFAULT_SETTINGS, weather: 'off' } }))).toBeNull()
   })
 })
 

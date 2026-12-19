@@ -33,5 +33,6 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   wrongItem: 'That order asks for something else.',
   cannotPlace: 'A channel cannot go there.',
   maxLevel: 'That is already the best there is.',
+  alreadyUpgraded: 'Another farmer just bought that upgrade.',
   packSoldOut: 'Sold out until tomorrow.',
 })

@@ -97,7 +97,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 ### 4. Upgrades
 
 1. Upgrades belong to **the farm, not to a player**. One purchase improves everyone's tools, also for players who join later. So four players never pay four times or argue over whose can is better.
-2. Four lines, each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line }`:
+2. Four lines, each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
 
 | Line | Level 1 | Level 2 | Price | Level 3 | Price |
 |---|---|---|---|---|---|
@@ -111,7 +111,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
    - a. The **target itself must be valid**, as today, and in reach. If it is not, the action is refused with today's reasons.
    - b. A side tile is skipped without a message when it is off the map or the same action would not be valid there. Side tiles need no reach.
    - c. Seeds, and laying or lifting a channel, always act on the target only. A side tile with a channel is never touched by the hoe.
-4. **Energy.** `cost(n) = min(n * base, the level's maximum)` for `n` tiles. If the player cannot pay for the whole swath, tiles are dropped from the end of the list until they can. `noEnergy` only when one tile is too much. So an upgrade never costs more than the old tool for the same tiles.
+4. **Energy.** `cost(n)` for `n` tiles is the lowest `min(n * base, the level's maximum)` among the levels the farm owns (its own and every lower one) whose width is at least `n`. So 3 tiles cost the same at level 3 as at level 2. If the player cannot pay for the whole swath, tiles are dropped from the end of the list until they can. `noEnergy` only when one tile is too much. So an upgrade never costs more than the old tool for the same tiles.
 5. **Wide harvest.** Tiles are taken in swath order, with one bonus draw per tile harvested. A side tile whose produce does not fit in the bag is skipped, makes no draw, and is not paid for. `inventoryFull` only when the target does not fit.
 6. One event per tile changed, with today's event types.
 
@@ -172,7 +172,7 @@ Replaces game.md rule 4. New steps are in bold; the others are unchanged.
    - d. Below: tomorrow's weather in one line, and the farm's ribbons as four counts.
    - e. It does not pause a solo game, like the shop.
 2. **Shop** gets three headings under the existing seeds: "Mystery seeds" (rule 17.8 to 17.10), "Channels" (one row like a seed row: "Waters the 8 tiles around it each morning, if the pond reaches it.") and "Upgrades" (four rows: name, level now, what the next level does, price, Upgrade). A line at level 3 says "Best there is". Disabled buttons give the reason as text.
-3. **Weather in the HUD strip**: icon and word ("Rain") beside the date; tomorrow as "Tomorrow: storm". Under 900 px only the two icons, with the words as accessible names. The icon shapes differ, so colour is never the only sign.
+3. **Weather in the HUD strip**: icon and word ("Rain") beside the date; tomorrow as "Tomorrow: storm". The words show from 1100 px, or 1370 px in co-op, where the strip has more to hold; below that only the two icons, with the words as accessible names. The icon shapes differ, so colour is never the only sign.
 4. **Field**: every tile in `actionTiles` shows the reach highlight, so a wide tool is never a surprise.
 5. **Day summary** gains, in this order:
    - a. Orders finished that night, and the ribbon if earned.
@@ -221,13 +221,13 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 //   seasons may list all four; growthDays may be up to 8
 // FarmSave.version becomes 2. BuyIntent.item, BoughtEvent.item and ShopOffer.item become ShopItemId.
 
-// Intents: deliver { order: OrderIndex; slot; count } | upgrade { line } | ping { kind: 'look' | 'cheer'; tx; ty }
+// Intents: deliver { order: OrderIndex; slot; count } | upgrade { line; level } | ping { kind: 'look' | 'cheer'; tx; ty }
 //          buyPack { size: PackSize }
 // Events:  delivered { playerId; order; item; count; value } | orderDone { order; reward; ribbon: boolean }
 //          upgraded { playerId; line; level; cost } | channelLaid, channelLifted { playerId; tx; ty }
 //          pinged { playerId; kind; tx; ty } | packOpened { playerId; size; seeds: SeedId[]; cost }   seeds in draw order
 // DayEndedEvent gains: weather: Weather (new day); paidBack: number; tallies: TallyRow[]; seasonTallies: TallyRow[] | null
-// RejectReason gains: 'notAtBoard' | 'orderDone' | 'wrongItem' | 'cannotPlace' | 'maxLevel' | 'packSoldOut'
+// RejectReason gains: 'notAtBoard' | 'orderDone' | 'wrongItem' | 'cannotPlace' | 'maxLevel' | 'alreadyUpgraded' | 'packSoldOut'
 ```
 
 1. New checks, in order (game.md 15.2):
@@ -235,7 +235,7 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 | Intent | Checks |
 |---|---|
 | `deliver` | `unknownPlayer`, `asleep`, `notAtBoard`, `orderDone`, `emptySlot`, `wrongItem` (also for an order that is not `deliver`), `notEnoughItems` |
-| `upgrade` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `notEnoughGold` |
+| `upgrade` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold` |
 | `buyPack` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `packSoldOut`, `notEnoughGold`, `inventoryFull` |
 | `ping` | `unknownPlayer`, `asleep` |
 | `useItem` with `channel` | after `noItem`: `cannotPlace` (wrong terrain, spawn tile, or a channel is there), `occupied` (a crop, also a withered one), `noEnergy` |
@@ -456,9 +456,9 @@ Engine:
 - AL-AC-8 [unit] `harvest` counts bonus items; `bigDay` keeps the best night and completes on the season's last night; five done orders give one ribbon.
 - AL-AC-9 [unit] At season end, 3 of 7 dewbulbs delivered pays back 150; a done order pays nothing more; the new board has `size` = players present.
 - AL-AC-10 [unit] Swath order and width for every level and facing; map edges, paths and channels are skipped; an invalid target refuses the whole action.
-- AL-AC-11 [unit] Energy: level 2 can on 1, 2 and 3 dry plots costs 2, 4 and 4; with 2 energy left it waters only the target. For every line, level and n, the cost is never above level 1's.
+- AL-AC-11 [unit] Energy: level 2 can on 1, 2 and 3 dry plots costs 2, 4 and 4; with 2 energy left it waters only the target. For every line, level and n, the cost is never above `n` single actions or the cost at any lower level that reaches n tiles.
 - AL-AC-12 [unit] A wide harvest with room for one item takes the target only, draws once and costs 1.
-- AL-AC-13 [unit] `upgrade`: level and gold change, each refusal in order, level 3 gives `maxLevel`.
+- AL-AC-13 [unit] `upgrade`: level and gold change, each refusal in order, level 3 gives `maxLevel`; two players who press at the same moment buy one level.
 - AL-AC-14 [unit] Channels: laying on soil, tilled soil and path; refused on a spawn tile, a crop and a channel; lifting returns the item; a run of 13 at sluice level 1 feeds exactly 12; cutting a run dries what is behind it; a loop ends.
 - AL-AC-15 [unit] Counted on `MAP_ROWS`, the servable soil tiles are 234, 610 and 840 by sluice level.
 - AL-AC-16 [unit] A scripted solo farm finishes all five orders of the first spring on a seed with the hardest board of rule 3.12, using only legal intents and with no rain before day 7.
