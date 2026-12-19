@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { createFarm, toSave } from '../engine/index.ts'
-import type { FarmSave } from '../engine/index.ts'
+import { createFarm, fromSave, toSave } from '../engine/index.ts'
+import type { FarmSave, FarmState } from '../engine/index.ts'
 import {
   createSaveStore,
   dateLabel,
@@ -153,6 +153,17 @@ describe('save store load', () => {
 
     for (const kv of [none, blocked, badJson, invalid, newer, good]) expect(kv.writes).toEqual([])
     expect(badJson.data.get(STORAGE_KEYS.save)).toBe('{"version": 1, "se')
+  })
+
+  it('hands on the normalised save, without unknown stored fields', () => {
+    const stored = { ...sampleSave(), junk: 'x'.repeat(1000) }
+    const kv = fakeStore({ [STORAGE_KEYS.save]: JSON.stringify(stored) })
+    const result = createSaveStore(kv).load()
+    expect(result.kind).toBe('ok')
+    if (result.kind === 'ok') {
+      expect(result.save).not.toHaveProperty('junk')
+      expect(result.save).toEqual(toSave(fromSave(stored) as FarmState))
+    }
   })
 })
 
