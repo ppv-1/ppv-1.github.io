@@ -185,7 +185,7 @@ export function compareSorted(a: SortKey, b: SortKey): number
 | 7 | highlight | `highlight.reach` at `target`; `highlight.far` at `hovered` when it is not the target | Per frame |
 | 8 | effects | Rule 5.5 | Per frame |
 | 9 | night | One white sprite over the view, alpha `nightLevel(dayMinute) * NIGHT_MAX_ALPHA` (value and blend from rule 15) | Per frame |
-| 10 | labels | One `BitmapText` per player (pool of 4) above the head: the player name | Text set only when the name changes |
+| 10 | labels | One `BitmapText` per player (pool of 4) above the head: the player name, with the pennant; the co-op pings over them ([almanac.md](almanac.md) rules 7.4 and 7.5) | Text set only when the name changes |
 
 5. **Players and effects.** Player texture: `player.<spawnIndex>.<facing>.walk` frame `floor(nowMs / WALK_FRAME_MS) % 4` while the player is stepping or `moveX` or `moveY` is non-zero, else `.idle`. Asleep players are hidden with their label. On `tilled`, `watered`, `planted`, `cleared` or `harvested` by a present player, that player shows `.use` frames for 90/120/150 ms. Tile effects, pooled `MAX_EFFECTS` records (a 17th recycles the oldest), `EFFECT_MS` each: `harvested` → `item.<crop>` rises 8 art px above the tile and fades; `rejected` of the local player's `useItem` or `harvest` → `highlight.far` on that tile. Other events draw nothing. Reduced motion: the harvest icon does not move (fade only) and the water stays on frame 0. Pure timing and pool logic live in `effects.ts` (no Pixi).
 6. **Night**: `nightLevel(m, false) = clamp((m - 1080) / (1559 - 1080), 0, 1)`; reduced: `m >= 1200 ? 2/3 : 0` (one step, no gradual change).
@@ -207,6 +207,8 @@ export function compareSorted(a: SortKey, b: SortKey): number
 | `slotPrev` / `slotNext` | `KeyQ` / `KeyR` | Wheel up / down over the canvas |
 | `inventory` | `KeyI` | |
 | `pause` | `Escape` (also "back" on every overlay and screen) | |
+| `ping` (co-op: point out a tile) | `KeyF` | The tile under the pointer, else the faced one |
+| `cheer` (co-op) | `KeyC` | |
 
 `DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>>`; no code appears in two actions. `keyLabel(code)` gives "W", "Up", "Shift" (both Shift keys, listed once on the Controls sheet), "Space", "1", "Num 1", "Esc".
 
@@ -256,7 +258,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 | inventory | 24 slots, hotbar row first. Pick a slot (click, or Enter/Space on the focused slot), then a second slot sends `moveItem { from, to }` (the engine moves, merges or swaps); the same slot or Escape cancels the pick. Arrow keys move focus across slots |
 | shop | `shopStock` rows: item name, price, quantity 1..99 (stepper and number field), total, Buy. Opening hours line. Buy is disabled with the reason as text when `validateIntent` of that `buy` gives `shopClosed`, `notEnoughGold` or `inventoryFull`. A reason that applies to every row (`shopClosed`) shows once, as the opening hours line under the head with the `tw-warn` mark, not on each row, and opening the sheet shows no toast. Result line: "Bought 3 Dewbulb seeds for 60 gold." or the reject message |
 | shipping | Inventory slots holding produce: name, count, value each, quantity, Ship and Ship all; bin contents with value and `binValue` total; "The bin pays at the end of the day."; empty state when the bin is empty. A reason that applies to every row (for example `notAtBin`) shows once under the sheet head, not on each row |
-| summary | From `dayEnded` (and `seasonChanged`, `withered` of the same frame): breakdown lines (name, count, gold), earnings total, who passed out ("You passed out. You start with 50 energy." for the local player, names for others), new date label, season note "Summer begins. N crops withered." Button "Start <Season> <day>" (for example "Start Spring 2", "Start Summer 1") |
+| summary | From `dayEnded` (and `seasonChanged`, `withered` of the same frame): breakdown lines (name, count, gold), earnings total, who passed out ("You passed out. You start with 50 energy." for the local player, names for others), new date label, season note "Summer begins. N crops withered." Button "Start <Season> <day>" (for example "Start Spring 2", "Start Summer 1"). Co-op adds the recaps of [almanac.md](almanac.md) rule 9.5 |
 | pause | Resume, How to play, Controls, Save and quit (solo: `dispose`, then `toMenu`) or Leave farm (co-op); last save line; in co-op also the room code with Copy, "N of 4 players", each player's name with its connection word, and the line "The farm keeps running while this menu is open." |
 | controls | The rule 6 table built from `DEFAULT_BINDINGS` with `keyLabel` |
 | guide | "How to play": rule 17.1. Never opens by itself |
@@ -419,7 +421,7 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    export function guideCropRows(): GuideCropRow[]                // one row per CROPS entry, in CROPS order
    export interface GuidePanelProps { tips: TipsMemory; onTips(next: TipsMemory): void; onClose(): void }
    ```
-   The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off) and "Upgrades".
+   The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off), "Upgrades" and, on a co-op farm and on the menu, "Playing together".
 
    Sections, in order (each an `h3` with the `pnl-sub` class, then its paragraphs; `steps` as an `ol`):
    - "Goal": "Grow crops and ship them for gold. There is no end and no score: the farm goes on season after season, at your own pace."

@@ -5,6 +5,7 @@
 import { clockOf, DAY_LENGTH_MINUTES, DAY_START_MINUTE, HOURS_PER_DAY, MINUTES_PER_HOUR } from '../../engine/index.ts'
 import type { FarmState, GameEvent, RejectReason, Season, TileXY } from '../../engine/index.ts'
 import type { FarmSession } from '../../protocol/session.ts'
+import { pennantHolders } from '../panels/recap.ts'
 import { hhmm } from '../panels/rows.ts'
 import type { FarmRenderer, RenderFrame } from '../../render/index.ts'
 import { artPos, computeCamera, type CameraView } from '../camera.ts'
@@ -85,6 +86,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     target: null,
     reach: [],
     hovered: null,
+    pennants: new Set(),
     nowMs: 0,
     events: [],
   }
@@ -109,6 +111,9 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     frame.hovered = hovered
     frame.nowMs = nowMs
     frame.events = events
+    if (session.mode === 'coop') {
+      for (const event of events) if (event.type === 'dayEnded') frame.pennants = pennantHolders(event.tallies, state.settings.recap)
+    }
     renderer.render(frame)
 
     if (state.time !== lastTime) {

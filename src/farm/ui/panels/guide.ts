@@ -28,6 +28,8 @@ import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
 
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
 const INTERACT_KEY = keyLabel(DEFAULT_BINDINGS.interact[0] ?? '')
+const LOOK_KEY = keyLabel(DEFAULT_BINDINGS.ping[0] ?? '')
+const CHEER_KEY = keyLabel(DEFAULT_BINDINGS.cheer[0] ?? '')
 const BAG_KEY = keyLabel(DEFAULT_BINDINGS.inventory[0] ?? '')
 
 export interface GuideSection {
@@ -65,7 +67,24 @@ function weatherSection({ weather }: WorldSettings): GuideSection[] {
   ]
 }
 
-export function guideSections(settings: WorldSettings): GuideSection[] {
+/** Almanac.md rules 7 and 9.5: pings, and the recap as far as this farm shows it. */
+function coopSection({ recap }: WorldSettings): GuideSection {
+  return {
+    title: 'Playing together',
+    text: [
+      `Point out a tile to the others with ${LOOK_KEY}: the tile under the pointer, or the one you face. Cheer with ${CHEER_KEY}. For a tile out of view the mark stands at the edge, with an arrow.`,
+      ...(recap === 'off'
+        ? []
+        : [
+            `Each morning the summary shows what everyone earned and did best. Earned is the value of what you shipped or delivered yourself. The top earner wears a pennant for the day${recap === 'full' ? ', and the lightest purse gets a mention too' : ''}.`,
+            'The last day of a season adds a recap of the whole season.',
+          ]),
+    ],
+    steps: [],
+  }
+}
+
+export function guideSections(settings: WorldSettings, coop = false): GuideSection[] {
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -127,6 +146,7 @@ export function guideSections(settings: WorldSettings): GuideSection[] {
       ],
       steps: [],
     },
+    ...(coop ? [coopSection(settings)] : []),
     { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
   ]
 }

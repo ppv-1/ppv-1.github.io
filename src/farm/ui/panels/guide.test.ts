@@ -53,6 +53,19 @@ describe('guide (FU-AC-56)', () => {
     expect(weather('off')).toBeUndefined()
   })
 
+  it('explains pings and the recap in co-op, as the farm shows them', () => {
+    const coop = (recap: 'off' | 'topOnly' | 'full') => guideSections({ ...DEFAULT_SETTINGS, recap }, true).find((s) => s.title === 'Playing together')?.text.join(' ') ?? ''
+    expect(guideSections(DEFAULT_SETTINGS, true).map((s) => s.title).slice(-2)).toEqual(['Playing together', 'Crops'])
+    expect(coop('full')).toContain('with F')
+    expect(coop('full')).toContain('Cheer with C')
+    expect(coop('full')).toContain('lightest purse')
+    expect(coop('topOnly')).toContain('pennant')
+    expect(coop('topOnly')).not.toContain('lightest')
+    expect(coop('off')).toContain('with F')
+    expect(coop('off')).not.toMatch(/recap|pennant|earned/i)
+    expect(coop('full')).not.toMatch(/[!\u2014]/)
+  })
+
   it('has one crop row per shop crop, in order', () => {
     const rows = guideCropRows()
     expect(rows.map((r) => r.item)).toEqual(SHOP_CROP_IDS)

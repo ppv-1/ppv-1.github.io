@@ -21,7 +21,7 @@ import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
-import { boughtText } from '../panels/rows.ts'
+import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
@@ -256,14 +256,15 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     return () => window.removeEventListener('keydown', onKey)
   }, [nav.overlay, dispatch])
 
-  // Events of each frame: toasts for the local player's refusals and other players' upgrades, panel result lines, the day summary.
+  // Events of each frame: toasts for the local player's refusals and other players' purchases, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
       const overlay = navRef.current.overlay
       const dayEnded = events.find((e) => e.type === 'dayEnded')
       for (const event of events) {
-        if (event.type === 'bought' && event.playerId === me) {
-          setShopResult(boughtText(event))
+        if (event.type === 'bought') {
+          if (event.playerId === me) setShopResult(boughtText(event))
+          else showToast(boughtToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
         } else if (event.type === 'upgraded') {
           if (event.playerId === me) setShopResult(upgradedText(event))
           else showToast(upgradedToast(event, state.players[event.playerId]?.name ?? 'Another farmer'), true)
@@ -288,14 +289,14 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       const nextTips = tipsAfter(tipsRef.current, events, me)
       if (nextTips !== tipsRef.current) updateTips(nextTips)
       if (dayEnded !== undefined) {
-        const built = summarize(events, state, me, dateLabel)
+        const built = summarize(events, state, me, dateLabel, session.mode === 'coop')
         if (built !== null) {
           setSummary(built)
           dispatch({ type: 'open', overlay: 'summary' })
         }
       }
     },
-    [me, dispatch, showToast, updateTips],
+    [session, me, dispatch, showToast, updateTips],
   )
   const eventsRef = useRef(onEvents)
   useEffect(() => {

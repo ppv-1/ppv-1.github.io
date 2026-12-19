@@ -138,14 +138,16 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
    - c. **Lightest purse**: every player with the lowest `earned`, among rows whose five numbers are not all 0. Someone who only just joined is never last.
    - d. With fewer than two rows that qualify, or when all of those earned the same, neither title is given. The line is then "Everyone earned the same." or, with one row, nothing.
    - e. **Best at.** Each player with any work also gets one line: the field among `tilled`, `planted`, `watered`, `harvested` where their share of the farm's total is largest (ties: that order), as "Watered 62 % of the crops". So the player with the lightest purse is also the one who kept the field alive.
-   - f. A row with five zeros reads "Took the day off".
+   - f. A row with five zeros reads "Took the day off", in the season recap "Took the season off". A player who only shipped or delivered has no "Best at" line.
 
 ### 7. Pings and notices (co-op)
 
 1. `ping { kind, tx, ty }` with `kind` `look` or `cheer`. It changes nothing in the farm and emits `pinged` to everyone. `look` marks any map tile for `PING_MS`; `cheer` shows above the sender. No text is ever sent, so this is not chat.
 2. The client sends at most one ping per `PING_COOLDOWN_MS`. The server's rate limit (sync.md 9.4) is the hard limit. The renderer keeps one ping per player; a new one replaces it.
 3. Notices use the toast line, for other players' actions only: "Ada bought 9 Dewbulb seeds for 180 gold.", "Ada upgraded the watering can to level 2 for 500 gold." `orderDone` is announced to everyone: "Order done: 7 Dewbulbs. 525 gold."
-4. **Pennant.** The top earner of the day wears a small pennant beside their name plate until the next day's end (all of them on a tie). Each client takes it from the last `dayEnded` it received; it is not saved, so it is gone after a reload. Co-op only.
+4. **Pennant.** The top earner of the day wears a small pennant on their name plate, before the name, until the next day's end (all of them on a tie). Each client takes it from the last `dayEnded` it received; it is not saved, so it is gone after a reload. Co-op only.
+
+5. **Drawing a ping.** The mark stands in the labels layer, above night and weather, at the world's zoom. A `look` stands on its tile with the sender's name over it; a `cheer` follows the sender, over their name plate. A mark outside the view stands at its nearest edge, clear of the HUD, with the name and an arrow (left or right first, else up or down). Marks hop 3 art px; with reduced motion they stand still.
 
 ### 8. Day end
 
@@ -177,10 +179,10 @@ Replaces game.md rule 4. New steps are in bold; the others are unchanged.
 5. **Day summary** gains, in this order:
    - a. Orders finished that night, and the ribbon if earned.
    - b. The recap, only with two or more rows and as the `recap` setting allows: one line per player with gold earned, the title if any, and "Best at". The titles are words with a small icon. "Lightest purse" uses the same style as every other line: no red, no warning mark, no sound of failure.
-   - c. After a season's last day, the season recap under its own heading, then what the board paid back.
+   - c. After a season's last day, the season recap under its own heading, then what the board paid back. A solo farm has neither recap. The button stays in view when the sheet scrolls.
    - d. The new day's weather and what it does: "Rain today. Every plot is watered."
 6. **Keys**: F pings `look` at the hovered tile, or the faced tile without one; C sends `cheer`. Both do nothing in solo. They are listed in Controls.
-7. **How to play** gets a section each for orders, weather, upgrades and channels, and in co-op pings. Numbers come from the constants (ui.md rule 17).
+7. **How to play** gets a section each for orders, weather, upgrades and channels, and "Playing together" (pings, and the recap as far as the `recap` setting shows it) on a co-op farm and on the menu. Numbers come from the constants (ui.md rule 17).
 8. **Weather on the canvas**: rain and snow are at most `MAX_DROPS` pooled sprites; bright days get a warm tint, frost a cool one. A storm is heavier, slanted rain and a darker sky. **There is never a flash or lightning.** Reduced motion: no falling drops, only the tint. Labels and highlights stay above all weather.
 
 ### 10. Type and save changes (approved 2026-12-19)

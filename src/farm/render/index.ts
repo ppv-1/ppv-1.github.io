@@ -11,6 +11,7 @@ import { createEffects, ingestEvents } from './effects.ts'
 import { createField } from './field.ts'
 import { LAYERS } from './layers.ts'
 import { createEffectSprites, createHighlights, createNight, createWeather } from './overlay.ts'
+import { createPingLayer } from './ping-layer.ts'
 import { countNodes } from './pool.ts'
 import { createOverscanGround, createTerrainLayer, createWaterLayer } from './terrain.ts'
 import { buildTables } from './textures.ts'
@@ -40,6 +41,8 @@ export interface RenderFrame {
   reach: readonly TileXY[]
   /** Drawn with highlight.far when not in `reach`. */
   hovered: TileXY | null
+  /** Ids of the players who wear the pennant (almanac.md rule 7.4). */
+  pennants: ReadonlySet<string>
   /** Real now. */
   nowMs: number
   /** Since the previous render call. */
@@ -84,6 +87,8 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     const field = createField(tables)
     const highlights = createHighlights(tables)
     const actors = createActors(tables)
+    const pings = createPingLayer(tables)
+    actors.labels.addChild(pings.container)
     const effectSprites = createEffectSprites(tables)
     const night = createNight()
     const weather = createWeather(tables)
@@ -141,7 +146,8 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         field.update(state)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
         highlights.update(frame.reach, frame.hovered)
-        actors.update(state, camera, nowMs, fx)
+        actors.update(state, camera, nowMs, fx, frame.pennants)
+        pings.update(state, frame.events, camera, nowMs, reduced, actors.heads)
         effectSprites.update(fx, nowMs, reduced)
         weather.update(state, nowMs, reduced, camera)
         night.update(clockOf(state).dayMinute, reduced, camera)

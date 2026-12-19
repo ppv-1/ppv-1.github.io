@@ -53,13 +53,13 @@ function build(): string[] {
       out.push(...frames(`player.${p}.${f}.use`, USE_FRAMES))
     }
   }
-  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far', 'fx.rain', 'fx.snow')
+  out.push('shadow.small', 'shadow.large', 'highlight.reach', 'highlight.far', 'fx.rain', 'fx.snow', 'ping.look', 'ping.cheer', 'icon.pennant')
   return out
 }
 
 /**
  * Every atlas frame name the renderer draws (ui.md rule 5.3 expanded). Multi-frame sprites list `<id>.<n>`.
- * The `icon.*` sprites are DOM-only and are not required here.
+ * The other `icon.*` sprites are DOM-only and are not required here.
  */
 export const REQUIRED_SPRITES: readonly string[] = build()
 
