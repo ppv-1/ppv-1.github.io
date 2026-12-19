@@ -503,7 +503,8 @@ describe('through advance', () => {
     at(state, t, [{ type: 'ship', playerId: 'p1', slot: 2, count: 9 } as Untimed])
     const ended = eventsOfType(advance(state, [], 4 * MS_PER_DAY), 'dayEnded')[0]
     expect(ended?.earnings).toBe(450)
-    expect(state.gold).toBe(STARTING_GOLD + 450)
+    // The night also finishes the big-day order of 250 gold, which pays 100 (almanac.md rule 3.11).
+    expect(state.gold).toBe(STARTING_GOLD + 450 + 100)
     expect(450).toBeGreaterThan(STARTING_GOLD)
   })
 })

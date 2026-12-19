@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_PLAYERS } from './constants.ts'
 import { advance, canUseItem, validateIntent } from './farm.ts'
 import { hashState } from './hash.ts'
-import { BIN_TILE, COUNTER_TILE } from './map.ts'
+import { BIN_TILE, BOARD_TILE, COUNTER_TILE } from './map.ts'
 import {
   addPlayer,
   cloneState,
@@ -50,11 +50,13 @@ const ALL_REASONS = [
   'notEnoughItems',
   'notAtBed',
   'notAtBoard',
+  'orderDone',
+  'wrongItem',
   'maxLevel',
   'alreadyUpgraded',
 ] as const satisfies readonly RejectReason[]
-/** No rule gives these yet. O1, C1 and M1 move theirs into ALL_REASONS, each with a case. */
-type Pending = 'orderDone' | 'wrongItem' | 'cannotPlace' | 'packSoldOut'
+/** No rule gives these yet. C1 and M1 move theirs into ALL_REASONS, each with a case. */
+type Pending = 'cannotPlace' | 'packSoldOut'
 const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | Pending>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
@@ -63,6 +65,7 @@ const FAR: TileXY = { x: 12, y: 10 } // soil out of reach of HOME
 const PATH: TileXY = { x: 20, y: 10 }
 const AT_COUNTER: TileXY = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
 const AT_BIN: TileXY = { x: BIN_TILE.x, y: BIN_TILE.y + 1 }
+const AT_BOARD: TileXY = { x: BOARD_TILE.x, y: BOARD_TILE.y + 1 }
 const CAN_SLOT = 1
 const SEED_SLOT = 2
 const EMPTY_SLOT = 5
@@ -209,6 +212,19 @@ const CASES: readonly Case[] = [
   },
   { reason: 'notAtBed', intent: { type: 'sleep', t: T, playerId: 'p1' }, setup: () => {} },
   { reason: 'notAtBoard', intent: { type: 'deliver', t: T, playerId: 'p1', order: 0, slot: 0, count: 1 }, setup: () => {} },
+  {
+    reason: 'orderDone',
+    intent: { type: 'deliver', t: T, playerId: 'p1', order: 3, slot: 0, count: 1 },
+    setup: (s) => {
+      addPlayer(s, 'p1', { tile: AT_BOARD, spawnIndex: 0 })
+      s.orders.progress[3] = 15
+    },
+  },
+  {
+    reason: 'wrongItem',
+    intent: { type: 'deliver', t: T, playerId: 'p1', order: 0, slot: 0, count: 1 },
+    setup: (s) => addPlayer(s, 'p1', { tile: AT_BOARD, spawnIndex: 0 }),
+  },
   {
     reason: 'maxLevel',
     intent: { type: 'upgrade', t: T, playerId: 'p1', line: 'sluice', level: 3 },

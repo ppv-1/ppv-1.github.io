@@ -8,6 +8,7 @@ import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
 import {
+  BoardPanel,
   cloudSaveLine,
   ControlsPanel,
   EndedNotice,
@@ -22,6 +23,7 @@ import {
   UpgradesSection,
 } from '../panels/index.ts'
 import { inventorySlots } from '../panels/inventory-pick.ts'
+import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
 import { shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
 import type { DaySummary } from '../panels/summarize.ts'
 import { upgradeRows } from '../panels/upgrades.ts'
@@ -38,6 +40,7 @@ export interface PlayOverlaysProps {
   summary: DaySummary | null
   shopResult: string | null
   shipResult: string | null
+  boardResult: string | null
   quantities: Partial<Record<SeedId, number>>
   /** Co-op players for the pause sheet, else null. */
   players: readonly SessionPlayer[] | null
@@ -58,7 +61,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const overlay = nav.overlay
   const [, setTick] = useState(0)
   // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
-  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'pause'
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'pause'
 
   useEffect(() => {
     if (!live) return
@@ -109,6 +112,18 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           data={shipRows(state, me)}
           result={props.shipResult}
           onShip={(slot, count) => session.send({ type: 'ship', slot, count })}
+          onClose={close}
+        />
+      )
+    case 'board':
+      return (
+        <BoardPanel
+          cards={orderCards(state, me)}
+          daysLeft={daysLeftText(state)}
+          ribbons={state.ribbons}
+          result={props.boardResult}
+          // Read the state at the press: the cards on screen can be one refresh old.
+          onDeliver={(order) => deliverActions(session.state(), me, order).forEach((action) => session.send(action))}
           onClose={close}
         />
       )

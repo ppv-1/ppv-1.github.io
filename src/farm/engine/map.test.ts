@@ -42,8 +42,8 @@ describe('map (rule 5)', () => {
     }
   })
 
-  it('G-AC-48 one each of D, S, B, 1..4, and 840 soil tiles', () => {
-    for (const ch of 'DSB1234') expect(countChar(ch)).toBe(1)
+  it('G-AC-48 one each of D, S, B, Q, 1..4, and 840 soil tiles', () => {
+    for (const ch of 'DSBQ1234') expect(countChar(ch)).toBe(1)
     expect(countChar('.')).toBe(840)
     let soil = 0
     for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (tileAt(x, y) === 'soil') soil++
@@ -58,7 +58,7 @@ describe('map (rule 5)', () => {
     }
   })
 
-  it('G-AC-48 DOOR_TILE, COUNTER_TILE, BIN_TILE and the spawn tiles match MAP_ROWS', () => {
+  it('G-AC-48 DOOR_TILE, COUNTER_TILE, BIN_TILE, BOARD_TILE and the spawn tiles match MAP_ROWS', () => {
     expect(DOOR_TILE).toEqual({ x: 5, y: 4 })
     expect(COUNTER_TILE).toEqual({ x: 14, y: 3 })
     expect(BIN_TILE).toEqual({ x: 21, y: 4 })
@@ -70,6 +70,8 @@ describe('map (rule 5)', () => {
     expect(BOARD_TILE).toEqual({ x: 16, y: 4 })
     expect(engineIndex.BOARD_TILE).toBe(BOARD_TILE)
     expect(isWalkable('board')).toBe(false)
+    expect(charAt(BOARD_TILE)).toBe('Q')
+    expect(tileAt(BOARD_TILE.x, BOARD_TILE.y)).toBe('board')
     expect(charAt(BIN_TILE)).toBe('B')
     expect(tileAt(DOOR_TILE.x, DOOR_TILE.y)).toBe('door')
     expect(tileAt(COUNTER_TILE.x, COUNTER_TILE.y)).toBe('counter')
@@ -137,8 +139,8 @@ describe('map (rule 5)', () => {
     expect(seen.size).toBe(walkable.length)
   })
 
-  it('G-AC-48 door, counter and bin each have a walkable tile in reach', () => {
-    for (const target of [DOOR_TILE, COUNTER_TILE, BIN_TILE]) {
+  it('G-AC-48 door, counter, bin and board each have a walkable tile in reach', () => {
+    for (const target of [DOOR_TILE, COUNTER_TILE, BIN_TILE, BOARD_TILE]) {
       let found = false
       for (let dy = -1; dy <= 1; dy++) {
         for (let dx = -1; dx <= 1; dx++) {

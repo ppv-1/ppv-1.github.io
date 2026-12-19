@@ -5,7 +5,7 @@ import { COUNTER_TILE, DOOR_TILE, isStepping, MAP_H, MAP_W, MAX_PLAYERS, tileAt 
 import type { FarmState, Season } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
 import { useFrame, walkFrame } from './effects.ts'
-import { binSortKey, buildingFootprint } from './footprint.ts'
+import { binSortKey, boardSortKey, buildingFootprint } from './footprint.ts'
 import { placeLabels } from './labels.ts'
 import type { Plate } from './labels.ts'
 import { overscanTiles } from './overscan.ts'
@@ -123,6 +123,8 @@ export function createActors(tables: Tables): Actors {
   // Anchored by its bottom edge on the bin tile; the 16 x 32 sprite's open lid rises above a player in front.
   const bin = binSortKey()
   add(sorted, tables.bin, tables.shadowLarge, bin.x, bin.footY, 'prop', bin.id)
+  const board = boardSortKey()
+  add(sorted, tables.board, tables.shadowLarge, board.x, board.footY, 'prop', board.id)
 
   const slots: PlayerSlot[] = []
   for (let i = 0; i < MAX_PLAYERS; i++) {

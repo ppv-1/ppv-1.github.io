@@ -419,6 +419,8 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    export function guideCropRows(): GuideCropRow[]                // one row per CROPS entry, in CROPS order
    export interface GuidePanelProps { tips: TipsMemory; onTips(next: TipsMemory): void; onClose(): void }
    ```
+   The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off) and "Upgrades".
+
    Sections, in order (each an `h3` with the `pnl-sub` class, then its paragraphs; `steps` as an `ol`):
    - "Goal": "Grow crops and ship them for gold. There is no end and no score: the farm goes on season after season, at your own pace."
    - "The daily loop", steps: "Till bare ground with the Hoe." / "Plant seeds on the tilled soil. The shop sells this season's seeds from 09:00 to 18:00." / "Water each crop with the Watering can. A crop grows one day each night, but only if it was watered that day." / "Harvest a ripe crop." / "Ship produce at the bin. The bin pays at the end of the day." Then the text: "Use the item in hand: Space or left click. Harvest, open the shop or the bin, or sleep: E or right click. Bag: I." / "Hold Space or E while you walk to keep working along a row." (rule 7.9) (Tool names from `ITEM_NAMES`; hours from `SHOP_OPEN_MINUTE`, `SHOP_CLOSE_MINUTE`.)

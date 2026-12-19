@@ -4,7 +4,7 @@ import { createHoverTracker } from './input/mouse.ts'
 import { createInputRouter } from './input/router.ts'
 import { computeCamera, TILE_PX } from './camera.ts'
 import { chooseTarget, contextAction, interactResult, reachTiles } from './target.ts'
-import { BIN_TILE } from '../engine/index.ts'
+import { BIN_TILE, BOARD_TILE } from '../engine/index.ts'
 import type { Facing, TileXY } from '../engine/index.ts'
 
 function stateWith(tile: TileXY, facing: Facing, asleep = false) {
@@ -67,6 +67,14 @@ describe('contextAction (FU-AC-8)', () => {
     expect(contextAction(stateWith({ x: BIN_TILE.x, y: BIN_TILE.y + 1 }, 'down'), 'p', { x: BIN_TILE.x, y: BIN_TILE.y + 2 })).toBe('ship')
     expect(contextAction(stateWith({ x: 20, y: 15 }, 'down'), 'p', { x: 20, y: 16 })).toBe('none')
     expect(contextAction(stateWith({ x: 20, y: 15 }, 'down'), 'p', null)).toBe('none')
+  })
+
+  it('the board gives orders when faced or near; beside the counter the shop still comes first', () => {
+    expect(contextAction(stateWith({ x: 16, y: 5 }, 'up'), 'p', BOARD_TILE)).toBe('orders')
+    expect(contextAction(stateWith({ x: 16, y: 5 }, 'down'), 'p', { x: 16, y: 6 })).toBe('orders')
+    expect(contextAction(stateWith({ x: 15, y: 4 }, 'right'), 'p', BOARD_TILE)).toBe('orders')
+    expect(contextAction(stateWith({ x: 15, y: 4 }, 'down'), 'p', { x: 15, y: 5 })).toBe('shop')
+    expect(interactResult(stateWith({ x: 16, y: 5 }, 'up'), 'p', BOARD_TILE)).toEqual({ kind: 'open', overlay: 'board' })
   })
 
   it('falls back in the order door, counter, bin', () => {

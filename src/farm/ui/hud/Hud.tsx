@@ -25,8 +25,7 @@ export interface HudProps {
   clock: ClockWriter
   /** The current toast (rule 10), or null. It replaces the action line while set; the caller clears it after TOAST_MS. */
   toast: string | null
-  /** The toast is news, not a warning: no "!" mark (almanac.md rule 7.3). */
-  toastNews?: boolean
+  /** Good news: the toast carries no warning mark. */ toastGood?: boolean
   /** A hotbar slot was clicked (the caller sends `selectSlot`). */
   onSelectSlot(slot: number): void
   /** Co-op only: room code and player count for the strip. Null or absent in solo. */
@@ -62,7 +61,7 @@ function splitHint(hint: string): { key: string | null; text: string } {
   return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
 }
 
-export function Hud({ snapshot, clock, toast, toastNews = false, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
+export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
   const shortRef = useRef<HTMLSpanElement>(null)
@@ -152,7 +151,7 @@ export function Hud({ snapshot, clock, toast, toastNews = false, onSelectSlot, r
           aria-live="polite"
         >
           {toast !== null ? (
-            <span className={toastNews ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
+            <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
           ) : (
             <>
               {hint.key === null ? null : <kbd className="tw-kbd">{hint.key}</kbd>}

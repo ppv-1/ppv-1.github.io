@@ -1,9 +1,9 @@
 // Protocol constants: specs/farm/sync.md rule 2 (the rows not marked "net") and ERR (rule 8).
 
-/** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 11: almanac update. */
-export const PROTOCOL_VERSION = 11
+/** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 13: almanac update. */
+export const PROTOCOL_VERSION = 13
 /** Sent instead by a signed-in client, so a server without accounts refuses it (specs/farm/accounts.md rule 4.1). */
-export const ACCOUNT_PROTOCOL_VERSION = 12
+export const ACCOUNT_PROTOCOL_VERSION = 14
 /** The one Colyseus room type. */
 export const ROOM_NAME = 'farm'
 

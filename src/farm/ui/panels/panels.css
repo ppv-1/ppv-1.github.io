@@ -506,3 +506,103 @@
 .pnl-guide .pnl-table {
   margin-bottom: 8px;
 }
+
+/* The order board (almanac.md rule 9.1): notes in two columns, the last one across both. */
+.pnl-board {
+  width: min(760px, calc(100vw - 32px));
+}
+
+.pnl-orders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0 3px 3px 0;
+}
+
+.pnl-order {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* A finished card takes the focus of its button without a ring (rule 8.5); it keeps its shadow. */
+.pnl-orders .pnl-order:focus {
+  box-shadow: var(--tw-shadow);
+}
+
+.pnl-order:last-child {
+  grid-column: 1 / -1;
+}
+
+.pnl-order-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pnl-order-goal,
+.pnl-order-goal + .tw-label {
+  display: block;
+}
+
+.pnl-order-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.pnl-order-bar {
+  flex: 1;
+  height: 12px;
+  border: 2px solid var(--tw-ink);
+}
+
+.pnl-order-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--tw-ink);
+}
+
+.pnl-order-act {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.pnl-stamp {
+  align-self: flex-end;
+  margin: auto 8px 4px 0;
+  padding: 2px 12px;
+  border: 3px double var(--tw-field);
+  color: var(--tw-field);
+  font-size: 18px;
+  font-weight: 800;
+  transform: rotate(-5deg);
+}
+
+.pnl-ribbons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+}
+
+.pnl-ribbons .pnl-sub {
+  margin: 0;
+}
+
+.pnl-season {
+  text-transform: capitalize;
+}
+
+@media (max-width: 600px) {
+  .pnl-orders {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
