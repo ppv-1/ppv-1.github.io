@@ -25,10 +25,19 @@ const screenshots = []
 const snap = async (page, name) => screenshots.push(await shotTo(page, FOLDER, name))
 const focused = (page) => page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
 const radio = (page, group, name) => dialog(page).getByRole('group', { name: group }).getByRole('radio', { name, exact: true })
+/** "standard" while the Standard preset radio has the focus. */
+const focusedValue = (page) => page.evaluate(() => document.activeElement?.value ?? '')
+
+/** Tab to the control with this text, then Enter: the keyboard only. */
+async function tabToAndPress(page, text) {
+  for (let i = 0; i < 20 && (await focused(page)) !== text; i += 1) await page.keyboard.press('Tab')
+  if ((await focused(page)) !== text) throw new Error(`Tab never reached "${text}"`)
+  await press(page, 'Enter')
+}
 const settingsOf = async (page) => (await farm(page, 'state')).settings
 
-const STANDARD = { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 100, recap: 'full', moveSpeed: 'normal', rarity: 'normal' }
-const RELAXED = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, recap: 'full', moveSpeed: 'brisk', rarity: 'lucky' }
+const STANDARD = { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 100, recap: 'full', moveSpeed: 'normal', rarity: 'normal', overgrowth: 'light' }
+const RELAXED = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, recap: 'full', moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'light' }
 const same = (a, b) => Object.keys(b).every((k) => a?.[k] === b[k])
 
 async function openPage(browser, base, label, viewport) {
@@ -70,8 +79,9 @@ async function tabThrough(page, label) {
       if (!(input instanceof HTMLInputElement) || input.type !== 'radio') return null
       const row = input.closest('label')
       const r = row.getBoundingClientRect()
-      const foot = document.querySelector('.pnl-foot').getBoundingClientRect()
-      return r.bottom > foot.top || r.top < 0 || getComputedStyle(row).outlineStyle === 'none' ? input.value : null
+      // Neither the foot nor the scrolling card's edge may lie over the bottom of the row.
+      const shown = row.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 3))
+      return !shown || r.top < 0 || getComputedStyle(row).outlineStyle === 'none' ? input.value : null
     })
     if (bad !== null) hidden.push(bad)
   }
@@ -80,11 +90,11 @@ async function tabThrough(page, label) {
 
 async function soloPass(browser, base, size, viewport) {
   const page = await openPage(browser, base, `solo-${size}`, viewport)
-  // Keyboard only: New farm, then Enter, makes a Standard farm.
+  // Keyboard only. The sheet opens on Preset (clearing.md rule 10.7c), and Enter there creates the farm (almanac.md rule 14.8a).
   await page.getByRole('button', { name: 'New farm' }).focus()
   await press(page, 'Enter')
   await waitOverlay(page, 'newFarm')
-  check(`${size}: the create button has the focus`, (await focused(page)) === 'Create farm', await focused(page))
+  check(`${size}: the Standard preset has the focus`, (await focusedValue(page)) === 'standard', await focusedValue(page))
   check(`${size}: without a saved farm the sheet speaks of no replacement`, !/is replaced/.test(await dialog(page).innerText()))
   check(`${size}: no recap row for a solo farm`, (await dialog(page).getByRole('group', { name: 'Co-op recap' }).count()) === 0)
   await snap(page, `${size}-sheet`)
@@ -93,7 +103,13 @@ async function soloPass(browser, base, size, viewport) {
   await snap(page, `${size}-focus`)
   await press(page, 'Escape')
   check(`${size}: Escape closes the sheet and gives the focus back`, (await farm(page, 'overlay')) === null && (await focused(page)) === 'New farm', await focused(page))
-  // A held Enter repeats: it opens the sheet but must not go on to press its create button.
+  await press(page, 'Enter')
+  await waitOverlay(page, 'newFarm')
+  await press(page, 'Space')
+  check(`${size}: Space on the preset keeps it and makes no farm`, (await farm(page, 'overlay')) === 'newFarm' && (await focusedValue(page)) === 'standard')
+  await tabToAndPress(page, 'Cancel')
+  check(`${size}: Enter on Cancel closes the sheet and makes no farm`, (await farm(page, 'overlay')) === null && (await farm(page, 'screen')) === 'menu', String(await farm(page, 'screen')))
+  // A held Enter repeats: it opens the sheet but must not go on to create the farm.
   await page.keyboard.down('Enter')
   await waitOverlay(page, 'newFarm')
   await page.keyboard.down('Enter')
@@ -101,9 +117,13 @@ async function soloPass(browser, base, size, viewport) {
   await sleep(200)
   await page.keyboard.up('Enter')
   check(`${size}: a held Enter opens the sheet and makes no farm`, (await farm(page, 'overlay')) === 'newFarm' && (await farm(page, 'screen')) === 'menu', String(await farm(page, 'screen')))
-  if ((await farm(page, 'screen')) === 'menu') await press(page, 'Enter')
+  // The quick path from the menu: New farm, Enter.
+  await press(page, 'Escape')
+  await press(page, 'Enter')
+  await waitOverlay(page, 'newFarm')
+  await press(page, 'Enter')
   await inPlay(page)
-  check(`AL-AC-38 ${size}: New farm and Enter makes a Standard farm`, same(await settingsOf(page), STANDARD) && (await farm(page, 'state')).gold === 150, JSON.stringify(await settingsOf(page)))
+  check(`AL-AC-38 ${size}: New farm and Enter makes a Standard farm with Light overgrowth`, same(await settingsOf(page), STANDARD) && (await farm(page, 'state')).gold === 150, JSON.stringify(await settingsOf(page)))
   await press(page, 'Escape')
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'Save and quit' }).click()
@@ -113,7 +133,7 @@ async function soloPass(browser, base, size, viewport) {
   await waitOverlay(page, 'confirmNew')
   await dialog(page).getByRole('button', { name: 'Replace farm' }).click()
   await waitOverlay(page, 'newFarm')
-  check(`${size}: the create button has the focus after the question too`, (await focused(page)) === 'Create farm', await focused(page))
+  check(`${size}: the Standard preset has the focus after the question too`, (await focusedValue(page)) === 'standard', await focusedValue(page))
   check(`${size}: the sheet says which farm is replaced`, (await dialog(page).innerText()).includes('The current farm (Spring 1, year 1) is replaced and kept as a backup.'), await dialog(page).innerText())
   await radio(page, 'Preset', 'Standard').focus()
   await press(page, 'ArrowRight')
@@ -124,7 +144,8 @@ async function soloPass(browser, base, size, viewport) {
   await snap(page, `${size}-custom`)
   await dialog(page).getByText('Brisk', { exact: true }).click()
   check(`${size}: changing it back is Relaxed again`, await radio(page, 'Preset', 'Relaxed').isChecked())
-  await dialog(page).getByRole('button', { name: 'Create farm' }).click()
+  // The longer path: Tab through the rest of the sheet to the button.
+  await tabToAndPress(page, 'Create farm')
   await inPlay(page)
 
   const verify = async (when) => {
@@ -134,7 +155,7 @@ async function soloPass(browser, base, size, viewport) {
     await press(page, 'Escape')
     await waitOverlay(page, 'pause')
     const text = (await dialog(page).innerText()).replace(/\s+/g, ' ')
-    check(`AL-AC-38 ${size} ${when}: the pause sheet lists them`, ['Day length 12 min', 'Season length 14 days', 'Weather Gentle', 'Season orders Easy', 'Energy 150', 'Move speed Brisk', 'Rare crops Lucky'].every((t) => text.includes(t)), text)
+    check(`AL-AC-38 ${size} ${when}: the pause sheet lists them`, ['Day length 12 min', 'Season length 14 days', 'Weather Gentle', 'Season orders Easy', 'Energy 150', 'Move speed Brisk', 'Rare crops Lucky', 'Overgrowth Light'].every((t) => text.includes(t)), text)
   }
   await verify('new')
   await snap(page, `${size}-pause`)
@@ -156,8 +177,11 @@ async function fastPass(browser, base) {
   const page = await openPage(browser, base, 'fast', { width: 1280, height: 720 })
   await page.getByRole('button', { name: 'New farm' }).click()
   await dialog(page).getByText('Fast', { exact: true }).click()
-  await dialog(page).getByRole('button', { name: 'Create farm' }).click()
+  await dialog(page).getByText('Wild', { exact: true }).click()
+  await press(page, 'Enter')
   await inPlay(page)
+  const made = await settingsOf(page)
+  check('Enter on an Overgrowth picture makes a farm with the settings shown', made.moveSpeed === 'fast' && made.overgrowth === 'wild', JSON.stringify(made))
   await walkTo(page, 8, 8)
   await press(page, 'Digit1')
   await page.keyboard.down('ArrowRight')
@@ -179,7 +203,7 @@ async function coopPass(browser, base) {
   await host.getByRole('button', { name: 'Co-op' }).click()
   await host.getByLabel('Your name').fill('Ada')
   await host.getByRole('button', { name: 'Host a new farm' }).click()
-  check('co-op: the sheet has the recap row and the focus on create', (await dialog(host).getByRole('group', { name: 'Co-op recap' }).count()) === 1 && (await focused(host)) === 'Create farm')
+  check('co-op: the sheet has the recap row and the focus on Preset', (await dialog(host).getByRole('group', { name: 'Co-op recap' }).count()) === 1 && (await focusedValue(host)) === 'standard')
   await snap(host, 'coop-sheet')
   await layoutChecks(host, 'co-op 800x700')
   check('co-op: without a saved farm the sheet speaks of no replacement', !/is replaced/.test(await dialog(host).innerText()))

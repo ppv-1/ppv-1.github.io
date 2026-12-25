@@ -3,7 +3,7 @@
 // Skips while YEAR_GOALS_ON is off. Run: node playtest/farm-year.mjs [--headed]. Exit 0 = pass. Screenshots: playtest/out/farm-year/.
 import { dialog, face, farm, launchEdge, press, sleep, waitOverlay, waitUntil, walkTo } from './farm-helpers.mjs'
 import {
-  act, check, closeSheet, inPlay, me, openMenu, place, reload, runStock, shot, state, writeFarm, written,
+  act, check, closeSheet, inPlay, me, openMenu, place, reload, runStock, shot, state, WIDE, writeFarm, written,
 } from './farm-stock-helpers.mjs'
 import {
   dayStarts, flat, keyPress, noScroll, openBook, reads, sheetText, shipOne, SIZES, startButton, toSummary,
@@ -77,6 +77,7 @@ async function changed(page, before) {
 }
 /** The house is 112 x 64 art pixels, so a repaint changes far more than this. */
 const REPAINT_PIXELS = 2000
+const SMALL = { width: 480, height: 360 }
 
 async function yearPages(page, label) {
   for (const size of SIZES) {
@@ -109,8 +110,9 @@ async function solo(browser, base, reduced) {
   await dayStarts(page)
   check(`${form}: the shipped item counts toward the goal`, (await state(page)).goals.progress[0] === goal.amount - 1 && (await state(page)).stamps === 1, JSON.stringify([(await state(page)).goals, (await state(page)).stamps]))
   await openYear(page)
-  const want = new RegExp(`Goals of year 1.*2 days left.*Ship ${goal.amount} .*${goal.amount - 1} of ${goal.amount}`)
-  check(`${form}: the Year page shows the days left and "${goal.amount - 1} of ${goal.amount}"`, await reads(page, want), await sheetText(page))
+  // Winter day 6 has passed, and today counts: day 7 of 7 reads "Last day" (ledger.md rule 8, as on the order board).
+  const want = new RegExp(`Goals of year 1.*Last day.*Ship ${goal.amount} .*${goal.amount - 1} of ${goal.amount}`)
+  check(`${form}: the Year page shows "Last day" and "${goal.amount - 1} of ${goal.amount}"`, await reads(page, want), await sheetText(page))
   check(`${form}: the stamp card reads "1 stamp"`, await reads(page, /\b1 stamps?\b/))
   await shot(page, `1280x720-${form}-goals`)
   await closeSheet(page)
@@ -205,10 +207,15 @@ async function coop(browser, base) {
   await inPlay(B)
   const ada = (await me(A)).id
   const bo = (await me(B)).id
+  // Software rendering of two wide fields is so slow that a key release lands a tile late, so walks happen in small windows.
+  const resize = async (size) => { for (const page of [A, B]) await page.setViewportSize(size) }
   const coats = (page) => page.evaluate(([a, b]) => [window.__farm.state.players[a]?.coat, window.__farm.state.players[b]?.coat], [ada, bo])
 
-  await walkTo(B, 8, 7)
-  await walkTo(A, 10, 7)
+  await resize(SMALL)
+  // Bo stands further right and goes first: an awake player blocks the row the other one walks along (game.md rule 6).
+  await walkTo(B, 10, 7)
+  await walkTo(A, 8, 7)
+  await resize(WIDE)
   await sleep(500)
   const before = await A.locator('canvas').first().screenshot()
   await openYear(B)
@@ -223,6 +230,7 @@ async function coop(browser, base) {
   check('co-op: the coat shows on the host\'s field', (await changed(A, before)) > 0)
   await shot(A, 'coop-host-sees-coat')
 
+  await resize(SMALL)
   await walkTo(B, 10, 9)
   await walkTo(A, 21, 5)
   await face(A, 'up')
@@ -233,6 +241,7 @@ async function coop(browser, base) {
   await closeSheet(A)
   await toBed(A)
   await toBed(B)
+  await resize(WIDE)
   for (const [page, who] of [[A, 'host'], [B, 'guest']]) {
     await waitOverlay(page, 'summary', 20_000)
     await sleep(700)

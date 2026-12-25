@@ -26,7 +26,8 @@ const animal = () => ({ happiness: 50, tended: false, product: null })
 const withAnimals = (save) => {
   save.pens[PEN] = { species: 'quibbin', trough: 15, animals: [animal(), animal(), animal()] }
 }
-const cards = (page) => dialog(page).locator('.pnl-order').count()
+// pantry.md rule 7.13: the board is an index with one open order.
+const cards = (page) => dialog(page).locator('.pnl-order-split .pnl-index-row').count()
 
 async function board(page, walk) {
   if (walk) {
@@ -46,7 +47,8 @@ async function solo(browser, base) {
   await closeSheet(page)
   await sleepNight(page)
   await board(page, false)
-  const text = (await dialog(page).innerText()).replace(/\s+/g, ' ')
+  await dialog(page).locator('.pnl-index-row', { hasText: 'Tend animals' }).click()
+  const text = (await dialog(page).locator('.pnl-order-open').innerText()).replace(/\s+/g, ' ')
   check('the next season has a sixth card for the tending', (await cards(page)) === 6 && text.includes(`Tend animals ${AMOUNT} times`) && text.includes(`Pays ${REWARD} gold`), text)
   await shots(page, 'solo-six-cards')
   await closeSheet(page)

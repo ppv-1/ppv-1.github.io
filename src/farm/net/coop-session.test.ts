@@ -419,10 +419,12 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
     expect(session.state()).not.toBe(first)
   })
 
-  // Rule 13.4: an offset decays over CORRECTION_MS (150) and each 50 ms patch restarts it from what is shown, so two
-  // thirds remain per patch: the largest one (SNAP_UNITS) is gone in under 20 patches, at any frame rate.
-  // [frames per second, real ms of the first frame]; 20 fps from 1 puts every frame just after a patch.
-  it.each([[60, 0], [19, 0], [20, 1]] as const)('settles on the tile centre after a walk at %i fps from %i ms', async (fps, first) => {
+  /**
+   * Walks right from `t` 0 against a server that steps and patches every 50 ms, with `latency` real ms on the way to it,
+   * and lets go when `letGo` says so (asked every ms, with the x of the last frame). `lag` is how far the shown x trails
+   * the server's own walk, at each frame of the walk after its first 600 ms.
+   */
+  async function walkRight(fps: number, first: number, latency: number, letGo: (t: number, shown: number, x0: number) => boolean) {
     const { session, handle, clock } = await running()
     const server = farmWith([HOST])
     const x0 = server.players[HOST]?.x ?? 0
@@ -430,20 +432,23 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
     let lastSeq = 0
     const press = (dx: -1 | 0 | 1) => {
       session.send({ type: 'move', run: false, dx, dy: 0 })
-      // 60 ms of latency to the server.
-      sent.push({ seq: handle.acts().length, dx, at: clock.now + 60 })
+      sent.push({ seq: handle.acts().length, dx, at: clock.now + latency })
     }
-    let frameAt: number = first
+    const lag: number[] = []
+    let released = false
+    let frameAt = first
     let settledAt = 0
     let shownAt = 0
+    let shown = x0
     let previous = x0
     for (let t = 0; t <= 6000; t += 1) {
       clock.now = t
       if (t === 0) { press(1); press(1) } // turns, then walks
-      if (t === 600) press(0)
+      if (!released && letGo(t, shown, x0)) { press(0); released = true }
       if (t % 50 === 0) {
         const due = sent.filter((m) => m.at <= t && m.seq > lastSeq)
-        const moves = due.map((m) => ({ type: 'move' as const, t: server.time, playerId: HOST, dx: m.dx, dy: 0 as const, run: false }))
+        // Rule 13.1: a move runs at the game time it arrived.
+        const moves = due.map((m) => ({ type: 'move' as const, t: Math.max(server.time, Math.min(100 + Math.floor(m.at / 10) * 10, 90 + t)), playerId: HOST, dx: m.dx, dy: 0 as const, run: false }))
         lastSeq = due.at(-1)?.seq ?? lastSeq
         advance(server, moves, 100 + t)
         handle.setState(server, { [HOST]: { connected: true, lastSeq } })
@@ -454,14 +459,41 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
       if (t >= frameAt) {
         frameAt += 1000 / fps
         session.frame(t)
-        if (session.state().players[HOST]?.x !== previous) shownAt = 0
+        shown = session.state().players[HOST]?.x ?? 0
+        // 4 units a ms since the last patch.
+        if (!released && t >= 600) lag.push(previous + (t % 50) * 4 - shown)
+        if (shown !== previous) shownAt = 0
         else if (shownAt === 0) shownAt = t
       }
     }
-    expect(previous).toBeGreaterThan(x0)
-    expect((previous - 500) % 1000).toBe(0)
-    expect(session.state().players[HOST]?.x).toBe(previous)
-    expect(shownAt - settledAt).toBeLessThanOrEqual(1000)
+    return { x0, end: previous, shown, lag, settleMs: shownAt - settledAt }
+  }
+
+  // Rule 13.4: an offset decays over CORRECTION_MS (150) and each 50 ms patch restarts it from what is shown, so two
+  // thirds remain per patch: the largest one (SNAP_UNITS) is gone in under 20 patches, at any frame rate.
+  // [frames per second, real ms of the first frame]; 20 fps from 1 puts every frame just after a patch.
+  it.each([[60, 0], [19, 0], [20, 1]] as const)('settles on the tile centre after a walk at %i fps from %i ms', async (fps, first) => {
+    const { x0, end, shown, settleMs } = await walkRight(fps, first, 60, (t) => t === 600)
+    expect(end).toBeGreaterThan(x0)
+    expect((end - 500) % 1000).toBe(0)
+    expect(shown).toBe(end)
+    expect(settleMs).toBeLessThanOrEqual(1000)
+  })
+
+  // The first frame moves over one 50 ms patch, so frames fall everywhere between two patches.
+  const RATES = [60, 16].flatMap((fps) => [0, 11, 23, 37, 49].map((first) => [fps, first] as const))
+
+  it.each(RATES)('shows a steady walk within one tick of the server at %i fps from %i ms', async (fps, first) => {
+    const { lag } = await walkRight(fps, first, 40, (t) => t === 2000)
+    expect(lag.length).toBeGreaterThan(20)
+    expect(Math.max(...lag.map(Math.abs))).toBeLessThanOrEqual(40)
+  })
+
+  it.each(RATES)('ends on the tile the player is seen to reach when the key goes up at %i fps from %i ms', async (fps, first) => {
+    // Two tiles, let go at the last frame that shows a quarter tile or more to go: that is 62 ms, and the key needs 40 to
+    // reach the server. Any later than the latency before the centre, the server has started the next step.
+    const { x0, end, shown } = await walkRight(fps, first, 40, (_, x, from) => x > from + 2000 - 250 - 4000 / fps)
+    expect([end, shown]).toEqual([x0 + 2000, x0 + 2000])
   })
 
   it('interpolates a remote player between patches', async () => {

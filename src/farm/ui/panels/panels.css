@@ -410,7 +410,8 @@
 }
 
 /* The radio itself is hidden, so its label wears the focus ring of rule 15.5. */
-.pnl-option:has(:focus-visible) {
+.pnl-option:has(:focus-visible),
+.pnl-scene:has(:focus-visible) {
   z-index: 1;
   outline: 2px solid var(--tw-sun);
   outline-offset: 2px;

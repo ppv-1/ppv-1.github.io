@@ -134,10 +134,7 @@ class CoopSession implements FarmSession {
   private localPresent = false
   private readonly buffers = new Map<string, InterpBuffer>()
   private offset: Offset = { x: 0, y: 0 }
-  /** Real ms of the last frame, the one that showed `displayed`. */
-  private frameAt = 0
   private patchAt = 0
-  private displayed: Offset | null = null
   private current: FarmState
   private readonly events: GameEvent[] = []
 
@@ -432,6 +429,8 @@ class CoopSession implements FarmSession {
     if (this.disposed || !handle.hasState()) return
     const st = handle.state
     const nowReal = this.now()
+    // Where a frame drawn right now, before this patch, would show the player.
+    const displayed = this.drawLocal(nowReal)?.shown ?? null
     const base = buildFarmState(st)
     this.timeScale = st.timeScale > 0 ? st.timeScale : 1
     observe(this.clock, base.time, nowReal, this.timeScale)
@@ -457,22 +456,21 @@ class CoopSession implements FarmSession {
     }
 
     if (local === undefined || localSchema === undefined) {
-      this.displayed = null
       this.offset = { x: 0, y: 0 }
       this.baseMeta = null
     } else {
       const now = serverNow(this.clock, nowReal)
       this.pending = prunePending(this.pending, localSchema.lastSeq, now, this.timeScale)
       this.baseMeta = { lastSeq: localSchema.lastSeq }
-      if (this.displayed !== null) {
+      if (displayed !== null) {
         const predicted = predictLocal(local, this.pending, base.time, now, this.othersIn(base), base)
-        this.offset = correctionOffset(this.displayed, predicted)
+        this.offset = correctionOffset(displayed, predicted)
       } else {
         this.offset = { x: 0, y: 0 }
       }
-      // Decay from the frame the offset was measured against: timed from the patch, a patch landing just before
-      // each frame restarts it over and over and it hardly ever shrinks (about 19 fps).
-      this.patchAt = this.frameAt
+      // Both positions are of this moment. Against the last frame's position, the walk since that frame would count as
+      // an error, and at a low frame rate the player would be shown a large part of a tile behind.
+      this.patchAt = nowReal
     }
   }
 
@@ -494,6 +492,15 @@ class CoopSession implements FarmSession {
     return Object.values(base.players).filter((p) => p.id !== this.playerId)
   }
 
+  /** The local player at `nowMs` from the last patch: predicted, and shown with what is left of the correction. */
+  private drawLocal(nowMs: number): { predicted: Player; shown: Offset } | null {
+    const base = this.base
+    const local = base?.players[this.playerId]
+    if (base === null || local === undefined || this.baseMeta === null) return null
+    const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base)
+    return { predicted, shown: withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt)) }
+  }
+
   private rebuild(nowMs: number): void {
     const base = this.base
     if (base === null) return
@@ -507,14 +514,8 @@ class CoopSession implements FarmSession {
       if (at !== null) players[id] = { ...(players[id] as Player), x: at.x, y: at.y, facing: at.facing }
     }
 
-    const local = base.players[this.playerId]
-    if (local !== undefined && this.baseMeta !== null) {
-      const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base)
-      const shown = withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt))
-      this.displayed = shown
-      this.frameAt = nowMs
-      players[this.playerId] = { ...predicted, x: shown.x, y: shown.y }
-    }
+    const local = this.drawLocal(nowMs)
+    if (local !== null) players[this.playerId] = { ...local.predicted, x: local.shown.x, y: local.shown.y }
     this.current = { ...base, players }
   }
 }

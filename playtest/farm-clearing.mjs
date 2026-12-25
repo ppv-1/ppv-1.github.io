@@ -355,10 +355,16 @@ async function coop(browser, base) {
   await waitUntil(async () => (await mark(B, rock)) === null, { timeoutMs: 5000, what: 'the guest to see the rock gone' })
   check('the guest sees the rock gone', true)
   await shot(B, 'coop-guest-rock')
+  // With two software canvases at 1440x900 a frame takes about 60 ms, the key release lands late and the walker goes a tile
+  // too far. Small windows for the walks keep the frame rate up (as in farm-stock-orders).
+  for (const page of [A, B]) await page.setViewportSize({ width: 480, height: 360 })
+  await sleep(300)
   // Step the host out of the way, back where it came from.
   await walkPath(A, { x: 4, y: 5 })
   await walkPath(B, rock)
   check('the second player walks over the tile', JSON.stringify(tileOf(await me(B))) === JSON.stringify({ x: rock.x, y: rock.y }))
+  await A.setViewportSize(WIDE)
+  await sleep(300)
   await shot(A, 'coop-host-after')
   await A.context().close()
   await B.context().close()

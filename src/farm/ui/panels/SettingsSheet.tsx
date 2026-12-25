@@ -1,6 +1,8 @@
 // "World settings" (specs/farm/almanac.md rule 14.8): the one sheet behind every way of making a farm. The create button
-// has the focus on open, so one key makes a Standard farm. With the Overgrowth choice it is two cards and opens on Preset (clearing.md rule 10.7).
+// has the focus on open; with the Overgrowth choice it is two cards and opens on Preset (clearing.md rule 10.7). The sheet is one form with
+// Create as its submit button, so Enter on a choice or in the name field makes the farm, and one key makes a Standard farm either way.
 import { useId, useState } from 'react'
+import type { SyntheticEvent } from 'react'
 import lightScene from '../../assets/overgrowth-light.png'
 import offScene from '../../assets/overgrowth-off.png'
 import wildScene from '../../assets/overgrowth-wild.png'
@@ -9,6 +11,7 @@ import { useEscape } from '../screens/dom.ts'
 import { WORLD_NAME_RULE_TEXT } from '../screens/worlds-view.ts'
 import { applyPreset, choiceRows, CUSTOM_HELP, DEFAULT_CHOICE, overgrowthChoices, presetOf, PRESETS, setChoice } from './farm-settings.ts'
 import type { NewFarmChoice, OvergrowthChoice } from './farm-settings.ts'
+import { stopHeldEnter } from './press-guard.ts'
 import { CardPair, Sheet } from './Sheet.tsx'
 import { ErrorLine, useAction } from './WorldSheets.tsx'
 
@@ -82,7 +85,8 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
   const preset = presetOf(choice)
   const overgrowth = overgrowthChoices(choice)
 
-  const create = (): void => {
+  const create = (event: SyntheticEvent): void => {
+    event.preventDefault()
     if (clean !== null) run(() => onCreate(choice, clean))
   }
 
@@ -102,9 +106,6 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
             aria-invalid={clean === null}
             aria-describedby="tw-world-name-rule"
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.repeat) create()
-            }}
           />
           <p id="tw-world-name-rule" className={clean === null ? 'tw-help tw-warn' : 'tw-help'}>
             {clean === null ? WORLD_NAME_RULE_TEXT : 'You play it alone, and can open it to friends later.'}
@@ -133,16 +134,11 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
       </p>
       <div className="pnl-pair">
         <button
-          type="button"
+          type="submit"
           className="tw-btn tw-btn-primary"
           data-autofocus={overgrowth === null || undefined}
           aria-describedby="pnl-settings-final"
           aria-disabled={busy || clean === null}
-          onClick={create}
-          onKeyDown={(e) => {
-            // This button takes the focus on open, so the Enter that opened the sheet, still held, must not press it.
-            if (e.repeat) e.preventDefault()
-          }}
         >
           {busy ? busyLabel : createLabel}
         </button>
@@ -153,25 +149,29 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
     </div>
   )
 
-  if (overgrowth === null) {
-    return (
+  const cards =
+    overgrowth === null ? (
       <Sheet title="World settings" onClose={onClose} closeDisabled={busy} className="pnl-settings">
         {rows}
         {foot}
       </Sheet>
+    ) : (
+      <CardPair
+        title="World settings"
+        className="pnl-world"
+        shelf={rows}
+        ticket={
+          <>
+            <OvergrowthPictures options={overgrowth} onPick={(value) => setChosen((c) => setChoice(c, 'overgrowth', value))} />
+            {foot}
+          </>
+        }
+      />
     )
-  }
+  // The form has no box of its own, so it adds no gap to the screen behind. The Enter that opened the sheet, still held, must not submit it.
   return (
-    <CardPair
-      title="World settings"
-      className="pnl-world"
-      shelf={rows}
-      ticket={
-        <>
-          <OvergrowthPictures options={overgrowth} onPick={(value) => setChosen((c) => setChoice(c, 'overgrowth', value))} />
-          {foot}
-        </>
-      }
-    />
+    <form style={{ display: 'contents' }} onSubmit={create} onKeyDown={stopHeldEnter}>
+      {cards}
+    </form>
   )
 }

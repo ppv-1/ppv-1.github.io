@@ -248,7 +248,7 @@ function animalSection(settings: WorldSettings): GuideSection[] {
       text: [
         `Animals live in pens. The shop sells a pen for ${priceText(settings, PEN_PRICE, { wood: PEN_WOOD, stone: PEN_STONE })}. It covers ${PEN_SIZE} by ${PEN_SIZE} tiles of free soil, blocks the way and holds ${PEN_ANIMALS} animals of one kind. A farm can hold ${MAX_PENS} pens.`,
         `Every animal comes in a crate. Select it and press ${USE_KEY} at a pen to move it in. You work a pen from outside, at any of its tiles.`,
-        `Fill the trough with ${USE_KEY}: feed mix gives 1 serving, a crop the animal likes gives ${FEED_PER_CROP}. The trough holds ${TROUGH_MAX}. A filling costs ${ENERGY_FEED} energy. Rare crops are never taken as feed.`,
+        `Fill the trough with ${USE_KEY}: feed mix gives 1 serving, a crop the animal likes gives ${FEED_PER_CROP}. The trough holds ${TROUGH_MAX}. A filling costs ${ENERGY_FEED} energy.${settingsLuck(settings) > 0 ? ' Rare crops are never taken as feed.' : ''}`,
         `Tend each animal once a day with ${INTERACT_KEY}, for ${ENERGY_TEND} energy. The same key collects what they made.`,
         `Each night an animal eats, and gives one product if its happiness is ${HAPPY_PRODUCES} or more. Collect it, or it makes no more.`,
         `Happiness goes from 0 to ${HAPPY_MAX}. Fed and tended adds ${HAPPY_TENDED}, fed but not tended takes ${-HAPPY_LEFT_ALONE}, and a night without food takes ${-HAPPY_HUNGRY}. No animal ever dies or runs away.`,
@@ -311,7 +311,7 @@ function decorSection(settings: WorldSettings): GuideSection[] {
 }
 
 /** Pantry.md rule 7.8. The tables of the fish and of the hits stand under this text. */
-function fishingSection(): GuideSection[] {
+function fishingSection(settings: WorldSettings): GuideSection[] {
   if (!FISHING_ON) return []
   return [
     {
@@ -319,7 +319,7 @@ function fishingSection(): GuideSection[] {
       text: [
         `The shop sells a ${ITEM_NAMES.withyRod.toLowerCase()} for ${ROD_PRICE} gold. Select it, face a pond and press ${USE_KEY} to cast, for ${ENERGY_CAST} energy. You need an empty slot in your bag.`,
         `Wait for a tug. Then ${RIPPLES} rings close in, one after the other: press ${USE_KEY} as each ring meets its float. With reduced motion a lamp says Now instead, and you have twice as long.`,
-        'One good press lands a fish, and more give a better chance of a rare one. Walk away to pull in the line.',
+        `One good press lands a fish${settingsLuck(settings) > 0 ? ', and more give a better chance of a rare one' : ''}. Walk away to pull in the line.`,
         `Which fish bites depends on the season, the weather, the time and the pond. The far pond lies in the new land, and night starts at ${hhmm(DUSK_MINUTE)}. Of the fish that fit, one with 40 under Often bites twice as often as one with 20.`,
       ],
       steps: [],
@@ -328,13 +328,13 @@ function fishingSection(): GuideSection[] {
 }
 
 /** Pantry.md rule 7.8. The table of the machines stands under this text. */
-function machineSection(): GuideSection[] {
+function machineSection(settings: WorldSettings): GuideSection[] {
   if (!MACHINES_ON) return []
   return [
     {
       title: 'Machines',
       text: [
-        `A machine turns one item into one that sells for more, and keeps its rarity. Place it on free soil with ${USE_KEY}, for ${ENERGY_PLACE} energy. It blocks the way.`,
+        `A machine turns one item into one that sells for more${settingsLuck(settings) > 0 ? ', and keeps its rarity' : ''}. Place it on free soil with ${USE_KEY}, for ${ENERGY_PLACE} energy. It blocks the way.`,
         `Select an item and press ${USE_KEY} at the machine to load it. Take the product out with ${INTERACT_KEY}. Both cost no energy, and machines work through the night.`,
         `What is done waits in its machine for as long as you like. The ${ITEM_NAMES.hoe} lifts a machine; a busy one gives its item back too.`,
         `A farm can place ${MAX_MACHINES} of each kind, and 1 more of each for every extra player the farm has had at the same time.`,
@@ -378,14 +378,15 @@ function skillSection(): GuideSection[] {
 }
 
 /** Ledger.md rules 3, 4, 6 and 8.8. The table of the colours stands under this text. */
-function ledgerSection({ orders }: WorldSettings): GuideSection[] {
+function ledgerSection(settings: WorldSettings): GuideSection[] {
+  const { orders } = settings
   if (!LEDGER_ON) return []
   return [
     {
       title: 'The farm ledger',
       text: [
         `Open the farm ledger with ${LEDGER_KEY}. Page Down and Page Up turn its pages, and the arrow keys move in a list and between the chapters.`,
-        ...(LOG_ON ? ['The log lists every product the farm has sold, by rarity. What you ship is written down at night, and what you give to a season order at once. What is still missing stays blank.'] : []),
+        ...(LOG_ON ? [`The log lists every product the farm has sold${settingsLuck(settings) > 0 ? ', by rarity' : ''}. What you ship is written down at night, and what you give to a season order at once. What is still missing stays blank.`] : []),
         ...(!YEAR_GOALS_ON
           ? []
           : orders === 'off'
@@ -505,8 +506,8 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
     ...orchardSection(),
     ...compostSection(settings),
     ...decorSection(settings),
-    ...fishingSection(),
-    ...machineSection(),
+    ...fishingSection(settings),
+    ...machineSection(settings),
     MAP_SECTION,
     ...skillSection(),
     ...ledgerSection(settings),

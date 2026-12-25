@@ -164,9 +164,12 @@ async function keyboardMoves(page, size, item, take) {
   const inChest = (await chest()).findIndex((s) => s?.item === item)
   await goTo(page, 'chest', inChest)
   await press(page, 'Enter')
+  // Rule 10.4h: quantity then button. The quantity field is "-", the number, "+", so the number is two back.
+  await press(page, 'Shift+Tab')
   await press(page, 'Shift+Tab')
   await page.keyboard.press('Control+A')
   await page.keyboard.type(String(take))
+  await press(page, 'Tab')
   await press(page, 'Tab')
   const takeButton = await where(page)
   check(`${size}: the quantity sets the Take button`, takeButton.name === `Take ${take}`, JSON.stringify(takeButton))
@@ -226,7 +229,8 @@ async function shopChecks(page) {
   await shop(page)
   check('the shop is titled "Farm supplies"', (await dialog(page).getByRole('heading', { name: 'Farm supplies' }).count()) === 1)
   const tabs = (await dialog(page).getByRole('tablist').getByRole('tab').allInnerTexts()).map((t) => t.trim())
-  check('the tabs are Seeds, Packs, Storage, Upgrades', JSON.stringify(tabs) === '["Seeds","Packs","Storage","Upgrades"]', JSON.stringify(tabs))
+  // clearing.md rule 10.6c: the later updates added Stock and Pond and pantry before Upgrades (stock.md 15.1a, pantry.md rule 7).
+  check('the tabs are Seeds, Packs, Storage, Stock, Pond and pantry, Upgrades', JSON.stringify(tabs) === '["Seeds","Packs","Storage","Stock","Pond and pantry","Upgrades"]', JSON.stringify(tabs))
   for (let i = 0; i < 12 && (await focused(page)).role !== 'tab'; i += 1) await press(page, 'Shift+Tab')
   const at = async () => (await focused(page)).text
   await press(page, 'Home')
@@ -290,9 +294,9 @@ async function solo(browser, base) {
   check('Use with a chest places it', (await state(page)).chests[key] !== undefined, await bodyText(page))
   await shot(page, '1280x720-placed')
 
-  // (1,1) lies behind (1,2): rule 6.8e.
+  // (1,1) lies behind (1,2): rule 6.8e. On the 96x64 map (2,2) is the house wall, so stand below the target.
   const count = total(await bag(page), 'chest')
-  await place(page, 2, 2, 'left')
+  await place(page, 1, 3, 'up')
   await press(page, 'Space')
   await sleep(300)
   check('a chest that would cut off a tile is refused', Object.keys((await state(page)).chests).length === 1 && total(await bag(page), 'chest') === count && /close off part of the farm/.test(await bodyText(page)))

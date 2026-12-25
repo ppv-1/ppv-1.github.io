@@ -13,8 +13,10 @@ import {
   shotTo,
   shutdown,
   sleep,
+  standStill,
   startFarmServer,
   startViteDev,
+  tileOf,
   waitOverlay,
   waitUntil,
   walkTo,
@@ -91,18 +93,64 @@ async function openShop(page) {
   await waitOverlay(page, 'shop')
 }
 
+/** The guest, along row 5 to tile x in single taps: with two pages on one machine a held key can be let go a step late. */
+async function stepTo(page, x) {
+  for (let i = 0; i < 30; i += 1) {
+    await standStill(page)
+    const at = tileOf(await farm(page, 'player')).x
+    if (at === x) return
+    const key = at < x ? 'ArrowRight' : 'ArrowLeft'
+    await page.keyboard.down(key)
+    await sleep(35)
+    await page.keyboard.up(key)
+  }
+  throw new Error(`stepTo(${x}) did not arrive`)
+}
+
 async function closeSheet(page) {
   await press(page, 'Escape')
   await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'sheet closed' })
 }
 
-/** Tab to the upgrade button of a tool; the keyboard only. */
-async function tabTo(page, name) {
-  for (let i = 0; i < 60; i += 1) {
-    if (await page.evaluate((n) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(n), name)) return
-    await page.keyboard.press('Tab')
+// The shop is "Farm supplies" (clearing.md rule 10.6): a tab list, one tile per good, and a ticket with the one button.
+const TABS = ['Seeds', 'Packs', 'Storage', 'Stock', 'Pond and pantry', 'Upgrades']
+// Six upgrade lines, in the shop's order, three tiles to a row (rule 10.6a).
+const LINES = ['Hoe', 'Watering can', 'Harvest basket', 'Sluice', 'Tanglehook', 'Rubblemaul']
+
+const activeText = (page) => page.evaluate(() => document.activeElement?.textContent ?? '')
+const activeIs = (page, selector) => page.evaluate((s) => document.activeElement?.matches(s) === true, selector)
+
+/** Keyboard only: to the tab list, then the arrows to the tab, then Tab to its picked tile. */
+async function openTab(page, name) {
+  for (let i = 0; i < 12 && !(await activeIs(page, '[role=tab]')); i += 1) await page.keyboard.press('Shift+Tab')
+  for (let i = 0; i < TABS.length && (await activeText(page)) !== name; i += 1) await page.keyboard.press('ArrowRight')
+  if ((await activeText(page)) !== name) throw new Error(`no tab "${name}"`)
+  await page.keyboard.press('Tab')
+}
+
+/** Move the pick to an upgrade tile with the arrow keys (rule 10.6g). */
+async function pickLine(page, name) {
+  await openTab(page, 'Upgrades')
+  const i = LINES.indexOf(name)
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowLeft', 'ArrowLeft', ...Array(Math.floor(i / 3)).fill('ArrowDown'), ...Array(i % 3).fill('ArrowRight')]) await page.keyboard.press(key)
+  if (!(await activeText(page)).startsWith(name)) throw new Error(`the tile "${name}" was not reached: ${await activeText(page)}`)
+}
+
+const ticket = (page) => page.evaluate(() => ({
+  name: document.querySelector('.pnl-ticket-name')?.textContent,
+  reason: document.querySelector('.pnl-ticket-result')?.textContent,
+  refused: document.querySelector('.pnl-ticket-act')?.getAttribute('aria-disabled') === 'true',
+  text: document.querySelector('.pnl-ticket')?.innerText.replace(/\s+/g, ' '),
+}))
+
+/** The ticket of each upgrade line in turn. */
+async function allTickets(page) {
+  const out = []
+  for (const name of LINES) {
+    await pickLine(page, name)
+    out.push(await ticket(page))
   }
-  throw new Error(`Tab never reached "${name}"`)
+  return out
 }
 
 /** The focused control: inside the visible part of the sheet, with a focus ring, not under the sticky result line. */
@@ -143,8 +191,8 @@ async function solo(browser, base) {
   await page.evaluate(() => window.__farm.setTimeScale(1))
 
   await openShop(page)
-  const poor = (await dialog(page).innerText()).split(/^Upgrades$/m)[1] ?? ''
-  check('with 150 gold each upgrade gives its reason as text', (poor.match(/Not enough gold\./g) ?? []).length === 4, poor.replace(/\n/g, ' | '))
+  const poor = await allTickets(page)
+  check('with 150 gold each upgrade gives its reason as text', poor.every((t, i) => t.name === LINES[i] && t.reason === 'Not enough gold.' && t.refused), JSON.stringify(poor.map((t) => [t.name, t.reason])))
   await shot(page, '1440x900-shop-poor')
   await closeSheet(page)
 
@@ -163,8 +211,15 @@ async function solo(browser, base) {
 
   // The sheet at both sizes.
   await openShop(page)
-  const text = await dialog(page).innerText()
-  check('seed rows come first, then Channels, then Upgrades with three tools and the sluice', text.indexOf('Dewbulb seeds') > 0 && text.indexOf('Dewbulb seeds') < text.indexOf('Channels') && text.indexOf('Channels') < text.indexOf('Upgrades') && /Harvest basket/.test(text) && /Sluice/.test(text), text.replace(/\n/g, ' | '))
+  const tabs = await dialog(page).getByRole('tablist', { name: 'Goods' }).getByRole('tab').allInnerTexts()
+  const seeds = await dialog(page).locator('.pnl-tile').allInnerTexts()
+  check('Seeds comes first and ends with the channel, Upgrades is the last tab', JSON.stringify(tabs) === JSON.stringify(TABS) && seeds[0].startsWith('Dewbulb seeds') && seeds.at(-1).startsWith('Clay channel'), JSON.stringify([tabs, seeds]))
+  // Rule 5.4: the two clearing tools also cost materials, which a new farm does not have.
+  const rich = await allTickets(page)
+  const lines = (await dialog(page).locator('.pnl-tile').allInnerTexts()).map((t) => t.split('\n')[0])
+  check('the Upgrades tab has the four tools and the two clearing tools', JSON.stringify(lines) === JSON.stringify(LINES), JSON.stringify(lines))
+  check('with 9000 gold only the clearing tools are refused, for their materials', rich.every((t, i) => (i < 4 ? !t.refused && t.reason === '' : t.refused && t.reason === 'You need more materials.' && /10 wood \(you have 0\)/.test(t.text))), JSON.stringify(rich.map((t) => [t.name, t.reason])))
+  await openTab(page, 'Seeds')
   await shot(page, '1440x900-shop')
   const wide = await sheetFits(page)
   check('1440x900: the sheet is inside the screen', wide.inside && wide.noSideways, JSON.stringify(wide))
@@ -173,13 +228,17 @@ async function solo(browser, base) {
   const narrow = await sheetFits(page)
   check('800x700: the sheet is inside the screen', narrow.inside && narrow.noSideways, JSON.stringify(narrow))
   await shot(page, '800x700-shop')
-  await tabTo(page, 'Upgrade Sluice')
+  await pickLine(page, 'Rubblemaul')
+  const lastTile = await focusState(page)
+  await page.keyboard.press('Tab') // Close
+  await page.keyboard.press('Tab') // the ticket's button
   const atEnd = await focusState(page)
-  check('800x700: Tab reaches the last upgrade, in view with a focus ring', atEnd.seen && atEnd.outline !== 'none', JSON.stringify(atEnd))
+  check('800x700: the keyboard reaches the last upgrade and its button, in view with a focus ring', (await activeText(page)).startsWith('Upgrade for') && [lastTile, atEnd].every((f) => f.seen && f.outline !== 'none'), JSON.stringify([lastTile, atEnd]))
   await shot(page, '800x700-shop-end')
 
   // Buy with the keyboard. A second quick press must not buy level 3 as well.
-  await tabTo(page, 'Upgrade Watering can')
+  await pickLine(page, 'Watering can')
+  await page.keyboard.press('Enter') // to the button
   await page.keyboard.press('Enter')
   await page.keyboard.press('Enter')
   await sleep(400)
@@ -209,13 +268,14 @@ async function solo(browser, base) {
 
   // The highest level.
   await openShop(page)
-  await tabTo(page, 'Upgrade Hoe')
+  await pickLine(page, 'Hoe')
+  await page.keyboard.press('Enter') // to the button
   await page.keyboard.press('Enter')
   await sleep(800)
   await page.keyboard.press('Enter')
   await sleep(500)
-  check('the hoe is at level 3 and its row says so', (await levels(page)).hoe === 3 && /Best there is/.test(await dialog(page).innerText()))
-  check('focus stays in the sheet at the highest level', await page.evaluate(() => document.activeElement?.getAttribute('aria-label') === 'Hoe: best there is'))
+  check('the hoe is at level 3 and its ticket says so', (await levels(page)).hoe === 3 && /Level 3, the last/.test((await ticket(page)).text))
+  check('focus stays in the sheet at the highest level', (await activeText(page)) === 'Best there is', await activeText(page))
   await shot(page, '1440x900-shop-best')
   await closeSheet(page)
   await walkTo(page, 9, 7)
@@ -259,10 +319,11 @@ async function coop(browser, base, storage) {
   await B.getByLabel('Room code').fill((await farm(A, 'status')).roomCode)
   await B.getByRole('button', { name: 'Join', exact: true }).click()
   await inPlay(B)
-  await walkTo(B, 9, 5)
+  await stepTo(B, 9)
   await face(B, 'down')
   await press(B, 'Digit2')
-  await tabTo(A, 'Upgrade Watering can')
+  await pickLine(A, 'Watering can')
+  await A.keyboard.press('Enter') // to the button
   await A.keyboard.press('Enter')
   await B.getByText('Ada upgraded the watering can to level 2 for 500 gold.').waitFor({ timeout: 5000 })
   check('the guest sees the toast with the buyer, tool, level and price', true)

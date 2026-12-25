@@ -71,7 +71,9 @@ async function buyRow(page, name) {
 }
 
 async function loop(browser, base, switches) {
-  const page = await written(browser, base, 'loop', { seed: 1, overgrowth: switches.overgrowth ? 'light' : 'off', gold: 3000, bag: [{ item: 'wood', count: 40 }, { item: 'stone', count: 20 }, DEWBULB] })
+  // The clearing tools fill two more hotbar slots (clearing.md), so the starter seeds go: the bought press must reach the hotbar.
+  const noSeeds = (save) => { const inv = record(save).inventory; inv[inv.findIndex((s) => s?.item === 'dewbulbSeed')] = null }
+  const page = await written(browser, base, 'loop', { seed: 1, overgrowth: switches.overgrowth ? 'light' : 'off', gold: 3000, bag: [{ item: 'wood', count: 40 }, { item: 'stone', count: 20 }, DEWBULB] }, noSeeds)
   await openShop(page)
   await buyRow(page, 'Pulp press')
   const left = [await total(page, 'wood'), await total(page, 'stone')]
@@ -242,6 +244,10 @@ async function coop(browser, base) {
   await face(B, 'right')
   await B.setViewportSize(WIDE)
   await sleep(500)
+  // pantry.md rule 7.2a: with the hoe in hand a busy press offers "Space: Lift"; any other item shows its time.
+  await hold(B, 'hoe')
+  check('co-op: the guest with the hoe is offered the lift', /Pulp press.*Space:? ?Lift/.test(await cardText(B)), await cardText(B))
+  await hold(B, 'wateringCan')
   check('co-op: the guest reads the card of the busy press', /Ready at \d\d:\d\d/.test(await cardText(B)), await cardText(B))
   await shot(B, 'coop-guest-card')
   await B.context().close()

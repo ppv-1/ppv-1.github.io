@@ -50,7 +50,8 @@ const covered = (page, box) =>
 async function shopByKeys(page) {
   await openShop(page)
   const tabs = (await dialog(page).getByRole('tablist', { name: 'Goods' }).getByRole('tab').allInnerTexts()).map((t) => t.trim())
-  check('the Stock tab stands right before Upgrades', tabs.indexOf('Stock') === tabs.indexOf('Upgrades') - 1 && tabs.indexOf('Stock') >= 0, JSON.stringify(tabs))
+  // stock.md rule 15.1a: Stock before Upgrades; pantry.md rule 7.5 puts "Pond and pantry" between them.
+  check('the Stock tab stands after Storage, then Pond and pantry, then Upgrades', tabs.join('|').endsWith('Storage|Stock|Pond and pantry|Upgrades'), JSON.stringify(tabs))
   for (const size of [WIDE, NARROW]) {
     const at = `${size.width}x${size.height}`
     await page.setViewportSize(size)

@@ -13,8 +13,11 @@ const PER_DAY = 38
 /** `CROPS.flarecurl.growthDays`; checked below. */
 const GROWTH_DAYS = 5
 const KINDS = ['pulpPress', 'sunRack', 'paddleChurn', 'emberBox']
-/** Soil rows 6..19, columns 1..19: plots are used from the row above. */
-const spot = (i) => ({ x: 1 + (i % 19), y: 6 + Math.floor(i / 19) })
+/** Soil rows 6..20, columns 1..19: plots are used from the row above, so the home trees and the tiles under them are left out. */
+const TREES = [[1, 12], [1, 13], [11, 16]]
+const SOIL = Array.from({ length: 15 * 19 }, (_, i) => ({ x: 1 + (i % 19), y: 6 + Math.floor(i / 19) }))
+  .filter(({ x, y }) => !TREES.some(([tx, ty]) => x === tx && (y === ty || y === ty + 1)))
+const spot = (i) => SOIL[i]
 /** Rows 22 and 24, every other column, so nothing is walled in. */
 const MACHINES = KINDS.flatMap((kind, k) => [0, 1, 2, 3].map((n) => ({ kind, x: 2 + 4 * n + 2 * (k % 2), y: k < 2 ? 22 : 24 })))
 
@@ -70,9 +73,10 @@ async function shipAll(page) {
   await waitOverlay(page, 'shipping')
   // The eggs stay in the bag: the churns need them all week.
   const buttons = dialog(page).getByRole('listitem').filter({ hasNotText: 'Quibbin egg' }).getByRole('button', { name: /^Ship all \d/ })
-  for (let i = 0; i < 30 && (await buttons.count()) > 0; i += 1) {
+  // Each click removes its row; wait for that, or the next one can aim at a button that is about to go.
+  for (let n = await buttons.count(), i = 0; i < 30 && n > 0; n = await buttons.count(), i += 1) {
     await buttons.first().click()
-    await sleep(120)
+    await waitUntil(async () => (await buttons.count()) < n, { what: 'the shipped row to go' })
   }
 }
 

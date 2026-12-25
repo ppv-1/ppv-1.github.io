@@ -333,7 +333,7 @@ Check on the canvas that the board's top half does not hide the shop's sign: the
 6. **Energy** is the morning maximum. Passing out gives half of it. A record that joins with more than the farm's maximum is cut to it. The HUD, the low-energy mark (at 20 % of the maximum) and How to play show the farm's own numbers.
 7. **Recap.** `topOnly` hides "Lightest purse" and keeps everything else. `off` hides the recap and the pennant. Tallies are still counted.
 8. **Choosing them.** One sheet, "World settings", used by every way of making a farm: New farm, Host a new farm, New world, and Host a new world.
-   - a. It starts on the defaults, with the create button focused, so a player who does not care presses one key.
+   - a. It starts on the defaults, and Enter creates the farm at once (focus: clearing.md rule 10.7c), so a player who does not care presses one key.
    - b. Three presets on top fill in the rows: **Standard** (the defaults), **Relaxed** (12-minute days, 14-day seasons, gentle weather, easy orders, 150 energy, brisk speed, lucky rare crops, 500 gold) and **Challenge** (6-minute days, 7-day seasons, full weather, hard orders, 100 energy, normal speed, normal rare crops, 150 gold). Changing a row shows "Custom". Presets leave the recap row alone.
    - c. Each row is a labelled group of radio buttons with one line that says what the choice does. The recap row is shown only when making a co-op farm or a cloud world.
    - d. "These cannot be changed later." stands above the create button.

@@ -5,6 +5,13 @@ import { guideCropRows, guideSections } from './guide.ts'
 const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
 const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
+describe('rarity off (almanac.md rule 15.9)', () => {
+  it('says nothing about rarity anywhere in How to play', () => {
+    const text = guideSections({ ...DEFAULT_SETTINGS, rarity: 'off' }).flatMap((s) => [s.title, ...s.text, ...s.steps]).join('\n')
+    expect(text.match(/.*(\brare|rarity|epic|legendary|mythic).*/gi)).toBeNull()
+  })
+})
+
 describe('guide (FU-AC-56)', () => {
   // The sections of clearing.md rule 10.10, stock.md rule 15.10, pantry.md rule 7.8 and ledger.md rule 8.8 stand between Water channels and Rare crops.
   it('has the twenty-four sections in order, Crops last', () => {

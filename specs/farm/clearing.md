@@ -370,7 +370,7 @@ UI layer only (`src/farm/ui/audio/`). No engine change, no file, no package.
 7. **World settings** take the same two cards, as drawn in `clearing-ui/C.html`:
    - a. **Shelf:** the title, Preset over the full width, then today's rows in today's order as joined buttons, each with its help line: two columns at 1280x720, one at 800x700. The shelf may scroll inside; the ticket does not, so Create farm is always in view.
    - b. **Ticket:** the row "Overgrowth" as three pictures, one above the other, each with its name and text; then "These cannot be changed later.", "Create farm" and "Cancel". Texts: Off "Open land. Only seed mounds to find." / Light "A clean home field, and new land to clear." / Wild "Thick growth, and weeds return faster." Light is picked in Standard and Relaxed.
-   - c. Each picture is a baked scene (rule 14.5). The three are one radio group: arrow keys change the choice, as in the other rows. Tab order: the shelf's rows, Overgrowth, Create farm, Cancel. The sheet opens with focus on Preset.
+   - c. Each picture is a baked scene (rule 14.5). The three are one radio group: arrow keys change the choice, as in the other rows. Tab order: the shelf's rows, Overgrowth, Create farm, Cancel. The sheet opens with focus on Preset, and it is one form whose submit button is the create button: Enter on any choice or in the name field makes the farm with the settings shown (so New farm, Enter still makes a Standard farm, almanac.md rule 14.8a), Enter on Cancel cancels, and an Enter still held from the screen before does nothing.
    - d. The pause list shows "Overgrowth: Light".
 8. **Item pictures** of the two tools follow their level, as for the hoe.
 9. **New messages:**

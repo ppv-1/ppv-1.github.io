@@ -191,7 +191,9 @@ async function measure() {
         if (!hold(id, 'withyRod')) return
         at(id, pond)
         if (!send({ type: 'cast', playerId: id, tx: pond.x, ty: pond.y })) return
-        run([], s.players[id].line.biteAt + e.TICK_MS)
+        // `biteAt` is on the clock of the day, `advance` takes the time that never restarts, and a reel with hits is refused before
+        // REEL_MIN_MS after the bite (pantry.md, fishing).
+        run([], s.time + s.players[id].line.biteAt - s.clockMs + e.REEL_MIN_MS)
         send({ type: 'reel', playerId: id, hits: 3 })
       }
     }
@@ -240,7 +242,13 @@ async function measure() {
         sell(id)
         invest(id)
         job('clearing', () => {
-          for (let tile = 0; tile < e.MAP_W * e.MAP_H && s.players[id].energy > 0; tile += 1) clear(id, tileOf(tile))
+          for (let tile = 0; tile < e.MAP_W * e.MAP_H && s.players[id].energy > 0; tile += 1) {
+            const object = e.objectAt(s, tile)
+            if (object === null) continue
+            const { drop, amount } = e.OBJECTS[object.kind]
+            // One stack of each material: nothing can sell them, and a bag full of them refuses every harvest and catch.
+            if (drop === null || has(id, drop) <= e.MAX_STACK - amount) clear(id, tileOf(tile))
+          }
         })
       })
       fullWorst = Math.max(fullWorst, full)
