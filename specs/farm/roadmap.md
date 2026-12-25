@@ -29,6 +29,7 @@ Gives the empty field a start, an early goal, and materials the later updates sp
 | 2 | Clearing tools | Two new tools in the starter bag (own names, e.g. a brush hook and a maul); `useItem` hits an object, costs energy, drops `wood`, `stone` or `fibre` into the bag. Stumps and boulders need tool level 2. Two new upgrade lines reuse `upgrades.ts` and swath |
 | 3 | Storage and bag | A storage chest bought at the counter and placed like a channel (shared, 24 slots); bag sort; "ship all produce" in one press (both listed as risks in almanac.md) |
 | 4 | Audio | UI layer only, no engine change: effects synthesised with WebAudio from `GameEvent`s (till, water, harvest, coin, day end, rain loop), volume and mute in settings, starts only after a user gesture. No audio files, no dependency |
+| + | Wild seeds | Seed caches generated from the farm's seed in the new land; clearing one gives seeds of a wild crop the shop never sells (four crops, one a season); a harvest can give the seed back. Placed after the tools PR; clearing.md has the final PR numbers |
 | 5 | Balance | Price and energy pass from real play; clear the "not verified" items that touch these screens |
 
 Materials are **spent at the counter, never combined by the player** in this update (same idea as channels). Processing arrives in update 3.
@@ -82,6 +83,35 @@ Also in this PR: a map panel (M key) that draws the whole farm at 2 px a tile fr
 - **Collection log**: every item and rarity ever shipped, with a page per category in a new panel; counts come from the day-end ship lines.
 - **Year goals**: a five-line board per year (reuse `orders.ts`), with a year-end recap screen and a cosmetic reward (house or farmer colours).
 - Final balance pass across all four updates.
+
+## Chosen look and answers (user, 2026-12-25)
+
+Three variants per set were drawn (`playtest/out/farm-design/roadmap/`, git-ignored). The four specs carry the detail.
+
+| Set | Chosen |
+|---|---|
+| Clearing sprites | Objects, tools, materials, chest: **A Solid Ground**. Map panel: **B Old Thicket** (dark, one mark per kind) |
+| Clearing UI | Chest and bag: **A Twin trays, stacked top and bottom** (not side by side), with bolder, clearer "Chest" and "Bag" names. Shop and world settings rows: **C Field ticket, with tabs added** to the shop |
+| Stock sprites | Animals, pens, trees: **A Field Guide**. Crates: **B Market Stamp** (redrawn with A's animals) |
+| Stock UI | Reading a pen: **C Stock card**. Shop: **B Tied tag** layout with its section index, and **C's point-form descriptions** on each item |
+| Pantry sprites | Rod, products, machines: **A Almanac plate**. Fish: **B Painted yard** |
+| Pantry UI | Fishing game, board, shop, recap: **C Line Ticket**. Machine status: **B Float Card** (the small card for the machine you face) |
+| Ledger sprites | **A Ink Press** throughout (icons, stamp, log frames, house colours) |
+| Ledger UI | **C Open Almanac** throughout (two-page book, chapter tabs, log pages) |
+
+| Question | Answer |
+|---|---|
+| Default overgrowth | `light` (unchanged) |
+| Low rail | A fence that **blocks**, with a **gate** |
+| Limits | 4 pens, 24 trees |
+| Compost | Player chooses: rarity, or one day faster |
+| Timing-game switch for fishing | No |
+| Machines per farm | 4 of each, plus more per extra player |
+| Year-goal reward | House colours **and farmer coats** |
+| Farm with orders off | Leave it: it earns no colour |
+| New | Seeds found only by exploring the map (wild seeds, below) |
+
+Wild seeds: four crops whose seeds are found only in seed caches in the new land, specified in clearing.md as one more PR of update 1.
 
 ## Verification (each PR)
 

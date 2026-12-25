@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { boardOf } from './board.ts'
-import { DEFAULT_SETTINGS, MAP_W, MAX_GOLD, MS_PER_DAY, SAVE_MIGRATIONS, SAVE_VERSION, TICK_MS } from './constants.ts'
+import { DEFAULT_SETTINGS, MAP_W, MAX_GOLD, MAX_TALLY, MS_PER_DAY, SAVE_MIGRATIONS, SAVE_VERSION, TICK_MS } from './constants.ts'
 import { zeroTally } from './common.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
+import { countBigDay, countHarvest } from './orders.ts'
 import { fromSave, fromSaveWith, isPlayerRecord, playerRecord, toSave, validateSave } from './save.ts'
 import {
   addAbsent,
@@ -16,7 +17,7 @@ import {
   slotsWith,
   starterSlots,
 } from './test-helpers.ts'
-import type { FarmState, SaveMigration } from './types.ts'
+import type { FarmState, GameEvent, SaveMigration } from './types.ts'
 
 const SAVE_KEYS = [
   'bin',
@@ -608,18 +609,43 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     for (const [key, values] of Object.entries(bad)) for (const value of values) rejects((s) => (s[key] = value))
   })
 
-  it('AL-AC-18 orders: size 1..4, five entries, each at most the amount of its order', () => {
+  it('AL-AC-18 orders: size 1..4, five entries, each an integer from 0', () => {
     const full = almanacState().orders.progress
     for (const size of [0, 5, 1.5, '3', null]) rejects((s) => (s.orders = { size, progress: [0, 0, 0, 0, 0] }))
     for (const progress of [null, {}, [0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, '0'], [0, 0, 0.5, 0, 0], [-1, 0, 0, 0, 0]]) {
       rejects((s) => (s.orders = { size: 3, progress }))
     }
-    full.forEach((_, i) => rejects((s) => (s.orders = { size: 3, progress: full.map((n, j) => (i === j ? n + 1 : n)) })))
-    rejects((s) => (s.orders = { size: 1, progress: full }))
-    const off = (progress: number[]) =>
-      fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress } })
-    expect(off([0, 0, 0, 0, 0])).not.toBeNull()
-    expect(off([0, 0, 0, 1, 0])).toBeNull()
+    rejects((s) => (s.orders = { size: 3, progress: [...full.slice(0, 4), MAX_TALLY + 1] }))
+  })
+
+  it('LG-AC-23 order progress above its amount is cut to it on load, and stays done without paying again', () => {
+    const load = (progress: number[], size = 3) => {
+      const state = fromSave({ ...almanacSave(), orders: { size, progress } })
+      if (state === null) throw new Error('the save was refused')
+      return state
+    }
+    const full = almanacState().orders.progress
+    const below = full.map((n) => n - 1)
+    expect(load(full).orders.progress).toEqual(full)
+    expect(load(below).orders.progress).toEqual(below)
+    full.forEach((_, i) => {
+      const at = (extra: number) => below.map((n, j) => (i === j ? n + 1 + extra : n))
+      expect(load(at(1)).orders.progress).toEqual(at(0))
+    })
+
+    // The board of a smaller farm has lower amounts, as after a balance change.
+    const cut = load(full, 1)
+    expect(cut.orders.progress).toEqual(boardOf(cut.seed, cut.year, cut.season, 1, cut.settings).map((o) => o.amount))
+    const saved = toSave(cut)
+    expect(toSave(fromSave(saved) as FarmState)).toEqual(saved)
+    const events: GameEvent[] = []
+    countHarvest(cut, 1, events)
+    countBigDay(cut, MAX_TALLY, cut.time, events)
+    expect(events).toEqual([])
+    expect(toSave(cut)).toEqual(saved)
+
+    const off = fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress: [0, 0, 0, 1, 0] } })
+    expect(off?.orders.progress).toEqual([0, 0, 0, 0, 0])
   })
 
   it('AL-AC-18 rarity: only listed ones above common, only on produce and ripe crops; bin unique by item and rarity', () => {

@@ -323,7 +323,11 @@ function parseChannels(value: unknown, plots: Record<string, Plot>): number[] | 
   return channels
 }
 
-/** almanac.md rule 10.3: size 1..MAX_PLAYERS; per order 0..its amount, so only 0 on a farm without orders. */
+/**
+ * almanac.md rule 10.3: size 1..MAX_PLAYERS. ledger.md rule 9.4: progress above its order's amount (0 without orders) is
+ * cut to it, so a balance change that lowers an amount cannot make a farm unreadable. A cut order counts as done, unpaid:
+ * the save does not say whether it was paid before.
+ */
 function parseOrders(value: unknown, date: Pick<FarmState, 'seed' | 'year' | 'season' | 'settings'>): OrdersState | null {
   if (!isPlainObject(value)) return null
   const size = field(value, 'size')
@@ -333,8 +337,8 @@ function parseOrders(value: unknown, date: Pick<FarmState, 'seed' | 'year' | 'se
   const progress: number[] = []
   for (let i = 0; i < raw.length; i++) {
     const done: unknown = raw[i]
-    if (!isIntIn(done, 0, board[i]?.amount ?? 0)) return null
-    progress.push(done)
+    if (!isIntIn(done, 0, MAX_TALLY)) return null
+    progress.push(Math.min(done, board[i]?.amount ?? 0))
   }
   return { size, progress }
 }

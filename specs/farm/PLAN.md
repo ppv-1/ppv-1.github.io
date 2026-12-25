@@ -249,14 +249,64 @@ Approved by the user on 2026-12-25. Each phase is built like phase 9: spec, sign
 
 - [ ] Phase 10, "Clearing" ([clearing.md](clearing.md)): larger map and performance budget, overgrowth, clearing tools, storage and bag, audio, balance
   - [x] Roadmap and scope change logged in CLAUDE.md
-  - [x] Spec drafted (opus); [ ] signed off by the user, with the `types.ts` diff
+  - [x] Spec drafted (opus); [x] `types.ts` diff of rule 11 approved by the user on 2026-12-25, with `cutsOff` added
   - [ ] PRs as listed in clearing.md
+  - [ ] Built by the parallel plan below
 - [ ] Phase 11, "Stock": animals, orchard trees, fertiliser, decorations
 - [ ] Phase 12, "Pond and pantry": fishing, processing machines
 - [ ] Phase 13, "Ledger": skills, collection log, year goals, final balance
 - [x] Draft specs for phases 11 to 13 (opus, one agent each): [stock.md](stock.md), [pantry.md](pantry.md), [ledger.md](ledger.md). Not signed off.
 - [x] Perf baseline of today's build: `playtest/farm-perf.mjs`, `playtest/farm-perf-baseline.json` (software rendering, median 50 ms; record again on a quiet machine before the base PR).
-- [x] Design proposals, three variants each, sprites and UI for all four updates (8 opus agents; skills game-ui-ux, game-visuals, procedural-gen, create-game-assets): `playtest/out/farm-design/roadmap/` (git-ignored). [ ] The user chooses; the choices and the spec gaps the designs found go into the four specs.
+- [x] Design proposals, three variants each, sprites and UI for all four updates (8 opus agents; skills game-ui-ux, game-visuals, procedural-gen, create-game-assets): `playtest/out/farm-design/roadmap/` (git-ignored). [x] The user chose (2026-12-25; table in roadmap.md). [ ] The choices, the gaps the designs found and the wild seeds feature go into the four specs (4 opus agents), then one cross-check of versions, codes and totals.
+
+### Phase 10 parallel plan (user, 2026-12-25: everything that can run in parallel does)
+
+The stacked PRs of clearing.md say in which order work is **released**. This plan says in which order it is **built**. The two differ: a small contract task lands first, then every path owner builds all seven PRs' worth of its own path at once, each feature behind the switch clearing.md's task breakdown names ("until PR n ..."). The main session then cuts the PR branches in stack order by turning the switches on.
+
+Rules that make it safe: one writer per path set; a lane writes only its own files; shared files are changed only in wave 1; every lane works against the signed `types.ts` and never changes it; each lane ends with typecheck, lint and its own tests.
+
+**Wave 0, needs no sign-off (running or done):** renderer performance on today's map (sonnet, `src/farm/render/**`); save loader cut (opus, done); perf baseline (done); reconciling the four specs (opus).
+
+**Gate:** the user signs clearing.md and its `types.ts` diff.
+
+**Wave 1, the contract (two agents, short, blocks everything else):**
+
+| Lane | Model | Writes | Result |
+|---|---|---|---|
+| C1 engine contract | opus | `src/farm/engine/{types,constants,index,intents,actions,day-end}.ts` | The signed types; every new constant, table row, item and crop code; `MAP_ROWS` 96x64; one empty module per feature (`objects.ts`, `caches.ts`, `clearing.ts`, `chest.ts`, `materials.ts`) with its exported signatures, already called from the shared dispatch files behind its switch. After this, no lane touches a shared engine file |
+| C2 protocol contract | opus | `src/farm/protocol/{constants,schema,messages}.ts` | New schema fields and codes, message names, version numbers, validators as stubs that refuse |
+
+**Wave 2, all at once (17 lanes, disjoint paths):**
+
+| Lane | Model | Writes | Builds |
+|---|---|---|---|
+| E1 map and save | opus | engine `map.ts`, `save.ts`, `movement.ts`, `channels.ts`, `rarity.ts` and tests | Save 3 migration, index move, blocking, recounted reach numbers |
+| E2 overgrowth | opus | engine `objects.ts`, `settings.ts` and tests | `objectAt`, deviations, regrowth, the setting |
+| E3 tools and materials | opus | engine `clearing.ts`, `materials.ts`, `upgrades.ts`, `swath.ts`, `economy.ts`, `tallies.ts` and tests | Hits, drops, two upgrade lines, counter prices, `grantTools` |
+| E4 wild seeds | opus | engine `caches.ts`, `crops.ts` and tests | Caches, rings, four crops, seed back |
+| E5 storage | opus | engine `chest.ts`, `inventory.ts` and tests | Chest, `store`, `sortBag`, the cut-off rule |
+| P protocol | opus | the rest of `src/farm/protocol/**` | Converters, real validators, save size |
+| S server | sonnet | `farm-server/src/**` | Room rules, rate limits, account save size; the `firestore.rules` number goes to the main session |
+| N net | sonnet | `src/farm/net/**` | Prediction with blocking objects, chests, fences later |
+| A1 art, objects and items | opus | `tools/farm-art/art/{objects,items-clearing}.ts` (new) | Variant A objects, tools, materials, chest, mound |
+| A2 art, crops and scenes | opus | `tools/farm-art/art/{crops-wild,scenes}.ts` (new) | Four wild crops, the three Overgrowth pictures |
+| R render | sonnet | `src/farm/render/**` (after wave 0 ends) | Object and chest layers in the chunk containers, hit shake |
+| U1 ui session | opus | `src/farm/ui/session/**`, `ui/storage.ts`, `ui/dev.ts` | Session plumbing, DEV seeds for the playtests |
+| U2 ui input and camera | opus | `src/farm/ui/input/**`, `ui/camera.ts`, `ui/target.ts` | Hold to clear, M key, camera on the big map |
+| U3 ui logic | opus | `ui/{nav,messages}.ts`, pure modules in `ui/hud/`, `ui/panels/` | Texts, notices, shop tabs model, map panel model |
+| U4 ui panels | opus | components and CSS in `ui/hud/**`, `ui/panels/**` | Chest sheet, "Farm supplies" with tabs, map panel, world settings cards, sound controls, the picked-slot fix |
+| U5 audio | opus | `src/farm/ui/audio/**` (new) | `soundsFor`, synthesis, mute and volume |
+| T playtests | sonnet x2 | `playtest/farm-{overgrowth,clearing,wild}.mjs`; `playtest/farm-{storage,audio,balance,perf}.mjs` | One script per PR, written against the spec, run in wave 3 |
+
+The manifest and index of the art tools, `src/farm/{App,main}.tsx` and root config are the main session's during this wave; lanes send it the lines they need added.
+
+**Wave 3, integration (main session, PR by PR in stack order, 0 to 6):** switch on, bake art, full typecheck, lint, tests, build, that PR's playtest plus `farm-solo`, `farm-coop` and `farm-perf`; cut the branch. A failure goes back to the lane that owns the file.
+
+**Wave 4, all at once after PR 5:** three opus code reviews (engine and protocol; server and net; render and UI), two opus design critiques at both sizes (the five mixes nobody drew come first), then the balance PR.
+
+**Alongside waves 1 to 4, not blocked by them:** the user's sign-off of stock.md, pantry.md and ledger.md, and the art of updates 2 to 4 (three opus art agents, new files under `tools/farm-art/art/`), since art needs only names and sizes. Their code waits: each update migrates the save once, on top of the one before.
+
+Phases 11 to 13 use the same waves: contract, lanes by path, integration in PR order, reviews.
 
 ## Check log
 
