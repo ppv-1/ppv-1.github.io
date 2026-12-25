@@ -243,6 +243,21 @@ An agent that needs a change in a path it does not own writes it under "Open" an
 - [ ] PR 7 recap
 - [ ] PR 8 mystery seeds
 
+## Phases 10 to 13: roadmap ([roadmap.md](roadmap.md))
+
+Approved by the user on 2026-12-25. Each phase is built like phase 9: spec, sign-off of the spec and its `types.ts` change, a base PR, then one stacked PR per feature. Ownership is the table at the top of this file.
+
+- [ ] Phase 10, "Clearing" ([clearing.md](clearing.md)): larger map and performance budget, overgrowth, clearing tools, storage and bag, audio, balance
+  - [x] Roadmap and scope change logged in CLAUDE.md
+  - [x] Spec drafted (opus); [ ] signed off by the user, with the `types.ts` diff
+  - [ ] PRs as listed in clearing.md
+- [ ] Phase 11, "Stock": animals, orchard trees, fertiliser, decorations
+- [ ] Phase 12, "Pond and pantry": fishing, processing machines
+- [ ] Phase 13, "Ledger": skills, collection log, year goals, final balance
+- [x] Draft specs for phases 11 to 13 (opus, one agent each): [stock.md](stock.md), [pantry.md](pantry.md), [ledger.md](ledger.md). Not signed off.
+- [x] Perf baseline of today's build: `playtest/farm-perf.mjs`, `playtest/farm-perf-baseline.json` (software rendering, median 50 ms; record again on a quiet machine before the base PR).
+- [x] Design proposals, three variants each, sprites and UI for all four updates (8 opus agents; skills game-ui-ux, game-visuals, procedural-gen, create-game-assets): `playtest/out/farm-design/roadmap/` (git-ignored). [ ] The user chooses; the choices and the spec gaps the designs found go into the four specs.
+
 ## Check log
 
 - 2026-12-19 engine, protocol, server, net: `npx vitest run farm-server src/farm/net src/farm/engine src/farm/protocol` gave `Test Files 36 passed (36)`, `Tests 506 passed (506)`; `npx tsc --noEmit -p farm-server` exit 0; `npx eslint farm-server src/farm/net src/farm/engine src/farm/protocol` exit 0.

@@ -1,0 +1,16 @@
+{
+  "medianMs": 50,
+  "p95Ms": 66.7,
+  "p99Ms": 83.3,
+  "frames": 372,
+  "firstFrameMs": 846,
+  "displayObjects": 3876,
+  "plots": 750,
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "browser": "chromium 159.0.8154.112",
+  "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "commit": "0a54d1095badc445b89dfe9acb6d3365489d8bbb"
+}
