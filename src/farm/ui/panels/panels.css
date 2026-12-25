@@ -501,6 +501,12 @@
   cursor: pointer;
 }
 
+/* `.pnl-slot` and `.pnl-tile` set paper after `.tw-selected`, so the picked one takes its straw back here. */
+.pnl-slot.tw-selected,
+.pnl-tile.tw-selected {
+  background: var(--tw-straw);
+}
+
 .pnl-slot-count {
   position: absolute;
   right: 0;
@@ -533,6 +539,621 @@
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+/* Volume and mute in the pause sheet (clearing.md rule 8.5) */
+.pnl-sound {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 24px auto;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+
+.pnl-slider {
+  appearance: none;
+  width: 100%;
+  height: 24px;
+  margin: 0;
+  background: linear-gradient(var(--tw-ink), var(--tw-ink)) center / 100% 4px no-repeat;
+  cursor: pointer;
+}
+
+.pnl-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 16px;
+  height: 24px;
+  border: var(--tw-border);
+  background: var(--tw-straw);
+}
+
+.pnl-slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 16px;
+  height: 24px;
+  border: var(--tw-border);
+  border-radius: 0;
+  background: var(--tw-straw);
+}
+
+.pnl-volume {
+  text-align: right;
+}
+
+.pnl-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 700;
+}
+
+.pnl-switch-box {
+  width: 24px;
+  height: 24px;
+  border: var(--tw-border);
+  background: var(--tw-paper);
+}
+
+.pnl-switch[aria-checked='true'] .pnl-switch-box {
+  background: var(--tw-ink);
+  box-shadow: inset 0 0 0 3px var(--tw-paper);
+}
+
+/* Two cards in one dialog (clearing.md rules 10.6a and 10.7): the shelf, and the ticket that shows what is picked. */
+.pnl-pair-scrim {
+  place-items: start center;
+  padding: var(--tw-inset);
+}
+
+.pnl-cards {
+  display: grid;
+  grid-template-columns: minmax(0, 902px) 330px;
+  align-items: start;
+  gap: 16px;
+  max-width: 100%;
+}
+
+.pnl-card {
+  width: auto;
+  max-height: calc(100vh - 2 * var(--tw-inset));
+  padding: 16px;
+}
+
+.pnl-card .pnl-title {
+  font-size: 22px;
+}
+
+.pnl-card .pnl-sub {
+  margin: 0;
+}
+
+.pnl-ticket {
+  padding: 0;
+}
+
+.pnl-ticket-body {
+  padding: 12px 16px 16px;
+}
+
+@media (max-width: 899.98px) {
+  .pnl-cards {
+    grid-template-columns: minmax(0, 510px) 258px;
+  }
+
+  .pnl-card:not(.pnl-ticket),
+  .pnl-ticket-body {
+    padding: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .pnl-pair-scrim {
+    overflow-y: auto;
+  }
+
+  .pnl-cards {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .pnl-card {
+    max-height: none;
+  }
+}
+
+/* A refused button keeps the focus, so it keeps the whole ring: the sun line alone is too faint on paper. */
+.tw-btn[aria-disabled='true']:focus-visible {
+  box-shadow: 0 0 0 6px var(--tw-ink);
+}
+
+/* What stands on the shelf: tabs like the joined choices of World settings, and tiles (rules 10.6b and d). */
+.pnl-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0 0 2px 2px;
+}
+
+.pnl-tab {
+  min-height: 40px;
+  margin: 0 0 -2px -2px;
+  padding: 4px 20px;
+  border: var(--tw-border);
+  background: var(--tw-paper);
+  font-weight: 700;
+}
+
+.pnl-tab.tw-selected {
+  background: var(--tw-straw);
+}
+
+.pnl-tab.tw-selected::after {
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+}
+
+.pnl-tab:focus-visible,
+.pnl-tile:focus-visible {
+  z-index: 1;
+}
+
+.pnl-goods {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pnl-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pnl-tile {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-height: 52px;
+  padding: 6px 8px;
+  border: var(--tw-border);
+  background: var(--tw-paper);
+  line-height: 1.3;
+  text-align: left;
+}
+
+/* A price with its material lines. */
+.pnl-mat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* What the farm cannot pay: the mark stands after the words, so the prices stay in line. */
+.pnl-short.tw-warn::before {
+  order: 2;
+}
+
+/* The warning colour is only 3.2:1 on straw, so a picked tile says it in ink and keeps the mark. */
+.tw-selected .tw-warn {
+  color: var(--tw-ink);
+}
+
+.pnl-ticket .pnl-head {
+  gap: 8px;
+}
+
+.pnl-ticket-parts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pnl-ticket-what {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pnl-ticket-name {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.pnl-ticket-cost {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 2px solid var(--tw-ink);
+}
+
+.pnl-ticket-cost .pnl-mat {
+  font-size: 15px;
+}
+
+/* Room for the longest reason or result, so the button never moves. */
+.pnl-ticket-result {
+  min-height: 2.9em;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pnl-widths {
+  display: grid;
+  gap: 6px;
+}
+
+.pnl-widths > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.pnl-widths .tw-label {
+  margin-left: 8px;
+}
+
+.pnl-square {
+  width: 24px;
+  height: 24px;
+  border: 2px dashed var(--tw-bark-mid);
+}
+
+.pnl-square-on {
+  border: var(--tw-border);
+  background: var(--tw-straw);
+}
+
+/* The three pictures of the Overgrowth choice (rule 10.7b) */
+.pnl-world .pnl-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pnl-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pnl-scenes legend {
+  margin-bottom: 8px;
+  font-weight: 800;
+}
+
+.pnl-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: var(--tw-border);
+  cursor: pointer;
+}
+
+/* The baked scene at 2x, cropped to its frame. */
+.pnl-scene-picture {
+  height: 76px;
+  border: var(--tw-border);
+  background: center / 320px 128px no-repeat;
+  image-rendering: pixelated;
+}
+
+.pnl-scene-name {
+  font-weight: 700;
+}
+
+/* The marker stands beside the name: in the corner it would lie on the picture. */
+.pnl-scene.tw-selected::after {
+  display: none;
+}
+
+.pnl-scene.tw-selected .pnl-scene-name::after {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 8px;
+  background: var(--tw-ink);
+}
+
+.pnl-ticket .pnl-foot {
+  bottom: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.pnl-ticket .pnl-pair {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* The storage chest (rule 10.4): two trays with the move bar between them, always of one height. */
+.pnl-chest {
+  width: min(524px, calc(100vw - 32px));
+}
+
+.pnl-chest .pnl-body {
+  gap: 8px;
+}
+
+.pnl-tray-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.pnl-tray-head h3 {
+  font-size: 22px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+/* A tool stays in the bag. */
+.pnl-slot[aria-disabled='true'] {
+  border: 2px dashed var(--tw-bark-mid);
+  cursor: not-allowed;
+}
+
+.pnl-move {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-rows: 20px 40px;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 0;
+  border-top: 2px solid var(--tw-ink);
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.pnl-move-lg,
+.pnl-move-sm,
+.pnl-move .pnl-name {
+  grid-row: 1 / -1;
+  line-height: 1.25;
+}
+
+.pnl-move-sm {
+  display: none;
+}
+
+.pnl-move .pnl-reason {
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
+  min-height: 0;
+}
+
+.pnl-move .pnl-btns {
+  grid-row: 2;
+  grid-column: 3;
+  align-items: center;
+}
+
+.pnl-move-text {
+  grid-row: 1 / -1;
+  grid-column: 1 / -1;
+  font-weight: 600;
+}
+
+.pnl-key-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+/* The bag's Sort button and the bin's Ship all produce */
+.pnl-inv-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pnl-sort {
+  margin-left: auto;
+  padding: 0 16px;
+}
+
+.pnl-ship-all {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+/* The farm map (rule 9): the largest whole multiple of the 192 x 128 picture that fits beside or above its legend. */
+.pnl-map-sheet {
+  --map-scale: 1;
+  width: auto;
+  max-width: calc(100vw - 32px);
+}
+
+.pnl-map {
+  display: block;
+  width: calc(192px * var(--map-scale));
+  height: calc(128px * var(--map-scale));
+}
+
+.pnl-map,
+.pnl-swatch {
+  image-rendering: pixelated;
+}
+
+.pnl-map-row {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.pnl-map-legend {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 0 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 14px;
+}
+
+.pnl-map-legend li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.pnl-swatch {
+  width: 16px;
+  height: 16px;
+  outline: 2px solid var(--tw-ink);
+  outline-offset: -1px;
+}
+
+.pnl-map-side {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pnl-map-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+@media (min-width: 460px) {
+  .pnl-map-sheet {
+    --map-scale: 2;
+  }
+}
+
+@media (min-width: 660px) and (min-height: 660px) {
+  .pnl-map-sheet {
+    --map-scale: 3;
+  }
+
+  .pnl-map-legend {
+    grid-template-columns: repeat(4, auto);
+  }
+}
+
+@media (min-width: 1040px) {
+  .pnl-map-row {
+    flex-direction: row;
+    gap: 24px;
+  }
+
+  .pnl-map-legend {
+    grid-template-columns: auto;
+    font-size: 15px;
+  }
+
+  .pnl-map-facts {
+    flex-direction: column;
+  }
+}
+
+@media (min-width: 1040px) and (min-height: 676px) {
+  .pnl-map-sheet {
+    --map-scale: 4;
+  }
+}
+
+@media (min-width: 1260px) and (min-height: 804px) {
+  .pnl-map-sheet {
+    --map-scale: 5;
+  }
+}
+
+@media (min-width: 1450px) and (min-height: 932px) {
+  .pnl-map-sheet {
+    --map-scale: 6;
+  }
+}
+
+@media (max-width: 899.98px) {
+  .pnl-chest {
+    width: min(460px, calc(100vw - 32px));
+  }
+
+  .pnl-chest .pnl-body {
+    gap: 6px;
+  }
+
+  .pnl-chest .pnl-inv-slots {
+    grid-template-columns: repeat(8, 40px);
+    gap: 4px;
+  }
+
+  .pnl-chest .pnl-slot {
+    width: 40px;
+    height: 40px;
+  }
+
+  .pnl-move-lg {
+    display: none;
+  }
+
+  .pnl-move-sm {
+    display: block;
+  }
+
+  .pnl-tab {
+    padding: 4px 14px;
+  }
+
+  .pnl-tiles {
+    gap: 6px;
+  }
+
+  .pnl-tile {
+    gap: 4px;
+    padding: 4px;
+    font-size: 14px;
+  }
+
+  /* Clear of the longest name. */
+  .pnl-tile.tw-selected::after {
+    top: 2px;
+    right: 2px;
+    width: 6px;
+    height: 6px;
+  }
+
+  .pnl-tile .pnl-mat {
+    align-items: flex-start;
+    gap: 4px;
+    font-size: 12px;
+  }
+
+  /* Ten packets fit under the tiles without scrolling. */
+  .pnl-supplies .pnl-packets {
+    gap: 6px;
+    margin-bottom: 0;
+  }
+
+  .pnl-supplies .pnl-packet {
+    min-height: 56px;
+    padding: 0 8px;
+    line-height: 1.2;
+  }
+
+  .pnl-world .pnl-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Controls table */

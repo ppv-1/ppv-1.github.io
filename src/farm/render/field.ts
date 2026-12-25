@@ -1,91 +1,150 @@
-// Layers 3 and 4 (ui.md rule 5.4): one pooled plot sprite and one pooled crop sprite per soil tile, diffed.
+// Layers 3 and 4 (ui.md rule 5.4): plot, crop, rarity, object and chest sprites, made only for tiles that show
+// something and only in chunks near the camera (clearing.md rules 2.3 and 14.4: one tile high, so no depth sort).
 import { Container } from 'pixi.js'
-import type { Sprite } from 'pixi.js'
-import { MAP_H, MAP_W, tileAt } from '../engine/index.ts'
+import type { Sprite, Texture } from 'pixi.js'
+import { chestAt, MAP_W, objectAt } from '../engine/index.ts'
 import type { FarmState } from '../engine/index.ts'
+import type { Camera } from './camera-type.ts'
+import { CHUNK_COUNT, CHUNK_KEEP_TILES, chunkBounds, chunkInView, chunkOf } from './chunks.ts'
 import {
   CROP_NONE,
   CROP_WITHERED,
   PLOT_NONE,
   PLOT_WET,
   createFieldCodes,
+  createThingCodes,
   encodeField,
+  encodeThings,
 } from './encode.ts'
-import { twinkleAlpha } from './effects.ts'
+import { EFFECT_MS, shakeOffset, twinkleAlpha } from './effects.ts'
+import type { Effects } from './effects.ts'
 import { makeSprite, setTexture, tileCentreX, tileCentreY, tileFootX, tileFootY } from './pool.ts'
-import { CROP_STAGE_COUNT } from './sprites.ts'
+import { CROP_STAGE_COUNT, OBJECT_VARIANTS } from './sprites.ts'
 import type { Tables } from './textures.ts'
 
 export interface FieldLayers {
   readonly plots: Container
   readonly crops: Container
-  /** Touches only tiles whose plot, crop or rarity changed since the last call. */
-  update(state: Readonly<FarmState>): void
+  /** Draws the tiles whose plot, crop, rarity, object or chest changed, and the chunks that came near the camera or left it. */
+  update(state: Readonly<FarmState>, camera: Camera): void
   /** Slow glimmer of the rarity markers (almanac.md rule 15.11); still when `reduced`. */
   twinkle(nowMs: number, reduced: boolean): void
+  /** Moves the objects that were hit (clearing.md rule 10.3); they rest when `reduced`. */
+  shake(fx: Effects, nowMs: number, reduced: boolean): void
+  /** Live chunks, and every field sprite made so far (the free list included). */
+  counts(): { liveChunks: number; fieldSprites: number }
+}
+
+/** One container per chunk under `parent`; rows stay in order through zIndex = tile index. */
+function chunkLayer(parent: Container): { groups: Container[]; sprites: Map<number, Sprite> } {
+  const groups = Array.from({ length: CHUNK_COUNT }, () => {
+    const g = new Container()
+    g.sortableChildren = true
+    g.visible = false
+    return parent.addChild(g)
+  })
+  return { groups, sprites: new Map() }
 }
 
 export function createField(tables: Tables): FieldLayers {
   const plots = new Container()
   const crops = new Container()
-  const plotSprites: (Sprite | null)[] = Array.from({ length: MAP_W * MAP_H }, () => null)
-  const cropSprites: (Sprite | null)[] = Array.from({ length: MAP_W * MAP_H }, () => null)
-  for (let y = 0; y < MAP_H; y++) {
-    for (let x = 0; x < MAP_W; x++) {
-      if (tileAt(x, y) !== 'soil') continue
-      const i = y * MAP_W + x
-      const p = makeSprite(plots, tables.soilDry)
-      p.position.set(tileFootX(x), tileFootY(y))
-      p.visible = false
-      plotSprites[i] = p
-      const c = makeSprite(crops, tables.withered)
-      c.position.set(tileFootX(x), tileFootY(y))
-      c.visible = false
-      cropSprites[i] = c
-    }
-  }
-  // Markers sit in the crop layer, after every crop sprite, so no crop is drawn over one. Made on first use.
-  const markerSprites = new Map<number, Sprite>()
+  const plotLayer = chunkLayer(plots.addChild(new Container()))
+  const cropLayer = chunkLayer(crops.addChild(new Container()))
+  // Objects and chests never share a tile with a plot (rule 3.2a), so they are one layer.
+  const thingLayer = chunkLayer(crops.addChild(new Container()))
+  // Markers are their own layer above every crop sprite, so no crop is drawn over one.
+  const markerLayer = chunkLayer(crops.addChild(new Container()))
+  const layers = [plotLayer, cropLayer, thingLayer, markerLayer]
+  const free: Sprite[] = []
+  const live = new Uint8Array(CHUNK_COUNT)
   const codes = createFieldCodes()
+  const things = createThingCodes()
+  // What decides every generated object and the weed art; a change redraws the live chunks.
+  let seen = ''
+  let made = 0
+
+  /** Shows `texture` for a tile in one layer, or gives the tile's sprite back when there is none. */
+  function put(layer: ReturnType<typeof chunkLayer>, i: number, chunk: number, texture: Texture | undefined, x: number, y: number): void {
+    let s = layer.sprites.get(i)
+    if (texture === undefined) {
+      if (!s) return
+      s.removeFromParent()
+      s.alpha = 1
+      layer.sprites.delete(i)
+      free.push(s)
+      return
+    }
+    if (s) return setTexture(s, texture)
+    s = free.pop()
+    if (!s) {
+      s = makeSprite(null, texture)
+      made++
+    }
+    setTexture(s, texture)
+    s.position.set(x, y)
+    s.zIndex = i
+    layer.groups[chunk].addChild(s)
+    layer.sprites.set(i, s)
+  }
+
+  function cropTexture(code: number): Texture | undefined {
+    if (code === CROP_NONE) return undefined
+    if (code === CROP_WITHERED) return tables.withered
+    return tables.crop[Math.floor((code - 1) / CROP_STAGE_COUNT)][(code - 1) % CROP_STAGE_COUNT]
+  }
+
+  function thingTexture(state: Readonly<FarmState>, i: number, tx: number, ty: number): Texture | undefined {
+    if (chestAt(state, i)) return tables.chest
+    const object = objectAt(state, i)
+    return object ? tables.object[state.season][object.kind][(tx + ty) % OBJECT_VARIANTS] : undefined
+  }
+
+  function draw(state: Readonly<FarmState>, i: number): void {
+    const tx = i % MAP_W
+    const ty = Math.floor(i / MAP_W)
+    const chunk = chunkOf(tx, ty)
+    const on = live[chunk] === 1
+    const pc = on ? codes.plots[i] : PLOT_NONE
+    put(plotLayer, i, chunk, pc === PLOT_NONE ? undefined : pc === PLOT_WET ? tables.soilWet : tables.soilDry, tileFootX(tx), tileFootY(ty))
+    put(cropLayer, i, chunk, on ? cropTexture(codes.crops[i]) : undefined, tileFootX(tx), tileFootY(ty))
+    put(thingLayer, i, chunk, on ? thingTexture(state, i, tx, ty) : undefined, tileFootX(tx), tileFootY(ty))
+    put(markerLayer, i, chunk, on ? tables.marker[codes.rarities[i] - 1] : undefined, tileCentreX(tx), tileCentreY(ty))
+  }
+
   return {
     plots,
     crops,
     twinkle(nowMs, reduced) {
-      for (const [tile, marker] of markerSprites) if (marker.visible) marker.alpha = twinkleAlpha(tile, nowMs, reduced)
+      for (const [tile, marker] of markerLayer.sprites) marker.alpha = twinkleAlpha(tile, nowMs, reduced)
     },
-    update(state) {
-      const n = encodeField(state, codes.plots, codes.crops, codes.rarities, codes.changed)
-      for (let k = 0; k < n; k++) {
-        const i = codes.changed[k]
-        const p = plotSprites[i]
-        const c = cropSprites[i]
-        if (!p || !c) continue
-        const pc = codes.plots[i]
-        if (pc === PLOT_NONE) p.visible = false
-        else {
-          setTexture(p, pc === PLOT_WET ? tables.soilWet : tables.soilDry)
-          p.visible = true
-        }
-        const cc = codes.crops[i]
-        if (cc === CROP_NONE) c.visible = false
-        else {
-          if (cc === CROP_WITHERED) setTexture(c, tables.withered)
-          else setTexture(c, tables.crop[Math.floor((cc - 1) / CROP_STAGE_COUNT)][(cc - 1) % CROP_STAGE_COUNT])
-          c.visible = true
-        }
-        const rc = codes.rarities[i]
-        const texture = tables.marker[rc - 1]
-        let marker = markerSprites.get(i)
-        if (texture === undefined) {
-          if (marker) marker.visible = false
-        } else {
-          marker ??= makeSprite(crops, texture)
-          markerSprites.set(i, marker)
-          setTexture(marker, texture)
-          marker.position.set(tileCentreX(i % MAP_W), tileCentreY(Math.floor(i / MAP_W)))
-          marker.visible = true
-        }
+    shake(fx, nowMs, reduced) {
+      for (const [tile, startMs] of fx.shakes) {
+        const age = nowMs - startMs
+        const over = age >= EFFECT_MS
+        const s = thingLayer.sprites.get(tile)
+        if (s) s.x = tileFootX(tile % MAP_W) + (over || reduced ? 0 : shakeOffset(age))
+        if (over) fx.shakes.delete(tile)
       }
+    },
+    counts: () => ({ liveChunks: live.reduce((a, b) => a + b, 0), fieldSprites: made }),
+    update(state, camera) {
+      const n = encodeField(state, codes)
+      const dirty = encodeThings(state, things)
+      const world = `${state.seed},${state.settings.overgrowth},${state.clearHome},${state.season}`
+      const redraw = world !== seen
+      seen = world
+      for (let c = 0; c < CHUNK_COUNT; c++) {
+        const visible = chunkInView(c, camera)
+        for (const layer of layers) layer.groups[c].visible = visible
+        const next = chunkInView(c, camera, live[c] === 1 ? CHUNK_KEEP_TILES : 0) ? 1 : 0
+        if (next === live[c] && !(redraw && next === 1)) continue
+        live[c] = next
+        const { x0, y0, x1, y1 } = chunkBounds(c)
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) draw(state, y * MAP_W + x)
+      }
+      for (let k = 0; k < n; k++) draw(state, codes.changed[k])
+      for (const i of dirty) draw(state, i)
     },
   }
 }

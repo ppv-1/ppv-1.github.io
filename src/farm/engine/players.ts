@@ -4,7 +4,8 @@
 // check<X>/apply<X> contract: see the header of economy.ts (check reads only, runs the rule-15.2 row in order;
 // apply assumes the check passed, mutates, stamps events with t = state.time).
 import { checkAwakeActor, copyRecord, getAbsent, getPlayer, setOwn } from './common.ts'
-import { MAX_PLAYERS } from './constants.ts'
+import { grantTools } from './clearing.ts'
+import { CLEARING_TOOLS_ON, MAX_PLAYERS } from './constants.ts'
 import { moveStack, starterRecord } from './inventory.ts'
 import { spawnCentre, spawnTile } from './map.ts'
 import { isClaimed } from './movement.ts'
@@ -50,6 +51,7 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
     record = starterRecord(id, intent.name, state.settings.energy)
     restored = false
   }
+  if (CLEARING_TOOLS_ON) grantTools(record) // a new record too: slots 3 and 4 are its first empty ones (clearing.md rule 4.2)
   if (absent !== null) Reflect.deleteProperty(state.absent, id)
   const spawnIndex = lowestFreeSpawn(state)
   const at = spawnCentre(freeSpawnPoint(state, spawnIndex, id))

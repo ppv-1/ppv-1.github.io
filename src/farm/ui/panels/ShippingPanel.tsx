@@ -1,8 +1,9 @@
 // The shipping bin sheet (specs/farm/ui.md rule 8, shipping row; rule 15.8). Rows come from `shipRows`.
 import { useState } from 'react'
 import { clampQuantity, sharedReason } from './rows.ts'
-import type { ShipPanelData, ShipRow } from './rows.ts'
+import type { ShipAll, ShipPanelData, ShipRow } from './rows.ts'
 import { ItemIcon } from './ItemIcon.tsx'
+import { stopHeldEnter } from './press-guard.ts'
 import { QuantityField } from './QuantityField.tsx'
 import { Sheet } from './Sheet.tsx'
 
@@ -10,6 +11,8 @@ export interface ShippingPanelProps {
   /** `shipRows(state, me)`. */ data: ShipPanelData
   /** One result line (a reject message), or null. */ result: string | null
   /** Ship or Ship all pressed: the caller sends `ship { slot, count }`. */ onShip(slot: number, count: number): void
+  /** `shipAll(state, me)`; null hides the button (clearing.md rule 7.2). */ all?: ShipAll | null
+  /** Ship all produce pressed: the caller sends every action of `all`, in order. */ onShipAll?(): void
   onClose(): void
 }
 
@@ -58,12 +61,35 @@ function ShipLine({ row, showReason, onShip }: ShipLineProps) {
   )
 }
 
-export function ShippingPanel({ data, result, onShip, onClose }: ShippingPanelProps) {
+export function ShippingPanel({ data, result, onShip, all = null, onShipAll, onClose }: ShippingPanelProps) {
   const shared = sharedReason(data.rows)
   return (
     <Sheet title="Shipping bin" onClose={onClose}>
       {shared === null ? null : <p className="tw-warn pnl-shared-reason">{shared}</p>}
       <p className="pnl-meta">The bin pays at the end of the day.</p>
+      {all === null ? null : (
+        <div className="pnl-ship-all">
+          <button
+            type="button"
+            className="tw-btn tw-btn-primary"
+            aria-disabled={all.disabledText !== null}
+            onKeyDown={stopHeldEnter}
+            onClick={() => {
+              if (all.disabledText === null) onShipAll?.()
+            }}
+          >
+            Ship all produce
+          </button>
+          {all.disabledText === null ? (
+            <span>
+              <span className="tw-num pnl-strong">{data.rows.reduce((n, row) => n + row.count, 0)}</span> items for{' '}
+              <span className="tw-num pnl-strong">{data.rows.reduce((n, row) => n + row.valueAll, 0)}</span> gold
+            </span>
+          ) : shared === null ? (
+            <span className="tw-warn">{all.disabledText}</span>
+          ) : null}
+        </div>
+      )}
       <h3 className="pnl-sub">From your bag</h3>
       {data.rows.length === 0 ? (
         <p className="pnl-empty">You carry no produce. Harvest a ripe crop first.</p>

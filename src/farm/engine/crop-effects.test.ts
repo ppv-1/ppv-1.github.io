@@ -1,7 +1,7 @@
 // What the pack crops do (almanac.md rule 17.6), driven through the real night and the real harvest.
 import { describe, expect, it } from 'vitest'
 import { auraTiles } from './crop-effects.ts'
-import { CROPS, MAP_W, SEASONS, TICK_MS } from './constants.ts'
+import { CROPS, MAP_W, PACK_BAG, SEASONS, TICK_MS } from './constants.ts'
 import { endDay } from './day-end.ts'
 import { advance } from './farm.ts'
 import { tileIndex, tileOfIndex } from './map.ts'
@@ -11,8 +11,8 @@ import { addPlayer, makeState, playerOf, setCrop, setPlot } from './test-helpers
 import type { CropId, CropState, FarmState, PackCropId, Rarity, TileXY } from './types.ts'
 import { weatherOn } from './weather.ts'
 
-const MID = tileIndex(13, 7) // rule 15.14: draws 264 on day index 2 of seed 1
-const PACK_CROPS = Object.keys(CROPS).filter((c) => CROPS[c as CropId].seedPrice === null) as PackCropId[]
+const MID = tileIndex(9, 7) // clearing.md rule 1.9: draws 326 on day index 2 of seed 1, so rare only with luck
+const PACK_CROPS = Object.keys(PACK_BAG) as PackCropId[]
 
 function plant(state: FarmState, tile: number, kind: CropId, days: number, watered = true, rest: Partial<CropState> = {}): void {
   const { x, y } = tileOfIndex(tile)
@@ -123,7 +123,7 @@ describe('hastebloom (rule 17.6c)', () => {
   })
 
   it('AL-AC-51 a crop it makes ripe rolls now, with the day of today and without a charmwort', () => {
-    for (const [tile, rarity] of [[MID, 'common'], [tileIndex(5, 7), 'rare']] as const) {
+    for (const [tile, rarity] of [[MID, 'common'], [tileIndex(2, 7), 'rare']] as const) {
       const state = makeState({ day: 3 })
       const { x, y } = tileOfIndex(tile)
       addPlayer(state, 'p1', { tile: { x, y: y + 2 }, facing: 'up' })
@@ -169,7 +169,7 @@ describe('charmwort (rule 17.6d)', () => {
   }
 
   it('AL-AC-52 a growing, watered one beside the crop doubles the rare chances', () => {
-    const edge = tileIndex(0, 7) // the vector of rule 15.14: draws 279
+    const edge = tileIndex(0, 2) // draws 278, on the left edge
     for (const tile of [edge, MID]) {
       expect(ripened(tile, [])).toBe('common')
       for (const offset of [1, MAP_W, 1 - MAP_W]) expect(ripened(tile, [[offset, 1, true]])).toBe('rare')

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createFarm, toSave } from '../../src/farm/engine/index.ts'
+import { createFarm, tileIndex, toSave } from '../../src/farm/engine/index.ts'
 import { ERR, worldSlotIds } from '../../src/farm/protocol/index.ts'
 import type { WorldDoc } from '../../src/farm/protocol/index.ts'
 import type { OpenResult } from './accounts/types.ts'
@@ -146,6 +146,32 @@ describe('opening a world', () => {
       // Not changed at all: not its lease, not its kind, not its revision.
       expect(JSON.stringify(backend.worldOf(id))).toBe(before)
     }
+  }, TEST_TIMEOUT_MS)
+})
+
+describe('a world saved before the Clearing update', () => {
+  it('opens a version 2 save and migrates it (clearing.md rule 11.3)', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    const old = JSON.parse(stored.doc.save) as Record<string, Record<string, unknown>> & { version: unknown }
+    old.version = 2
+    delete old.objects
+    delete old.chests
+    delete old.clearHome
+    delete old.settings?.overgrowth
+    delete old.upgrades?.tanglehook
+    delete old.upgrades?.rubblemaul
+    // Plot 244 of the 40-wide map is tile (4, 6).
+    old.plots = { '244': { watered: false, crop: null } }
+    backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })
+    harness = await startWith(backend)
+    const room = await openWorld(harness, a, id)
+    await expect.poll(() => room.state?.plots?.has(String(tileIndex(4, 6))), { timeout: 5000 }).toBe(true)
+    expect(room.state.clearHome).toBe(true)
   }, TEST_TIMEOUT_MS)
 })
 

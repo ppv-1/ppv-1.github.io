@@ -19,6 +19,12 @@ describe('world settings (almanac.md rule 14)', () => {
     for (const value of [undefined, null, 8, 'full', [], Object.create(DEFAULT_SETTINGS)]) expect(isWorldSettings(value)).toBe(false)
   })
 
+  it('overgrowth is off, light or wild, and light by default (clearing.md rule 3.12)', () => {
+    expect(SETTING_VALUES.overgrowth).toEqual(['off', 'light', 'wild'])
+    expect(DEFAULT_SETTINGS.overgrowth).toBe('light')
+    expect(copySettings({ ...DEFAULT_SETTINGS, overgrowth: 'wild' }).overgrowth).toBe('wild')
+  })
+
   it('AL-AC-31 copySettings gives a new object without unknown fields', () => {
     const copy = copySettings({ ...DEFAULT_SETTINGS, extra: 1 } as typeof DEFAULT_SETTINGS)
     expect(copy).toEqual(DEFAULT_SETTINGS)

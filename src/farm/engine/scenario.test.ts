@@ -21,6 +21,7 @@ import {
 import { binValue } from './economy.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
+import { tileIndex } from './map.ts'
 import { replay } from './replay.ts'
 import { fromSave, toSave } from './save.ts'
 import {
@@ -108,7 +109,7 @@ describe('required coverage (CLAUDE.md verification 6)', () => {
     expect(state.season).toBe(SEASONS[1])
     expect(plotOf(state, { x: 10, y: 10 })?.crop?.withered).toBe(true)
     expect(plotOf(state, { x: 11, y: 10 })?.crop?.withered).toBe(false)
-    expect(eventsOfType(events, 'withered').map((e) => e.tiles)).toEqual([[410]])
+    expect(eventsOfType(events, 'withered').map((e) => e.tiles)).toEqual([[tileIndex(10, 10)]])
   })
 
   it('energy: each action costs its constant, and passing out sets PASS_OUT_ENERGY', () => {

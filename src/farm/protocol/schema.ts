@@ -29,8 +29,8 @@ export const BinEntrySchema = schema(
 export const PlayerSchema = schema(
   {
     name: t.string().default(''),
-    x: t.uint16().default(0),
-    y: t.uint16().default(0),
+    x: t.uint32().default(0),
+    y: t.uint32().default(0),
     /** FACING_CODES; 1 = down. */
     facing: t.uint8().default(1),
     moveX: t.int8().default(0),
@@ -53,6 +53,19 @@ export const PlayerSchema = schema(
   'FarmPlayer',
 )
 
+/** One storage chest: three arrays of exactly CHEST_SLOTS entries, coded like a bag (clearing.md rule 12.4b). */
+export const ChestSchema = schema(
+  {
+    /** ITEM_CODES. */
+    item: t.array('uint8'),
+    /** 0 when empty. */
+    count: t.array('uint8'),
+    /** RARITIES positions, 0 for none. */
+    rarity: t.array('uint8'),
+  },
+  'FarmChest',
+)
+
 export const FarmRoomState = schema(
   {
     seed: t.uint32().default(0),
@@ -65,7 +78,7 @@ export const FarmRoomState = schema(
     gold: t.uint32().default(0),
     timeScale: t.uint16().default(1),
     hostId: t.string().default(''),
-    /** 4 levels in UPGRADE_LINES order. */
+    /** 6 levels in UPGRADE_LINES order. */
     upgrades: t.array('uint8'),
     orderSize: t.uint8().default(1),
     /** 5 entries. */
@@ -74,7 +87,7 @@ export const FarmRoomState = schema(
     ribbons: t.array('uint16'),
     /** Key String(tile index), value 1; a lifted channel removes its key. */
     channels: t.map('uint8'),
-    /** 8 positions in each SETTING_VALUES list, in key order. */
+    /** 9 positions in each SETTING_VALUES list, in key order. */
     settings: t.array('uint8'),
     packDraws: t.uint32().default(0),
     packBought: t.boolean().default(false),
@@ -82,6 +95,11 @@ export const FarmRoomState = schema(
     bin: t.array(BinEntrySchema),
     /** Key String(tile index); every engine plot. */
     plots: t.map(PlotSchema),
+    /** Key String(tile index); 0 = cleared, else OBJECT_CODES position * 16 + hits left. */
+    objects: t.map('uint8'),
+    /** Key String(tile index). */
+    chests: t.map(ChestSchema),
+    clearHome: t.boolean().default(false),
     /** Key = player key; present players only (a dropped one stays with connected false). */
     players: t.map(PlayerSchema),
   },
@@ -90,5 +108,6 @@ export const FarmRoomState = schema(
 
 export type PlotSchemaType = SchemaType<typeof PlotSchema>
 export type BinEntrySchemaType = SchemaType<typeof BinEntrySchema>
+export type ChestSchemaType = SchemaType<typeof ChestSchema>
 export type PlayerSchemaType = SchemaType<typeof PlayerSchema>
 export type FarmRoomStateType = SchemaType<typeof FarmRoomState>

@@ -4,11 +4,13 @@
 // check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
 import { wateredByChannels } from './channels.ts'
-import { MAX_GOLD, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
+import { grantTools } from './clearing.ts'
+import { CLEARING_TOOLS_ON, MAX_GOLD, OVERGROWTH_ON, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
 import { growTiles, helpedTiles } from './crop-effects.ts'
 import { growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
+import { regrowWeeds } from './objects.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { isWet, weatherToday } from './weather.ts'
@@ -68,7 +70,7 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
  * MAX_GOLD, bin emptied, best night kept for the `bigDay` order); 2 grow watered live crops by one day
  * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2) and the charmworts and echopods of rule 17.6; 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
  * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
- * new season (they lose their rarity), pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; growing mistcups water theirs in any weather, and a new pack can be bought; 7 everyone `asleep = false`; 8 present players to
+ * new season (they lose their rarity), pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; growing mistcups water theirs in any weather, a new pack can be bought, weeds come back (clearing.md rule 3.10) and missing clearing tools are granted (rule 4.3); 7 everyone `asleep = false`; 8 present players to
  * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1, `dayEnded` (passedOut =
  * present awake ids ascending when forced, else []), then `seasonChanged` if the season changed, then `withered { tiles }` (ascending) if any crop withered.
  * Called by farm.runTick in the simulation phase BEFORE `state.time` advances, so every event gets
@@ -147,6 +149,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   const misted = helpedTiles(state, 'waters')
   for (const { index, plot } of plots) if (misted.has(index)) plot.watered = true
   state.packBought = false
+  if (OVERGROWTH_ON) regrowWeeds(state)
+  if (CLEARING_TOOLS_ON) for (const record of [...Object.values(state.players), ...Object.values(state.absent)]) grantTools(record)
 
   // 7. Wake everyone. 8. Spawn.
   for (const id of presentIds) {

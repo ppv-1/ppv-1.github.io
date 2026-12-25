@@ -1,6 +1,6 @@
 // Local player prediction and correction (specs/farm/sync.md rules 13.3 and 13.4). Pure.
 import { advance, applyTime, claimedTile, createFarm, TICK_MS, UNITS_PER_TILE } from '../engine/index.ts'
-import type { Player, WorldSettings } from '../engine/index.ts'
+import type { FarmState, Player } from '../engine/index.ts'
 import { CORRECTION_MS, PENDING_TTL_MS, SNAP_UNITS } from './constants.ts'
 
 /** A sent `move` the server has not acknowledged yet. `ct` is the client's server-time estimate when sent. */
@@ -11,6 +11,9 @@ export interface PendingMove {
   run: boolean
   ct: number
 }
+
+/** What of the synced farm decides where a step can go (clearing.md rule 12.6). Read only. */
+export type PredictFarm = Pick<FarmState, 'seed' | 'settings' | 'objects' | 'chests' | 'plots' | 'channels' | 'clearHome'>
 
 export interface Offset {
   x: number
@@ -28,13 +31,18 @@ export function predictLocal(
   fromTime: number,
   toTime: number,
   others: readonly Player[] = [],
-  /** The farm's own: the move speed decides how far a step goes (almanac.md rule 11.5). */
-  settings?: WorldSettings,
+  /** The synced farm: its move speed, and the objects and chests that block a step. Without it, an empty new farm. */
+  farm?: PredictFarm,
 ): Player {
   const copy: Player = { ...base, inventory: base.inventory.slice() }
   if (base.asleep) return copy
 
-  const scratch = createFarm(0, settings)
+  const scratch = createFarm(0, farm?.settings)
+  if (farm !== undefined) {
+    // By reference: moves never write any of these.
+    const { seed, objects, chests, plots, channels, clearHome } = farm
+    Object.assign(scratch, { seed, objects, chests, plots, channels, clearHome })
+  }
   scratch.time = fromTime
   // Moves never touch an inventory, so a shallow copy of the others is enough.
   scratch.players = Object.fromEntries([copy, ...others.map((p) => ({ ...p }))].map((p) => [p.id, p]))

@@ -17,7 +17,7 @@ const CLI_TEST_TIMEOUT_MS = 30_000
 describe('atlas', () => {
   it('A-AC-7 holds every manifest id at its declared size and frame count', () => {
     const ids = expandManifest()
-    expect(ids.length).toBe(231)
+    expect(ids.length).toBe(275)
     let frames = 0
     for (const { id, entry } of ids) {
       const names = frameNames(id, entry.frames)
@@ -31,8 +31,8 @@ describe('atlas', () => {
       if (entry.frames > 1) expect(result.atlas.animations[id]).toEqual(names)
       else expect(result.atlas.animations[id]).toBeUndefined()
     }
-    expect(frames).toBe(323)
-    expect(Object.keys(result.atlas.frames).length).toBe(323)
+    expect(frames).toBe(376)
+    expect(Object.keys(result.atlas.frames).length).toBe(376)
     expect(result.atlas.meta.image).toBe('sheet.png')
     expect(result.atlas.meta.size).toEqual({ w: result.packed.width, h: result.packed.height })
   })
@@ -61,7 +61,7 @@ describe('atlas', () => {
 describe('bake', () => {
   it('A-AC-11 two bakes give byte-identical files', () => {
     const again = bake()
-    expect([...again.files.keys()]).toEqual(['sheet.png', 'atlas.json', 'ids.ts', 'preview.png'])
+    expect([...again.files.keys()]).toEqual(['sheet.png', 'atlas.json', 'ids.ts', 'preview.png', 'overgrowth-off.png', 'overgrowth-light.png', 'overgrowth-wild.png'])
     for (const [name, bytes] of result.files) expect(again.files.get(name)?.equals(bytes), name).toBe(true)
   })
 

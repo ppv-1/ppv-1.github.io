@@ -1,7 +1,7 @@
 // Typed lookup tables over the texture book, built once so frames never build name strings.
 import type { Texture } from 'pixi.js'
 import { RARITIES } from '../engine/index.ts'
-import type { CropId, Facing, Season } from '../engine/index.ts'
+import type { CropId, Facing, ObjectKind, Season } from '../engine/index.ts'
 import type { TextureBook } from './atlas.ts'
 import type { ShoreDir } from './shore.ts'
 import {
@@ -12,10 +12,13 @@ import {
   FACINGS,
   FENCE_RAILS,
   GROUND_VARIANTS,
+  OBJECT_KINDS,
+  OBJECT_VARIANTS,
   PLAYER_COUNT,
   SEASON_LIST,
   SHORE_CORNERS,
   SHORE_EDGES,
+  objectSpriteId,
   USE_FRAMES,
   WALK_FRAMES,
   WATER_FRAMES,
@@ -47,6 +50,8 @@ export interface Tables {
   /** [state][part]: parts are hub, n, e, s, w. */
   channel: Record<(typeof CHANNEL_STATES)[number], Texture[]>
   channelGrate: Texture
+  /** [season][kind][variant] */ object: Record<Season, Record<ObjectKind, Texture[]>>
+  chest: Texture
   item: (name: string) => Texture
   /** [spawnIndex][facing] */ player: Record<Facing, PlayerFrames>[]
   shadowSmall: Texture
@@ -91,6 +96,10 @@ export function buildTables(book: TextureBook): Tables {
     marker: RARITIES.slice(1).map((r) => get(`rarity.${r}`)),
     channel: Object.fromEntries(CHANNEL_STATES.map((st) => [st, CHANNEL_PARTS.map((p) => get(`channel.${st}.${p}`))])) as Tables['channel'],
     channelGrate: get('channel.grate'),
+    object: bySeason((s) =>
+      Object.fromEntries(OBJECT_KINDS.map((k) => [k, each(OBJECT_VARIANTS, (v) => get(`${objectSpriteId(k, s)}.${v}`))])),
+    ) as Tables['object'],
+    chest: get('chest'),
     item: get,
     player: each(PLAYER_COUNT, (p) =>
       Object.fromEntries(

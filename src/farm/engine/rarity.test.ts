@@ -1,13 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_LUCK, RARITIES, RARITY_PER_MILLE } from './constants.ts'
+import { MAP_H, MAP_W, MAX_LUCK, RARITIES, RARITY_PER_MILLE, RARITY_SALT } from './constants.ts'
 import { rarityOf, rollRarity, settingsLuck, withRarity } from './rarity.ts'
+import { nextInt } from './rng.ts'
+import { stream } from './stream.ts'
 
 describe('rarity', () => {
-  it('gives the vectors of rule 15.14', () => {
-    const roll = (tile: number, luck: number) => rollRarity(1, 2, tile, luck)
-    expect([280, 285, 287, 293].map((t) => roll(t, 1))).toEqual(['common', 'rare', 'rare', 'common'])
-    expect(roll(280, 2)).toBe('rare')
-    expect(roll(293, 2)).toBe('rare')
+  it('CL-AC-4 gives the table of clearing.md rule 1.9', () => {
+    const table = [
+      [673, 460, 'common', 'common'],
+      [674, 194, 'rare', 'rare'],
+      [680, 6, 'legendary', 'legendary'],
+      [681, 326, 'common', 'rare'],
+      [689, 45, 'epic', 'epic'],
+    ] as const
+    for (const [tile, draw, normal, lucky] of table) {
+      expect(nextInt(stream(1, 2 * 6144 + tile, RARITY_SALT), 1000)).toBe(draw)
+      expect([1, 2].map((luck) => rollRarity(1, 2, tile, luck))).toEqual([normal, lucky])
+    }
   })
   it('luck 0 is always common and the same inputs give the same rarity', () => {
     for (let t = 0; t < 500; t++) expect(rollRarity(9, 4, t, 0)).toBe('common')
@@ -17,7 +26,7 @@ describe('rarity', () => {
     for (const [luck, mult] of [[1, 1], [2, 2]] as const) {
       const counts: Record<string, number> = {}
       for (let i = 0; i < 100000; i++) {
-        const r = rollRarity(11, Math.floor(i / 1120), i % 1120, luck)
+        const r = rollRarity(11, Math.floor(i / (MAP_W * MAP_H)), i % (MAP_W * MAP_H), luck)
         counts[r] = (counts[r] ?? 0) + 1
       }
       for (const r of RARITIES) {

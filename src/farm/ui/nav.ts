@@ -7,6 +7,8 @@ export type OverlayId =
   | 'shop'
   | 'shipping'
   | 'board'
+  | 'chest'
+  | 'map'
   | 'summary'
   | 'pause'
   | 'controls'
@@ -40,13 +42,13 @@ export type NavAction =
 export const NAV_START: NavState = Object.freeze({ screen: 'menu', overlay: null, returnTo: null })
 
 /** Overlays the play screen opens only over an empty screen (rule 8.2). */
-const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'board', 'pause', 'sleep']
+const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'board', 'chest', 'map', 'pause', 'sleep']
 const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'guide', 'confirmNew', 'newFarm', 'signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict']
 /** These need their own button; Escape does not close them (rule 8.3). */
 const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'ended']
 
 /** The key that opened an overlay also closes it (rule 8.3). */
-export const OWN_KEY: Readonly<Partial<Record<OverlayId, string>>> = { inventory: 'KeyI', shop: 'KeyE', shipping: 'KeyE', board: 'KeyE' }
+export const OWN_KEY: Readonly<Partial<Record<OverlayId, string>>> = { inventory: 'KeyI', shop: 'KeyE', shipping: 'KeyE', board: 'KeyE', chest: 'KeyE', map: 'KeyM' }
 
 function to(screen: ScreenId, overlay: OverlayId | null = null, returnTo: OverlayId | null = null): NavState {
   return { screen, overlay, returnTo }

@@ -18,6 +18,18 @@ export interface MysterySectionProps {
   /** Every packet is open. */ onOpened(): void
 }
 
+/** What a pack is, what the bag still holds and, once, that today's pack is gone (rules 17.4 and 17.9). */
+export function PackNotes({ leftText, soldOutText }: { leftText: string; soldOutText: string | null }) {
+  return (
+    <>
+      <p className="tw-label">Six crops that come only from packs and grow in every season.</p>
+      <p className="tw-label">One pack a day for the whole farm. {PACK_WARNING}</p>
+      <p className="tw-label">{leftText}</p>
+      {soldOutText === null ? null : <p className="pnl-strong">{soldOutText}</p>}
+    </>
+  )
+}
+
 export function MysterySection({ rows, leftText, opened, reducedMotion, onBuy, onOpened }: MysterySectionProps) {
   const mayPress = usePressGuard()
   const shared = rows[0]?.disabledReason
@@ -27,10 +39,7 @@ export function MysterySection({ rows, leftText, opened, reducedMotion, onBuy, o
   return (
     <section className="pnl-mystery">
       <h3 className="pnl-sub">Mystery seeds</h3>
-      <p className="tw-label">Six crops that come only from packs and grow in every season.</p>
-      <p className="tw-label">One pack a day for the whole farm. {PACK_WARNING}</p>
-      <p className="tw-label">{leftText}</p>
-      {soldOut ? <p className="pnl-strong">{rows[0]?.disabledText}</p> : null}
+      <PackNotes leftText={leftText} soldOutText={soldOut ? (rows[0]?.disabledText ?? null) : null} />
       {opened === null ? null : <PacketReveal key={opened.id} packets={opened.packets} reducedMotion={reducedMotion} onOpened={onOpened} />}
       <ul className="pnl-list">
         {rows.map((row) => {
@@ -65,13 +74,13 @@ export function MysterySection({ rows, leftText, opened, reducedMotion, onBuy, o
   )
 }
 
-interface PacketRevealProps {
+export interface PacketRevealProps {
   packets: readonly Packet[]
   reducedMotion: boolean
   onOpened(): void
 }
 
-function PacketReveal({ packets, reducedMotion, onOpened }: PacketRevealProps) {
+export function PacketReveal({ packets, reducedMotion, onOpened }: PacketRevealProps) {
   const [turned, setTurned] = useState(0)
   const listRef = useRef<HTMLUListElement>(null)
   const shown = reducedMotion ? packets.length : turned

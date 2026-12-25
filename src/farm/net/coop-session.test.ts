@@ -131,6 +131,24 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(session.status().players.map((p) => [p.id, p.isLocal, p.isHost])).toEqual([[HOST, true, true], [GUEST, false, false]])
   })
 
+  it('sends store and sortBag like any action and passes the clearing events on (clearing.md rules 6.6 and 7.1)', async () => {
+    const { session, handle } = await running()
+    const store = { type: 'store', to: 'chest', tx: 10, ty: 11, slot: 9, item: 'wood', count: 4 } as const
+    session.send(store)
+    session.send({ type: 'sortBag' })
+    expect(handle.acts()).toEqual([{ seq: 1, action: store }, { seq: 2, action: { type: 'sortBag' } }])
+    const at = { t: 100, playerId: HOST, tx: 10, ty: 11 }
+    const events: GameEvent[] = [
+      { type: 'objectHit', ...at, kind: 'rock', left: 0 },
+      { type: 'chestPlaced', ...at },
+      { type: 'stored', ...at, to: 'chest', item: 'wood', count: 4 },
+      { type: 'chestLifted', ...at },
+      { type: 'harvested', ...at, crop: 'larkspindle', count: 1, bonus: false, regrows: false, seedBack: true },
+    ]
+    handle.emit('events', { t: 100, events })
+    expect(session.frame(1)).toEqual(events)
+  })
+
   it('drops send outside running and a repeated stop, sends a repeated direction, and numbers seq from 1', async () => {
     const { session, connector } = make({ kind: 'host', save: null })
     session.send({ type: 'selectSlot', slot: 1 })

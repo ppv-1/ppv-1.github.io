@@ -8,6 +8,7 @@ import type {
   FarmState,
   ItemId,
   ItemStack,
+  MaterialId,
   Player,
   PlayerRecord,
   SeedId,
@@ -22,14 +23,17 @@ import type {
 /** Every crop id, in rule-9 table order (the key order of CROPS). Also every produce id. */
 export const CROP_IDS: readonly CropId[] = Object.keys(CROPS) as CropId[]
 
-/** The crops whose seeds the shop sells, in table order. The others are the pack crops. */
+/** The crops whose seeds the shop sells, in table order. The others are the pack and the wild crops. */
 export const SHOP_CROP_IDS: readonly ShopCropId[] = CROP_IDS.filter((c): c is ShopCropId => CROPS[c].seedPrice !== null)
 
-/** Every upgrade line: hoe, wateringCan, basket, sluice. */
+/** Every upgrade line, in the order of UPGRADE_PRICES. */
 export const UPGRADE_LINES: readonly UpgradeLine[] = Object.keys(UPGRADE_PRICES) as UpgradeLine[]
 
-/** Both tools. */
-export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan']
+/** Every tool. */
+export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan', 'tanglehook', 'rubblemaul']
+
+/** Every material (clearing.md rule 5). */
+export const MATERIAL_IDS: readonly MaterialId[] = ['wood', 'stone', 'fibre']
 
 /** Every seed id, in rule-9 table order. */
 export const SEED_IDS: readonly SeedId[] = CROP_IDS.map((c) => seedOf(c))
@@ -140,15 +144,15 @@ export function copyRecord(record: PlayerRecord): PlayerRecord {
   }
 }
 
-/** A new tally of five zeros. */
+/** A new tally of six zeros. */
 export function zeroTally(): Tally {
-  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 }
+  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
 }
 
-/** A new object with the five fields only. Pure. */
+/** A new object with the six fields only. Pure. */
 function copyTally(tally: Tally): Tally {
-  const { earned, tilled, planted, watered, harvested } = tally
-  return { earned, tilled, planted, watered, harvested }
+  const { earned, tilled, planted, watered, harvested, cleared } = tally
+  return { earned, tilled, planted, watered, harvested, cleared }
 }
 
 /** almanac.md rule 6.1: adds `amount` to one field of both tallies, capped at MAX_TALLY. MUTATES `record`. */
@@ -181,12 +185,17 @@ export function isSeedId(value: unknown): value is SeedId {
   return typeof value === 'string' && (SEED_IDS as readonly string[]).includes(value)
 }
 
-/** Runtime guard: what `buy` may name, a seed or 'channel'. Pack seeds pass; the shop refuses them as `notInStock`. */
+/** Runtime guard: what `buy` may name, a seed, 'channel' or 'chest'. Pack and wild seeds pass; the shop refuses them as `notInStock`. */
 export function isShopItemId(value: unknown): value is ShopItemId {
-  return value === 'channel' || isSeedId(value)
+  return value === 'channel' || value === 'chest' || isSeedId(value)
 }
 
-/** Runtime guard: any item id (tool, seed, produce or channel). */
+/** Runtime guard: a material id. */
+export function isMaterialId(value: unknown): value is MaterialId {
+  return typeof value === 'string' && (MATERIAL_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: any item id. */
 export function isItemId(value: unknown): value is ItemId {
-  return isToolId(value) || isShopItemId(value) || isCropId(value)
+  return isToolId(value) || isShopItemId(value) || isCropId(value) || isMaterialId(value)
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_H, MAP_ROWS, MAP_W, UNITS_PER_TILE } from './constants.ts'
+import { CLEAR_ROWS, HOME_H, HOME_W, MAP_H, MAP_ROWS, MAP_W, UNITS_PER_TILE } from './constants.ts'
 import {
   BIN_TILE,
   BOARD_TILE,
@@ -25,6 +25,38 @@ import * as engineIndex from './index.ts'
 const LEGEND = '.=1234#DSBQ~TF'
 const ALL_TERRAIN: readonly Terrain[] = ['soil', 'path', 'wall', 'door', 'counter', 'bin', 'water', 'tree', 'fence', 'board']
 
+/** The map before clearing.md rule 1, which is the home field now. */
+const OLD_MAP_ROWS: readonly string[] = [
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+  'F.#######...#####.............~~~~~....F',
+  'F.#######...#####............~~~~~~~T..F',
+  'F.#######...##S##............~~~~~~~...F',
+  'F.###D###...====Q....B........~~~~~....F',
+  'F==31=24===============================F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F...................=.................TF',
+  'F...................=..................F',
+  'F...................=..................F',
+  'FT..................=..................F',
+  'FT..................=FFFFFFF...........F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F..........T........=..................F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F...................=..........T.......F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F................T..=..................F',
+  'F...................=..................F',
+  'F...................=..................F',
+  'F...................=.....TT...........F',
+  'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF',
+]
+
 function countChar(ch: string): number {
   return MAP_ROWS.join('').split(ch).length - 1
 }
@@ -34,20 +66,48 @@ function charAt(t: TileXY): string {
 }
 
 describe('map (rule 5)', () => {
-  it('G-AC-48 MAP_ROWS has 28 rows of 40 legend characters', () => {
-    expect(MAP_ROWS.length).toBe(MAP_H)
+  it('CL-AC-1 MAP_ROWS has 64 rows of 96 legend characters', () => {
+    expect([MAP_W, MAP_H, MAP_ROWS.length]).toEqual([96, 64, 64])
     for (const row of MAP_ROWS) {
       expect(row.length).toBe(MAP_W)
       for (const ch of row) expect(LEGEND.includes(ch)).toBe(true)
     }
   })
 
-  it('G-AC-48 one each of D, S, B, Q, 1..4, and 840 soil tiles', () => {
+  it('CL-AC-1 one each of D, S, B, Q, 1..4, and the counts of rule 1.6', () => {
     for (const ch of 'DSBQ1234') expect(countChar(ch)).toBe(1)
-    expect(countChar('.')).toBe(840)
+    expect([...'.=~TF'].map(countChar)).toEqual([5086, 181, 261, 277, 290])
     let soil = 0
-    for (let y = 0; y < MAP_H; y++) for (let x = 0; x < MAP_W; x++) if (tileAt(x, y) === 'soil') soil++
-    expect(soil).toBe(840)
+    let home = 0
+    let clear = 0
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        if (tileAt(x, y) !== 'soil') continue
+        soil++
+        if (x < HOME_W && y < HOME_H) home++
+        if (x < HOME_W && y <= CLEAR_ROWS) clear++
+      }
+    }
+    expect([soil, home, soil - home, clear]).toEqual([5086, 840, 4246, 262])
+  })
+
+  it('CL-AC-2 the home field is the old map, but for the two gaps in its fence', () => {
+    const home = MAP_ROWS.slice(0, HOME_H).map((row) => row.slice(0, HOME_W))
+    const changed: [number, number, string, string][] = []
+    OLD_MAP_ROWS.forEach((row, y) => [...row].forEach((ch, x) => (home[y]?.[x] === ch ? 0 : changed.push([x, y, ch, home[y]?.[x] ?? '']))))
+    expect(OLD_MAP_ROWS.map((row) => row.length)).toEqual(Array.from({ length: HOME_H }, () => HOME_W))
+    expect(changed).toEqual([[39, 5, 'F', '='], [20, 27, 'F', '=']])
+  })
+
+  it('rule 1.3 the border is trees in row 0 and fence on the other three sides', () => {
+    expect(MAP_ROWS[0]).toBe('T'.repeat(MAP_W))
+    expect(MAP_ROWS[MAP_H - 1]).toBe('F'.repeat(MAP_W))
+    for (const row of MAP_ROWS.slice(1)) expect([row[0], row[MAP_W - 1]]).toEqual(['F', 'F'])
+  })
+
+  it('rule 1.4 the lanes make a ring of path: row 5, column 62, row 44, column 20', () => {
+    for (let x = 20; x <= 62; x++) expect([tileAt(x, 5), tileAt(x, 44)]).toEqual(['path', 'path'])
+    for (let y = 5; y <= 44; y++) expect([tileAt(20, y), tileAt(62, y)]).toEqual(['path', 'path'])
   })
 
   it('almanac.md 3.1 the board is in reach from the path below and beside it, not from two tiles away', () => {

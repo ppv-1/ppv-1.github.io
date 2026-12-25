@@ -1,12 +1,14 @@
 import { Decoder, Encoder } from '@colyseus/schema'
 import { describe, expect, it } from 'vitest'
 import {
+  CHEST_SLOTS,
   CROPS as CROP_TABLE,
   DEFAULT_SETTINGS,
   INVENTORY_SLOTS,
   MAP_H,
   MAP_W,
   MAX_BIN_COUNT,
+  MAX_CHESTS,
   MAX_GOLD,
   MAX_PACK_DRAWS,
   MAX_RIBBONS,
@@ -24,23 +26,31 @@ import {
   tileIndex,
   toSave,
 } from '../engine/index.ts'
-import type { CropId, FarmState, ItemId } from '../engine/index.ts'
+import type { CropId, FarmState, InventorySlot, ItemId } from '../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop, setPlot } from '../engine/test-helpers.ts'
 import { ITEM_CODES } from './codes.ts'
-import { MAX_SAVE_CHARS, PROTOCOL_VERSION } from './constants.ts'
+import { MAX_SAVE_CHARS, MAX_WORLD_GUEST_RECORDS, MAX_WORLD_MEMBERS, PROTOCOL_VERSION } from './constants.ts'
 import { parseCreateOptions } from './messages.ts'
 import { applyToSchema, buildFarmState, roomMembers, type RoomMeta } from './convert.ts'
-import { BinEntrySchema, FarmRoomState, PlayerSchema, PlotSchema } from './schema.ts'
+import { BinEntrySchema, ChestSchema, FarmRoomState, PlayerSchema, PlotSchema } from './schema.ts'
 import type { FarmRoomStateType } from './schema.ts'
 
 const KEY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 const KEY_B = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
 const KEY_C = 'cccccccccccccccccccccccccccccccc'
 const CROPS: readonly CropId[] = ['dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot']
-const FIELD_SETTINGS = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'hard', energy: 150, recap: 'topOnly', moveSpeed: 'fast', rarity: 'lucky' } as const
+const FIELD_SETTINGS = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'hard', energy: 150, recap: 'topOnly', moveSpeed: 'fast', rarity: 'lucky', overgrowth: 'wild' } as const
 
 /** Every non-null item, cycled to fill all INVENTORY_SLOTS slots. */
 const ALL_ITEMS = ITEM_CODES.filter((i): i is ItemId => i !== null)
+
+const emptyChest = (): InventorySlot[] => Array.from({ length: CHEST_SLOTS }, () => null)
+
+function chestOf(s: FarmState, x: number, y: number): InventorySlot[] {
+  const slots = s.chests[tileIndex(x, y)]
+  if (slots === undefined) throw new Error('fixture')
+  return slots
+}
 
 /** The N-AC-7 fixture: 3 players, 20 plots (every crop, withered, watered, empty), a 3-entry bin, a full inventory. */
 function richState(): FarmState {
@@ -57,12 +67,26 @@ function richState(): FarmState {
   setPlot(s, 12, 11)
   setPlot(s, 13, 11, { watered: true, crop: null })
   s.channels = [172, 173, 260]
-  s.upgrades = { hoe: 3, wateringCan: 2, basket: 1, sluice: 3 }
+  s.upgrades = { hoe: 3, wateringCan: 2, basket: 1, sluice: 3, tanglehook: 2, rubblemaul: 3 }
   s.orders = { size: 4, progress: [5, 0, 2, 0, 100] }
   s.ribbons = { spring: 1, summer: 0, autumn: 3, winter: 2 }
   s.packDraws = 41
   s.packBought = true
+  s.clearHome = true
   expect(Object.keys(s.plots)).toHaveLength(20)
+  // A cleared tile, damaged objects, a weed that came back, and a cleared tile under a plot.
+  s.objects = {
+    [tileIndex(40, 11)]: null,
+    [tileIndex(42, 11)]: { kind: 'boulder', hp: 6 },
+    [tileIndex(43, 11)]: { kind: 'log', hp: 1 },
+    [tileIndex(44, 11)]: { kind: 'weed', hp: 1 },
+    [tileIndex(12, 11)]: null,
+  }
+  s.chests = { [tileIndex(50, 20)]: emptyChest(), [tileIndex(51, 20)]: emptyChest() }
+  const stocked = s.chests[tileIndex(50, 20)]
+  if (stocked === undefined) throw new Error('fixture')
+  stocked[0] = { item: 'wood', count: 99 }
+  stocked[CHEST_SLOTS - 1] = { item: 'hushcap', count: 2, rarity: 'mythic' }
   s.bin = [
     { item: 'sunpod', count: 12 },
     { item: 'brindlehusk', count: 1 },
@@ -96,7 +120,7 @@ const META: RoomMeta = {
 function expected(s: FarmState): FarmState {
   const out: FarmState = { ...structuredClone(s), rng: 0, absent: {} }
   for (const p of Object.values(out.players)) {
-    p.today = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 }
+    p.today = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
     p.thisSeason = { ...p.today }
   }
   return out
@@ -293,7 +317,7 @@ describe('almanac fields (almanac.md rule 11)', () => {
     expect(w.encoder.hasChanges).toBe(false)
   })
 
-  it('AL-AC-21 each new field is recorded when it changes, and nothing else is', () => {
+  it('AL-AC-21, CL-AC-41 each new field is recorded when it changes, and nothing else is', () => {
     const w = wire()
     const s = richState()
     applyToSchema(s, META, w.server)
@@ -305,6 +329,17 @@ describe('almanac fields (almanac.md rule 11)', () => {
       (n) => { n.ribbons.winter = 5 },
       (n) => { n.packDraws += 3 },
       (n) => { n.packBought = false },
+      (n) => { n.clearHome = false },
+      (n) => { n.objects[tileIndex(45, 11)] = { kind: 'cache', hp: 2 } },
+      (n) => { n.objects[tileIndex(45, 11)] = { kind: 'cache', hp: 1 } },
+      (n) => { n.objects[tileIndex(45, 11)] = null },
+      (n) => { n.objects[tileIndex(40, 11)] = { kind: 'weed', hp: 1 } },
+      (n) => { delete n.objects[tileIndex(42, 11)] },
+      (n) => { chestOf(n, 50, 20)[0] = { item: 'wood', count: 98 } },
+      (n) => { chestOf(n, 50, 20)[1] = { item: 'echopod', count: 1, rarity: 'rare' } },
+      (n) => { chestOf(n, 50, 20)[CHEST_SLOTS - 1] = null },
+      (n) => { n.chests[tileIndex(52, 20)] = emptyChest() },
+      (n) => { delete n.chests[tileIndex(51, 20)] },
       (n) => { n.bin[2] = { item: 'brindlehusk', count: 2, rarity: 'legendary' } },
       (n) => { setCrop(n, 6, 10, { kind: 'brindlehusk', days: 4, rarity: 'mythic' }, true) },
       (n) => { if (n.players[KEY_C] !== undefined) n.players[KEY_C].inventory[2] = { item: 'dewbulb', count: 4, rarity: 'rare' } },
@@ -330,7 +365,7 @@ describe('almanac fields (almanac.md rule 11)', () => {
         expect(buildFarmState(target).settings).toEqual(s.settings)
       }
     }
-    expect(target.settings.length).toBe(8)
+    expect(target.settings.length).toBe(9)
   })
 
   it('AL-AC-21 wire values out of range decode to defaults and never throw', () => {
@@ -350,6 +385,12 @@ describe('almanac fields (almanac.md rule 11)', () => {
     target.plots.set('300', plot)
     target.bin[0] = new BinEntrySchema({ item: 12, count: 1, rarity: 200 })
     target.players.get(KEY_A)?.invRarity.splice(0)
+    target.objects.set('700', 7 * 16 + 1)
+    target.objects.set('701', 16 + 9)
+    const chest = new ChestSchema()
+    chest.item.push(200, 30)
+    chest.count.push(5)
+    target.chests.set('702', chest)
     const built = buildFarmState(target)
     expect(built.settings.dayMinutes).toBe(DEFAULT_SETTINGS.dayMinutes)
     expect(built.settings.weather).toBe(DEFAULT_SETTINGS.weather)
@@ -360,10 +401,14 @@ describe('almanac fields (almanac.md rule 11)', () => {
     expect(built.plots['300']).toEqual({ watered: false, crop: { kind: 'brindlehusk', days: 0, withered: false } })
     expect(built.bin[0]).toEqual({ item: 'brindlehusk', count: 1 })
     expect(built.players[KEY_A]?.inventory.every((slot) => slot === null || slot.rarity === undefined)).toBe(true)
+    expect([built.objects['700'], built.objects['701']]).toEqual([null, null])
+    expect(built.chests['702']).toHaveLength(CHEST_SLOTS)
+    expect(built.chests['702']?.[0]).toBeNull()
+    expect(built.chests['702']?.[1]).toEqual({ item: 'wood', count: 0 })
     // A fresh schema holds no arrays: everything reads as a new farm.
     const fresh = buildFarmState(new FarmRoomState())
     expect(fresh.settings).toEqual(DEFAULT_SETTINGS)
-    expect(fresh.upgrades).toEqual({ hoe: 1, wateringCan: 1, basket: 1, sluice: 1 })
+    expect(fresh.upgrades).toEqual({ hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 })
     expect(fresh.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0] })
     expect(fresh.ribbons).toEqual({ spring: 0, summer: 0, autumn: 0, winter: 0 })
   })
@@ -382,33 +427,41 @@ describe('almanac fields (almanac.md rule 11)', () => {
 /** Spawn points of game.md rule 5.2. */
 const isSpawnTile = (x: number, y: number): boolean => y === 5 && [3, 4, 6, 7].includes(x)
 
-describe('the biggest legal farm (AL-AC-22)', () => {
+describe('the biggest legal farm (CL-AC-40)', () => {
   it('fits MAX_SAVE_CHARS and survives the save checks', () => {
     const s = makeState({ settings: FIELD_SETTINGS, year: MAX_YEAR, season: 'autumn', day: 9, gold: MAX_GOLD, time: MAX_TIME })
+    // The longest legal text of each part: names, flags and rarities.
     const ripe = { kind: 'brindlehusk', days: cropDef('brindlehusk').growthDays, withered: false, rarity: 'legendary' } as const
+    const full = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'larkspindle', count: 99, rarity: 'legendary' }) as const)
     const path: number[] = []
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const tile = tileAt(x, y)
-        if (tile === 'soil') s.plots[String(tileIndex(x, y))] = { watered: true, crop: { ...ripe } }
+        if (tile === 'soil') {
+          const key = String(tileIndex(x, y))
+          s.objects[key] = null
+          // The last row of soil holds the chests, where the indices are longest.
+          if (y === MAP_H - 2 && x > MAP_W - 2 - MAX_CHESTS) s.chests[key] = [...full]
+          else s.plots[key] = { watered: false, crop: { ...ripe } }
+        }
         else if (tile === 'path' && !isSpawnTile(x, y)) path.push(tileIndex(x, y))
       }
     }
     s.channels = path
-    s.bin = ['dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot'].flatMap((item) =>
+    s.bin = Object.keys(CROP_TABLE).flatMap((item) =>
       RARITIES.map((rarity) => ({ item, count: MAX_BIN_COUNT, ...(rarity === 'common' ? {} : { rarity }) })),
     ) as FarmState['bin']
-    for (let i = 0; i < 8; i++) {
-      const id = String(i).repeat(32)
-      const full = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'gildplum', count: 99, rarity: 'mythic' }) as const)
-      const record = addAbsent(s, id, { name: 'N'.repeat(16), inventory: full, energy: s.settings.energy })
-      record.today = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY }
+    for (let i = 0; i < MAX_WORLD_MEMBERS + MAX_WORLD_GUEST_RECORDS; i++) {
+      const id = i.toString(16).repeat(32)
+      const record = addAbsent(s, id, { name: 'N'.repeat(16), inventory: [...full], energy: s.settings.energy })
+      record.today = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY, cleared: MAX_TALLY }
       record.thisSeason = { ...record.today }
     }
     const save = toSave(s)
+    expect([Object.keys(s.objects).length, Object.keys(s.plots).length, Object.keys(s.chests).length]).toEqual([5086, 5078, MAX_CHESTS])
     expect(fromSave(save)).not.toBeNull()
     const size = JSON.stringify(save).length
-    console.info(`AL-AC-22: biggest legal save is ${size} of ${MAX_SAVE_CHARS} characters; ${Object.keys(s.plots).length} plots, ${path.length} channels`)
+    console.info(`CL-AC-40: biggest legal save is ${size} of ${MAX_SAVE_CHARS} characters; ${Object.keys(s.plots).length} plots, ${path.length} channels`)
     expect(size).toBeLessThan(MAX_SAVE_CHARS)
     expect(parseCreateOptions({ v: PROTOCOL_VERSION, playerId: KEY_A, name: 'Ada', save })).toMatchObject({ save })
   })

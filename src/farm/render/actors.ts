@@ -4,6 +4,7 @@ import type { Sprite, Texture } from 'pixi.js'
 import { COUNTER_TILE, DOOR_TILE, isStepping, MAP_H, MAP_W, MAX_PLAYERS, moveSpeedUnits, MOVE_SPEED_UNITS, tileAt } from '../engine/index.ts'
 import type { FarmState, Season } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
+import { inView } from './chunks.ts'
 import { useFrame, walkFrame } from './effects.ts'
 import { binSortKey, boardSortKey, buildingFootprint } from './footprint.ts'
 import { placeLabels } from './labels.ts'
@@ -131,7 +132,8 @@ export function createActors(tables: Tables): Actors {
   }
 
   let lastSeason: Season | null = null
-  const order = entities.slice()
+  let order: Entity[] = []
+  let seenView = ''
   const heads = new Map<string, { x: number; y: number }>()
 
   return {
@@ -143,6 +145,18 @@ export function createActors(tables: Tables): Actors {
         const tex = tables.tree[state.season]
         for (const e of entities) if (e.isTree) setTexture(e.body, tex)
         lastSeason = state.season
+      }
+      // Trees out of view are hidden and left out of the depth sort (clearing.md rule 2.2).
+      const view = `${camera.offsetX},${camera.offsetY},${camera.zoom},${camera.widthPx},${camera.heightPx}`
+      if (view !== seenView) {
+        seenView = view
+        for (const e of entities) {
+          if (!e.isTree) continue
+          const { x, y } = e.node.position
+          // The 32 x 32 tree stands on (x, y); its shadow reaches a few px below.
+          e.node.visible = inView(camera, x - TILE_PX, y - 2 * TILE_PX, x + TILE_PX, y + TILE_PX / 2)
+        }
+        order = entities.filter((e) => !e.isTree || e.node.visible)
       }
       for (const s of slots) {
         s.entity.node.visible = false

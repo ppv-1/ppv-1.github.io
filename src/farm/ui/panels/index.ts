@@ -1,6 +1,12 @@
 // Public surface of the overlay panels (specs/farm/ui.md rules 8, 15.8, 15.10). The shell mounts these.
 export { Sheet } from './Sheet.tsx'
 export type { SheetProps } from './Sheet.tsx'
+export { ChestPanel } from './ChestPanel.tsx'
+export type { ChestPanelProps } from './ChestPanel.tsx'
+export { MapPanel } from './MapPanel.tsx'
+export type { MapPanelProps } from './MapPanel.tsx'
+export { SuppliesPanel } from './SuppliesPanel.tsx'
+export type { SuppliesPanelProps } from './SuppliesPanel.tsx'
 export { ItemIcon } from './ItemIcon.tsx'
 export type { ItemIconProps, IconSize } from './ItemIcon.tsx'
 export { InventoryPanel } from './InventoryPanel.tsx'

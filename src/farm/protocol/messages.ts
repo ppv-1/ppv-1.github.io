@@ -1,6 +1,7 @@
 // Room options, wire messages and their validators (specs/farm/sync.md rules 8, 9, 10, 15.4).
 // The validators, toIntent and pruneSave land in FP3.
 import {
+  CHEST_SLOTS,
   CROPS,
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
@@ -43,7 +44,7 @@ import {
   PROTOCOL_VERSION,
 } from './constants.ts'
 import type { ErrCode } from './constants.ts'
-import { PACK_SIZES } from './codes.ts'
+import { ITEM_CODES, OBJECT_CODES, PACK_SIZES } from './codes.ts'
 import { cleanName, cleanText, isPlayerKey } from './identity.ts'
 import type { LocalAction } from './session.ts'
 import { isAccountPlayerId, isWorldId } from './world.ts'
@@ -99,6 +100,8 @@ export const LOCAL_ACTION_TYPES = [
   'upgrade',
   'ping',
   'buyPack',
+  'store',
+  'sortBag',
 ] as const satisfies readonly LocalAction['type'][]
 
 /** An intent the server builds from a client action: every intent except join and leave. */
@@ -153,8 +156,10 @@ function isAxis(v: unknown): v is -1 | 0 | 1 {
 
 const CROP_IDS: readonly string[] = Object.keys(CROPS)
 const SEED_IDS: readonly string[] = CROP_IDS.map((c) => `${c}Seed`)
-const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel']
+const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel', 'chest']
 const PING_KINDS: readonly string[] = ['look', 'cheer']
+const STORE_TO: readonly string[] = ['chest', 'bag']
+const ITEM_IDS: readonly unknown[] = ITEM_CODES.slice(1)
 
 /** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
 function parseCommon(v: unknown): JoinOptions | ErrCode {
@@ -278,7 +283,18 @@ function parseAction(a: unknown): LocalAction | null {
         : null
     case 'sleep':
     case 'wake':
+    case 'sortBag':
       return { type: a.type }
+    case 'store':
+      // `slot` is on the side the items leave.
+      return STORE_TO.includes(a.to as string) &&
+        isIntIn(a.tx, 0, MAP_W - 1) &&
+        isIntIn(a.ty, 0, MAP_H - 1) &&
+        isIntIn(a.slot, 0, (a.to === 'chest' ? INVENTORY_SLOTS : CHEST_SLOTS) - 1) &&
+        ITEM_IDS.includes(a.item) &&
+        isIntIn(a.count, 1, MAX_STACK)
+        ? ({ type: 'store', to: a.to, tx: a.tx, ty: a.ty, slot: a.slot, item: a.item, count: a.count } as LocalAction)
+        : null
     default:
       return null
   }
@@ -313,6 +329,9 @@ const ENUMS = {
   line: UPGRADE_LINES,
   pingKind: PING_KINDS,
   packSize: PACK_SIZES,
+  item: ITEM_IDS,
+  objectKind: OBJECT_CODES.slice(1),
+  storeTo: STORE_TO,
 } as const satisfies Record<string, readonly unknown[]>
 
 type FieldKind = keyof typeof ENUMS | 'string' | 'int' | 'bool' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines' | 'seeds' | 'rows' | 'rowsOrNull'
@@ -327,7 +346,7 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   watered: TILE_FIELDS,
   cleared: { ...TILE_FIELDS, crop: 'crop' },
   planted: { ...TILE_FIELDS, crop: 'crop' },
-  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', rarity: 'rarity', bonus: 'bool', regrows: 'bool' },
+  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', rarity: 'rarity', bonus: 'bool', regrows: 'bool', seedBack: 'bool' },
   bought: { playerId: 'string', item: 'shopItem', count: 'int', cost: 'int' },
   shipped: { playerId: 'string', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
   slept: { playerId: 'string' },
@@ -352,6 +371,10 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   upgraded: { playerId: 'string', line: 'line', level: 'level', cost: 'int' },
   channelLaid: TILE_FIELDS,
   channelLifted: TILE_FIELDS,
+  objectHit: { ...TILE_FIELDS, kind: 'objectKind', left: 'int' },
+  chestPlaced: TILE_FIELDS,
+  chestLifted: TILE_FIELDS,
+  stored: { ...TILE_FIELDS, to: 'storeTo', item: 'item', count: 'int' },
   pinged: { ...TILE_FIELDS, kind: 'pingKind' },
   packOpened: { playerId: 'string', size: 'packSize', seeds: 'seeds', cost: 'int' },
   rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
@@ -373,6 +396,8 @@ const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
   upgrade: true,
   buyPack: true,
   ping: true,
+  store: true,
+  sortBag: true,
 }
 
 const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
@@ -409,13 +434,23 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   maxLevel: true,
   alreadyUpgraded: true,
   packSoldOut: true,
+  overgrown: true,
+  nothingToClear: true,
+  wrongTool: true,
+  toolTooWeak: true,
+  chestLimit: true,
+  cutsOff: true,
+  chestNotEmpty: true,
+  notAtChest: true,
+  chestFull: true,
+  cannotStore: true,
 }
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v)
 }
 
-const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested'] as const satisfies readonly (keyof Tally)[]
+const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested', 'cleared'] as const satisfies readonly (keyof Tally)[]
 
 /** The rows of a TallyRow list copied with known fields only, or undefined for a bad row. */
 /** A saved world holds at most its members and MAX_KNOWN_KEYS more records, and each can have a row. */

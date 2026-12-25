@@ -1,6 +1,6 @@
 // Seed shop and shipping bin (specs/farm/game.md rule 11). Owner: Group B, task FE9.
 // Depends on: common, map (COUNTER_TILE, BIN_TILE), clock (isShopOpen), crops (growsIn, sellPrice),
-// inventory (canAdd, addItems, removeFromSlot), rarity.
+// inventory (canAdd, addItems, removeFromSlot), materials, rarity.
 //
 // Intent module contract (same in players, movement, actions, day-end): `check<X>(state, intent)` runs the whole
 // rule-15.2 row for that intent in order and returns the first failing reason or null; it never mutates.
@@ -9,15 +9,16 @@
 // `rejected` event live in farm.ts.
 import { isShopOpen } from './clock.ts'
 import { addTally, checkAwakeActor, getPlayer, isCropId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
-import { CHANNEL_PRICE, MAX_BIN_COUNT } from './constants.ts'
+import { CHANNEL_PRICE, CHEST_PRICE, MAX_BIN_COUNT, STORAGE_ON } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { BIN_TILE, COUNTER_TILE } from './map.ts'
+import { copyBag, shopMaterials, takeMaterials } from './materials.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import type { BuyIntent, FarmState, GameEvent, RejectReason, ShipIntent, ShopItemId, ShopOffer } from './types.ts'
 
 /** Rule 11.2: `{ item: seedOf(crop), price: seedPrice }` for every shop crop that grows in `state.season`, in CROPS
- * table order (spring: dewbulbSeed 20, sunpodSeed 40), then the channel, sold all year (almanac.md rule 5.1). Reads only; returns new objects. */
+ * table order (spring: dewbulbSeed 20, sunpodSeed 40), then the channel (almanac.md rule 5.1) and the chest (clearing.md rule 6.1), sold all year. Reads only; returns new objects. */
 export function shopStock(state: FarmState): ShopOffer[] {
   const offers: ShopOffer[] = []
   for (const crop of SHOP_CROP_IDS) {
@@ -25,10 +26,11 @@ export function shopStock(state: FarmState): ShopOffer[] {
     if (price !== null && growsIn(crop, state.season)) offers.push({ item: seedOf(crop), price })
   }
   offers.push({ item: 'channel', price: CHANNEL_PRICE })
+  if (STORAGE_ON) offers.push({ item: 'chest', price: CHEST_PRICE })
   return offers
 }
 
-/** Today's price of one `item`, or null when the shop does not sell it today (out of season, or a pack seed). */
+/** Today's price of one `item`, or null when the shop does not sell it today (out of season, a pack or wild seed, or the chest while storage is off). */
 function priceOf(state: FarmState, item: ShopItemId): number | null {
   return shopStock(state).find((offer) => offer.item === item)?.price ?? null
 }
@@ -43,7 +45,7 @@ export function binValue(state: FarmState): number {
 /**
  * Rule 15.2 `buy` row, in order: `unknownPlayer`, `asleep` (common.checkAwakeActor), `notAtShop` (COUNTER_TILE
  * not in reach), `shopClosed` (!isShopOpen), `notInStock` (`item` is not in `shopStock`),
- * `notEnoughGold` (price * count > gold), `inventoryFull` (!canAdd). Reads only.
+ * `notEnoughGold` (price * count > gold), `notEnoughItems` (materials, clearing.md rule 5.4), `inventoryFull` (!canAdd once the materials are out). Reads only.
  */
 export function checkBuy(state: FarmState, intent: BuyIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -55,12 +57,14 @@ export function checkBuy(state: FarmState, intent: BuyIntent): RejectReason | nu
   const price = priceOf(state, intent.item)
   if (price === null) return 'notInStock'
   if (price * intent.count > state.gold) return 'notEnoughGold'
-  if (!canAdd(player.inventory, intent.item, intent.count)) return 'inventoryFull'
+  const bag = copyBag(player.inventory)
+  if (!takeMaterials(bag, shopMaterials(state, intent.item, intent.count))) return 'notEnoughItems'
+  if (!canAdd(bag, intent.item, intent.count)) return 'inventoryFull'
   return null
 }
 
 /**
- * Rule 11.2 effect: `gold -= price * count`; add `count` of `item` to the buyer's inventory (rule 12.3).
+ * Rule 11.2 effect: `gold -= price * count`; the materials leave the buyer's bag (clearing.md rule 5.3); add `count` of `item` to the buyer's inventory (rule 12.3).
  * Appends `bought { t: state.time, playerId, item, count, cost }`.
  */
 export function applyBuy(state: FarmState, intent: BuyIntent, events: GameEvent[]): void {
@@ -68,6 +72,7 @@ export function applyBuy(state: FarmState, intent: BuyIntent, events: GameEvent[
   const price = priceOf(state, intent.item)
   if (player === null || price === null) return
   const cost = price * intent.count
+  if (!takeMaterials(player.inventory, shopMaterials(state, intent.item, intent.count))) return
   state.gold -= cost
   addItems(player.inventory, intent.item, intent.count)
   events.push({ type: 'bought', t: state.time, playerId: intent.playerId, item: intent.item, count: intent.count, cost })

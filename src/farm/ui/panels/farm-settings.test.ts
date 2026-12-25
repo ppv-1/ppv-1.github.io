@@ -5,9 +5,9 @@ import type { NewFarmChoice, PresetId } from './farm-settings.ts'
 
 /** Almanac.md rule 14.8b, without the recap. */
 const EXPECTED: Record<PresetId, object> = {
-  standard: { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 100, moveSpeed: 'normal', rarity: 'normal' },
-  relaxed: { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, moveSpeed: 'brisk', rarity: 'lucky' },
-  challenge: { dayMinutes: 6, seasonDays: 7, weather: 'full', orders: 'hard', energy: 100, moveSpeed: 'normal', rarity: 'normal' },
+  standard: { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 100, moveSpeed: 'normal', rarity: 'normal', overgrowth: 'light' },
+  relaxed: { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'light' },
+  challenge: { dayMinutes: 6, seasonDays: 7, weather: 'full', orders: 'hard', energy: 100, moveSpeed: 'normal', rarity: 'normal', overgrowth: 'wild' },
 }
 const GOLD: Record<PresetId, number> = { standard: 150, relaxed: 500, challenge: 150 }
 const IDS: PresetId[] = ['standard', 'relaxed', 'challenge']

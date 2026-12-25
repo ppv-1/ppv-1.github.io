@@ -1,11 +1,48 @@
 // The pause sheet (specs/farm/ui.md rule 8, pause row). In co-op it also shows the room code with Copy, the player
 // count and each player's connection word, at every width (rule 8.6).
+import { useId, useSyncExternalStore } from 'react'
 import type { SessionPlayer } from '../../protocol/session.ts'
+import { farmAudio, MAX_VOLUME } from '../audio/index.ts'
 import { RoomCode } from '../hud/RoomCard.tsx'
 import type { WorldSettings } from '../../engine/index.ts'
 import type { SaveLine } from './cloud-text.ts'
 import { settingFacts } from './farm-settings.ts'
 import { Sheet } from './Sheet.tsx'
+
+const { settings: sound } = farmAudio
+
+/** Volume and mute (specs/farm/clearing.md rule 8.5): both apply at once and are kept by the audio settings. */
+function SoundControls() {
+  const id = useId()
+  const { volume, muted } = useSyncExternalStore(sound.subscribe, sound.get, sound.get)
+  return (
+    <section>
+      <h3 className="pnl-sub">Sound</h3>
+      <div className="pnl-sound">
+        <label className="pnl-strong" htmlFor={id}>
+          Volume
+        </label>
+        <input
+          id={id}
+          type="range"
+          className="pnl-slider"
+          min={0}
+          max={MAX_VOLUME}
+          step={1}
+          value={volume}
+          onChange={(event) => sound.set({ volume: Number(event.target.value), muted })}
+        />
+        <span className="tw-num pnl-strong pnl-volume" aria-hidden="true">
+          {volume}
+        </span>
+        <button type="button" role="switch" className="pnl-switch" aria-checked={muted} onClick={() => sound.set({ volume, muted: !muted })}>
+          <span className="pnl-switch-box" aria-hidden="true" />
+          Mute
+        </button>
+      </div>
+    </section>
+  )
+}
 
 export interface PausePanelProps {
   mode: 'solo' | 'coop'
@@ -63,6 +100,7 @@ export function PausePanel({ mode, save, settings, players, roomCode, maxPlayers
           </ul>
         </div>
       )}
+      <SoundControls />
       <h3 className="pnl-sub">World settings</h3>
       <dl className="pnl-facts pnl-settings-facts">
         {settingFacts(settings).map((fact) => (

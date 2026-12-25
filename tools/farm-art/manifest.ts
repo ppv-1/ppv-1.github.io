@@ -22,7 +22,9 @@ export const TILE = 16
 export const SHOP_CROPS = ['dewbulb', 'sunpod', 'flarecurl', 'brindlehusk', 'duskgourd', 'snowknot'] as const
 /** Seeds only from mystery packs (almanac.md rule 17); their packets share a band. */
 export const PACK_CROPS = ['mistcup', 'zestroot', 'hastebloom', 'charmwort', 'echopod', 'gildplum'] as const
-export const CROPS = [...SHOP_CROPS, ...PACK_CROPS] as const
+/** Found only in seed mounds (specs/farm/clearing.md rule 16). */
+export const WILD_CROPS = ['larkspindle', 'emberquill', 'tawnyburr', 'hushcap'] as const
+export const CROPS = [...SHOP_CROPS, ...PACK_CROPS, ...WILD_CROPS] as const
 export const CROP_STAGES = 4
 export const FACINGS = ['down', 'up', 'left', 'right'] as const
 export const TOOLS = ['hoe', 'wateringCan'] as const
@@ -90,6 +92,12 @@ export const MANIFEST: readonly ManifestEntry[] = [
   e('ping.cheer', T, T, 1, 'c'),
   e('fx.rain', T, T, 1, 'c'),
   e('fx.snow', T, T, 1, 'c'),
+  // Clearing update (specs/farm/clearing.md rule 14). The two object frames are variants picked by (x + y) % 2, not an animation.
+  e('object.weed.{season}', T, T, 2, 'b'),
+  ...['log', 'rock', 'stump', 'boulder', 'cache'].map((k) => e(`object.${k}`, T, T, 2, 'b')),
+  e('chest', T, T, 1, 'b'),
+  ...['tanglehook', 'rubblemaul'].flatMap((t) => ['', '.2', '.3'].map((l) => e(`item.${t}${l}`, T, T, 1, 'c'))),
+  ...['wood', 'stone', 'fibre', 'chest'].map((i) => e(`item.${i}`, T, T, 1, 'c')),
 ]
 
 /** A concrete manifest id with the variant it was expanded with. */

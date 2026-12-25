@@ -21,7 +21,7 @@ import type { FarmState, GameEvent, Intent, Tally } from './types.ts'
 const CAN = 1
 const SEED = 2
 const BAG = 3
-const NONE: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 }
+const NONE: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
 const HOME = { x: 10, y: 10 }
 const AT_BIN = { x: 21, y: 5 }
 const AT_BOARD = { x: 15, y: 5 }
@@ -164,6 +164,19 @@ describe('the rows of a night (rule 6.3)', () => {
     setPlot(state, 1, 1)
     expect(eventsOfType(night(state), 'dayEnded')[0]?.tallies[0]).toMatchObject({ playerId: 'ana', tilled: 1 })
     expect(eventsOfType(night(state), 'dayEnded')[0]?.tallies[0]).toMatchObject({ playerId: 'ana', tilled: 0 })
+  })
+})
+
+describe('objects cleared (clearing.md rule 4.10, CL-AC-28)', () => {
+  it('fills the day row, makes an absent player no idler, resets with the day and stays in the season', () => {
+    const state = makeState()
+    addPlayer(state, 'ana', { today: { cleared: 3 }, thisSeason: { cleared: 5 } })
+    addAbsent(state, 'bo', { today: { ...NONE, cleared: 1 }, thisSeason: { ...NONE, cleared: 1 } })
+    expect(eventsOfType(night(state), 'dayEnded')[0]?.tallies).toEqual([
+      { playerId: 'ana', name: 'ana', ...NONE, cleared: 3 },
+      { playerId: 'bo', name: 'bo', ...NONE, cleared: 1 },
+    ])
+    expect(playerOf(state, 'ana')).toMatchObject({ today: NONE, thisSeason: { ...NONE, cleared: 5 } })
   })
 })
 

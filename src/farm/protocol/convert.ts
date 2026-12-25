@@ -1,5 +1,5 @@
 // Engine state <-> synced schema (specs/farm/sync.md rule 7).
-import { DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
+import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
 import type {
   Axis,
   CropState,
@@ -17,15 +17,17 @@ import {
   decodeCrop,
   decodeFacing,
   decodeItem,
+  decodeObject,
   decodeRarity,
   decodeSeason,
   encodeCrop,
   encodeFacing,
   encodeItem,
+  encodeObject,
   encodeRarity,
   encodeSeason,
 } from './codes.ts'
-import { BinEntrySchema, PlayerSchema, PlotSchema } from './schema.ts'
+import { BinEntrySchema, ChestSchema, PlayerSchema, PlotSchema } from './schema.ts'
 import type { FarmRoomStateType, PlayerSchemaType, PlotSchemaType } from './schema.ts'
 
 /** Per-member connection data the engine does not hold. */
@@ -88,6 +90,14 @@ function writePlot(plot: Plot, target: PlotSchemaType): void {
   put(target, 'rarity', plot.crop === null ? 0 : encodeRarity(plot.crop.rarity))
 }
 
+/** Writes a bag or a chest into its three arrays, each exactly `size` long. */
+function writeSlots(source: readonly InventorySlot[], size: number, item: SchemaArray, count: SchemaArray, rarity: SchemaArray): void {
+  const slots = Array.from({ length: size }, (_, i) => source[i] ?? null)
+  syncArray(item, slots.map((slot) => encodeItem(slot === null ? null : slot.item)))
+  syncArray(count, slots.map((slot) => (slot === null ? 0 : slot.count)))
+  syncArray(rarity, slots.map((slot) => (slot === null ? 0 : encodeRarity(slot.rarity))))
+}
+
 /** Writes one present player, its inventory arrays (exactly INVENTORY_SLOTS long) and its member meta. */
 function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaType): void {
   put(target, 'name', player.name)
@@ -101,17 +111,14 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
   put(target, 'energy', player.energy)
   put(target, 'selectedSlot', player.selectedSlot)
   put(target, 'spawnIndex', player.spawnIndex)
-  const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) => player.inventory[i] ?? null)
-  syncArray(target.invItem, slots.map((slot) => encodeItem(slot === null ? null : slot.item)))
-  syncArray(target.invCount, slots.map((slot) => (slot === null ? 0 : slot.count)))
-  syncArray(target.invRarity, slots.map((slot) => (slot === null ? 0 : encodeRarity(slot.rarity))))
+  writeSlots(player.inventory, INVENTORY_SLOTS, target.invItem, target.invCount, target.invRarity)
   put(target, 'connected', member.connected)
   put(target, 'lastSeq', member.lastSeq)
 }
 
 /**
  * Rule 7.1. Writes `state` and `meta` into `target`, assigning a field only when it differs; adds
- * and deletes plot and player entries to match; replaces differing bin entries, then trims or extends.
+ * and deletes plot, object, chest and player entries to match; replaces differing bin entries, then trims or extends.
  * A player missing from meta.members gets connected true, lastSeq 0.
  */
 export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoomStateType): void {
@@ -127,6 +134,7 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   put(target, 'orderSize', state.orders.size)
   put(target, 'packDraws', state.packDraws)
   put(target, 'packBought', state.packBought)
+  put(target, 'clearHome', state.clearHome)
   syncArray(target.upgrades, UPGRADE_LINES.map((line) => state.upgrades[line]))
   syncArray(target.orderProgress, state.orders.progress)
   syncArray(target.ribbons, SEASONS.map((season) => state.ribbons[season]))
@@ -144,6 +152,15 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   if (target.bin.length > state.bin.length) target.bin.splice(state.bin.length)
 
   syncMap(target.plots, state.plots, () => new PlotSchema(), writePlot)
+  // Not syncMap: a mark is a plain number, which cannot be written in place.
+  deleteStale(target.objects, state.objects)
+  for (const [key, mark] of Object.entries(state.objects)) {
+    const code = encodeObject(mark)
+    if (target.objects.get(key) !== code) target.objects.set(key, code)
+  }
+  syncMap(target.chests, state.chests, () => new ChestSchema(), (slots, entry) =>
+    writeSlots(slots, CHEST_SLOTS, entry.item, entry.count, entry.rarity),
+  )
   syncMap(
     target.players,
     state.players,
@@ -160,6 +177,15 @@ interface SchemaMap<V> {
   forEach(callback: (value: V, key: string) => void): void
 }
 
+/** Deletes entries whose key is not in `source`. */
+function deleteStale<V>(target: SchemaMap<V>, source: Readonly<Record<string, unknown>>): void {
+  const stale: string[] = []
+  target.forEach((_, key) => {
+    if (!Object.hasOwn(source, key)) stale.push(key)
+  })
+  for (const key of stale) target.delete(key)
+}
+
 /** Deletes entries whose key is not in `source`, then writes every source value (adding new entries). */
 function syncMap<S, V>(
   target: SchemaMap<V>,
@@ -167,11 +193,7 @@ function syncMap<S, V>(
   create: () => V,
   write: (value: S, entry: V) => void,
 ): void {
-  const stale: string[] = []
-  target.forEach((_, key) => {
-    if (!Object.hasOwn(source, key)) stale.push(key)
-  })
-  for (const key of stale) target.delete(key)
+  deleteStale(target, source)
   for (const [key, value] of Object.entries(source)) {
     const existing = target.get(key)
     if (existing !== undefined) {
@@ -236,18 +258,24 @@ function readChannels(source: FarmRoomStateType): number[] {
   return [...tiles].sort((a, b) => a - b)
 }
 
+/** The slice of ArraySchema that readSlots uses. */
+interface ReadableArray {
+  at(i: number): number | undefined
+}
+
+/** `size` slots of a bag or a chest from its three arrays; an empty, unknown or missing item code is an empty slot. */
+function readSlots(size: number, items: ReadableArray, counts: ReadableArray, rarities: ReadableArray): InventorySlot[] {
+  return Array.from({ length: size }, (_, i) => {
+    const item = decodeItem(int(items.at(i)))
+    return item === null || item === undefined ? null : { item, count: int(counts.at(i)), ...rarityKey(rarities.at(i)) }
+  })
+}
+
 function readPlayer(id: string, entry: PlayerSchemaType): Player {
-  const inventory: InventorySlot[] = []
-  for (let i = 0; i < INVENTORY_SLOTS; i++) {
-    const item = decodeItem(int(entry.invItem.at(i)))
-    inventory.push(
-      item === null || item === undefined ? null : { item, count: int(entry.invCount.at(i)), ...rarityKey(entry.invRarity.at(i)) },
-    )
-  }
   return {
     id,
     name: typeof entry.name === 'string' ? entry.name : '',
-    inventory,
+    inventory: readSlots(INVENTORY_SLOTS, entry.invItem, entry.invCount, entry.invRarity),
     selectedSlot: int(entry.selectedSlot),
     energy: int(entry.energy),
     x: int(entry.x),
@@ -265,12 +293,20 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
 
 /**
  * Rule 7.2. A new plain FarmState from the synced state: rng 0, absent {}, unknown codes decoded
- * defensively (slot null, crop null, facing 'down', season 'spring').
+ * defensively (slot null, crop null, object cleared, facing 'down', season 'spring').
  */
 export function buildFarmState(source: FarmRoomStateType): FarmState {
   const plots: Record<string, Plot> = {}
   source.plots.forEach((entry, key) => {
     plots[key] = readPlot(entry)
+  })
+  const objects: FarmState['objects'] = {}
+  source.objects.forEach((code, key) => {
+    objects[key] = decodeObject(int(code))
+  })
+  const chests: FarmState['chests'] = {}
+  source.chests.forEach((entry, key) => {
+    chests[key] = readSlots(CHEST_SLOTS, entry.item, entry.count, entry.rarity)
   })
   const players: Record<string, Player> = {}
   source.players.forEach((entry, key) => {
@@ -307,6 +343,9 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     ribbons: Object.fromEntries(SEASONS.map((season, i) => [season, int(source.ribbons.at(i))])) as FarmState['ribbons'],
     packDraws: int(source.packDraws),
     packBought: source.packBought === true,
+    clearHome: source.clearHome === true,
+    objects,
+    chests,
   }
 }
 

@@ -5,6 +5,8 @@ import { DEFAULT_SETTINGS, MS_PER_DAY, TICK_MS } from './constants.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
 import { applyTime } from './intents.ts'
+import { tileIndex } from './map.ts'
+import { rollRarity } from './rarity.ts'
 import { replay } from './replay.ts'
 import { cloneState, eventsOfType, eventTypes, joinIntent } from './test-helpers.ts'
 import type { FarmState, GameEvent, Intent, IntentType, WorldSettings } from './types.ts'
@@ -134,23 +136,25 @@ describe('the co-op log', () => {
       [4, false],
       [5, true],
     ])
-    expect(days[3]?.earnings).toBe(50)
+    // On the wide map ana's dewbulb ripens rare in the night of day 3 and bo's common: 75 gold, not 50.
+    expect([4, 6].map((x) => rollRarity(SEED, 2, tileIndex(x, 6), 1))).toEqual(['rare', 'common'])
+    expect(days[3]?.earnings).toBe(75)
     expect(eventsOfType(events, 'bought')).toEqual([{ type: 'bought', t: 80000, playerId: B, item: 'sunpodSeed', count: 2, cost: 80 }])
     expect(eventsOfType(events, 'harvested').map((e) => [e.playerId, e.crop])).toEqual([
       [A, 'dewbulb'],
       [B, 'dewbulb'],
     ])
     expect(days[0]?.tallies.map((r) => [r.playerId, r.tilled, r.planted, r.watered])).toEqual([[A, 1, 1, 1], [B, 1, 1, 1]])
-    expect(days[3]?.tallies.map((r) => [r.playerId, r.earned, r.harvested])).toEqual([[A, 50, 1], [B, 50, 2]]) // ship, deliver
+    expect(days[3]?.tallies.map((r) => [r.playerId, r.earned, r.harvested])).toEqual([[A, 75, 1], [B, 50, 2]]) // ship, deliver
     expect(days[3]?.seasonTallies).toBeNull()
     expect(eventsOfType(events, 'pinged')).toEqual([{ type: 'pinged', t: DAY4 + 9000, playerId: B, kind: 'look', tx: 21, ty: 4 }])
     expect(eventsOfType(events, 'delivered').map((e) => [e.playerId, e.order, e.count])).toEqual([[B, 1, 1]])
-    expect(state.orders.progress).toEqual([0, 1, 0, 3, 50]) // three harvested: one was a bonus
-    expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([50])
+    expect(state.orders.progress).toEqual([0, 1, 0, 3, 75]) // three harvested, one of them a bonus; the big day earned 75
+    expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([75])
     expect(eventsOfType(events, 'playerJoined').map((e) => e.restored)).toEqual([false, false, true])
     expect(eventTypes(events).filter((t) => t === 'woke')).toHaveLength(1)
     expect(state.day).toBe(5)
-    expect(state.gold).toBe(150 - 80 + 50)
+    expect(state.gold).toBe(150 - 80 + 75)
     expect(Object.keys(state.players).sort()).toEqual([A, B])
   })
 })
@@ -242,7 +246,7 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     expect(eventsOfType(whole.events, 'rejected').map((e) => e.reason)).toEqual(['notAsleep', 'notEnoughGold'])
     expect(eventsOfType(whole.events, 'tilled').slice(2).map((e) => [e.tx, e.ty])).toEqual([[3, 6], [2, 6]])
     expect(eventsOfType(whole.events, 'harvested').map((e) => [e.playerId, e.tx])).toEqual([[A, 4], [A, 3], [B, 6]])
-    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1 })
+    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1, tanglehook: 1, rubblemaul: 1 })
     expect(replay(SEED, log, UNTIL, dry, 1500)).toEqual(whole)
     for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500, dry)).toEqual(whole)
   })

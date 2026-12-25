@@ -139,8 +139,8 @@ describe('join (rule 13.2)', () => {
       inventory: slotsWith({ 3: { item: 'sunpod', count: 4 } }),
       selectedSlot: 3,
       energy: 77,
-      today: { earned: 5, tilled: 4, planted: 3, watered: 2, harvested: 1 },
-      thisSeason: { earned: 50, tilled: 40, planted: 30, watered: 20, harvested: 10 },
+      today: { earned: 5, tilled: 4, planted: 3, watered: 2, harvested: 1, cleared: 6 },
+      thisSeason: { earned: 50, tilled: 40, planted: 30, watered: 20, harvested: 10, cleared: 60 },
     }
     const events = advance(state, [joinIntent(0, 'p1', 'New', record)], 10)
     expect(events[0]).toEqual({ type: 'playerJoined', t: 0, playerId: 'p1', name: 'New', restored: true })

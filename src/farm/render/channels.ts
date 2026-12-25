@@ -3,6 +3,8 @@ import { Container } from 'pixi.js'
 import type { Sprite } from 'pixi.js'
 import { MAP_H, MAP_W, fedChannels, tileAt, weatherToday } from '../engine/index.ts'
 import type { FarmState } from '../engine/index.ts'
+import type { Camera } from './camera-type.ts'
+import { CHUNK_COUNT, chunkInView, chunkOf } from './chunks.ts'
 import { makeSprite, setTexture, tileFootX, tileFootY } from './pool.ts'
 import { CHANNEL_STATES } from './sprites.ts'
 import type { Tables } from './textures.ts'
@@ -18,27 +20,41 @@ export function channelCode(state: 0 | 1 | 2, arms: number): number {
 
 /**
  * Writes the code of every tile into `codes` (0 = no channel) and the indices that differ from before into
- * `changed`; returns how many. `frozen` turns fed channels into ice: they carry no water on a frost day.
+ * `changed`, ascending; returns how many. `frozen` turns fed channels into ice: they carry no water on a frost day.
+ * `used` holds the tiles with a code (empty for zeroed `codes`), so only those and `laid` are visited.
  */
-export function encodeChannels(laid: ReadonlySet<number>, fed: ReadonlySet<number>, frozen: boolean, codes: Uint8Array, changed: Uint16Array): number {
+export function encodeChannels(
+  laid: ReadonlySet<number>,
+  fed: ReadonlySet<number>,
+  frozen: boolean,
+  codes: Uint8Array,
+  changed: Uint16Array,
+  used: Set<number>,
+): number {
   let n = 0
-  for (let i = 0; i < codes.length; i++) {
-    let code = CHANNEL_NONE
-    if (laid.has(i)) {
-      const x = i % MAP_W
-      const y = Math.floor(i / MAP_W)
-      let arms = 0
-      ARMS.forEach(([dx, dy], bit) => {
-        if (laid.has((y + dy) * MAP_W + x + dx) && x + dx >= 0 && x + dx < MAP_W) arms |= 1 << bit
-        else if (tileAt(x + dx, y + dy) === 'water') arms |= 1 << bit
-      })
-      code = channelCode(!fed.has(i) ? 0 : frozen ? 2 : 1, arms)
-    }
-    if (codes[i] !== code) {
-      codes[i] = code
-      changed[n++] = i
-    }
+  const write = (i: number, code: number): void => {
+    if (codes[i] === code) return
+    codes[i] = code
+    changed[n++] = i
   }
+  for (const i of used) {
+    if (laid.has(i)) continue
+    used.delete(i)
+    write(i, CHANNEL_NONE)
+  }
+  for (const i of laid) {
+    if (i < 0 || i >= codes.length) continue
+    const x = i % MAP_W
+    const y = Math.floor(i / MAP_W)
+    let arms = 0
+    ARMS.forEach(([dx, dy], bit) => {
+      if (laid.has((y + dy) * MAP_W + x + dx) && x + dx >= 0 && x + dx < MAP_W) arms |= 1 << bit
+      else if (tileAt(x + dx, y + dy) === 'water') arms |= 1 << bit
+    })
+    used.add(i)
+    write(i, channelCode(!fed.has(i) ? 0 : frozen ? 2 : 1, arms))
+  }
+  changed.subarray(0, n).sort()
   return n
 }
 
@@ -48,7 +64,8 @@ function sameTiles(a: readonly number[], b: readonly number[]): boolean {
 
 export interface ChannelLayer {
   readonly container: Container
-  update(state: Readonly<FarmState>): void
+  /** Also hides the chunks out of view (clearing.md rule 2.2). */
+  update(state: Readonly<FarmState>, camera: Camera): void
 }
 
 interface TileSprites {
@@ -58,9 +75,11 @@ interface TileSprites {
 
 export function createChannels(tables: Tables): ChannelLayer {
   const container = new Container()
+  const groups = Array.from({ length: CHUNK_COUNT }, () => container.addChild(new Container()))
   const pool = new Map<number, TileSprites>()
   const codes = new Uint8Array(MAP_W * MAP_H)
   const changed = new Uint16Array(MAP_W * MAP_H)
+  const used = new Set<number>()
   // A co-op state is rebuilt from the room, so the array identity is not enough: compare the tiles.
   let seenChannels: readonly number[] | null = null
   let seenLevel = 0
@@ -72,7 +91,7 @@ export function createChannels(tables: Tables): ChannelLayer {
       const x = i % MAP_W
       const y = Math.floor(i / MAP_W)
       const make = (tex: Sprite['texture']): Sprite => {
-        const s = makeSprite(container, tex)
+        const s = makeSprite(groups[chunkOf(x, y)], tex)
         s.position.set(tileFootX(x), tileFootY(y))
         return s
       }
@@ -86,14 +105,15 @@ export function createChannels(tables: Tables): ChannelLayer {
 
   return {
     container,
-    update(state) {
+    update(state, camera) {
+      for (let c = 0; c < CHUNK_COUNT; c++) groups[c].visible = chunkInView(c, camera)
       const frost = weatherToday(state) === 'frost'
       const level = state.upgrades.sluice
       if (seenChannels !== null && sameTiles(state.channels, seenChannels) && level === seenLevel && frost === seenFrost) return
       seenChannels = state.channels.slice()
       seenLevel = level
       seenFrost = frost
-      const n = encodeChannels(new Set(state.channels), new Set(fedChannels(state)), frost, codes, changed)
+      const n = encodeChannels(new Set(state.channels), new Set(fedChannels(state)), frost, codes, changed, used)
       for (let k = 0; k < n; k++) {
         const i = changed[k]
         const code = codes[i]

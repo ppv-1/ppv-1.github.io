@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TallyRow } from '../../engine/index.ts'
 import { pennantHolders, recap, shownRecap } from './recap.ts'
 
-const row = (playerId: string, over: Partial<TallyRow> = {}): TallyRow => ({ playerId, name: playerId.toUpperCase(), earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, ...over })
+const row = (playerId: string, over: Partial<TallyRow> = {}): TallyRow => ({ playerId, name: playerId.toUpperCase(), earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, ...over })
 const titles = (rows: TallyRow[]) => recap(rows).lines.map((l) => [l.playerId, l.title])
 
 describe('recap (AL-AC-24)', () => {
@@ -38,6 +38,14 @@ describe('recap (AL-AC-24)', () => {
     expect(b?.note).toBe('Harvested 100 % of the produce')
     expect(recap([row('a', { planted: 1, watered: 2 }), row('b', { planted: 2, watered: 4 })]).lines.map((l) => l.note)).toEqual(['Planted 33 % of the seeds', 'Planted 67 % of the seeds'])
     expect(recap([row('a', { watered: 1 }), row('b', { watered: 999 })]).lines[0]?.note).toBe('Watered 1 % of the crops')
+  })
+})
+
+describe('cleared (CL-AC-28)', () => {
+  it('can be "Best at", loses a tie, and is no day off', () => {
+    const lines = recap([row('a', { cleared: 62 }), row('b', { cleared: 38, watered: 1 })]).lines
+    expect(lines.map((l) => l.note)).toEqual(['Cleared 62 % of the overgrowth', 'Watered 100 % of the crops'])
+    expect(recap([row('a', { harvested: 1, cleared: 1 }), row('b')]).lines[0]?.note).toBe('Harvested 100 % of the produce')
   })
 })
 

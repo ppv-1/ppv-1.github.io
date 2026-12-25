@@ -1,12 +1,35 @@
 // DEV handle for playtests (specs/farm/ui.md rule 12). Loaded only through a dynamic import guarded by
 // `import.meta.env.DEV` in main.tsx, so a production bundle never contains this module or its name.
-import { clockOf } from '../engine/index.ts'
-import type { Clock, FarmState, Player, Season, TileXY } from '../engine/index.ts'
+import {
+  cachesOf,
+  chestAt,
+  CLEARING_TOOLS_ON,
+  clockOf,
+  foundCaches,
+  isWalkable,
+  MAP_H,
+  MAP_W,
+  objectAt,
+  OVERGROWTH_ON,
+  STORAGE_ON,
+  tileAt,
+  tileIndex,
+  tileOfIndex,
+  UNITS_PER_TILE,
+  WILD_SEEDS_ON,
+} from '../engine/index.ts'
+import type { Clock, Facing, FarmState, FieldObject, ObjectKind, Player, Season, TileXY, WildCropId } from '../engine/index.ts'
 import type { SessionStatus } from '../protocol/session.ts'
+import { farmAudio } from './audio/index.ts'
+import type { SoundId } from './audio/index.ts'
+import { devFarm } from './dev-seed.ts'
+import type { DevFarm } from './dev-seed.ts'
 import type { OverlayId, ScreenId } from './nav.ts'
 import type { Probe, ProbeCamera } from './session/probe.ts'
 import { hudCommitCount, isSoloSession, probe } from './session/probe.ts'
 import { MAX_TIME_SCALE, MIN_TIME_SCALE } from './session/solo.ts'
+import { createSaveStore, loadName, STORAGE_KEYS } from './storage.ts'
+import type { KeyValueStore } from './storage.ts'
 
 export const DEV_HANDLE_KEY = '__farm'
 
@@ -17,7 +40,30 @@ export interface DevClock extends Clock {
   time: number
 }
 
-/** The read-only handle a playtest reads through `window`. Every getter returns a copy. */
+/** An open tile beside something, and the way to face it. */
+export interface Stand extends TileXY {
+  facing: Facing
+}
+
+export interface DevObject extends TileXY, FieldObject {
+  /** Null when all four sides are blocked. */ stand: Stand | null
+}
+
+export interface DevMound extends TileXY {
+  crop: WildCropId
+  count: number
+  found: boolean
+  /** Null when all four sides are blocked. */ stand: Stand | null
+}
+
+export interface DevSwitches {
+  overgrowth: boolean
+  clearingTools: boolean
+  wildSeeds: boolean
+  storage: boolean
+}
+
+/** The handle a playtest reads through `window`. Every getter returns a copy; the methods set a scene up. */
 export interface DevHandle {
   readonly screen: ScreenId | null
   readonly overlay: OverlayId | null
@@ -32,16 +78,80 @@ export interface DevHandle {
   readonly backend: string | null
   readonly renderCounts: unknown
   readonly hudCommits: number
+  /** The last sound ids asked for, oldest first, also while muted (clearing.md rule 8.7). */
+  readonly sounds: SoundId[]
+  readonly switches: DevSwitches
+  /** The seed mounds in the order of `cachesOf`; null without a session. */
+  readonly mounds: DevMound[] | null
   /** RangeError unless an integer 1..1000; true when a solo session took it. */
   setTimeScale(n: number): boolean
+  /** Nearest to the local player by steps, one that can be stood beside first; any kind when left out. */
+  nearestObject(kind?: ObjectKind): DevObject | null
+  /** Solo only: stands the local player on an open tile. */
+  place(x: number, y: number, facing?: Facing): boolean
+  /** Menu only: replaces this browser's save with a new farm. Reload the page to see it in the menu. */
+  writeFarm(options?: DevFarm): boolean
 }
+
+type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'writeFarm'
+
+const SIDES: readonly { dx: number; dy: number; facing: Facing }[] = [
+  { dx: 0, dy: 1, facing: 'up' },
+  { dx: 0, dy: -1, facing: 'down' },
+  { dx: 1, dy: 0, facing: 'left' },
+  { dx: -1, dy: 0, facing: 'right' },
+]
 
 function copy<T>(value: T): T {
   return structuredClone(value)
 }
 
-export function createDevHandle(source: Probe, commits: () => number = hudCommitCount): DevHandle {
-  const getters: Record<Exclude<keyof DevHandle, 'setTimeScale'>, () => unknown> = {
+function isOpen(state: FarmState, x: number, y: number): boolean {
+  const terrain = tileAt(x, y)
+  if (terrain === null || !isWalkable(terrain)) return false
+  const tile = tileIndex(x, y)
+  return objectAt(state, tile) === null && chestAt(state, tile) === null
+}
+
+function standBeside(state: FarmState, { x, y }: TileXY): Stand | null {
+  const side = SIDES.find(({ dx, dy }) => isOpen(state, x + dx, y + dy))
+  return side === undefined ? null : { x: x + side.dx, y: y + side.dy, facing: side.facing }
+}
+
+function moundsOf(state: FarmState): DevMound[] {
+  if (!WILD_SEEDS_ON) return []
+  const found = new Set(foundCaches(state).map((cache) => cache.tile))
+  return cachesOf(state.seed).map(({ tile, crop, count }) => {
+    const at = tileOfIndex(tile)
+    return { ...at, crop, count, found: found.has(tile), stand: standBeside(state, at) }
+  })
+}
+
+function nearestObject(state: FarmState, player: Player, kind?: ObjectKind): DevObject | null {
+  const px = Math.floor(player.x / UNITS_PER_TILE)
+  const py = Math.floor(player.y / UNITS_PER_TILE)
+  let best: DevObject | null = null
+  let bestSteps = Infinity
+  for (let tile = 0; tile < MAP_W * MAP_H; tile++) {
+    const object = objectAt(state, tile)
+    if (object === null || (kind !== undefined && object.kind !== kind)) continue
+    const at = tileOfIndex(tile)
+    const stand = standBeside(state, at)
+    // Past every reachable one when nobody can stand beside it.
+    const steps = Math.abs(at.x - px) + Math.abs(at.y - py) + (stand === null ? MAP_W + MAP_H : 0)
+    if (steps >= bestSteps) continue
+    best = { ...at, kind: object.kind, hp: object.hp, stand }
+    bestSteps = steps
+  }
+  return best
+}
+
+export function createDevHandle(
+  source: Probe,
+  commits: () => number = hudCommitCount,
+  storage: () => KeyValueStore = () => window.localStorage,
+): DevHandle {
+  const getters: Record<Exclude<keyof DevHandle, DevMethod>, () => unknown> = {
     screen: () => source.screen,
     overlay: () => source.overlay,
     mode: () => source.session?.mode ?? null,
@@ -64,12 +174,12 @@ export function createDevHandle(source: Probe, commits: () => number = hudCommit
     backend: () => source.renderer?.backend ?? null,
     renderCounts: () => (source.renderer === null ? null : copy(source.renderer.debugCounts())),
     hudCommits: () => commits(),
+    sounds: () => farmAudio.asked(),
+    switches: () => ({ overgrowth: OVERGROWTH_ON, clearingTools: CLEARING_TOOLS_ON, wildSeeds: WILD_SEEDS_ON, storage: STORAGE_ON }),
+    mounds: () => (source.session === null ? null : moundsOf(source.session.state())),
   }
-  const descriptors: PropertyDescriptorMap = {}
-  for (const [name, get] of Object.entries(getters)) descriptors[name] = { get, enumerable: true }
-  descriptors['setTimeScale'] = {
-    enumerable: true,
-    value: (n: number): boolean => {
+  const methods: Pick<DevHandle, DevMethod> = {
+    setTimeScale(n) {
       if (!Number.isInteger(n) || n < MIN_TIME_SCALE || n > MAX_TIME_SCALE) {
         throw new RangeError(`time scale must be an integer ${MIN_TIME_SCALE}..${MAX_TIME_SCALE}`)
       }
@@ -78,13 +188,44 @@ export function createDevHandle(source: Probe, commits: () => number = hudCommit
       session.setTimeScale(n)
       return true
     },
+    nearestObject(kind) {
+      const session = source.session
+      const player = session?.state().players[session.playerId]
+      return session === null || player === undefined ? null : nearestObject(session.state(), player, kind)
+    },
+    place(x, y, facing = 'down') {
+      const session = source.session
+      if (session === null || !isSoloSession(session)) return false
+      const state = session.state()
+      const player = state.players[session.playerId]
+      if (player === undefined || player.asleep || !isOpen(state, x, y)) return false
+      // The one write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
+      const half = UNITS_PER_TILE / 2
+      Object.assign(player, { x: x * UNITS_PER_TILE + half, y: y * UNITS_PER_TILE + half, facing, moveX: 0, moveY: 0 })
+      return true
+    },
+    writeFarm(options = {}) {
+      if (source.session !== null) return false
+      const kv = storage()
+      const playerId = kv.getItem(STORAGE_KEYS.playerKey)
+      const save = playerId === null ? null : devFarm(options, playerId, loadName(kv))
+      return save !== null && createSaveStore(kv).write(save)
+    },
   }
+  const descriptors: PropertyDescriptorMap = {}
+  for (const [name, get] of Object.entries(getters)) descriptors[name] = { get, enumerable: true }
+  for (const [name, value] of Object.entries(methods)) descriptors[name] = { value, enumerable: true }
   return Object.freeze(Object.defineProperties({}, descriptors)) as DevHandle
 }
 
 /** Non-writable and non-configurable, so assigning to it later changes nothing. */
-export function installDevHandle(target: object, source: Probe = probe, commits: () => number = hudCommitCount): DevHandle {
-  const handle = createDevHandle(source, commits)
+export function installDevHandle(
+  target: object,
+  source: Probe = probe,
+  commits?: () => number,
+  storage?: () => KeyValueStore,
+): DevHandle {
+  const handle = createDevHandle(source, commits, storage)
   Object.defineProperty(target, DEV_HANDLE_KEY, { value: handle, writable: false, configurable: false, enumerable: false })
   return handle
 }

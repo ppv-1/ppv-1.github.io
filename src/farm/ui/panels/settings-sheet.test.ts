@@ -38,7 +38,7 @@ describe('PausePanel', () => {
     for (const mode of ['solo', 'coop'] as const) {
       const html = renderToStaticMarkup(createElement(PausePanel, { mode, ...props }))
       expect(html).toContain('<dt>Move speed</dt><dd>Brisk</dd>')
-      expect(html).not.toContain('<input')
+      expect(html).not.toContain('type="radio"')
     }
   })
 })

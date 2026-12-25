@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_H, MAP_W } from '../engine/index.ts'
+import { MAP_H, MAP_W, UNITS_PER_TILE } from '../engine/index.ts'
 import { TOP_OVERSCAN_ROWS } from '../render/camera-type.ts'
 import { artPos, computeCamera, MAX_ZOOM, MIN_VIEW_TILES_H, MIN_VIEW_TILES_W, screenToTile, TILE_PX, zoomFor } from './camera.ts'
 
@@ -37,13 +37,12 @@ const SPAWN = { x: artPos(4500), y: artPos(5500) }
 const MID = { x: artPos(20000), y: artPos(14000) }
 const FAR = { x: artPos(38500), y: artPos(26500) }
 
-// Rule 4 table. 1000 x 1000 at MID: the formula gives x = 320 * 2 - 500 = 140; the spec table prints 240, a
-// typo (240 is the 800 x 700 value). The formula of rule 4.4 is followed; see the report.
+// The rule 4 viewports on the 96 x 64 map (clearing.md rule 1.11): FAR, once the map's far corner, now has land on every side.
 const TABLE: readonly { w: number; h: number; zoom: number; spawn: [number, number]; mid: [number, number]; far: [number, number] }[] = [
-  { w: 1440, h: 900, zoom: 3, spawn: [0, -96], mid: [240, 222], far: [480, 444] },
-  { w: 800, h: 700, zoom: 2, spawn: [0, -64], mid: [240, 98], far: [480, 196] },
-  { w: 1000, h: 1000, zoom: 2, spawn: [0, -52], mid: [140, -52], far: [280, -52] },
-  { w: 1800, h: 1125, zoom: 4, spawn: [0, -128], mid: [380, 334], far: [760, 667] },
+  { w: 1440, h: 900, zoom: 3, spawn: [0, -96], mid: [240, 222], far: [1128, 822] },
+  { w: 800, h: 700, zoom: 2, spawn: [0, -64], mid: [240, 98], far: [832, 498] },
+  { w: 1000, h: 1000, zoom: 2, spawn: [0, -64], mid: [140, -52], far: [732, 348] },
+  { w: 1800, h: 1125, zoom: 4, spawn: [0, -128], mid: [380, 334], far: [1564, 1134] },
 ]
 
 describe('computeCamera (FU-AC-11)', () => {
@@ -62,12 +61,11 @@ describe('computeCamera (FU-AC-11)', () => {
           heightPx: row.h,
         })
       }
-      expect(row.zoom * MAP_W * TILE_PX).toBe(row.zoom === 3 ? 1920 : row.zoom === 2 ? 1280 : 2560)
     })
   }
 
   it('null focus centres on the map', () => {
-    expect(computeCamera(1440, 900, null)).toMatchObject({ offsetX: 240, offsetY: 222 })
+    expect(computeCamera(1440, 900, null)).toMatchObject({ offsetX: 1584, offsetY: 1086 })
   })
 
   it('offsets are integers and never show outside the map on a larger axis', () => {
@@ -79,10 +77,11 @@ describe('computeCamera (FU-AC-11)', () => {
       [1365, 767],
       [301, 199],
       [3840, 2160],
+      [300, 1100],
     ]
     for (const [w, h] of sizes) {
-      for (let ux = -2000; ux <= 42000; ux += 977) {
-        for (let uy = -2000; uy <= 30000; uy += 1231) {
+      for (let ux = -2000; ux <= (MAP_W + 2) * UNITS_PER_TILE; ux += 1977) {
+        for (let uy = -2000; uy <= (MAP_H + 2) * UNITS_PER_TILE; uy += 2231) {
           const cam = computeCamera(w, h, { x: artPos(ux), y: artPos(uy) })
           const mw = MAP_W * TILE_PX * cam.zoom
           const mh = MAP_H * TILE_PX * cam.zoom
@@ -94,6 +93,37 @@ describe('computeCamera (FU-AC-11)', () => {
           else expect(cam.offsetY).toBe(-Math.floor((h - mh) / 2))
         }
       }
+    }
+  })
+})
+
+describe('the larger map (clearing.md rule 1.11, CL-AC-6)', () => {
+  const centre = (x: number, y: number) => ({ x: artPos((x + 0.5) * UNITS_PER_TILE), y: artPos((y + 0.5) * UNITS_PER_TILE) })
+
+  // Offsets of the walkable corner tiles: right = 1536 * zoom - w, bottom = 1024 * zoom - h, top = -2 tile rows.
+  it.each([
+    { w: 1280, h: 720, zoom: 3, top: -96, right: 3328, bottom: 2352 },
+    { w: 800, h: 700, zoom: 2, top: -64, right: 2272, bottom: 1348 },
+  ])('stops at all four corners at $w x $h', ({ w, h, zoom, top, right, bottom }) => {
+    const at = (x: number, y: number) => computeCamera(w, h, centre(x, y))
+    expect(at(1, 1)).toEqual({ zoom, offsetX: 0, offsetY: top, widthPx: w, heightPx: h })
+    expect(at(94, 1)).toMatchObject({ zoom, offsetX: right, offsetY: top })
+    expect(at(1, 62)).toMatchObject({ zoom, offsetX: 0, offsetY: bottom })
+    expect(at(94, 62)).toMatchObject({ zoom, offsetX: right, offsetY: bottom })
+  })
+
+  it.each([
+    [1280, 720],
+    [800, 700],
+  ])('keeps the farmer in the middle across both gaps of the home fence at %i x %i', (w, h) => {
+    for (let step = -30; step <= 30; step++) {
+      const units = step * 100
+      const east = { x: artPos(39500 + units), y: artPos(5500) }
+      const e = computeCamera(w, h, east)
+      expect(east.x * e.zoom - e.offsetX).toBe(w / 2)
+      const south = { x: artPos(20500), y: artPos(27500 + units) }
+      const s = computeCamera(w, h, south)
+      expect(south.y * s.zoom - s.offsetY).toBe(h / 2)
     }
   })
 })
@@ -116,10 +146,10 @@ describe('screenToTile (FU-AC-12)', () => {
   }
 
   it('points outside the map give null', () => {
-    const centred = computeCamera(1000, 1000, MID) // y centred: map rows start at screen y 52
-    expect(screenToTile(centred, 10, 51)).toBeNull()
-    expect(screenToTile(centred, 10, 52)).toEqual({ x: 4, y: 0 })
-    expect(screenToTile(centred, 10, 52 + 896)).toBeNull()
+    const centred = computeCamera(300, 1100, SPAWN) // zoom 1, y centred: map rows start at screen y 38
+    expect(screenToTile(centred, 10, 37)).toBeNull()
+    expect(screenToTile(centred, 10, 38)).toEqual({ x: 0, y: 0 })
+    expect(screenToTile(centred, 10, 38 + MAP_H * TILE_PX)).toBeNull()
     const corner = computeCamera(1440, 900, SPAWN)
     expect(screenToTile(corner, -1, 10)).toBeNull()
     expect(screenToTile(corner, 10, -1)).toBeNull()
@@ -127,8 +157,8 @@ describe('screenToTile (FU-AC-12)', () => {
     expect(corner.offsetY).toBe(-96)
     expect(screenToTile(corner, 10, 95)).toBeNull()
     expect(screenToTile(corner, 10, 96)).toEqual({ x: 0, y: 0 })
-    const far = computeCamera(1440, 900, FAR)
+    const far = computeCamera(1440, 900, { x: MAP_W * TILE_PX, y: MAP_H * TILE_PX })
     expect(screenToTile(far, 1440, 10)).toBeNull()
-    expect(screenToTile(far, 1439, 899)).toEqual({ x: 39, y: 27 })
+    expect(screenToTile(far, 1439, 899)).toEqual({ x: MAP_W - 1, y: MAP_H - 1 })
   })
 })

@@ -1,9 +1,12 @@
 // Every rule number of the farm engine (specs/farm/game.md rule 2), with the names the spec gives them.
-// index.ts re-exports this whole file, so only spec-named constants belong here.
+// index.ts re-exports this whole file, so only spec-named constants and the clearing switches belong here.
+import { addClearingFields } from './save-clearing.ts'
 import type {
   CropDef,
   CropId,
   ItemId,
+  MaterialId,
+  ObjectKind,
   PackCropId,
   PackSize,
   Rarity,
@@ -11,10 +14,11 @@ import type {
   Season,
   SeedId,
   ShopCropId,
-  Tally,
+  ToolId,
   UpgradeLevel,
   UpgradeLine,
   Weather,
+  WildCropId,
   WorldSettings,
 } from './types.ts'
 
@@ -37,38 +41,74 @@ export const FIRST_YEAR = 1
 export const MAX_YEAR = 9999
 
 // Map (rule 5)
-export const MAP_W = 40
-export const MAP_H = 28
-/** Rule 5.1, row 0 at the top. Legend in rule 5.2; map.ts owns the char-to-terrain table. */
+export const MAP_W = 96
+export const MAP_H = 64
+/** clearing.md rule 1.1, row 0 at the top. Legend in rule 5.2; map.ts owns the char-to-terrain table. */
 export const MAP_ROWS: readonly string[] = [
-  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
-  'F.#######...#####.............~~~~~....F',
-  'F.#######...#####............~~~~~~~T..F',
-  'F.#######...##S##............~~~~~~~...F',
-  'F.###D###...====Q....B........~~~~~....F',
-  'F==31=24===============================F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F...................=.................TF',
-  'F...................=..................F',
-  'F...................=..................F',
-  'FT..................=..................F',
-  'FT..................=FFFFFFF...........F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F..........T........=..................F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F...................=..........T.......F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F................T..=..................F',
-  'F...................=..................F',
-  'F...................=..................F',
-  'F...................=.....TT...........F',
-  'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF',
+  'TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT',
+  'F.#######...#####.............~~~~~....F.......................................................F',
+  'F.#######...#####............~~~~~~~T..F..TTT..................................................F',
+  'F.#######...##S##............~~~~~~~...F..........................T............................F',
+  'F.###D###...====Q....B........~~~~~....F.........................TT............................F',
+  'F==31=24=======================================================..T.............................F',
+  'F...................=..................F......................=..T.............................F',
+  'F...................=..................F......................=..TT............................F',
+  'F...................=..................F......................=...T............................F',
+  'F...................=.................TF......................=................................F',
+  'F...................=..................F......................=................................F',
+  'F...................=..................F.T....TTTT............=.........................T..T...F',
+  'FT..................=..................F.T.....T.T............=.........................TTTT...F',
+  'FT..................=FFFFFFF...........F.......T.T............=................................F',
+  'F...................=..................F......................=................................F',
+  'F...................=..................F......................=................................F',
+  'F..........T........=..................F......................=......TTT.......................F',
+  'F...................=..................F......................=........T.......................F',
+  'F...................=..................F.T....................=........T.......................F',
+  'F...................=..........T.......F......................=................................F',
+  'F...................=..................F......................=..............T.................F',
+  'F...................=..................F.......TT.............=..T..........TT.................F',
+  'F...................=..................F........T.............=.TT.........TTT.................F',
+  'F................T..=..................F........T.............=.T............T.................F',
+  'F...................=..................F........T.............=................................F',
+  'F...................=..................F........TT............=.........TTT......TTT...........F',
+  'F...................=.....TT...........F.........T............=...........T......TTT...........F',
+  'FFFFFFFFFFFFFFFFFFFF=FFFFFFFFFFFFFFFFFFF......................=...........T......TT............F',
+  'F...................=.........................................=................................F',
+  'F.T.................=..........T..T.......~~~~~~~~............=................................F',
+  'F...................=..........T........~~~~~~~~~~~~~~........=................................F',
+  'F.........TTT.......=..........T.....~~~~~~~~~~~~~~~~~~~......=................................F',
+  'F.........TT........=..........TT..~~~~~~~~~~~~~~~~~~~~~......=................................F',
+  'F..........T........=................~~~~~~~~~~~~~~~~~~~~~....=................................F',
+  'F...................=..............~~~~~~~~~~~~~~~~~~~~~~~....=................................F',
+  'F.......TT..........=..............~~~~~~~~~~~~~~~~~~~~~~.....=................................F',
+  'F........T..........=...............~~~~~~~~~~~~~~~~~~~~~~....=.TT.............................F',
+  'F...................=..............~~~~~~~~~~~~~~~~~~~~~~~....=.TT.............................F',
+  'F...................=...............~~~~~~~~~~~~~~~~~~~~~.....=.TT.............................F',
+  'F...................=.................~~~~~~~~~~~~~~~~~.......=.TT........T....................F',
+  'F...................=..................~~~~~~~~~~~~~~~........=...........TTT..................F',
+  'F...................=....................~~~~~~~~~~~..........=...........T....................F',
+  'F...................=.........................................=...........T....................F',
+  'F...................=.........................................=................................F',
+  'F...................===========================================...........................TT...F',
+  'F..........................................................................................TTT.F',
+  'F.........................................................................................TTTT.F',
+  'F........................................T..................................................T..F',
+  'F..............................................................................................F',
+  'F..................................TT.TT.......................................................F',
+  'F................................TTT...........................................................F',
+  'F...............................TTT.....................T.........TT...........................F',
+  'F................................T..................TT..T..........TTTTT.......................F',
+  'F................................T...............TTTTT..TTTTT..................................F',
+  'F.................................................TTTTT..T.....................................F',
+  'F....................................................T.........................................F',
+  'F...TTT..............................................T.........................................F',
+  'F....TT.......................T......................T.........................................F',
+  'F.....T.......................TT.....................T.........................................F',
+  'F.............................TTT..............................................................F',
+  'F..............................T.....................TT............T..T........................F',
+  'F....................................................TT............TTTT........................F',
+  'F..............................................................................................F',
+  'FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF',
 ]
 
 // Movement and reach (rules 6 and 7)
@@ -129,6 +169,7 @@ export const DEFAULT_SETTINGS: Readonly<WorldSettings> = {
   recap: 'full',
   moveSpeed: 'normal',
   rarity: 'normal',
+  overgrowth: 'light',
 }
 /** Every allowed value per setting, in the order of almanac.md rule 14.1; the wire format uses the positions. */
 export const SETTING_VALUES: { readonly [K in keyof WorldSettings]: readonly WorldSettings[K][] } = {
@@ -140,6 +181,7 @@ export const SETTING_VALUES: { readonly [K in keyof WorldSettings]: readonly Wor
   recap: ['off', 'topOnly', 'full'],
   moveSpeed: ['slow', 'normal', 'brisk', 'fast'],
   rarity: ['off', 'normal', 'lucky'],
+  overgrowth: ['off', 'light', 'wild'],
 }
 export const STARTING_GOLD_CHOICES: readonly number[] = [150, 500, 1500]
 /** Units per tick. */
@@ -183,10 +225,12 @@ export const ORDER_PERCENT: Readonly<Record<WorldSettings['orders'], number | nu
 
 /** Indexed by level - 1, like every per-level table here. */
 export const SWATH_WIDTH: readonly number[] = [1, 3, 5]
-export const SWATH_MAX_ENERGY: Readonly<Record<'hoe' | 'wateringCan' | 'basket', readonly number[]>> = {
+export const SWATH_MAX_ENERGY: Readonly<Record<Exclude<UpgradeLine, 'sluice'>, readonly number[]>> = {
   hoe: [4, 8, 10],
   wateringCan: [2, 4, 5],
   basket: [1, 2, 3],
+  tanglehook: [2, 4, 5],
+  rubblemaul: [2, 4, 5],
 }
 /** Price of level 2, then of level 3. */
 export const UPGRADE_PRICES: Readonly<Record<UpgradeLine, readonly number[]>> = {
@@ -194,6 +238,8 @@ export const UPGRADE_PRICES: Readonly<Record<UpgradeLine, readonly number[]>> = 
   wateringCan: [500, 2500],
   basket: [400, 2000],
   sluice: [800, 2500],
+  tanglehook: [250, 1200],
+  rubblemaul: [250, 1200],
 }
 export const MAX_UPGRADE_LEVEL: UpgradeLevel = 3
 export const SLUICE_REACH: readonly number[] = [12, 28, 52]
@@ -221,7 +267,7 @@ export const PING_COOLDOWN_MS = 1000
 
 /** Version 1 to 2: every new field at its new-farm value. A wrong `players` shape throws, so the save is refused. */
 function addAlmanacFields(save: Record<string, unknown>): Record<string, unknown> {
-  const zero = (): Tally => ({ earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 })
+  const zero = (): Record<string, number> => ({ earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 })
   const players = save.players as Record<string, unknown>[]
   return {
     ...save,
@@ -237,10 +283,95 @@ function addAlmanacFields(save: Record<string, unknown>): Record<string, unknown
   }
 }
 
+// Clearing update (specs/farm/clearing.md rule 13)
+/**
+ * One switch per feature, all off until the pull request that releases it. The shared files check them, so a filled-in module stays
+ * without effect. A test turns one on with `vi.mock('./constants.ts', async (original) => ({ ...(await original()), OVERGROWTH_ON: true }))`.
+ */
+export const OVERGROWTH_ON: boolean = false
+export const CLEARING_TOOLS_ON: boolean = false
+export const WILD_SEEDS_ON: boolean = false
+export const STORAGE_ON: boolean = false
+
+/** The home field is x < HOME_W and y < HOME_H; its rows y <= CLEAR_ROWS never grow anything by themselves. */
+export const HOME_W = 40
+export const HOME_H = 28
+export const CLEAR_ROWS = 10
+export const OBJECT_SALT = 0x4f424a53
+export const REGROW_SALT = 0x52475257
+/** Rule 3.1, in table order. `level` is the level the tool's line needs; a cache drops the seeds of `cacheAt` instead. */
+export const OBJECTS: Readonly<
+  Record<ObjectKind, { name: string; hp: number; tool: Extract<ToolId, 'tanglehook' | 'rubblemaul'>; level: UpgradeLevel; drop: MaterialId | null; amount: number }>
+> = {
+  weed: { name: 'Weed', hp: 1, tool: 'tanglehook', level: 1, drop: 'fibre', amount: 1 },
+  log: { name: 'Log', hp: 3, tool: 'tanglehook', level: 1, drop: 'wood', amount: 2 },
+  rock: { name: 'Rock', hp: 2, tool: 'rubblemaul', level: 1, drop: 'stone', amount: 1 },
+  stump: { name: 'Stump', hp: 5, tool: 'tanglehook', level: 2, drop: 'wood', amount: 4 },
+  boulder: { name: 'Boulder', hp: 6, tool: 'rubblemaul', level: 2, drop: 'stone', amount: 4 },
+  cache: { name: 'Seed mound', hp: 3, tool: 'tanglehook', level: 1, drop: null, amount: 0 },
+}
+/** Rule 3.4c, in table order. `off` draws nothing. Part of the save format after release (rule 3.5). */
+export const OBJECT_PER_MILLE: Readonly<
+  Record<'light' | 'wild', Readonly<Record<'home' | 'newLand', Readonly<Record<Exclude<ObjectKind, 'cache'>, number>>>>>
+> = {
+  light: {
+    home: { weed: 50, log: 10, rock: 20, stump: 0, boulder: 0 },
+    newLand: { weed: 240, log: 80, rock: 110, stump: 35, boulder: 35 },
+  },
+  wild: {
+    home: { weed: 100, log: 20, rock: 40, stump: 0, boulder: 0 },
+    newLand: { weed: 340, log: 110, rock: 140, stump: 55, boulder: 55 },
+  },
+}
+/** Draws a night. */
+export const REGROW_TRIES: Readonly<Record<WorldSettings['overgrowth'], number>> = { off: 0, light: 8, wild: 20 }
+/** Tiles. */
+export const REGROW_GAP = 3
+
+export const CACHE_SALT = 0x43414348
+export const SEED_BACK_SALT = 0x53454544
+/** Steps from the house door where the middle and the far band begin. */
+export const CACHE_DEPTHS: readonly number[] = [60, 100]
+/** Near, middle, far. */
+export const CACHES_PER_BAND: readonly number[] = [2, 5, 7]
+/** Near, middle, far. */
+export const CACHE_MIN_SEEDS: readonly number[] = [1, 1, 2]
+export const CACHE_COUNT = 14
+/** Tiles. */
+export const CACHE_GAP = 6
+export const WILD_CROPS: readonly WildCropId[] = ['larkspindle', 'emberquill', 'tawnyburr', 'hushcap']
+export const SEED_BACK_PERCENT = 75
+
+export const ENERGY_TANGLEHOOK = 2
+export const ENERGY_RUBBLEMAUL = 2
+/** Price of level 2, then of level 3, beside UPGRADE_PRICES. Free with `overgrowth` off (rule 5.4). */
+export const UPGRADE_MATERIALS: Readonly<Record<UpgradeLine, readonly MaterialCost[]>> = {
+  hoe: [{}, {}],
+  wateringCan: [{}, {}],
+  basket: [{}, {}],
+  sluice: [{}, {}],
+  tanglehook: [
+    { wood: 10, fibre: 10 },
+    { wood: 40, fibre: 30 },
+  ],
+  rubblemaul: [
+    { wood: 10, stone: 10 },
+    { wood: 40, stone: 60 },
+  ],
+}
+export type MaterialCost = Readonly<Partial<Record<MaterialId, number>>>
+
+export const CHEST_PRICE = 100
+/** For one chest. */
+export const CHEST_MATERIALS: MaterialCost = { wood: 10, fibre: 5 }
+export const CHEST_SLOTS = 24
+export const MAX_CHESTS = 8
+export const ENERGY_CHEST = 2
+
 // Save (rule 17)
-export const SAVE_VERSION = 2
+export const SAVE_VERSION = 3
 /** SAVE_MIGRATIONS[i] turns a version i + 1 save into version i + 2. Append only. */
-export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields]
+export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields]
 /** Rules 17.2 and 17.6: 134386560000 ms, MAX_YEAR years of full-length days; `advance` runs no tick at or past it. */
 export const MAX_TIME = MAX_YEAR * SEASONS.length * DAYS_PER_SEASON * MS_PER_DAY
 
@@ -366,6 +497,46 @@ export const CROPS: Readonly<Record<CropId, CropDef>> = {
     sellPrice: 600,
     effect: null,
   },
+  larkspindle: {
+    id: 'larkspindle',
+    name: 'Larkspindle',
+    seasons: ['spring'],
+    growthDays: 4,
+    regrowDays: null,
+    seedPrice: null,
+    sellPrice: 130,
+    effect: null,
+  },
+  emberquill: {
+    id: 'emberquill',
+    name: 'Emberquill',
+    seasons: ['summer'],
+    growthDays: 5,
+    regrowDays: null,
+    seedPrice: null,
+    sellPrice: 160,
+    effect: null,
+  },
+  tawnyburr: {
+    id: 'tawnyburr',
+    name: 'Tawnyburr',
+    seasons: ['autumn'],
+    growthDays: 6,
+    regrowDays: null,
+    seedPrice: null,
+    sellPrice: 200,
+    effect: null,
+  },
+  hushcap: {
+    id: 'hushcap',
+    name: 'Hushcap',
+    seasons: ['winter'],
+    growthDays: 3,
+    regrowDays: null,
+    seedPrice: null,
+    sellPrice: 100,
+    effect: null,
+  },
 }
 
 /** Rule 12.1: tools, `<Crop> seeds`, and the crop name for produce. */
@@ -397,4 +568,18 @@ export const ITEM_NAMES: Readonly<Record<ItemId, string>> = {
   charmwort: 'Charmwort',
   echopod: 'Echopod',
   gildplum: 'Gildplum',
+  tanglehook: 'Tanglehook',
+  rubblemaul: 'Rubblemaul',
+  wood: 'Wood',
+  stone: 'Stone',
+  fibre: 'Fibre',
+  chest: 'Storage chest',
+  larkspindleSeed: 'Larkspindle seeds',
+  emberquillSeed: 'Emberquill seeds',
+  tawnyburrSeed: 'Tawnyburr seeds',
+  hushcapSeed: 'Hushcap seeds',
+  larkspindle: 'Larkspindle',
+  emberquill: 'Emberquill',
+  tawnyburr: 'Tawnyburr',
+  hushcap: 'Hushcap',
 }

@@ -2,31 +2,35 @@
 // re-renders only the open panel, never the HUD.
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { PackOpenedEvent, ShopItemId, UpgradeLevel } from '../../engine/index.ts'
+import { MAX_PLAYERS, STORAGE_ON } from '../../engine/index.ts'
+import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, UpgradeLevel } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
 import {
   BoardPanel,
+  ChestPanel,
   cloudSaveLine,
   ControlsPanel,
   EndedNotice,
   GuidePanel,
   InventoryPanel,
   lastSaveText,
+  MapPanel,
   MysterySection,
   PausePanel,
   ShippingPanel,
   ShopPanel,
   SleepPrompt,
   SummaryPanel,
+  SuppliesPanel,
   UpgradesSection,
 } from '../panels/index.ts'
-import { inventorySlots } from '../panels/inventory-pick.ts'
+import { inventorySlots, sortBag } from '../panels/inventory-pick.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
 import { packets, packLeftText, packRows } from '../panels/packs.ts'
-import { channelRow, shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
+import { channelRow, shipAll, shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
+import { shopTabs } from '../panels/shop-tabs.ts'
 import { ripeNote } from '../panels/rarity-text.ts'
 import type { DaySummary } from '../panels/summarize.ts'
 import { upgradeRows } from '../panels/upgrades.ts'
@@ -52,6 +56,8 @@ export interface PlayOverlaysProps {
   reducedMotion: boolean
   shipResult: string | null
   boardResult: string | null
+  /** The chest that overlay `chest` shows. */ chestTile: TileXY | null
+  /** The answer to the local player's last `store`, a new object each time. */ chestAnswer: { refused: RejectReason | null } | null
   quantities: Partial<Record<ShopItemId, number>>
   /** Co-op players for the pause sheet, else null. */
   players: readonly SessionPlayer[] | null
@@ -74,7 +80,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const overlay = nav.overlay
   const [, setTick] = useState(0)
   // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
-  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'summary' || overlay === 'pause'
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'chest' || overlay === 'summary' || overlay === 'pause'
 
   useEffect(() => {
     if (!live) return
@@ -93,11 +99,37 @@ export function PlayOverlays(props: PlayOverlaysProps) {
         <InventoryPanel
           slots={inventorySlots(state, me)}
           onMove={(from, to) => session.send({ type: 'moveItem', from, to })}
+          sort={sortBag(state, me)}
+          onSort={() => session.send({ type: 'sortBag' })}
           onClose={close}
         />
       )
     case 'shop': {
       const pack = props.pack
+      // What the closed packets hold is not told before they are turned over.
+      const packLeft = packLeftText(state, pack === null || pack.done ? 0 : pack.event.seeds.length)
+      const opened = pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings) }
+      if (STORAGE_ON) {
+        return (
+          <SuppliesPanel
+            tabs={shopTabs(state, me, props.quantities)}
+            hoursText={shopHoursText(state)}
+            gold={state.gold}
+            result={props.shopResult}
+            packLeft={packLeft}
+            opened={opened}
+            reducedMotion={props.reducedMotion}
+            onOpened={props.onPackOpened}
+            onQuantity={props.onQuantity}
+            onAct={(action) => {
+              props.onShopAction()
+              session.send(action)
+            }}
+            onPick={props.onShopAction}
+            onClose={close}
+          />
+        )
+      }
       return (
         <ShopPanel
           rows={shopRows(state, me, props.quantities)}
@@ -113,8 +145,8 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           mystery={
             <MysterySection
               rows={packRows(state, me)}
-              leftText={packLeftText(state, pack === null || pack.done ? 0 : pack.event.seeds.length)}
-              opened={pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings) }}
+              leftText={packLeft}
+              opened={opened}
               reducedMotion={props.reducedMotion}
               onBuy={(row) => {
                 props.onShopAction()
@@ -141,6 +173,9 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           data={shipRows(state, me)}
           result={props.shipResult}
           onShip={(slot, count) => session.send({ type: 'ship', slot, count })}
+          all={shipAll(state, me)}
+          // Read the state at the press: the rows on screen can be one refresh old.
+          onShipAll={() => shipAll(session.state(), me)?.actions.forEach((action) => session.send(action))}
           onClose={close}
         />
       )
@@ -156,6 +191,12 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           onClose={close}
         />
       )
+    case 'chest':
+      return props.chestTile === null ? null : (
+        <ChestPanel state={state} me={me} tile={props.chestTile} answer={props.chestAnswer} onSend={(action) => session.send(action)} onClose={close} />
+      )
+    case 'map':
+      return <MapPanel getState={() => session.state()} me={me} onClose={close} />
     case 'summary':
       return props.summary === null ? null : <SummaryPanel summary={props.summary} ripeNote={ripeNote(state)} onStart={props.onSummaryClosed} />
     case 'pause': {

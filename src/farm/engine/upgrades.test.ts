@@ -18,16 +18,16 @@ function shopState(gold: number): FarmState {
 }
 
 describe('upgrades (almanac.md rule 4.2)', () => {
-  it('AL-AC-13 each line goes 1, 2, 3 at its prices; all eight cost 10500', () => {
+  it('AL-AC-13 each of the four old lines goes 1, 2, 3 at its prices; all eight cost 10500', () => {
     const state = shopState(10500)
-    const costs: Record<UpgradeLine, [number, number]> = {
+    const costs: Partial<Record<UpgradeLine, [number, number]>> = {
       hoe: [300, 1500],
       wateringCan: [500, 2500],
       basket: [400, 2000],
       sluice: [800, 2500],
     }
     for (const line of Object.keys(costs) as UpgradeLine[]) {
-      for (const [i, cost] of costs[line].entries()) {
+      for (const [i, cost] of (costs[line] ?? []).entries()) {
         const before = state.gold
         const events: GameEvent[] = []
         const intent = upgrade(line, (i + 2) as UpgradeLevel)

@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '../../engine/index.ts'
 import type { WorldSettings } from '../../engine/index.ts'
 import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
-import { guideCropRows, guideSections } from './guide.ts'
+import { guideClearingRows, guideCropRows, guideSections, guideWildRows } from './guide.ts'
 import { ItemIcon } from './ItemIcon.tsx'
 import { packCropRows } from './packs.ts'
 import { rarityFrame, rarityTable } from './rarity-text.ts'
@@ -77,6 +77,52 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
                     <td>{row.ripeIn}</td>
                     <td className="tw-num">{row.sellPrice}</td>
                     <td>{row.effect}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {section.title === 'Clearing land' ? (
+            <table className="pnl-table" aria-label="What clears what">
+              <thead>
+                <tr>
+                  {['Object', 'Hits', 'Tool', 'Tool level', 'Gives'].map((head) => (
+                    <th key={head} scope="col" className="tw-label">{head}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {guideClearingRows(settings ?? DEFAULT_SETTINGS).map((row) => (
+                  <tr key={row.name}>
+                    <th scope="row">{row.name}</th>
+                    <td className="tw-num">{row.hits}</td>
+                    <td>{row.tool}</td>
+                    <td className="tw-num">{row.level}</td>
+                    <td>{row.gives}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
+          {section.title === 'Wild seeds' ? (
+            <table className="pnl-table" aria-label="Wild crops">
+              <thead>
+                <tr>
+                  {['Crop', 'Season', 'Ripe in', 'Sells for'].map((head) => (
+                    <th key={head} scope="col" className="tw-label">{head}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {guideWildRows().map((row) => (
+                  <tr key={row.item}>
+                    <th scope="row">
+                      <ItemIcon frame={`item.${row.item}`} size={32} />
+                      {' '}{row.name}
+                    </th>
+                    <td>{row.season}</td>
+                    <td>{row.ripeIn}</td>
+                    <td className="tw-num">{row.sellPrice}</td>
                   </tr>
                 ))}
               </tbody>

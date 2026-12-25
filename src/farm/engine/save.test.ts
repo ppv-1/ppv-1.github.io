@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { boardOf } from './board.ts'
-import { DEFAULT_SETTINGS, MAP_W, MAX_GOLD, MAX_TALLY, MS_PER_DAY, SAVE_MIGRATIONS, SAVE_VERSION, TICK_MS } from './constants.ts'
+import { DEFAULT_SETTINGS, MAP_H, MAP_W, MAX_GOLD, MAX_TALLY, MS_PER_DAY, SAVE_MIGRATIONS, SAVE_VERSION, TICK_MS } from './constants.ts'
 import { zeroTally } from './common.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
 import { countBigDay, countHarvest } from './orders.ts'
 import { fromSave, fromSaveWith, isPlayerRecord, playerRecord, toSave, validateSave } from './save.ts'
+import { tileIndex } from './map.ts'
 import {
   addAbsent,
   addPlayer,
@@ -22,9 +23,12 @@ import type { FarmState, GameEvent, SaveMigration } from './types.ts'
 const SAVE_KEYS = [
   'bin',
   'channels',
+  'chests',
+  'clearHome',
   'clockMs',
   'day',
   'gold',
+  'objects',
   'orders',
   'packBought',
   'packDraws',
@@ -239,8 +243,8 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
       expect(fromSave(value)).toBeNull()
     }
     expectRejected((s) => (s.version = 0))
-    expectRejected((s) => (s.version = 3))
-    expectRejected((s) => (s.version = '2'))
+    expectRejected((s) => (s.version = SAVE_VERSION + 1))
+    expectRejected((s) => (s.version = String(SAVE_VERSION)))
     expectRejected((s) => (s.version = 1.5))
     expect(fromSave(Object.create({ version: 1 }) as unknown)).toBeNull()
   })
@@ -495,8 +499,9 @@ describe('version 2 fields (almanac.md rule 10)', () => {
         recap: 'off',
         moveSpeed: 'fast',
         rarity: 'lucky',
+        overgrowth: 'wild',
       },
-      upgrades: { hoe: 1, wateringCan: 2, basket: 3, sluice: 1 },
+      upgrades: { hoe: 1, wateringCan: 2, basket: 3, sluice: 1, tanglehook: 2, rubblemaul: 3 },
       channels: [CHANNEL_SOIL, CHANNEL_PATH],
       ribbons: { spring: 1, summer: 0, autumn: 9999, winter: 2 },
       packDraws: 41,
@@ -551,7 +556,11 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     expect(toSave(state)).toEqual({
       ...V1,
       ...fresh,
-      version: 2,
+      version: 3,
+      plots: { [String(tileIndex(4, 6))]: V1.plots['244'] },
+      objects: {},
+      chests: {},
+      clearHome: true,
       players: V1.players.map((p) => ({ ...p, today: zeroTally(), thisSeason: zeroTally() })),
     })
     expect(JSON.stringify(state.plots) + JSON.stringify(state.bin) + JSON.stringify(state.absent)).not.toContain('rarity')
@@ -562,10 +571,10 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     for (const list of [undefined, null, {}, 'ana', [null], ['ana'], [7]]) expect(fromSave({ ...V1, players: list })).toBeNull()
   })
 
-  it('AL-AC-18 a version 2 round trip is equal, rarities and tallies included', () => {
+  it('AL-AC-18 a round trip is equal, rarities and tallies included', () => {
     const save = almanacSave()
     const loaded = fromSave(save)
-    if (loaded === null) throw new Error('the version 2 save was refused')
+    if (loaded === null) throw new Error('the save was refused')
     expect(toSave(loaded)).toEqual(save)
   })
 
@@ -583,7 +592,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
   })
 
   it('AL-AC-18 every invalid new field gives null', () => {
-    const oneUpgrade = (hoe: unknown) => ({ hoe, wateringCan: 1, basket: 1, sluice: 1 })
+    const oneUpgrade = (hoe: unknown) => ({ hoe, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 })
     const oneRibbon = (spring: unknown) => ({ spring, summer: 0, autumn: 0, winter: 0 })
     const bad: Record<string, unknown[]> = {
       settings: [null, [], {}, { ...DEFAULT_SETTINGS, energy: 120 }, { ...DEFAULT_SETTINGS, weather: undefined }],
@@ -599,7 +608,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
         [-1],
         [CHANNEL_SOIL + 0.5],
         [String(CHANNEL_SOIL)],
-        [MAP_W * 28],
+        [MAP_W * MAP_H],
         [0], // a tree
         [5 * MAP_W + 4], // a spawn tile
         [4 * MAP_W + 16], // the quest board
@@ -663,7 +672,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     rejects((s) => (s.bin = [{ item: 'dewbulb', count: 1, rarity: 'rare' }, { item: 'dewbulb', count: 2, rarity: 'rare' }]))
   })
 
-  it('AL-AC-18 tallies: five integers 0..MAX_TALLY in both', () => {
+  it('AL-AC-18 tallies: six integers 0..MAX_TALLY in both', () => {
     for (const key of ['today', 'thisSeason']) {
       for (const value of [undefined, null, [], {}, ...[-1, 1000000000, 0.5, '1'].map((earned) => ({ ...zeroTally(), earned }))]) {
         rejects((s) => (players(s)[0]![key] = value))

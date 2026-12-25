@@ -5,24 +5,21 @@ import type { KeyboardEvent } from 'react'
 import { HOTBAR_SLOTS } from '../../engine/index.ts'
 import { PICK_START, pickReduce, stepFocus } from './inventory-pick.ts'
 import type { FocusDirection, InventorySlotView, PickAction, PickState } from './inventory-pick.ts'
-import { ItemIcon } from './ItemIcon.tsx'
 import { Sheet } from './Sheet.tsx'
+import { describeSlot, Slot } from './Slot.tsx'
 
 export interface InventoryPanelProps {
   /** `inventorySlots(state, me)`; the panel keeps its own pick state (`pickReduce`). */
   slots: readonly InventorySlotView[]
   /** A pick then a second slot: the caller sends `moveItem { from, to }`. */ onMove(from: number, to: number): void
+  /** `sortBag(state, me)`; null hides the Sort button (clearing.md rule 7.1). */ sort?: { disabledText: string | null } | null
+  /** Sort pressed: the caller sends `sortBag`. */ onSort?(): void
   onClose(): void
 }
 
-const ARROWS: Readonly<Record<string, FocusDirection>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
+export const ARROWS: Readonly<Record<string, FocusDirection>> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
-function describe(view: InventorySlotView | undefined): string {
-  if (view === undefined || view.item === null) return 'empty'
-  return view.count > 1 ? `${view.name}, ${view.count}` : view.name
-}
-
-export function InventoryPanel({ slots, onMove, onClose }: InventoryPanelProps) {
+export function InventoryPanel({ slots, onMove, sort = null, onSort, onClose }: InventoryPanelProps) {
   const [pick, setPick] = useState<PickState>(PICK_START)
   const [focus, setFocus] = useState(0)
   const buttons = useRef<(HTMLButtonElement | null)[]>([])
@@ -53,8 +50,8 @@ export function InventoryPanel({ slots, onMove, onClose }: InventoryPanelProps) 
   const picked = pick.picked === null ? undefined : slots[pick.picked]
   const status =
     pick.picked === null
-      ? `Slot ${focus + 1}: ${describe(slots[focus])}. ${facts === null ? '' : `${facts} `}Pick a slot, then pick where it goes.`
-      : `Moving ${describe(picked)} from slot ${pick.picked + 1}. Pick where it goes, or press Esc to cancel.`
+      ? `Slot ${focus + 1}: ${describeSlot(slots[focus])}. ${facts === null ? '' : `${facts} `}Pick a slot, then pick where it goes.`
+      : `Moving ${describeSlot(picked)} from slot ${pick.picked + 1}. Pick where it goes, or press Esc to cancel.`
 
   const rows: InventorySlotView[][] = []
   for (let i = 0; i < slots.length; i += HOTBAR_SLOTS) rows.push(slots.slice(i, i + HOTBAR_SLOTS))
@@ -64,30 +61,41 @@ export function InventoryPanel({ slots, onMove, onClose }: InventoryPanelProps) 
       <div className="pnl-inv" role="group" aria-label="Bag slots" onKeyDown={onKeyDown}>
         {rows.map((row, r) => (
           <div key={r} className={r === 0 ? 'pnl-inv-row pnl-inv-hotbar' : 'pnl-inv-row'}>
-            <span className="tw-label pnl-inv-label">{r === 0 ? 'Hotbar' : `Row ${r + 1}`}</span>
-            <span className="pnl-inv-slots">
-              {row.map((view) => {
-                const isPicked = pick.picked === view.slot
-                const label = `Slot ${view.slot + 1}: ${describe(view)}${view.selected ? ', in hand' : ''}`
-                return (
+            <span className="pnl-inv-head">
+              <span className="tw-label pnl-inv-label">{r === 0 ? 'Hotbar' : `Row ${r + 1}`}</span>
+              {r !== 1 || sort === null ? null : (
+                <>
+                  {sort.disabledText === null ? null : <span className="tw-warn pnl-reason">{sort.disabledText}</span>}
                   <button
-                    key={view.slot}
-                    ref={(el) => {
-                      buttons.current[view.slot] = el
-                    }}
                     type="button"
-                    className={`pnl-slot${isPicked ? ' tw-selected' : ''}${view.selected ? ' pnl-slot-hand' : ''}`}
-                    tabIndex={view.slot === focus ? 0 : -1}
-                    aria-label={label}
-                    aria-pressed={isPicked}
-                    onFocus={() => setFocus(view.slot)}
-                    onClick={() => dispatch({ type: 'pick', slot: view.slot })}
+                    className="tw-btn pnl-sort"
+                    aria-disabled={sort.disabledText !== null}
+                    onClick={() => {
+                      if (sort.disabledText !== null) return
+                      // The picked slot will hold something else after the sort.
+                      dispatch({ type: 'cancel' })
+                      onSort?.()
+                    }}
                   >
-                    {view.item === null ? null : <ItemIcon frame={view.frame} size={32} rarity={view.rarity} />}
-                    {view.countText === '' ? null : <span className="pnl-slot-count tw-num">{view.countText}</span>}
+                    Sort
                   </button>
-                )
-              })}
+                </>
+              )}
+            </span>
+            <span className="pnl-inv-slots">
+              {row.map((view) => (
+                <Slot
+                  key={view.slot}
+                  view={view}
+                  picked={pick.picked === view.slot}
+                  ref={(el) => {
+                    buttons.current[view.slot] = el
+                  }}
+                  tabIndex={view.slot === focus ? 0 : -1}
+                  onFocus={() => setFocus(view.slot)}
+                  onClick={() => dispatch({ type: 'pick', slot: view.slot })}
+                />
+              ))}
             </span>
           </div>
         ))}

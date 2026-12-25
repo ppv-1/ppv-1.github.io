@@ -18,10 +18,10 @@ function shopFarm(gold: number, hour = 10) {
 describe('upgradeRows (almanac.md rules 4.2 and 9.2)', () => {
   it('lists the three tools and the sluice with the next level and its price', () => {
     expect(upgradeRows(shopFarm(450), 'p1')).toEqual([
-      { line: 'hoe', name: 'Hoe', frame: 'item.hoe', level: 1, effect: 'Next: 3 tiles wide, at most 8 energy', price: 300, disabledReason: null, disabledText: null },
-      { line: 'wateringCan', name: 'Watering can', frame: 'item.wateringCan', level: 1, effect: 'Next: 3 tiles wide, at most 4 energy', price: 500, disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
-      { line: 'basket', name: 'Harvest basket', frame: 'icon.basket.1', level: 1, effect: 'Next: 3 tiles wide, at most 2 energy', price: 400, disabledReason: null, disabledText: null },
-      { line: 'sluice', name: 'Sluice', frame: 'icon.sluice.1', level: 1, effect: 'Next: water runs 28 tiles', price: 800, disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
+      { line: 'hoe', name: 'Hoe', frame: 'item.hoe', level: 1, effect: 'Next: 3 tiles wide, at most 8 energy', price: 300, materials: [], disabledReason: null, disabledText: null },
+      { line: 'wateringCan', name: 'Watering can', frame: 'item.wateringCan', level: 1, effect: 'Next: 3 tiles wide, at most 4 energy', price: 500, materials: [], disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
+      { line: 'basket', name: 'Harvest basket', frame: 'icon.basket.1', level: 1, effect: 'Next: 3 tiles wide, at most 2 energy', price: 400, materials: [], disabledReason: null, disabledText: null },
+      { line: 'sluice', name: 'Sluice', frame: 'icon.sluice.1', level: 1, effect: 'Next: water runs 28 tiles', price: 800, materials: [], disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
     ])
   })
 
@@ -69,7 +69,7 @@ describe('UpgradesSection', () => {
 
 describe('itemFrame', () => {
   it('gives the art of the farm level for tools only, and every frame exists', () => {
-    const upgrades = { hoe: 2, wateringCan: 3, basket: 1, sluice: 1 } as const
+    const upgrades = { hoe: 2, wateringCan: 3, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 } as const
     expect([itemFrame('hoe', upgrades), itemFrame('wateringCan', upgrades), itemFrame('dewbulb', upgrades)]).toEqual(['item.hoe.2', 'item.wateringCan.3', 'item.dewbulb'])
     expect(itemFrame('hoe', { ...upgrades, hoe: 1 })).toBe('item.hoe')
     for (const id of ['item.hoe.2', 'item.hoe.3', 'item.wateringCan.2', 'item.wateringCan.3', 'icon.basket.1', 'icon.basket.2', 'icon.basket.3']) expect(SPRITE_IDS).toContain(id)

@@ -2,10 +2,11 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
-import type { FarmState, GameEvent, ShopItemId } from '../../engine/index.ts'
+import { clockOf, currentBoard, MAX_PLAYERS, selectedItem } from '../../engine/index.ts'
+import type { FarmState, GameEvent, RejectReason, ShopItemId, TileXY } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
+import { farmAudio, rainFalls, soundsFor } from '../audio/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
 import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips, wetToday } from '../hud/index.ts'
@@ -18,7 +19,7 @@ import { createInputRouter, type InputCommand } from '../input/router.ts'
 import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
-import { REJECT_MESSAGES } from '../messages.ts'
+import { clearingNotice, counterText, REJECT_MESSAGES, rejectText, TOOLS_WAITING_TEXT, toolsWaiting } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
 import { packOpenedText, packOpenedToast } from '../panels/packs.ts'
@@ -85,6 +86,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [pack, setPack] = useState<OpenedPack | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [boardResult, setBoardResult] = useState<string | null>(null)
+  const [chestTile, setChestTile] = useState<TileXY | null>(null)
+  const [chestAnswer, setChestAnswer] = useState<{ refused: RejectReason | null } | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
   const [soloCloud, setSoloCloud] = useState<CloudStatus | null>(() => (session.mode === 'solo' ? (session.status().cloud ?? null) : null))
@@ -107,6 +110,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
   const tipsRef = useRef(tips)
   const lastDayMinute = useRef<number | null>(null)
+  /** The notice about missing clearing tools shows once a session (clearing.md rule 4.3b). */
+  const toolsNoticed = useRef(false)
   const updateTips = useCallback(
     (next: TipsMemory) => {
       tipsRef.current = next
@@ -140,7 +145,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const send = useCallback((action: LocalAction) => session.send(action), [session])
 
   const applyOutcome = useCallback(
-    (outcome: InteractResult | { kind: 'ui'; command: 'inventory' | 'pause' } | { kind: 'outOfReach' }) => {
+    (outcome: InteractResult | { kind: 'ui'; command: 'inventory' | 'map' | 'pause' } | { kind: 'outOfReach' }) => {
       switch (outcome.kind) {
         case 'send':
           session.send(outcome.action)
@@ -152,10 +157,11 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           }
           if (outcome.overlay === 'shipping') setShipResult(null)
           if (outcome.overlay === 'board') setBoardResult(null)
+          if (outcome.overlay === 'chest') setChestTile(outcome.tile)
           dispatch({ type: 'open', overlay: outcome.overlay })
           break
         case 'ui':
-          dispatch(outcome.command === 'inventory' ? { type: 'open', overlay: 'inventory' } : { type: 'back' })
+          dispatch(outcome.command === 'pause' ? { type: 'back' } : { type: 'open', overlay: outcome.command })
           break
         case 'outOfReach':
           showToast(REJECT_MESSAGES.outOfReach)
@@ -265,6 +271,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   // Events of each frame: toasts for the local player's refusals and other players' purchases, panel result lines, the day summary.
   const onEvents = useCallback(
     (events: readonly GameEvent[], state: FarmState) => {
+      farmAudio.play(soundsFor(events, me))
       const overlay = navRef.current.overlay
       const dayEnded = events.find((e) => e.type === 'dayEnded')
       for (const event of events) {
@@ -280,11 +287,19 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           // The answer of a co-op server can come after the sheet closed.
           else showToast(packOpenedText(event), true)
         } else if (event.type === 'rejected' && event.playerId === me) {
-          const text = REJECT_MESSAGES[event.reason]
-          if ((event.intent === 'buy' || event.intent === 'buyPack' || event.intent === 'upgrade') && overlay === 'shop') setShopResult(text)
+          const text = rejectText(event.reason, selectedItem(state, me)?.item)
+          if (event.intent === 'buy' || event.intent === 'buyPack' || event.intent === 'upgrade') {
+            if (overlay === 'shop') setShopResult(counterText(event.reason))
+            else showToast(counterText(event.reason))
+          } else if (event.intent === 'store' && overlay === 'chest') setChestAnswer({ refused: event.reason })
           else if (event.intent === 'ship' && overlay === 'shipping') setShipResult(text)
           else if (event.intent === 'deliver' && overlay === 'board') setBoardResult(text)
           else showToast(text)
+        } else if (event.type === 'stored') {
+          if (event.playerId === me) setChestAnswer({ refused: null })
+        } else if (event.type === 'objectHit') {
+          const text = clearingNotice(event, state, me)
+          if (text !== null) showToast(text, true)
         } else if (event.type === 'harvested') {
           // Rule 15.12: epic or better is news for everyone on the farm.
           const text = harvestToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
@@ -338,15 +353,23 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         const dayMinute = clockOf(info.state).dayMinute
         if (player?.asleep !== true && crossedMidnight(lastDayMinute.current, dayMinute)) showToast(MIDNIGHT_TEXT)
         lastDayMinute.current = dayMinute
+        if (!toolsNoticed.current && navRef.current.overlay === null && toolsWaiting(info.state, me)) {
+          toolsNoticed.current = true
+          showToast(TOOLS_WAITING_TEXT)
+        }
         if (player?.asleep === true) walker.reset()
         else {
           walker.frame(performance.now(), player)
           repeater.frame(performance.now(), info.state, me, hover.get())
         }
+        farmAudio.setRain(rainFalls(info.state, navRef.current))
         if (info.events.length > 0) eventsRef.current(info.events, info.state)
       },
     })
-    return () => loop.stop()
+    return () => {
+      loop.stop()
+      farmAudio.setRain(false)
+    }
   }, [renderer, session, hover, clock, router, walker, repeater, me, showToast])
 
   // Co-op: the room strip, banners and the ended notice follow the session status.
@@ -479,6 +502,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           }}
           shipResult={shipResult}
           boardResult={boardResult}
+          chestTile={chestTile}
+          chestAnswer={chestAnswer}
           quantities={quantities}
           tips={tips}
           onTips={updateTips}

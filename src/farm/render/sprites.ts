@@ -1,8 +1,8 @@
 // Sprite ids the renderer needs (specs/farm/ui.md rule 5.3, art.md rule 5) and the names of their frames.
 // Pure data: no Pixi. Frame names follow art.md rule 7: a one-frame sprite is `<id>`, a sprite with n > 1 frames
 // has `<id>.0` .. `<id>.<n-1>`.
-import { CROPS, RARITIES } from '../engine/index.ts'
-import type { CropId, Facing, ItemId, Season } from '../engine/index.ts'
+import { CROPS, OBJECTS, RARITIES } from '../engine/index.ts'
+import type { CropId, Facing, ItemId, ObjectKind, Season } from '../engine/index.ts'
 
 /** Art px per tile (art.md rule 1). ui/camera.ts keeps its own copy; FU-AC-24 checks they match. */
 export const TILE_PX = 16
@@ -18,18 +18,29 @@ export const CROP_STAGE_COUNT = 4
 export const WATER_FRAMES = 3
 export const GROUND_VARIANTS = 2
 export const PLAYER_COUNT = 4
+export const OBJECT_KINDS: readonly ObjectKind[] = Object.keys(OBJECTS) as ObjectKind[]
+/** Each object id has this many VARIANT frames, picked by (x + y) % 2; they are not an animation (clearing.md rule 14.1). */
+export const OBJECT_VARIANTS = 2
+/** The atlas id of an object; only the weed follows the season. */
+export function objectSpriteId(kind: ObjectKind, season: Season): string {
+  return kind === 'weed' ? `object.weed.${season}` : `object.${kind}`
+}
 export const WALK_FRAMES = 4
 export const USE_FRAMES = 3
 /** Channel art states (art.md rule 10) and parts: the hub first, then the arms n, e, s, w. */
 export const CHANNEL_STATES = ['dry', 'wet', 'frozen'] as const
 export const CHANNEL_PARTS = ['hub', 'n', 'e', 's', 'w'] as const
 
-/** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds and produce. */
+/** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds, produce and materials. */
 export const ITEM_LIST: readonly ItemId[] = [
   'hoe',
   'wateringCan',
   ...CROP_LIST.map((c) => `${c}Seed` as ItemId),
   ...CROP_LIST,
+  // Drops of cleared objects (clearing.md rule 10.3).
+  'wood',
+  'stone',
+  'fibre',
 ]
 
 function frames(id: string, count: number): string[] {
@@ -53,6 +64,9 @@ function build(): string[] {
   for (const st of CHANNEL_STATES) for (const part of CHANNEL_PARTS) out.push(`channel.${st}.${part}`)
   out.push('channel.grate')
   for (const i of ITEM_LIST) out.push(`item.${i}`)
+  const objectIds = new Set(SEASON_LIST.flatMap((s) => OBJECT_KINDS.map((k) => objectSpriteId(k, s))))
+  for (const id of objectIds) out.push(...frames(id, OBJECT_VARIANTS))
+  out.push('chest')
   for (let p = 0; p < PLAYER_COUNT; p++) {
     for (const f of FACINGS) {
       out.push(...frames(`player.${p}.${f}.idle`, 1))

@@ -79,7 +79,7 @@ export function createEffectSprites(tables: Tables): EffectSprites {
         if (rec.kind === 'harvest') {
           setTexture(s, tables.item(rec.item))
           const rise = reduced ? 0 : Math.round(HARVEST_RISE_PX * p)
-          s.position.set(tileCentreX(rec.tx), tileCentreY(rec.ty) - rise)
+          s.position.set(tileCentreX(rec.tx) + rec.dx, tileCentreY(rec.ty) - rise)
         } else {
           setTexture(s, tables.far)
           s.position.set(tileFootX(rec.tx), tileFootY(rec.ty))

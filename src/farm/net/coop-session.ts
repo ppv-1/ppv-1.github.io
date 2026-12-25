@@ -463,7 +463,7 @@ class CoopSession implements FarmSession {
       this.pending = prunePending(this.pending, localSchema.lastSeq, now, this.timeScale)
       this.baseMeta = { lastSeq: localSchema.lastSeq }
       if (this.displayed !== null) {
-        const predicted = predictLocal(local, this.pending, base.time, now, this.othersIn(base), base.settings)
+        const predicted = predictLocal(local, this.pending, base.time, now, this.othersIn(base), base)
         this.offset = correctionOffset(this.displayed, predicted)
       } else {
         this.offset = { x: 0, y: 0 }
@@ -505,7 +505,7 @@ class CoopSession implements FarmSession {
 
     const local = base.players[this.playerId]
     if (local !== undefined && this.baseMeta !== null) {
-      const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base.settings)
+      const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base)
       const shown = withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt))
       this.displayed = shown
       players[this.playerId] = { ...predicted, x: shown.x, y: shown.y }

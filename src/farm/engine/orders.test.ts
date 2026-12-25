@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_GOLD, MAX_RIBBONS, TICK_MS } from './constants.ts'
 import { endDay } from './day-end.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
+import { tileIndex } from './map.ts'
 import { checkDeliver, currentBoard, deliverStacks } from './orders.ts'
 import { replay } from './replay.ts'
 import { addPlayer, eventsOfType, eventTypes, joinIntent, makeState, playerOf, setCrop, setSlot } from './test-helpers.ts'
@@ -259,7 +260,7 @@ describe('the first spring (almanac.md rule 3.12)', () => {
     const dewbulbOrder = 1 - sunpodOrder
     // 20 plots in columns 8 to 14, rows 6 to 8: 3 sunpod, then 17 dewbulb.
     const field = Array.from({ length: 20 }, (_, i) => ({ x: 8 + Math.floor(i / 3), y: 6 + (i % 3) }))
-    const plotAtTile = ({ x, y }: { x: number; y: number }) => state.plots[String(y * 40 + x)]
+    const plotAtTile = ({ x, y }: { x: number; y: number }) => state.plots[String(tileIndex(x, y))]
     const work = (from: number, to: number, action: (tile: { x: number; y: number }) => void): void => {
       for (const tile of field.slice(from, to)) {
         farmer.goTo(tile.x, 7)

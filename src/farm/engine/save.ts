@@ -1,8 +1,9 @@
 // Save, load, validation and migration (specs/farm/game.md rule 17). Owner: Group B, task FE11.
 // Depends on: constants, common (id and range guards, U32_MAX, copyRecord, getPlayer, getAbsent, setOwn), map
 // (tileAt for plot keys), crops (cropDef, growsIn, isRipe), inventory (maxStackOf), settings,
-// board (boardOf), channels (canHoldChannel), rarity.
+// board (boardOf), channels (canHoldChannel), caches (cacheAt), rarity.
 import { boardOf } from './board.ts'
+import { cacheAt } from './caches.ts'
 import { canHoldChannel } from './channels.ts'
 import {
   copyRecord,
@@ -12,18 +13,21 @@ import {
   isCropId,
   isIntIn,
   isItemId,
+  isToolId,
   setOwn,
   U32_MAX,
   UPGRADE_LINES,
   zeroTally,
 } from './common.ts'
 import {
+  CHEST_SLOTS,
   FIRST_YEAR,
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
   MAP_H,
   MAP_W,
   MAX_BIN_COUNT,
+  MAX_CHESTS,
   MAX_GOLD,
   MAX_NAME_LENGTH,
   MAX_PACK_DRAWS,
@@ -34,6 +38,7 @@ import {
   MAX_TIME,
   MAX_UPGRADE_LEVEL,
   MAX_YEAR,
+  OBJECTS,
   ORDERS_PER_SEASON,
   RARITIES,
   SAVE_MIGRATIONS,
@@ -51,8 +56,10 @@ import type {
   CropState,
   FarmSave,
   FarmState,
+  FieldObject,
   InventorySlot,
   ItemStack,
+  ObjectKind,
   OrdersState,
   PlayerRecord,
   Plot,
@@ -157,7 +164,7 @@ function copyPlot(plot: Plot): Plot {
 
 /**
  * Rule 17.1: `{ version: SAVE_VERSION, seed, time, clockMs, year, season, day, gold, rng, plots, bin, players }`
- * and the almanac.md rule-10 fields, with deep copies, and `players` = the record fields of
+ * and the almanac.md rule-10 and clearing.md rule-11 fields, with deep copies, and `players` = the record fields of
  * every present player and every absent record, ascending by id. Exactly these keys; plain JSON. Reads only.
  */
 export function toSave(state: FarmState): FarmSave {
@@ -192,6 +199,9 @@ export function toSave(state: FarmState): FarmSave {
     ribbons: { ...state.ribbons },
     packDraws: state.packDraws,
     packBought: state.packBought,
+    objects: Object.fromEntries(Object.entries(state.objects).map(([tile, o]) => [tile, o === null ? null : { kind: o.kind, hp: o.hp }])),
+    chests: Object.fromEntries(Object.entries(state.chests).map(([tile, slots]) => [tile, slots.map((s) => (s === null ? null : copyStack(s)))])),
+    clearHome: state.clearHome,
   }
 }
 
@@ -249,7 +259,7 @@ export function fromSaveWith(value: unknown, migrations: readonly SaveMigration[
   }
 }
 
-/** Rule 17.2 plot key: the canonical decimal string of a soil tile index. */
+/** Rule 17.2 plot key, also of marks and chests: the canonical decimal string of a soil tile index. */
 function plotKeyIndex(key: string): number | null {
   const index = Number(key)
   if (!Number.isInteger(index) || index < 0 || index >= MAP_W * MAP_H || String(index) !== key) return null
@@ -323,6 +333,52 @@ function parseChannels(value: unknown, plots: Record<string, Plot>): number[] | 
   return channels
 }
 
+/** clearing.md rule 11.4b: at most MAX_CHESTS on soil without a plot or channel, each with CHEST_SLOTS slots and no tool in them. */
+function parseChests(value: unknown, plots: Record<string, Plot>, channels: readonly number[]): Record<string, InventorySlot[]> | null {
+  if (!isPlainObject(value) || Object.keys(value).length > MAX_CHESTS) return null
+  const chests: Record<string, InventorySlot[]> = {}
+  for (const key of Object.keys(value)) {
+    const index = plotKeyIndex(key)
+    const slots = value[key]
+    if (index === null || Object.hasOwn(plots, key) || channels.includes(index)) return null
+    if (!Array.isArray(slots) || slots.length !== CHEST_SLOTS) return null
+    const copy: InventorySlot[] = []
+    for (let i = 0; i < slots.length; i++) {
+      const slot: unknown = slots[i]
+      if (!isSlot(slot) || (slot !== null && isToolId(slot.item))) return null
+      copy.push(slot === null ? null : copyStack(slot))
+    }
+    chests[key] = copy
+  }
+  return chests
+}
+
+/** clearing.md rule 11.4a: one mark; undefined when it is not valid. A cache only where the farm has one, or an edited save could make seeds. */
+function parseMark(value: unknown, seed: number, tile: number): FieldObject | null | undefined {
+  if (value === null) return null
+  if (!isPlainObject(value)) return undefined
+  const kind = field(value, 'kind')
+  const hp = field(value, 'hp')
+  if (typeof kind !== 'string' || !Object.hasOwn(OBJECTS, kind)) return undefined
+  if (!isIntIn(hp, 1, OBJECTS[kind as ObjectKind].hp)) return undefined
+  if (kind === 'cache' && cacheAt(seed, tile) === null) return undefined
+  return { kind: kind as ObjectKind, hp }
+}
+
+/** clearing.md rules 11.4a and 11.4d: every mark must be valid; on a `covered` tile only a null one is kept. */
+function parseObjects(value: unknown, seed: number, covered: ReadonlySet<string>): Record<string, FieldObject | null> | null {
+  if (!isPlainObject(value)) return null
+  const objects: Record<string, FieldObject | null> = {}
+  for (const key of Object.keys(value)) {
+    const index = plotKeyIndex(key)
+    if (index === null) return null
+    const mark = parseMark(value[key], seed, index)
+    if (mark === undefined) return null
+    if (mark === null || !covered.has(key)) objects[key] = mark
+  }
+  return objects
+}
+
 /**
  * almanac.md rule 10.3: size 1..MAX_PLAYERS. ledger.md rule 9.4: progress above its order's amount (0 without orders) is
  * cut to it, so a balance change that lowers an amount cannot make a farm unreadable. A cut order counts as done, unpaid:
@@ -392,7 +448,7 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (absent === null) return null
     const upgrades = field(raw, 'upgrades')
     if (!hasInts(upgrades, UPGRADE_LINES, 1, MAX_UPGRADE_LEVEL)) return null
-    const { hoe, wateringCan, basket, sluice } = upgrades as FarmState['upgrades']
+    const { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul } = upgrades as FarmState['upgrades']
     const ribbons = field(raw, 'ribbons')
     if (!hasInts(ribbons, SEASONS, 0, MAX_RIBBONS)) return null
     const { spring, summer, autumn, winter } = ribbons as FarmState['ribbons']
@@ -403,6 +459,12 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     const packDraws = field(raw, 'packDraws')
     const packBought = field(raw, 'packBought')
     if (!isIntIn(packDraws, 0, MAX_PACK_DRAWS) || typeof packBought !== 'boolean') return null
+    const clearHome = field(raw, 'clearHome')
+    if (typeof clearHome !== 'boolean') return null
+    const chests = parseChests(field(raw, 'chests'), plots, channels)
+    if (chests === null) return null
+    const objects = parseObjects(field(raw, 'objects'), seed, new Set([...Object.keys(plots), ...channels.map(String), ...Object.keys(chests)]))
+    if (objects === null) return null
     return {
       seed,
       time,
@@ -417,12 +479,15 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
       players: {},
       absent,
       settings,
-      upgrades: { hoe, wateringCan, basket, sluice },
+      upgrades: { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul },
       channels,
       orders,
       ribbons: { spring, summer, autumn, winter },
       packDraws,
       packBought,
+      objects,
+      chests,
+      clearHome,
     }
   } catch {
     // A hostile getter or proxy: not a save.

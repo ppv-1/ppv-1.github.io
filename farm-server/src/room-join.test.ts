@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { MAX_CODE_TRIES, PROTOCOL_VERSION, ROOM_CODE_ALPHABET, encodeItem } from '../../src/farm/protocol/index.ts'
-import { Harness, TEST_TIMEOUT_MS, createOptions, failure, makeSave, pkey, waitFor, waitForPlayer } from './test-helpers.ts'
+import { Harness, TEST_TIMEOUT_MS, createOptions, failure, PLOT_KEY, makeSave, pkey, waitFor, waitForPlayer } from './test-helpers.ts'
 
 const h = new Harness()
 beforeAll(() => h.start(), TEST_TIMEOUT_MS)
@@ -55,7 +55,7 @@ describe('create (N-AC-12)', () => {
     const room = await h.create(2, createOptions(2, 'Host', makeSave(pkey(2))))
     await waitForPlayer(room, 2)
     expect(room.state.gold).toBe(777)
-    expect(room.state.plots.has('244')).toBe(true)
+    expect(room.state.plots.has(PLOT_KEY)).toBe(true)
     expect(room.state.players.get(pkey(2))?.invItem[10]).toBe(encodeItem('sunpod'))
     expect(room.state.players.get(pkey(2))?.invCount[10]).toBe(3)
   }, TEST_TIMEOUT_MS)

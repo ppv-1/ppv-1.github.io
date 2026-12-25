@@ -2,7 +2,7 @@
 // moves to the first control of the body on open, Tab is trapped inside, and on close focus goes to the body so
 // Space and Enter never press a button during play. Escape is the caller's (it calls `onClose`).
 import { useId, useLayoutEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactNode } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import './panels.css'
 
 export interface SheetProps {
@@ -29,15 +29,19 @@ function focusables(root: HTMLElement): HTMLElement[] {
   return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((el) => el.tabIndex >= 0)
 }
 
-export function Sheet({ title, onClose, closeDisabled = false, children, className, focusSheet = false, onSheetKey }: SheetProps) {
-  const titleId = useId()
+/** Focus on open, blur on close and the Tab trap, for one dialog of one or two cards. `bodyRef` is where the first focus is looked for. */
+function useDialog(focusSheet: boolean, onSheetKey?: SheetProps['onSheetKey']): {
+  sheetRef: RefObject<HTMLDivElement | null>
+  bodyRef: RefObject<HTMLDivElement | null>
+  trapTab(event: KeyboardEvent<HTMLDivElement>): void
+} {
   const sheetRef = useRef<HTMLDivElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const sheet = sheetRef.current
-    const body = bodyRef.current
-    if (sheet === null || body === null) return undefined
+    if (sheet === null) return undefined
+    const body = bodyRef.current ?? sheet
     const first = focusSheet
       ? sheet
       : (body.querySelector<HTMLElement>('[data-autofocus]') ?? focusables(body)[0] ?? focusables(sheet)[0] ?? sheet)
@@ -76,6 +80,13 @@ export function Sheet({ title, onClose, closeDisabled = false, children, classNa
     }
   }
 
+  return { sheetRef, bodyRef, trapTab }
+}
+
+export function Sheet({ title, onClose, closeDisabled = false, children, className, focusSheet = false, onSheetKey }: SheetProps) {
+  const titleId = useId()
+  const { sheetRef, bodyRef, trapTab } = useDialog(focusSheet, onSheetKey)
+
   return (
     <div className="tw-scrim">
       <div
@@ -99,6 +110,45 @@ export function Sheet({ title, onClose, closeDisabled = false, children, classNa
         </div>
         <div ref={bodyRef} className="pnl-body">
           {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export interface CardPairProps {
+  /** Stands on the shelf and labels the dialog. */ title: string
+  /** The left card, under the title: what there is to choose from. */ shelf: ReactNode
+  /** The right card with the crimped edge: what is picked, and the buttons. Its Close or Cancel is the caller's. */ ticket: ReactNode
+  /** Extra class on the dialog, `pnl-*`. */ className?: string
+}
+
+/** Two cards in one dialog (specs/farm/clearing.md rules 10.6a and 10.7). Tab goes through the shelf, then the ticket. */
+export function CardPair({ title, shelf, ticket, className }: CardPairProps) {
+  const titleId = useId()
+  const { sheetRef, trapTab } = useDialog(false)
+  return (
+    <div className="tw-scrim pnl-pair-scrim">
+      <div
+        ref={sheetRef}
+        className={className === undefined ? 'pnl-cards' : `pnl-cards ${className}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={trapTab}
+      >
+        <div className="tw-sheet pnl-card">
+          <div className="tw-sheet-head pnl-head">
+            <h2 id={titleId} className="pnl-title">
+              {title}
+            </h2>
+          </div>
+          <div className="pnl-body">{shelf}</div>
+        </div>
+        <div className="tw-sheet pnl-card pnl-ticket">
+          <div className="tw-packet-crimp" />
+          <div className="pnl-body pnl-ticket-body">{ticket}</div>
         </div>
       </div>
     </div>

@@ -1,5 +1,6 @@
 // Farm engine data types. Types only: no runtime values. Spec: specs/farm/game.md.
 // Frozen after sign-off; changes need the user's approval. Almanac update (specs/farm/almanac.md): approved 2026-12-19.
+// Clearing update (specs/farm/clearing.md rule 11.1): approved 2026-12-25.
 // All state is plain JSON (structuredClone-safe): no classes, Map, Set, typed arrays or undefined.
 // Every number in state is an integer.
 
@@ -12,8 +13,11 @@ export type ShopCropId = 'dewbulb' | 'sunpod' | 'flarecurl' | 'brindlehusk' | 'd
 /** The six crops whose seeds come only from mystery packs (almanac.md rule 17). */
 export type PackCropId = 'mistcup' | 'zestroot' | 'hastebloom' | 'charmwort' | 'echopod' | 'gildplum'
 
+/** The four crops whose seeds come only from seed caches (clearing.md rule 16). */
+export type WildCropId = 'larkspindle' | 'emberquill' | 'tawnyburr' | 'hushcap'
+
 /** Every crop. */
-export type CropId = ShopCropId | PackCropId
+export type CropId = ShopCropId | PackCropId | WildCropId
 
 /** What a pack crop does besides selling (almanac.md rule 17.6). */
 export type CropEffect = 'waters' | 'refreshes' | 'hurries' | 'luck' | 'copies'
@@ -24,8 +28,8 @@ export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic'
 /** Weather of one day (almanac.md rule 2). Worked out from the seed, never stored. */
 export type Weather = 'clear' | 'rain' | 'storm' | 'bright' | 'frost'
 
-/** The four farm-wide upgrade lines (almanac.md rule 4). */
-export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice'
+/** The six farm-wide upgrade lines (almanac.md rule 4, clearing.md rule 4.9). */
+export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice' | 'tanglehook' | 'rubblemaul'
 
 /** Level of an upgrade line. */
 export type UpgradeLevel = 1 | 2 | 3
@@ -43,6 +47,7 @@ export interface WorldSettings {
   recap: 'off' | 'topOnly' | 'full'
   moveSpeed: 'slow' | 'normal' | 'brisk' | 'fast'
   rarity: 'off' | 'normal' | 'lucky'
+  overgrowth: 'off' | 'light' | 'wild'
 }
 
 /** What one player did today or this season, each 0..MAX_TALLY (almanac.md rule 6). */
@@ -52,6 +57,7 @@ export interface Tally {
   /** Tiles. */ planted: number
   /** Tiles. */ watered: number
   /** Produce items. */ harvested: number
+  /** Objects removed. */ cleared: number
 }
 
 /** One player's tally in a `dayEnded` event. */
@@ -75,7 +81,7 @@ export interface OrdersState {
 }
 
 /** Tools never stack, never ship and are never used up. */
-export type ToolId = 'hoe' | 'wateringCan'
+export type ToolId = 'hoe' | 'wateringCan' | 'tanglehook' | 'rubblemaul'
 
 /** Seed packet item of a crop, for example 'dewbulbSeed'. */
 export type SeedId = `${CropId}Seed`
@@ -83,11 +89,23 @@ export type SeedId = `${CropId}Seed`
 /** Harvested produce item; its id equals the crop id so the bin and the crop table share keys. */
 export type ProduceId = CropId
 
-/** What `buy` sells: a seed, or the clay channel. */
-export type ShopItemId = SeedId | 'channel'
+/** Cleared from the field, spent at the counter (clearing.md rule 5). */
+export type MaterialId = 'wood' | 'stone' | 'fibre'
+
+/** What `buy` sells: a seed, the clay channel or the storage chest. */
+export type ShopItemId = SeedId | 'channel' | 'chest'
 
 /** Every item that can sit in an inventory slot. */
-export type ItemId = ToolId | SeedId | ProduceId | 'channel'
+export type ItemId = ToolId | SeedId | ProduceId | 'channel' | 'chest' | MaterialId
+
+/** What can stand on soil (clearing.md rule 3). */
+export type ObjectKind = 'weed' | 'log' | 'rock' | 'stump' | 'boulder' | 'cache'
+
+/** One object on a soil tile. */
+export interface FieldObject {
+  kind: ObjectKind
+  /** Hits left, 1..the kind's hit points. */ hp: number
+}
 
 /**
  * Static terrain of one map tile (rule 5). Never changes.
@@ -118,7 +136,7 @@ export interface CropDef {
   /** Watered days from planting to ripe, 2..8. */ growthDays: number
   /** Watered days from harvest back to ripe for a regrowing crop, or null if harvest removes it. */
   regrowDays: number | null
-  /** Gold per seed at the shop; null for a pack crop, which the shop never sells by itself. */ seedPrice: number | null
+  /** Gold per seed at the shop; null for a pack or wild crop, which the shop never sells by itself. */ seedPrice: number | null
   /** Gold per produce item paid by the bin, at common rarity. */ sellPrice: number
   /** Effect of a pack crop, else null. */ effect: CropEffect | null
 }
@@ -201,6 +219,9 @@ export interface FarmState {
   /** Season ribbons earned, 0..MAX_RIBBONS each. */ ribbons: Record<Season, number>
   /** Seeds drawn from mystery bags so far. */ packDraws: number
   /** A mystery pack was bought today; cleared at day end. */ packBought: boolean
+  /** Marks by tile index; null = cleared; no key = as the seed says. */ objects: Record<string, FieldObject | null>
+  /** Storage chests by tile index, CHEST_SLOTS slots each. */ chests: Record<string, InventorySlot[]>
+  /** The home field has no generated objects (farms from save 2). */ clearHome: boolean
 }
 
 /** Fields every intent has. */
@@ -257,10 +278,10 @@ export interface HarvestIntent extends IntentBase {
   /** Target row. */ ty: number
 }
 
-/** Buys seeds or channels at the shop counter with the shared gold. */
+/** Buys seeds, channels or chests at the shop counter with the shared gold. */
 export interface BuyIntent extends IntentBase {
   /** Discriminator. */ type: 'buy'
-  /** Seed item or 'channel'. */ item: ShopItemId
+  /** Seed item, 'channel' or 'chest'. */ item: ShopItemId
   /** How many, 1..MAX_STACK. */ count: number
 }
 
@@ -310,6 +331,22 @@ export interface PingIntent extends IntentBase {
   ty: number
 }
 
+/** Moves items between the bag and the chest on a tile (clearing.md rule 6.6). */
+export interface StoreIntent extends IntentBase {
+  type: 'store'
+  to: 'chest' | 'bag'
+  tx: number
+  ty: number
+  /** Slot of the side the items leave: 0..INVENTORY_SLOTS-1 or 0..CHEST_SLOTS-1. */ slot: number
+  /** What the player saw there: refused if somebody changed it first. */ item: ItemId
+  /** 1..MAX_STACK, at most the stack's count. */ count: number
+}
+
+/** Tidies the bag below the hotbar (clearing.md rule 7.1). */
+export interface SortBagIntent extends IntentBase {
+  type: 'sortBag'
+}
+
 /** One entry of the farm's intent log. Intents with equal apply time run in log order. */
 export type Intent =
   | JoinIntent
@@ -327,6 +364,8 @@ export type Intent =
   | UpgradeIntent
   | BuyPackIntent
   | PingIntent
+  | StoreIntent
+  | SortBagIntent
 
 /** The discriminator values of Intent. */
 export type IntentType = Intent['type']
@@ -366,6 +405,16 @@ export type RejectReason =
   | 'maxLevel'
   | 'alreadyUpgraded'
   | 'packSoldOut'
+  | 'overgrown'
+  | 'nothingToClear'
+  | 'wrongTool'
+  | 'toolTooWeak'
+  | 'chestLimit'
+  | 'cutsOff'
+  | 'chestNotEmpty'
+  | 'notAtChest'
+  | 'chestFull'
+  | 'cannotStore'
 
 /** Fields every GameEvent has. */
 export interface EventBase {
@@ -425,13 +474,14 @@ export interface HarvestedEvent extends TileEventBase {
   /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
   /** True if the RNG bonus item was added. */ bonus: boolean
   /** True if the crop stays and regrows. */ regrows: boolean
+  /** True if a wild crop gave one seed back. */ seedBack: boolean
 }
 
-/** Seeds were bought. */
+/** Seeds, channels or chests were bought. */
 export interface BoughtEvent extends EventBase {
   /** Discriminator. */ type: 'bought'
   /** Buyer. */ playerId: string
-  /** Seed item or 'channel'. */ item: ShopItemId
+  /** Seed item, 'channel' or 'chest'. */ item: ShopItemId
   /** How many. */ count: number
   /** Gold taken from the shared wallet. */ cost: number
 }
@@ -533,6 +583,31 @@ export interface ChannelLiftedEvent extends TileEventBase {
   type: 'channelLifted'
 }
 
+/** A clearing tool hit an object. */
+export interface ObjectHitEvent extends TileEventBase {
+  type: 'objectHit'
+  kind: ObjectKind
+  /** Hits left; 0 = removed. */ left: number
+}
+
+/** A chest was placed. */
+export interface ChestPlacedEvent extends TileEventBase {
+  type: 'chestPlaced'
+}
+
+/** An empty chest was lifted back into the bag. */
+export interface ChestLiftedEvent extends TileEventBase {
+  type: 'chestLifted'
+}
+
+/** Items moved between a bag and the chest on the tile. */
+export interface StoredEvent extends TileEventBase {
+  type: 'stored'
+  to: 'chest' | 'bag'
+  item: ItemId
+  count: number
+}
+
 /** A player pinged a tile or cheered. */
 export interface PingedEvent extends TileEventBase {
   type: 'pinged'
@@ -579,14 +654,18 @@ export type GameEvent =
   | ChannelLiftedEvent
   | PingedEvent
   | PackOpenedEvent
+  | ObjectHitEvent
+  | ChestPlacedEvent
+  | ChestLiftedEvent
+  | StoredEvent
   | RejectedEvent
 
 /** The discriminator values of GameEvent. */
 export type GameEventType = GameEvent['type']
 
-/** Version 2 save (rule 17, almanac.md rule 10). Holds the farm and every player record; no transient fields. */
+/** Version 3 save (rule 17, almanac.md rule 10, clearing.md rule 11). Holds the farm and every player record; no transient fields. */
 export interface FarmSave {
-  /** Save format version, SAVE_VERSION. */ version: 2
+  /** Save format version, SAVE_VERSION. */ version: 3
   /** FarmState.seed. */ seed: number
   /** FarmState.time. */ time: number
   /** FarmState.clockMs. */ clockMs: number
@@ -605,6 +684,9 @@ export interface FarmSave {
   ribbons: Record<Season, number>
   packDraws: number
   packBought: boolean
+  objects: Record<string, FieldObject | null>
+  chests: Record<string, InventorySlot[]>
+  clearHome: boolean
 }
 
 /**
@@ -623,7 +705,7 @@ export interface Clock {
 
 /** One item on sale today. */
 export interface ShopOffer {
-  /** Seed item or 'channel'. */ item: ShopItemId
+  /** Seed item, 'channel' or 'chest'. */ item: ShopItemId
   /** Gold each. */ price: number
 }
 

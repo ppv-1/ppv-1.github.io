@@ -1,7 +1,8 @@
 // Inventory panel logic (specs/farm/ui.md rule 8, inventory row): slot views, the pick-then-place reducer and
 // arrow-key focus movement. Pure.
-import { CROPS, HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf } from '../../engine/index.ts'
-import type { FarmState, ItemId, Rarity } from '../../engine/index.ts'
+import { CROPS, HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf, STORAGE_ON, validateIntent } from '../../engine/index.ts'
+import type { FarmState, InventorySlot, ItemId, Rarity } from '../../engine/index.ts'
+import { REJECT_MESSAGES } from '../messages.ts'
 import { packCropText } from './packs.ts'
 import { stackName } from './rarity-text.ts'
 import { cropFacts } from './rows.ts'
@@ -51,15 +52,12 @@ function factsOf(state: FarmState, item: ItemId, rarity: Rarity): string | null 
   return crop === undefined ? facts : `${facts} ${packCropText(crop.id, state.settings)?.short}`
 }
 
-/** All INVENTORY_SLOTS slots of the player in slot order; empty views when the player is absent. */
-export function inventorySlots(state: FarmState, playerId: string): InventorySlotView[] {
-  const player = state.players[playerId]
-  const views: InventorySlotView[] = []
-  for (let slot = 0; slot < INVENTORY_SLOTS; slot++) {
-    const stack = player?.inventory[slot] ?? null
+/** One view for each slot of a bag or a chest. */
+export function slotViews(state: FarmState, stacks: readonly InventorySlot[], selectedSlot: number | null): InventorySlotView[] {
+  return stacks.map((stack, slot) => {
     const count = stack?.count ?? 0
     const rarity = stack === null ? 'common' : rarityOf(stack)
-    views.push({
+    return {
       slot,
       item: stack?.item ?? null,
       rarity,
@@ -67,11 +65,23 @@ export function inventorySlots(state: FarmState, playerId: string): InventorySlo
       name: stack === null ? '' : stackName(stack.item, rarity),
       count,
       countText: count > 1 ? String(count) : '',
-      selected: player !== undefined && player.selectedSlot === slot,
+      selected: selectedSlot === slot,
       facts: stack === null ? null : factsOf(state, stack.item, rarity),
-    })
-  }
-  return views
+    }
+  })
+}
+
+/** All INVENTORY_SLOTS slots of the player in slot order; empty views when the player is absent. */
+export function inventorySlots(state: FarmState, playerId: string): InventorySlotView[] {
+  const player = state.players[playerId]
+  return slotViews(state, player?.inventory ?? Array.from({ length: INVENTORY_SLOTS }, () => null), player?.selectedSlot ?? null)
+}
+
+/** The bag's Sort button (clearing.md rule 7.1); null until storage is released. */
+export function sortBag(state: FarmState, playerId: string): { disabledText: string | null } | null {
+  if (!STORAGE_ON) return null
+  const reason = validateIntent(state, { type: 'sortBag', t: state.time, playerId })
+  return { disabledText: reason === null ? null : REJECT_MESSAGES[reason] }
 }
 
 export type FocusDirection = 'up' | 'down' | 'left' | 'right'

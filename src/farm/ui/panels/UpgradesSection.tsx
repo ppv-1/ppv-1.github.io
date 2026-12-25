@@ -1,5 +1,6 @@
 // The "Upgrades" part of the shop sheet (specs/farm/almanac.md rule 9.2). Presentational: rows come from `upgradeRows`.
 import { ItemIcon } from './ItemIcon.tsx'
+import { MaterialCosts } from './MaterialCosts.tsx'
 import { stopHeldEnter, usePressGuard } from './press-guard.ts'
 import type { UpgradeRow } from './upgrades.ts'
 
@@ -26,6 +27,7 @@ export function UpgradesSection({ rows, onUpgrade }: UpgradesSectionProps) {
                   Level <span className="tw-num">{row.level}</span>
                 </span>
                 <span className="tw-label">{row.effect}</span>
+                <MaterialCosts lines={row.materials} />
               </span>
               <span className={reason === null ? 'pnl-reason pnl-row-reason' : 'tw-warn pnl-reason pnl-row-reason'}>{reason ?? ''}</span>
               <span className="pnl-act">

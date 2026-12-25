@@ -1,12 +1,15 @@
-// Held Space or E keeps acting on each newly faced tile (specs/farm/ui.md rule 7.9). Pure: the caller passes the
+// Held Space or E keeps acting on each newly faced tile (specs/farm/ui.md rule 7.9), and a held clearing tool on one
+// object until it is gone (clearing.md rule 10.2). Pure: the caller passes the
 // time, the state and the local player, as for the walker.
-import { harvestTiles, hasChannel, selectedItem, tileIndex, useItemTiles } from '../../engine/index.ts'
+import { chestAt, harvestTiles, hasChannel, isClearingTool, objectAt, selectedItem, tileIndex, useItemTiles } from '../../engine/index.ts'
 import type { FarmState, TileXY } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { chooseTarget } from '../target.ts'
 
 /** Minimum real ms between two sends of one held action. A frame (33 ms at 30 fps) plus this must stay under the fastest tile, 130 ms. */
 export const ACTION_REPEAT_MIN_MS = 90
+/** Minimum real ms between two hits of a held clearing tool on the same tile. */
+export const HIT_REPEAT_MS = 250
 
 export type HeldAction = 'use' | 'interact'
 
@@ -23,11 +26,23 @@ export function createRepeater(send: (action: LocalAction) => void): Repeater {
   let action: HeldAction | null = null
   let sentAt = 0
   const fired = new Set<string>()
+  // When each tile was last hit, for HIT_REPEAT_MS.
+  const hitAt = new Map<string, number>()
 
   // The slot does not change a harvest, so only `use` keys on it.
   function pairKey(state: FarmState, playerId: string, t: TileXY): string {
-    const slot = action === 'use' ? (state.players[playerId]?.selectedSlot ?? 0) : ''
-    return `${t.x},${t.y},${slot}`
+    if (action !== 'use') return `${t.x},${t.y}`
+    // The hit points make the next hit a new pair, but only once the state shows the last one.
+    const hp = isClearingTool(selectedItem(state, playerId)?.item) ? (objectAt(state, tileIndex(t.x, t.y))?.hp ?? 0) : ''
+    return `${t.x},${t.y},${state.players[playerId]?.selectedSlot ?? 0},${hp}`
+  }
+
+  function record(nowMs: number, state: FarmState, playerId: string, tiles: readonly TileXY[]): void {
+    const hits = action === 'use' && isClearingTool(selectedItem(state, playerId)?.item)
+    for (const tile of tiles) {
+      fired.add(pairKey(state, playerId, tile))
+      if (hits) hitAt.set(`${tile.x},${tile.y}`, nowMs)
+    }
   }
 
   /** Every tile the held action would change at `t`: until the server answers, the state still shows them unchanged. */
@@ -40,21 +55,27 @@ export function createRepeater(send: (action: LocalAction) => void): Repeater {
       action = next
       sentAt = nowMs
       fired.clear()
+      hitAt.clear()
       const t = chooseTarget(state, playerId, hovered)
       if (t === null) return
-      for (const tile of [t, ...tilesAt(state, playerId, t)]) fired.add(pairKey(state, playerId, tile))
+      record(nowMs, state, playerId, [t, ...tilesAt(state, playerId, t)])
     },
     frame(nowMs, state, playerId, hovered): void {
       if (action === null || state.players[playerId]?.asleep !== false || nowMs - sentAt < ACTION_REPEAT_MIN_MS) return
       const t = chooseTarget(state, playerId, hovered)
       if (t === null) return
       if (fired.has(pairKey(state, playerId, t))) return
-      // Only a fresh press lifts a channel (almanac.md rule 5.3): a held hoe walks over them.
-      if (action === 'use' && selectedItem(state, playerId)?.item === 'hoe' && hasChannel(state, tileIndex(t.x, t.y))) return
+      if (action === 'use') {
+        const item = selectedItem(state, playerId)?.item
+        const tile = tileIndex(t.x, t.y)
+        // Only a fresh press places a chest, or lifts a channel or a chest (almanac.md rule 5.3, clearing.md rules 6.4 and 10.2).
+        if (item === 'chest' || (item === 'hoe' && (hasChannel(state, tile) || chestAt(state, tile) !== null))) return
+        if (isClearingTool(item) && nowMs - (hitAt.get(`${t.x},${t.y}`) ?? -Infinity) < HIT_REPEAT_MS) return
+      }
       const tiles = tilesAt(state, playerId, t)
       if (tiles.length === 0) return
       // Before the send: a solo state may change under it.
-      for (const tile of tiles) fired.add(pairKey(state, playerId, tile))
+      record(nowMs, state, playerId, tiles)
       send({ type: action === 'use' ? 'useItem' : 'harvest', tx: t.x, ty: t.y })
       sentAt = nowMs
     },

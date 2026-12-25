@@ -15,6 +15,7 @@ import {
   moveStack,
   removeFromSlot,
   selectedItem,
+  sortSlots,
   starterRecord,
 } from './inventory.ts'
 import { addPlayer, emptySlots, makeState, slotsWith, starterSlots } from './test-helpers.ts'
@@ -160,5 +161,30 @@ describe('inventory (rule 12)', () => {
     p.selectedSlot = 5
     expect(selectedItem(s, 'p1')).toBeNull()
     expect(selectedItem(s, 'nobody')).toBeNull()
+  })
+
+  it('clearing.md rule 7.1 sortSlots merges, then orders by item and rarity, highest first; slots before `first` stay', () => {
+    const inv = slotsWith({
+      0: { item: 'wood', count: 5 },
+      2: { item: 'wood', count: 70 },
+      4: { item: 'dewbulb', count: 2 },
+      5: { item: 'dewbulb', count: 1, rarity: 'mythic' },
+      6: { item: 'wood', count: 70 },
+      7: { item: 'hoe', count: 1 },
+      9: { item: 'dewbulb', count: 4, rarity: 'rare' },
+      23: { item: 'dewbulb', count: 97 },
+    })
+    sortSlots(inv, 2)
+    expect(inv).toEqual(
+      slotsWith({
+        0: { item: 'wood', count: 5 },
+        2: { item: 'hoe', count: 1 },
+        3: { item: 'dewbulb', count: 1, rarity: 'mythic' },
+        4: { item: 'dewbulb', count: 4, rarity: 'rare' },
+        5: { item: 'dewbulb', count: 99 },
+        6: { item: 'wood', count: 99 },
+        7: { item: 'wood', count: 41 },
+      }),
+    )
   })
 })

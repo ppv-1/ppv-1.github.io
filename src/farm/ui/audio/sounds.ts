@@ -1,0 +1,65 @@
+// Which sounds the farm makes (specs/farm/clearing.md rule 8.2). Pure.
+import { RARITIES, rarityOf } from '../../engine/index.ts'
+import type { FarmState, GameEvent } from '../../engine/index.ts'
+import { weatherOf } from '../hud/weather-text.ts'
+import { pausesSolo, type NavState } from '../nav.ts'
+
+/** Every sound but the rain loop. */
+export type EffectId =
+  | 'soil' | 'pour' | 'seed' | 'pick' | 'shine' | 'cut' | 'chop' | 'knock' | 'break' | 'coin' | 'thud' | 'done' | 'refuse' | 'night'
+export type SoundId = EffectId | 'rain'
+
+const NONE: readonly EffectId[] = []
+
+function soundsOf(event: GameEvent): readonly EffectId[] {
+  switch (event.type) {
+    case 'objectHit': {
+      if (event.kind === 'weed') return ['cut']
+      if (event.kind === 'cache') return event.left === 0 ? ['soil', 'shine'] : ['soil']
+      const hit = event.kind === 'log' || event.kind === 'stump' ? 'chop' : 'knock'
+      return event.left === 0 ? [hit, 'break'] : [hit]
+    }
+    case 'tilled':
+    case 'cleared':
+    case 'channelLaid':
+    case 'channelLifted':
+    case 'chestPlaced':
+    case 'chestLifted':
+      return ['soil']
+    case 'watered':
+      return ['pour']
+    case 'planted':
+      return ['seed']
+    case 'harvested':
+      return RARITIES.indexOf(rarityOf(event)) >= RARITIES.indexOf('epic') ? ['shine'] : ['pick']
+    case 'bought':
+    case 'packOpened':
+    case 'shipped':
+    case 'delivered':
+    case 'upgraded':
+      return ['coin']
+    case 'stored':
+      return ['thud']
+    case 'orderDone':
+      return ['done']
+    case 'rejected':
+      return ['refuse']
+    case 'dayEnded':
+      return ['night']
+    default:
+      return NONE
+  }
+}
+
+/** The sounds of one frame's events, each once. Other players' events are silent, except those of the whole farm. */
+export function soundsFor(events: readonly GameEvent[], me: string): EffectId[] {
+  const heard = events.filter((e) => e.type === 'upgraded' || !('playerId' in e) || e.playerId === me)
+  return [...new Set(heard.flatMap(soundsOf))]
+}
+
+/** True while the rain loop should run: rain or storm today, not in winter, on the play screen with no pause. */
+export function rainFalls(state: FarmState, nav: NavState): boolean {
+  if (nav.screen !== 'play' || pausesSolo(nav) !== null || nav.overlay === 'summary' || nav.overlay === 'ended') return false
+  const today = weatherOf(state)?.today.kind
+  return state.season !== 'winter' && (today === 'rain' || today === 'storm')
+}

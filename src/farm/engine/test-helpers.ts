@@ -70,12 +70,15 @@ export function makeState(options: StateOptions = {}): FarmState {
     players: {},
     absent: {},
     settings: { ...DEFAULT_SETTINGS, ...options.settings },
-    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1 },
+    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
     orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
     ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
     packDraws: 0,
     packBought: false,
+    objects: {},
+    chests: {},
+    clearHome: false,
   }
 }
 

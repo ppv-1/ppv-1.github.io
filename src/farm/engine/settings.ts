@@ -5,7 +5,7 @@ import type { WorldSettings } from './types.ts'
 
 const MS_PER_REAL_MINUTE = 60000
 
-/** Rule 14.10: an object whose eight own fields all hold a listed value. Extra fields are allowed; `copySettings` drops them. */
+/** Rule 14.10: an object whose nine own fields all hold a listed value. Extra fields are allowed; `copySettings` drops them. */
 export function isWorldSettings(value: unknown): value is WorldSettings {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
   const fields = value as Record<string, unknown>
@@ -14,10 +14,10 @@ export function isWorldSettings(value: unknown): value is WorldSettings {
   )
 }
 
-/** A new object with the eight fields only. Pure. */
+/** A new object with the nine fields only. Pure. */
 export function copySettings(settings: Readonly<WorldSettings>): WorldSettings {
-  const { dayMinutes, seasonDays, weather, orders, energy, recap, moveSpeed, rarity } = settings
-  return { dayMinutes, seasonDays, weather, orders, energy, recap, moveSpeed, rarity }
+  const { dayMinutes, seasonDays, weather, orders, energy, recap, moveSpeed, rarity, overgrowth } = settings
+  return { dayMinutes, seasonDays, weather, orders, energy, recap, moveSpeed, rarity, overgrowth }
 }
 
 /** Rule 14.4: 360000, 480000, 720000 or 960000; a multiple of TICK_MS. Pure. */

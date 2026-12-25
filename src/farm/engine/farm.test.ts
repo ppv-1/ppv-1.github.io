@@ -237,7 +237,7 @@ describe('isIntent (rule 15.1)', () => {
     { type: 'move', run: false, t: 5, playerId: 'p1', dx: -1, dy: 1 },
     { type: 'selectSlot', t: 5, playerId: 'p1', slot: 7 },
     { type: 'moveItem', t: 5, playerId: 'p1', from: 0, to: 23 },
-    { type: 'useItem', t: 5, playerId: 'p1', tx: 39, ty: 27 },
+    { type: 'useItem', t: 5, playerId: 'p1', tx: 95, ty: 63 },
     { type: 'harvest', t: 5, playerId: 'p1', tx: 0, ty: 0 },
     { type: 'buy', t: 5, playerId: 'p1', item: 'snowknotSeed', count: 99 },
     { type: 'ship', t: 5, playerId: 'p1', slot: 23, count: 1 },
@@ -246,7 +246,7 @@ describe('isIntent (rule 15.1)', () => {
     { type: 'deliver', t: 5, playerId: 'p1', order: 4, slot: 23, count: 99 },
     { type: 'upgrade', t: 5, playerId: 'p1', line: 'sluice', level: 3 },
     { type: 'buyPack', t: 5, playerId: 'p1', size: 10 },
-    { type: 'ping', t: 5, playerId: 'p1', kind: 'cheer', tx: 39, ty: 27 },
+    { type: 'ping', t: 5, playerId: 'p1', kind: 'cheer', tx: 95, ty: 63 },
   ]
 
   it('G-AC-43 accepts one valid example of each of the 15 types, with extra fields ignored', () => {
@@ -289,10 +289,10 @@ describe('isIntent (rule 15.1)', () => {
     ['selectSlot 8', { ...base, type: 'selectSlot', slot: 8 }],
     ['moveItem from 24', { ...base, type: 'moveItem', from: 24, to: 0 }],
     ['moveItem to -1', { ...base, type: 'moveItem', from: 0, to: -1 }],
-    ['useItem tx 40', { ...base, type: 'useItem', tx: 40, ty: 0 }],
-    ['useItem ty 28', { ...base, type: 'useItem', tx: 0, ty: 28 }],
+    ['useItem tx 96', { ...base, type: 'useItem', tx: 96, ty: 0 }],
+    ['useItem ty 64', { ...base, type: 'useItem', tx: 0, ty: 64 }],
     ['useItem tx -1', { ...base, type: 'useItem', tx: -1, ty: 0 }],
-    ['harvest tx 40', { ...base, type: 'harvest', tx: 40, ty: 0 }],
+    ['harvest tx 96', { ...base, type: 'harvest', tx: 96, ty: 0 }],
     ['harvest ty 1.5', { ...base, type: 'harvest', tx: 0, ty: 1.5 }],
     ['buy produce', { ...base, type: 'buy', item: 'dewbulb', count: 1 }],
     ['buy count 0', { ...base, type: 'buy', item: 'dewbulbSeed', count: 0 }],
@@ -313,8 +313,8 @@ describe('isIntent (rule 15.1)', () => {
     ['buyPack size 4', { ...base, type: 'buyPack', size: 4 }],
     ['buyPack size as text', { ...base, type: 'buyPack', size: '3' }],
     ['ping unknown kind', { ...base, type: 'ping', kind: 'wave', tx: 0, ty: 0 }],
-    ['ping tx 40', { ...base, type: 'ping', kind: 'look', tx: 40, ty: 0 }],
-    ['ping ty 28', { ...base, type: 'ping', kind: 'look', tx: 0, ty: 28 }],
+    ['ping tx 96', { ...base, type: 'ping', kind: 'look', tx: 96, ty: 0 }],
+    ['ping ty 64', { ...base, type: 'ping', kind: 'look', tx: 0, ty: 64 }],
   ]
   for (const [name, value] of invalid) {
     it(`G-AC-43 rejects ${name}`, () => {

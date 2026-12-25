@@ -20,6 +20,7 @@ export type FarmAction =
   | 'slotPrev'
   | 'slotNext'
   | 'inventory'
+  | 'map'
   | 'pause'
   | 'ping'
   | 'cheer'
@@ -44,6 +45,7 @@ export const FARM_ACTIONS: readonly FarmAction[] = [
   'slotPrev',
   'slotNext',
   'inventory',
+  'map',
   'pause',
   'ping',
   'cheer',
@@ -68,6 +70,7 @@ export const DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>> =
   slotPrev: ['KeyQ'],
   slotNext: ['KeyR'],
   inventory: ['KeyI'],
+  map: ['KeyM'],
   pause: ['Escape'],
   // Co-op signals (almanac.md rule 9.6): F marks a tile, C cheers.
   ping: ['KeyF'],

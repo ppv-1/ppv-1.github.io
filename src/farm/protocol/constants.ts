@@ -1,9 +1,13 @@
 // Protocol constants: specs/farm/sync.md rule 2 (the rows not marked "net") and ERR (rule 8).
 
-/** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 23: almanac update. */
-export const PROTOCOL_VERSION = 23
+/**
+ * Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 25: Clearing update, PR 0.
+ * Its later PRs (clearing.md rule 12.1), this number and the account one: PR 1 27/28, PR 2 29/30, PR 3 31/32,
+ * PR 4 33/34, PR 5 33/34, PR 6 35/36.
+ */
+export const PROTOCOL_VERSION = 25
 /** Sent instead by a signed-in client, so a server without accounts refuses it (specs/farm/accounts.md rule 4.1). */
-export const ACCOUNT_PROTOCOL_VERSION = 24
+export const ACCOUNT_PROTOCOL_VERSION = 26
 /** The one Colyseus room type. */
 export const ROOM_NAME = 'farm'
 
@@ -27,8 +31,8 @@ export const MAX_TIME_SCALE = 1000
 
 /** WebSocket `maxPayload`; bigger frames close with 1009. */
 export const MAX_MESSAGE_BYTES = 4096
-/** Limit on `JSON.stringify(options.save).length`. */
-export const MAX_SAVE_CHARS = 262144
+/** Limit on `JSON.stringify(options.save).length`; firestore.rules holds the same number (clearing.md rule 11.5). */
+export const MAX_SAVE_CHARS = 786432
 export const MAX_SEQ = 2147483647
 
 /** Fixed window per connection (rule 9.4): the 31st message in a window is refused. */

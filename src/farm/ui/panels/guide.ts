@@ -2,8 +2,16 @@
 // the farm's settings and every key name from DEFAULT_BINDINGS, so the sheet cannot drift from the rules.
 import {
   BRIGHT_BONUS_PERCENT,
+  CACHE_COUNT,
   CHANNEL_PRICE,
+  CHEST_MATERIALS,
+  CHEST_PRICE,
+  CHEST_SLOTS,
+  CLEARING_TOOLS_ON,
   ENERGY_CHANNEL,
+  ENERGY_CHEST,
+  ENERGY_RUBBLEMAUL,
+  ENERGY_TANGLEHOOK,
   CROPS,
   DAY_LENGTH_MINUTES,
   DAY_START_MINUTE,
@@ -13,6 +21,8 @@ import {
   ENERGY_WATER,
   HARVEST_BONUS_PERCENT,
   ITEM_NAMES,
+  MAX_CHESTS,
+  OBJECTS,
   ORDERS_PER_SEASON,
   PACK_PRICES,
   REWARD_LARGE_PERCENT,
@@ -22,12 +32,17 @@ import {
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
   SLUICE_REACH,
+  STORAGE_ON,
   STORM_GROWTH_DAYS,
+  UPGRADE_MATERIALS,
   UPGRADE_PRICES,
+  WILD_CROPS,
+  WILD_SEEDS_ON,
   settingsLuck,
 } from '../../engine/index.ts'
-import type { CropId, WorldSettings } from '../../engine/index.ts'
+import type { CropId, MaterialCost, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
+import { costText } from './materials.ts'
 import { hhmm, seasonsText } from './rows.ts'
 import { PACK_BAG_SIZE, PACK_SIZES } from './packs.ts'
 import { rarityTable } from './rarity-text.ts'
@@ -38,6 +53,7 @@ const INTERACT_KEY = keyLabel(DEFAULT_BINDINGS.interact[0] ?? '')
 const LOOK_KEY = keyLabel(DEFAULT_BINDINGS.ping[0] ?? '')
 const CHEER_KEY = keyLabel(DEFAULT_BINDINGS.cheer[0] ?? '')
 const BAG_KEY = keyLabel(DEFAULT_BINDINGS.inventory[0] ?? '')
+const MAP_KEY = keyLabel(DEFAULT_BINDINGS.map[0] ?? '')
 
 export interface GuideSection {
   title: string
@@ -106,6 +122,72 @@ function mysterySection(settings: WorldSettings): GuideSection {
     ],
     steps: [],
   }
+}
+
+/** Clearing.md rule 5.4: gold alone on a farm with nothing to clear. */
+function priceText({ overgrowth }: WorldSettings, gold: number, materials: MaterialCost): string {
+  return costText(gold, overgrowth === 'off' ? {} : materials)
+}
+
+/** Clearing.md rule 10.10. The table of the objects stands under this text. */
+function clearingSection({ overgrowth }: WorldSettings): GuideSection[] {
+  if (!CLEARING_TOOLS_ON) return []
+  const { tanglehook, rubblemaul } = ITEM_NAMES
+  const energy = ENERGY_TANGLEHOOK === ENERGY_RUBBLEMAUL ? `${ENERGY_TANGLEHOOK}` : `${ENERGY_TANGLEHOOK} or ${ENERGY_RUBBLEMAUL}`
+  return [
+    {
+      title: 'Clearing land',
+      text: [
+        ...(overgrowth === 'off'
+          ? ['This farm has open land. Only seed mounds stand on it.']
+          : [
+              'Weeds, logs, rocks, stumps and boulders block the way, and you cannot till under them. The paths are always free.',
+              'Some weeds come back in the night on open ground. They keep away from plots, channels and chests, and nothing else grows back.',
+            ]),
+        `Hit with the item in hand: ${USE_KEY}, or hold it to go on. The ${tanglehook} clears what grew, the ${rubblemaul} clears stone. Each hit costs ${energy} energy, and the damage stays until you come back.`,
+        ...(overgrowth === 'off' ? [] : ['The last hit puts wood, stone or fibre in your bag. The shop takes them for better tools and chests, out of the bag of the player who buys. They cannot be shipped.']),
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Clearing.md rule 16.9. The table of the four crops stands under this text. */
+function wildSection(): GuideSection[] {
+  if (!WILD_SEEDS_ON) return []
+  return [
+    {
+      title: 'Wild seeds',
+      text: [
+        'Look for low mounds outside the home field. The best are far from the house, behind stumps and boulders.',
+        `Every farm has ${CACHE_COUNT} seed mounds. Clear one with the ${ITEM_NAMES.tanglehook} to get its seeds.`,
+        'The shop never sells these seeds. A harvest often gives one back.',
+      ],
+      steps: [],
+    },
+  ]
+}
+
+function storageSection(settings: WorldSettings): GuideSection[] {
+  if (!STORAGE_ON) return []
+  return [
+    {
+      title: 'Storage',
+      text: [
+        `The shop sells a storage chest for ${priceText(settings, CHEST_PRICE, CHEST_MATERIALS)}. Select it and press ${USE_KEY} on free soil to place it, for ${ENERGY_CHEST} energy. A farm can hold ${MAX_CHESTS}.`,
+        `A chest holds ${CHEST_SLOTS} stacks, and everyone on the farm shares it. Open it with ${INTERACT_KEY}. Tools stay with you.`,
+        `A chest blocks the way, so it cannot stand where it would close off part of the farm. Lift an empty one with the ${ITEM_NAMES.hoe}.`,
+        'Sort in the bag tidies every row but the hotbar. Ship all produce at the bin ships everything at once.',
+      ],
+      steps: [],
+    },
+  ]
+}
+
+const MAP_SECTION: GuideSection = {
+  title: 'The map',
+  text: [`Open the farm map with ${MAP_KEY}. It shows the whole farm, your crops and where everyone is.${WILD_SEEDS_ON ? ' It marks only the seed mounds you have found.' : ''}`],
+  steps: [],
 }
 
 /** Almanac.md rules 7 and 9.5: pings, and the recap as far as this farm shows it. */
@@ -183,7 +265,7 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
       title: 'Upgrades',
       text: [
         `The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
-        ...TOOL_LINES.filter((line) => line !== 'sluice').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${UPGRADE_PRICES[line][0]} gold. Level 3 is ${effectText(line, 3)}, for ${UPGRADE_PRICES[line][1]} gold.`),
+        ...TOOL_LINES.filter((line) => line !== 'sluice').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${priceText(settings, UPGRADE_PRICES[line][0] ?? 0, UPGRADE_MATERIALS[line][0] ?? {})}. Level 3 is ${effectText(line, 3)}, for ${priceText(settings, UPGRADE_PRICES[line][1] ?? 0, UPGRADE_MATERIALS[line][1] ?? {})}.`),
       ],
       steps: [],
     },
@@ -197,6 +279,10 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
       ],
       steps: [],
     },
+    ...clearingSection(settings),
+    ...wildSection(),
+    ...storageSection(settings),
+    MAP_SECTION,
     ...raritySection(settings),
     mysterySection(settings),
     ...(coop ? [coopSection(settings)] : []),
@@ -212,6 +298,46 @@ export function guideCropRows(): GuideCropRow[] {
     seedPrice: crop.seedPrice ?? 0,
     ripeIn: `${crop.growthDays} days`,
     regrows: crop.regrowDays === null ? 'No' : `In ${crop.regrowDays} days`,
+    sellPrice: crop.sellPrice,
+  }))
+}
+
+export interface GuideClearingRow {
+  name: string
+  /** Hits it takes. */ hits: number
+  tool: string
+  /** The level the tool needs. */ level: number
+  /** "2 wood". */ gives: string
+}
+
+/** The table under "Clearing land" (clearing.md rule 3.1); a farm with Overgrowth off has only the mounds. */
+export function guideClearingRows(settings: WorldSettings): GuideClearingRow[] {
+  return Object.entries(OBJECTS)
+    .filter(([kind]) => (kind === 'cache' ? WILD_SEEDS_ON : settings.overgrowth !== 'off'))
+    .map(([, { name, hp, tool, level, drop, amount }]) => ({
+      name,
+      hits: hp,
+      tool: ITEM_NAMES[tool],
+      level,
+      gives: drop === null ? 'Wild seeds' : `${amount} ${ITEM_NAMES[drop].toLowerCase()}`,
+    }))
+}
+
+export interface GuideWildRow {
+  item: CropId
+  name: string
+  season: string
+  ripeIn: string
+  sellPrice: number
+}
+
+/** The table under "Wild seeds". */
+export function guideWildRows(): GuideWildRow[] {
+  return WILD_CROPS.map((id) => CROPS[id]).map((crop) => ({
+    item: crop.id,
+    name: crop.name,
+    season: seasonsText(crop.seasons),
+    ripeIn: `${crop.growthDays} days`,
     sellPrice: crop.sellPrice,
   }))
 }

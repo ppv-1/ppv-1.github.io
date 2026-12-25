@@ -252,9 +252,9 @@ Approved by the user on 2026-12-25. Each phase is built like phase 9: spec, sign
   - [x] Spec drafted (opus); [x] `types.ts` diff of rule 11 approved by the user on 2026-12-25, with `cutsOff` added
   - [ ] PRs as listed in clearing.md
   - [ ] Built by the parallel plan below
-- [ ] Phase 11, "Stock": animals, orchard trees, fertiliser, decorations
-- [ ] Phase 12, "Pond and pantry": fishing, processing machines
-- [ ] Phase 13, "Ledger": skills, collection log, year goals, final balance
+- [ ] Phase 11, "Stock" (spec approved 2026-12-25): animals, orchard trees, compost, fence and gate. Art started; contract after the Clearing checkpoint
+- [ ] Phase 12, "Pond and pantry" (spec approved 2026-12-25): fishing, processing machines. Art started; contract after Stock's
+- [ ] Phase 13, "Ledger" (spec approved 2026-12-25): skills, collection log, year goals, coats. Art started; contract after Pantry's
 - [x] Draft specs for phases 11 to 13 (opus, one agent each): [stock.md](stock.md), [pantry.md](pantry.md), [ledger.md](ledger.md). Not signed off.
 - [x] Perf baseline of today's build: `playtest/farm-perf.mjs`, `playtest/farm-perf-baseline.json` (software rendering, median 50 ms; record again on a quiet machine before the base PR).
 - [x] Design proposals, three variants each, sprites and UI for all four updates (8 opus agents; skills game-ui-ux, game-visuals, procedural-gen, create-game-assets): `playtest/out/farm-design/roadmap/` (git-ignored). [x] The user chose (2026-12-25; table in roadmap.md). [ ] The choices, the gaps the designs found and the wild seeds feature go into the four specs (4 opus agents), then one cross-check of versions, codes and totals.

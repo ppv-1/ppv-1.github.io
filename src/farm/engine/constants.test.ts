@@ -14,17 +14,17 @@ import {
 
 describe('MAP_ROWS (rule 5.1)', () => {
   it('has MAP_H rows of MAP_W legend characters', () => {
-    expect(MAP_ROWS).toHaveLength(28)
-    expect(MAP_H).toBe(28)
-    expect(MAP_W).toBe(40)
-    for (const row of MAP_ROWS) expect(row).toMatch(/^[.=1234#DSBQ~TF]{40}$/)
+    expect(MAP_ROWS).toHaveLength(64)
+    expect(MAP_H).toBe(64)
+    expect(MAP_W).toBe(96)
+    for (const row of MAP_ROWS) expect(row).toMatch(/^[.=1234#DSBQ~TF]{96}$/)
   })
 
-  it('has exactly one each of D, S, B, Q, 1, 2, 3, 4 at the rule-5.2 tiles, and 840 soil tiles', () => {
+  it('has exactly one each of D, S, B, Q, 1, 2, 3, 4 at the rule-5.2 tiles, and 5,086 soil tiles', () => {
     const all = MAP_ROWS.join('')
     const count = (ch: string): number => all.split(ch).length - 1
     for (const ch of ['D', 'S', 'B', 'Q', '1', '2', '3', '4']) expect(count(ch)).toBe(1)
-    expect(count('.')).toBe(840)
+    expect(count('.')).toBe(5086)
     const at = (x: number, y: number): string | undefined => MAP_ROWS[y]?.[x]
     expect(at(5, 4)).toBe('D')
     expect(at(14, 3)).toBe('S')
@@ -49,7 +49,7 @@ describe('CROPS (rule 9)', () => {
   })
 
   it('names every item per rule 12.1', () => {
-    expect(Object.keys(ITEM_NAMES)).toHaveLength(27)
+    expect(Object.keys(ITEM_NAMES)).toHaveLength(41)
     expect(ITEM_NAMES.dewbulbSeed).toBe('Dewbulb seeds')
     expect(ITEM_NAMES.brindlehusk).toBe('Brindlehusk')
     expect(ITEM_NAMES.wateringCan).toBe('Watering can')

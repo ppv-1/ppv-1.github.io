@@ -21,7 +21,7 @@ import {
 } from './test-helpers.ts'
 import type { FarmState, Intent, RejectReason, TileXY } from './types.ts'
 
-/** Every RejectReason (rule 15.3). The type check below fails to compile if one is missing. */
+/** Every RejectReason (rule 15.3) that has a case here. The type check below fails to compile if one is in neither list. */
 const ALL_REASONS = [
   'unknownPlayer',
   'alreadyPresent',
@@ -57,7 +57,19 @@ const ALL_REASONS = [
   'cannotPlace',
   'packSoldOut',
 ] as const satisfies readonly RejectReason[]
-const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number]>] extends [never] ? true : false = true
+/** Only possible with a clearing switch on (constants.ts), so their cases stand in the tests of clearing.ts, chest.ts and objects.ts. */
+type ClearingReason =
+  | 'overgrown'
+  | 'nothingToClear'
+  | 'wrongTool'
+  | 'toolTooWeak'
+  | 'chestLimit'
+  | 'cutsOff'
+  | 'chestNotEmpty'
+  | 'notAtChest'
+  | 'chestFull'
+  | 'cannotStore'
+const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | ClearingReason>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
 const NEAR: TileXY = { x: 11, y: 10 } // soil in reach of HOME

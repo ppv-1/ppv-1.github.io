@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { advance, createFarm, DEFAULT_SETTINGS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
-import type { Player } from '../engine/index.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { advance, createFarm, DEFAULT_SETTINGS, MAP_W, SETTING_VALUES, tileAt, UNITS_PER_TILE, zeroTally } from '../engine/index.ts'
+import type { FarmState, Player } from '../engine/index.ts'
 import {
   correctionOffset,
   decayOffset,
@@ -9,6 +9,19 @@ import {
   prunePending,
   withinStep,
 } from './predict.ts'
+
+/** A tile in the new land, past 65535 units, and the one the seed test puts a cache on. */
+const TX = 90
+const TY = 30
+const TILE = TY * MAP_W + TX
+const SEEDED = 4242
+
+vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true }))
+// Stands in for the seed's draw, so the test sees whether the prediction passes the farm's seed on.
+vi.mock('../engine/caches.ts', async (original) => ({
+  ...(await original<object>()),
+  cacheObject: (state: { seed: number }, tile: number) => (state.seed === SEEDED && tile === TILE ? { kind: 'cache', hp: 3 } : null),
+}))
 
 function player(over: Partial<Player> = {}): Player {
   return {
@@ -44,7 +57,7 @@ describe('predictLocal (N-AC-24)', () => {
         const truth = structuredClone(farm)
         const sent = moves.filter((m) => m.ct < t)
         advance(truth, sent.map((m) => ({ type: 'move' as const, t: m.ct, playerId: 'p1', dx: m.dx, dy: m.dy, run: m.run })), t)
-        expect(predictLocal(base, sent, 1000, t, [], settings), `${moveSpeed} at ${t}`).toEqual(truth.players['p1'])
+        expect(predictLocal(base, sent, 1000, t, [], farm), `${moveSpeed} at ${t}`).toEqual(truth.players['p1'])
         positions.add(truth.players['p1']?.x ?? 0)
       }
       expect(positions.size).toBeGreaterThan(2)
@@ -170,5 +183,56 @@ describe('correction (N-AC-24)', () => {
     expect(Object.is(decayOffset(-1, 100), 0)).toBe(true)
     expect(decayOffset(100, 0)).toBe(100)
     expect(decayOffset(100, 200)).toBe(0)
+  })
+})
+
+describe('objects and chests in the prediction (clearing.md rule 12.6)', () => {
+  const start = (TX - 1) * UNITS_PER_TILE + UNITS_PER_TILE / 2
+  const walker = () => player({ x: start, y: TY * UNITS_PER_TILE + UNITS_PER_TILE / 2, moveX: 1 })
+  const move = [{ seq: 1, dx: 1 as const, dy: 0 as const, run: false, ct: 1000 }]
+  const walk = (farm: FarmState) => predictLocal(walker(), move, 1000, 1200, [], farm)
+  const rock = { kind: 'rock' as const, hp: 2 }
+
+  it('a step into a marked object or a chest does not start; cleared or lifted, it does', () => {
+    expect(tileAt(TX, TY)).toBe('soil')
+    const farm = createFarm(1)
+    farm.objects[TILE] = rock
+    expect(walk(farm).x).toBe(start)
+    farm.objects[TILE] = null
+    expect(walk(farm).x).toBeGreaterThan(start)
+    farm.chests[TILE] = []
+    expect(walk(farm).x).toBe(start)
+    delete farm.chests[TILE]
+    expect(walk(farm).x).toBeGreaterThan(start)
+  })
+
+  it("uses the farm's seed for an unmarked tile, and a plot or channel there hides what the seed says", () => {
+    const farm = createFarm(SEEDED)
+    expect(walk(farm).x).toBe(start)
+    farm.plots[TILE] = { watered: false, crop: null }
+    expect(walk(farm).x).toBeGreaterThan(start)
+    delete farm.plots[TILE]
+    farm.channels.push(TILE)
+    expect(walk(farm).x).toBeGreaterThan(start)
+  })
+
+  it('writes nothing to the farm it reads', () => {
+    const farm = createFarm(SEEDED)
+    farm.objects[TILE + 1] = rock
+    const before = structuredClone(farm)
+    walk(farm)
+    expect(farm).toEqual(before)
+  })
+
+  it('a step the server blocked snaps the display back to the tile', () => {
+    const farm = createFarm(1)
+    const guessed = walk(farm)
+    farm.objects[TILE] = rock
+    const predicted = walk(farm)
+    const offset = correctionOffset(guessed, predicted)
+    const shown = withinStep(predicted, displayedPosition(predicted, offset, 0))
+    expect(shown).toEqual({ x: start, y: predicted.y })
+    // Further off than SNAP_UNITS there is no offset to decay at all.
+    expect(correctionOffset({ x: start + 1500, y: predicted.y }, predicted)).toEqual({ x: 0, y: 0 })
   })
 })

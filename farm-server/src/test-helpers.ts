@@ -1,7 +1,7 @@
 // Shared fixtures for the room tests (not part of the server). Tests boot a real server and use SDK clients.
 import { Client } from '@colyseus/sdk'
 import type { Room as ClientRoom } from '@colyseus/sdk'
-import { advance, createFarm, DEFAULT_SETTINGS, STARTING_GOLD, toSave } from '../../src/farm/engine/index.ts'
+import { advance, createFarm, DEFAULT_SETTINGS, STARTING_GOLD, tileIndex, toSave } from '../../src/farm/engine/index.ts'
 import type { FarmSave, FarmState, GameEvent } from '../../src/farm/engine/index.ts'
 import { FarmRoomState, MSG, PROTOCOL_VERSION, ROOM_NAME } from '../../src/farm/protocol/index.ts'
 import type { CreateOptions, FarmRoomStateType, JoinOptions } from '../../src/farm/protocol/index.ts'
@@ -112,12 +112,15 @@ export function act(room: FarmRoomClient, seq: number, action: Record<string, un
   room.send(MSG.act, { seq, action })
 }
 
+/** Plot key of the soil tile (4, 6), which the tests till and plant. */
+export const PLOT_KEY = String(tileIndex(4, 6))
+
 /** A save with a joined host who owns some gold, a tilled plot and a marker item, built through the engine. */
 export function makeSave(hostKey: string): FarmSave {
   const state: FarmState = createFarm(12345)
   advance(state, [{ type: 'join', t: 0, playerId: hostKey, name: 'Saved', record: null }], 10)
   state.gold = 777
-  state.plots['244'] = { watered: false, crop: null }
+  state.plots[PLOT_KEY] = { watered: false, crop: null }
   const host = state.players[hostKey]
   if (host === undefined) throw new Error('host did not join')
   host.inventory[10] = { item: 'sunpod', count: 3 }

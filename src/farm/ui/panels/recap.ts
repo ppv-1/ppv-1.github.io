@@ -1,13 +1,14 @@
 // The co-op recap (specs/farm/almanac.md rules 6.5, 9.5 and 14.7): tally rows in, ready text out. Pure.
 import type { TallyRow, WorldSettings } from '../../engine/index.ts'
 
-const WORK_FIELDS = ['tilled', 'planted', 'watered', 'harvested'] as const
+const WORK_FIELDS = ['tilled', 'planted', 'watered', 'harvested', 'cleared'] as const
 
 const BEST_AT: Readonly<Record<(typeof WORK_FIELDS)[number], (percent: number) => string>> = {
   tilled: (p) => `Tilled ${p} % of the soil`,
   planted: (p) => `Planted ${p} % of the seeds`,
   watered: (p) => `Watered ${p} % of the crops`,
   harvested: (p) => `Harvested ${p} % of the produce`,
+  cleared: (p) => `Cleared ${p} % of the overgrowth`,
 }
 
 export interface RecapLine {
@@ -40,7 +41,7 @@ function bestAt(row: TallyRow, rows: readonly TallyRow[]): string | null {
 
 const isIdle = (row: TallyRow): boolean => row.earned === 0 && WORK_FIELDS.every((field) => row[field] === 0)
 
-/** Rule 6.5. `idleText` is the line of a player with five zeros. */
+/** Rule 6.5. `idleText` is the line of a player with only zeros. */
 export function recap(rows: readonly TallyRow[], idleText = 'Took the day off'): Recap {
   const earned = rows.filter((row) => !isIdle(row)).map((row) => row.earned)
   const high = Math.max(...earned)

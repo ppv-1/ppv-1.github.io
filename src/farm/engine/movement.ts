@@ -3,7 +3,9 @@
 // map (tileAt, isWalkable), settings (moveSpeedUnits). check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, claimedTile, FACING_OFFSET, getPlayer, isStepping, sortedKeys } from './common.ts'
 import { UNITS_PER_TILE } from './constants.ts'
-import { isWalkable, tileAt } from './map.ts'
+import { chestAt } from './chest.ts'
+import { isWalkable, tileAt, tileIndex } from './map.ts'
+import { objectAt } from './objects.ts'
 import { moveSpeedUnits } from './settings.ts'
 import type { Axis, Facing, FarmState, GameEvent, MoveIntent, Player, RejectReason } from './types.ts'
 
@@ -116,6 +118,9 @@ export function stepPlayer(state: FarmState, player: Player): void {
     goal.y += d.y
     const terrain = tileAt(goal.x, goal.y)
     if (terrain === null || !isWalkable(terrain) || isClaimed(state, goal.x, goal.y, player.id)) return
+    // clearing.md rule 3.8: objects and chests block like walls. Worked out only when a step is about to start (rule 2.6).
+    const tile = tileIndex(goal.x, goal.y)
+    if (chestAt(state, tile) !== null || objectAt(state, tile) !== null) return
   }
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2

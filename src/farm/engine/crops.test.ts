@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest'
-import { CROPS, GROWTH_STAGES, SEASONS } from './constants.ts'
-import { CROP_IDS, SEED_IDS, SHOP_CROP_IDS, TOOL_IDS } from './common.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { CROPS, GROWTH_STAGES, MAP_W, SEASONS, WILD_CROPS } from './constants.ts'
+import type * as constants from './constants.ts'
+import { CROP_IDS, SEED_IDS, seedOf, SHOP_CROP_IDS, TOOL_IDS } from './common.ts'
 import { cropDef, cropStage, growsIn, isRipe, sellPrice } from './crops.ts'
+import { endDay } from './day-end.ts'
+import { boardOf } from './board.ts'
+import { checkBuy, shopStock } from './economy.ts'
+import { bagOf } from './packs.ts'
+import { rarityOf } from './rarity.ts'
+import { addPlayer, clockMsAt, makeState, setCrop } from './test-helpers.ts'
 import type { CropDef, CropId } from './types.ts'
 
-/** game.md rule 9, then almanac.md rule 17.2. */
+vi.mock('./constants.ts', async (original) => ({ ...(await original<typeof constants>()), WILD_SEEDS_ON: true, STORAGE_ON: true }))
+
+/** game.md rule 9, then almanac.md rule 17.2, then clearing.md rule 16.6. */
 const RULE_9_TABLE: readonly CropDef[] = [
   { id: 'dewbulb', name: 'Dewbulb', seasons: ['spring'], growthDays: 3, regrowDays: null, seedPrice: 20, sellPrice: 50, effect: null },
   { id: 'sunpod', name: 'Sunpod', seasons: ['spring', 'summer'], growthDays: 4, regrowDays: 2, seedPrice: 40, sellPrice: 30, effect: null },
@@ -18,6 +27,10 @@ const RULE_9_TABLE: readonly CropDef[] = [
   { id: 'charmwort', name: 'Charmwort', seasons: SEASONS, growthDays: 6, regrowDays: null, seedPrice: null, sellPrice: 70, effect: 'luck' },
   { id: 'echopod', name: 'Echopod', seasons: SEASONS, growthDays: 4, regrowDays: null, seedPrice: null, sellPrice: 40, effect: 'copies' },
   { id: 'gildplum', name: 'Gildplum', seasons: SEASONS, growthDays: 8, regrowDays: null, seedPrice: null, sellPrice: 600, effect: null },
+  { id: 'larkspindle', name: 'Larkspindle', seasons: ['spring'], growthDays: 4, regrowDays: null, seedPrice: null, sellPrice: 130, effect: null },
+  { id: 'emberquill', name: 'Emberquill', seasons: ['summer'], growthDays: 5, regrowDays: null, seedPrice: null, sellPrice: 160, effect: null },
+  { id: 'tawnyburr', name: 'Tawnyburr', seasons: ['autumn'], growthDays: 6, regrowDays: null, seedPrice: null, sellPrice: 200, effect: null },
+  { id: 'hushcap', name: 'Hushcap', seasons: ['winter'], growthDays: 3, regrowDays: null, seedPrice: null, sellPrice: 100, effect: null },
 ]
 
 /** Rule 9.4 results: stages for days 0..g, keyed by growth days g. */
@@ -39,7 +52,7 @@ describe('crops (rule 9)', () => {
 
   it('almanac.md 17.2 the six shop crops are the first six; pack crops grow in every season', () => {
     expect(SHOP_CROP_IDS).toEqual(CROP_IDS.slice(0, 6))
-    for (const c of CROP_IDS.slice(6)) for (const s of SEASONS) expect(growsIn(c, s)).toBe(true)
+    for (const c of CROP_IDS.slice(6, 12)) for (const s of SEASONS) expect(growsIn(c, s)).toBe(true)
   })
 
   it('G-AC-16 every season has a shop crop, every season but winter at least two; growth days 2..8', () => {
@@ -84,5 +97,64 @@ describe('crops (rule 9)', () => {
     for (const s of SEED_IDS) expect(sellPrice(s)).toBeNull()
     for (const t of TOOL_IDS) expect(sellPrice(t)).toBeNull()
     expect(sellPrice('channel')).toBeNull()
+  })
+})
+
+describe('wild crops (clearing.md rule 16.6)', () => {
+  const isWild = (name: string): boolean => WILD_CROPS.some((c) => name === c || name === seedOf(c))
+
+  it('CL-AC-49 the shop never sells them, in any season', () => {
+    for (const season of SEASONS) {
+      const state = makeState({ season, gold: 99999, clockMs: clockMsAt(10, 0) })
+      addPlayer(state, 'p1', { tile: { x: 14, y: 4 } })
+      expect(shopStock(state).filter((o) => isWild(o.item))).toEqual([])
+      for (const crop of WILD_CROPS) expect(checkBuy(state, { type: 'buy', t: 0, playerId: 'p1', item: seedOf(crop), count: 1 })).toBe('notInStock')
+    }
+  })
+
+  it('CL-AC-49 packs never hold them and `deliver` orders never ask for them', () => {
+    for (let seed = 0; seed < 300; seed++) {
+      expect(bagOf(seed, seed % 5).filter(isWild)).toEqual([])
+      for (const season of SEASONS) {
+        const orders = boardOf(seed, 1 + (seed % 6), season, 1, { orders: 'normal', seasonDays: 7 })
+        expect(orders.filter((o) => o.kind === 'deliver' && isWild(o.crop))).toEqual([])
+      }
+    }
+  })
+
+  it('CL-AC-49 each grows ripe with water in its own season in its days, and withers when the season ends', () => {
+    WILD_CROPS.forEach((kind, i) => {
+      expect(SEASONS.filter((s) => growsIn(kind, s))).toEqual([SEASONS[i]])
+      const state = makeState({ season: SEASONS[i] ?? 'spring', settings: { weather: 'off' } })
+      const plot = setCrop(state, 10, 10, { kind }, true)
+      const { growthDays } = cropDef(kind)
+      for (let night = 1; night <= growthDays; night++) {
+        plot.watered = true
+        endDay(state, false, [])
+        expect(plot.crop !== null && isRipe(plot.crop)).toBe(night === growthDays)
+      }
+      expect(state.season).toBe(SEASONS[i])
+      while (state.season === SEASONS[i]) endDay(state, false, [])
+      expect(plot.crop?.withered).toBe(true)
+    })
+  })
+
+  it('CL-AC-49 it rolls rarity like any crop: tile (8,7) is legendary on day index 2 of seed 1 (rule 1.9)', () => {
+    const state = makeState({ day: 3 })
+    const plot = setCrop(state, 8, 7, { kind: 'larkspindle', days: 3 }, true)
+    endDay(state, false, [])
+    expect(rarityOf(plot.crop ?? {})).toBe('legendary')
+  })
+
+  it('CL-AC-49 an echopod does not copy one, but still copies a cheaper shop crop beside it', () => {
+    for (const [withShopCrop, kind] of [[false, 'echopod'], [true, 'dewbulb']] as const) {
+      const state = makeState({ day: 3 })
+      const plot = setCrop(state, 10, 10, { kind: 'echopod', days: 3 }, true)
+      setCrop(state, 11, 10, { kind: 'larkspindle', days: 4 })
+      if (withShopCrop) setCrop(state, 9, 10, { kind: 'dewbulb', days: 1 })
+      endDay(state, false, [])
+      expect(plot.crop?.kind).toBe(kind)
+      expect(state.plots[String(10 * MAP_W + 11)]?.crop?.kind).toBe('larkspindle')
+    }
   })
 })

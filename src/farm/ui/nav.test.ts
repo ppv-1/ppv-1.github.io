@@ -101,6 +101,20 @@ describe('the order board (AL-AC-26)', () => {
   })
 })
 
+describe('the chest and the map (CL-AC-21)', () => {
+  it.each([['chest', 'KeyE'], ['map', 'KeyM']] as const)('%s opens only on play with no overlay, closes with %s and Escape, and does not pause solo', (overlay, key) => {
+    const open = navReduce(play, { type: 'open', overlay })
+    expect(open).toEqual(withOverlay(overlay))
+    expect(navReduce(NAV_START, { type: 'open', overlay })).toBe(NAV_START)
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'open', overlay })).toBe(shop)
+    expect(navReduce(open, { type: 'back' })).toEqual(play)
+    expect(navReduce(open, { type: 'close' })).toEqual(play)
+    expect(OWN_KEY[overlay]).toBe(key)
+    expect(pausesSolo(open)).toBeNull()
+  })
+})
+
 describe('overlay rules and pausesSolo (FU-AC-2)', () => {
   it('refuses inventory over shop and confirmNew on play', () => {
     const shop = withOverlay('shop')

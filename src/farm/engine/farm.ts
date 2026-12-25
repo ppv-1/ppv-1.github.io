@@ -8,6 +8,7 @@
 // step of a tick.
 import { applyHarvest, applyUseItem, checkHarvest, checkUseItem } from './actions.ts'
 import { isIntIn, sortedKeys, U32_MAX } from './common.ts'
+import { applySortBag, applyStore, checkSortBag, checkStore } from './chest.ts'
 import {
   DEFAULT_SETTINGS,
   FIRST_YEAR,
@@ -15,6 +16,7 @@ import {
   MAX_TIME,
   ORDERS_PER_SEASON,
   STARTING_GOLD,
+  STORAGE_ON,
   TICK_MS,
 } from './constants.ts'
 import { applySleep, applyWake, checkSleep, checkWake, endDay } from './day-end.ts'
@@ -43,7 +45,7 @@ const NO_INTENTS: readonly Intent[] = []
 /**
  * Rule 18.1 and almanac.md rule 14.10: a new farm. `seed` must be an integer 0..2^32-1, `settings` valid and
  * `startingGold` 0..MAX_GOLD, else RangeError. time 0, clockMs 0, FIRST_YEAR, spring, day 1, `rng = seed >>> 0`, empty
- * plots, bin, players, absent and channels, every upgrade at level 1, a size-1 board without progress. Pure.
+ * plots, bin, players, absent, channels, objects and chests, every upgrade at level 1, a size-1 board without progress. Pure.
  */
 export function createFarm(
   seed: number,
@@ -71,12 +73,15 @@ export function createFarm(
     players: {},
     absent: {},
     settings: copySettings(settings),
-    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1 },
+    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
     orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
     ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
     packDraws: 0,
     packBought: false,
+    objects: {},
+    chests: {},
+    clearHome: false,
   }
 }
 
@@ -208,6 +213,10 @@ export function applyIntent(state: FarmState, intent: Intent, events: GameEvent[
       return applyBuyPack(state, intent, events)
     case 'ping':
       return applyPing(state, intent, events)
+    case 'store':
+      return applyStore(state, intent, events)
+    case 'sortBag':
+      return applySortBag(state, intent, events)
   }
 }
 
@@ -215,7 +224,7 @@ export function applyIntent(state: FarmState, intent: Intent, events: GameEvent[
  * Rule 15.3: the reason `advance` would give at the current state, or null. Dispatches on `intent.type` to the one
  * check<X> per type: join/leave/selectSlot/moveItem (players.ts), move (movement.ts), useItem/harvest
  * (actions.ts), buy/ship (economy.ts), sleep/wake (day-end.ts), deliver (orders.ts), upgrade (upgrades.ts), buyPack
- * (pack-shop.ts), ping (signals.ts). Reads only. Assumes `isIntent(intent)`.
+ * (pack-shop.ts), ping (signals.ts), store/sortBag (chest.ts). Reads only. Assumes `isIntent(intent)`.
  */
 export function validateIntent(state: FarmState, intent: Intent): RejectReason | null {
   switch (intent.type) {
@@ -249,6 +258,10 @@ export function validateIntent(state: FarmState, intent: Intent): RejectReason |
       return checkBuyPack(state, intent)
     case 'ping':
       return checkPing(state, intent)
+    case 'store':
+      return STORAGE_ON ? checkStore(state, intent) : 'notUsable'
+    case 'sortBag':
+      return STORAGE_ON ? checkSortBag(state, intent) : 'notUsable'
   }
 }
 

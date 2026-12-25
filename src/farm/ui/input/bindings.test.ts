@@ -22,6 +22,7 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
       slotPrev: ['KeyQ'],
       slotNext: ['KeyR'],
       inventory: ['KeyI'],
+      map: ['KeyM'],
       pause: ['Escape'],
       ping: ['KeyF'],
       cheer: ['KeyC'],

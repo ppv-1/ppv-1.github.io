@@ -27,6 +27,12 @@
 //   movement.ts   | C | FE7   move, facing, collision, per-tick step
 //   replay.ts     | C | FE12  replay
 //   actions.ts    | D | FE8   useItem, harvest
+//   objects.ts    | E2    objectAt, generatedObject, plainObject, regrowWeeds (clearing.md rule 3)
+//   clearing.ts   | E3    hits, drops, grantTools (clearing.md rule 4)
+//   materials.ts  | E3    takeMaterials and what things cost (clearing.md rule 5)
+//   caches.ts     | E4    seed caches, rings, seed back (clearing.md rule 16)
+//   chest.ts      | E5    storage chest, store, sortBag, cutsOff (clearing.md rules 6 and 7)
+//   save-clearing.ts | E1 save migration 2 to 3 (clearing.md rule 11.3)
 //   day-end.ts    | D | FE10  sleep, wake, endDay
 export { sealTallies } from './tallies.ts'
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
@@ -34,12 +40,15 @@ export { replay } from './replay.ts'
 export { actionTiles, harvestTiles, useItemTiles } from './swath.ts'
 export { upgradePrice } from './upgrades.ts'
 export { hashState } from './hash.ts'
-export { claimedTile, isStepping, SHOP_CROP_IDS, UPGRADE_LINES, zeroTally } from './common.ts'
+export { claimedTile, isMaterialId, isStepping, isToolId, MATERIAL_IDS, SHOP_CROP_IDS, UPGRADE_LINES, zeroTally } from './common.ts'
 export { isIntent, applyTime } from './intents.ts'
 export { toSave, fromSave, isPlayerRecord } from './save.ts'
 export {
   tileAt,
   tileIndex,
+  tileOfIndex,
+  tilesAround,
+  isWalkable,
   plotAt,
   inReach,
   targetTile,
@@ -60,5 +69,12 @@ export { currentBoard, deliverStacks } from './orders.ts'
 export { rarityOf, settingsLuck } from './rarity.ts'
 export { bagLeft } from './packs.ts'
 export { fedChannels, hasChannel } from './channels.ts'
+export { generatedObject, objectAt, plainObject } from './objects.ts'
+export { isClearingTool } from './clearing.ts'
+export { shopMaterials, takeMaterials, upgradeMaterials } from './materials.ts'
+export { cacheAt, cachesOf, foundCaches } from './caches.ts'
+export { chestAt, cutsOff } from './chest.ts'
+export type { ClearingTool } from './clearing.ts'
+export type { SeedCache } from './caches.ts'
 export type * from './types.ts'
 export * from './constants.ts'

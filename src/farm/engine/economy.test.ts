@@ -135,6 +135,11 @@ describe('shop (rule 11.2)', () => {
     }
   })
 
+  it('clearing.md: while storage is off a chest is notInStock', () => {
+    const state = shopState()
+    expect(checkBuy(state, buy('chest', 1))).toBe('notInStock')
+  })
+
   it('G-AC-32 notInStock comes before notEnoughGold', () => {
     const state = shopState()
     state.gold = 0

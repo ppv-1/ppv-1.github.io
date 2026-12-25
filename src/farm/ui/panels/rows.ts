@@ -1,20 +1,27 @@
 // Plain row data for the shop and shipping panels (specs/farm/ui.md rule 8). Pure.
 import {
+  CHEST_SLOTS,
   CROPS,
   ITEM_NAMES,
   MAX_STACK,
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
+  STORAGE_ON,
   binValue,
   isShopOpen,
   rarityOf,
   sellPrice,
+  shopMaterials,
   shopStock,
   validateIntent,
+  WILD_CROPS,
 } from '../../engine/index.ts'
 import type { BoughtEvent, FarmState, ItemId, ProduceId, Rarity, RejectReason, ShopItemId } from '../../engine/index.ts'
-import { REJECT_MESSAGES } from '../messages.ts'
+import type { LocalAction } from '../../protocol/session.ts'
+import { counterText, REJECT_MESSAGES } from '../messages.ts'
+import { materialLines } from './materials.ts'
+import type { MaterialLine } from './materials.ts'
 import { stackName } from './rarity-text.ts'
 
 export const MIN_QUANTITY = 1
@@ -33,9 +40,10 @@ export interface ShopRow {
   /** Gold per seed. */ price: number
   /** The requested quantity clamped to 1..99. */ quantity: number
   /** price * quantity. */ total: number
+  /** What the whole quantity costs besides gold; [] for none. */ materials: MaterialLine[]
   /** `validateIntent` of `buy { item, count: quantity }`, or null when Buy is enabled. */
   disabledReason: RejectReason | null
-  /** `REJECT_MESSAGES[disabledReason]`, or null. */
+  /** `counterText(disabledReason)`, or null. */
   disabledText: string | null
   /** `cropFacts(item)`: growth, seasons and price, shown under the price (rule 17.2). */
   facts: string
@@ -58,11 +66,13 @@ export function cropFacts(item: ItemId, rarity: Rarity = 'common'): string | nul
   const crop = cropOfItem(item)
   if (crop === null) return null
   const ripe = `Ripe in ${crop.growthDays} days${crop.regrowDays === null ? '' : `, regrows in ${crop.regrowDays}`}`
-  return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${sellPrice(crop.id, rarity) ?? crop.sellPrice} gold.`
+  const wild = (WILD_CROPS as readonly string[]).includes(crop.id) ? ' Often gives its seed back.' : ''
+  return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${sellPrice(crop.id, rarity) ?? crop.sellPrice} gold.${wild}`
 }
 
 /** The line under the Channels heading (almanac.md rule 9.2). */
 export const CHANNEL_FACTS = 'Waters the 8 tiles around it each morning, if the pond reaches it.'
+export const CHEST_FACTS = `Holds ${CHEST_SLOTS} stacks. Everyone on the farm shares it. Place it on free soil.`
 
 function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>, keep: (item: ShopItemId) => boolean): ShopRow[] {
   return shopStock(state).filter(({ item }) => keep(item)).map(({ item, price }) => {
@@ -74,21 +84,27 @@ function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partia
       price,
       quantity,
       total: price * quantity,
+      materials: materialLines(state, playerId, shopMaterials(state, item, quantity)),
       disabledReason: reason,
-      disabledText: reason === null ? null : REJECT_MESSAGES[reason],
-      facts: cropFacts(item) ?? CHANNEL_FACTS,
+      disabledText: reason === null ? null : counterText(reason),
+      facts: cropFacts(item) ?? (item === 'chest' ? CHEST_FACTS : CHANNEL_FACTS),
     }
   })
 }
 
 /** Today's seeds in shop order. `quantities` holds the panel's typed values per item (missing gives 1). */
 export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
-  return rowsFor(state, playerId, quantities, (item) => item !== 'channel')
+  return rowsFor(state, playerId, quantities, (item) => item !== 'channel' && item !== 'chest')
 }
 
 /** The channel row, under its own heading; null when the shop does not stock it. */
 export function channelRow(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow | null {
   return rowsFor(state, playerId, quantities, (item) => item === 'channel')[0] ?? null
+}
+
+/** The storage chest; null until the shop sells it. */
+export function chestRow(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow | null {
+  return rowsFor(state, playerId, quantities, (item) => item === 'chest')[0] ?? null
 }
 
 export function hhmm(dayMinute: number): string {
@@ -188,4 +204,19 @@ export function sharedReason(rows: readonly { disabledText: string | null }[]): 
   const first = rows[0]?.disabledText ?? null
   if (first === null) return null
   return rows.every((row) => row.disabledText === first) ? first : null
+}
+
+export interface ShipAll {
+  /** Lowest slot first. Send every one: if one is refused, the rest still go. */ actions: Extract<LocalAction, { type: 'ship' }>[]
+  /** Why the button is disabled, or null. */ disabledText: string | null
+}
+
+/** "Ship all produce" (clearing.md rule 7.2); null until storage is released. */
+export function shipAll(state: FarmState, playerId: string): ShipAll | null {
+  if (!STORAGE_ON) return null
+  const { rows } = shipRows(state, playerId)
+  return {
+    actions: rows.map(({ slot, count }) => ({ type: 'ship', slot, count })),
+    disabledText: rows.length === 0 ? 'You have no produce to ship.' : sharedReason(rows),
+  }
 }
