@@ -19,6 +19,7 @@ export interface SummaryLine {
 
 /** Everything the summary overlay shows, as text and numbers. */
 export interface DaySummary {
+  /** "2 animals went hungry. Fill the trough." Goes first: the one line that asks for something (stock.md rule 15.7). Null when all ate. */ hungryText: string | null
   /** The bin payout, in bin order. Empty: nothing was shipped. */ lines: SummaryLine[]
   /** Earnings total (gold the bin paid). */ total: number
   /** The order finished that night, then the ribbon (almanac.md rule 9.5a). */ orderLines: { text: string; gold: number | null }[]
@@ -119,6 +120,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   return {
+    hungryText: ended.unfed > 0 ? `${ended.unfed} ${ended.unfed === 1 ? 'animal' : 'animals'} went hungry. Fill the trough.` : null,
     lines: ended.breakdown.map((line) => {
       const rarity = rarityOf(line)
       return { item: line.item, rarity, name: stackName(line.item, rarity), count: line.count, gold: line.gold }

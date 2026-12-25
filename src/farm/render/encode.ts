@@ -1,7 +1,8 @@
 // Plot and crop diffing (ui.md rule 5.7). Pure: reads the state, writes only the caller's arrays.
 import { MAP_H, MAP_W, RARITIES, cropStage, rarityOf } from '../engine/index.ts'
+import { fixtureTiles } from '../engine/fixtures.ts'
 import type { FarmState, ObjectKind } from '../engine/index.ts'
-import { CROP_LIST, CROP_STAGE_COUNT } from './sprites.ts'
+import { COMPOST_KINDS, CROP_LIST, CROP_STAGE_COUNT } from './sprites.ts'
 
 export const FIELD_TILES = MAP_W * MAP_H
 export const PLOT_NONE = 0
@@ -17,6 +18,8 @@ export interface FieldCodes {
   crops: Uint8Array
   /** Index in RARITIES of the crop standing on the tile; 0 (common) for none. */
   rarities: Uint8Array
+  /** 0 none, else 1 + index in COMPOST_KINDS. */
+  composts: Uint8Array
   changed: Uint16Array
   /** Tiles that held a plot at the last call. */
   used: Set<number>
@@ -29,6 +32,7 @@ export function createFieldCodes(): FieldCodes {
     plots: new Uint8Array(FIELD_TILES),
     crops: new Uint8Array(FIELD_TILES),
     rarities: new Uint8Array(FIELD_TILES),
+    composts: new Uint8Array(FIELD_TILES),
     changed: new Uint16Array(FIELD_TILES),
     used: new Set(),
     primed: false,
@@ -36,24 +40,25 @@ export function createFieldCodes(): FieldCodes {
 }
 
 /**
- * Updates the codes from the state and writes the indices of tiles whose plot, crop or rarity code changed to
+ * Updates the codes from the state and writes the indices of tiles whose plot, crop, rarity or compost code changed to
  * `codes.changed`, ascending. Returns how many. The first call after creation reports every tile. Later calls visit
  * only the plots and the tiles that held one before, never the whole map.
  */
 export function encodeField(state: Readonly<FarmState>, codes: FieldCodes): number {
-  const { plots, crops, rarities, changed, used } = codes
+  const { plots, crops, rarities, composts, changed, used } = codes
   let n = 0
-  const write = (i: number, pc: number, cc: number, rc: number): void => {
-    if (plots[i] === pc && crops[i] === cc && rarities[i] === rc) return
+  const write = (i: number, pc: number, cc: number, rc: number, mc: number): void => {
+    if (plots[i] === pc && crops[i] === cc && rarities[i] === rc && composts[i] === mc) return
     plots[i] = pc
     crops[i] = cc
     rarities[i] = rc
+    composts[i] = mc
     changed[n++] = i
   }
   for (const i of used) {
     if (state.plots[KEYS[i]]) continue
     used.delete(i)
-    write(i, PLOT_NONE, CROP_NONE, 0)
+    write(i, PLOT_NONE, CROP_NONE, 0, 0)
   }
   for (const key in state.plots) {
     const i = Number(key)
@@ -70,7 +75,7 @@ export function encodeField(state: Readonly<FarmState>, codes: FieldCodes): numb
       }
     }
     used.add(i)
-    write(i, plot.watered ? PLOT_WET : PLOT_DRY, cc, rc)
+    write(i, plot.watered ? PLOT_WET : PLOT_DRY, cc, rc, plot.compost ? 1 + COMPOST_KINDS.indexOf(plot.compost) : 0)
   }
   if (!codes.primed) {
     codes.primed = true
@@ -85,18 +90,21 @@ export interface ThingCodes {
   /** Object marks seen at the last call: null is a cleared tile. */
   marks: Map<string, ObjectKind | null>
   chests: Set<string>
+  /** Tiles with a fixture, with the decor id, or '' for a pen or tree. */
+  fixtures: Map<number, string>
 }
 
 export function createThingCodes(): ThingCodes {
-  return { marks: new Map(), chests: new Set() }
+  return { marks: new Map(), chests: new Set(), fixtures: new Map() }
 }
 
 /**
- * The tiles whose object mark or chest differs from the last call (clearing.md rule 2.4): walks only `state.objects`,
- * `state.chests` and what they held before. A mark that vanished (a refused prediction) counts.
+ * The tiles whose object mark, chest or fixture differs from the last call (clearing.md rule 2.4): walks only
+ * `state.objects`, `state.chests`, the fixtures and what they held before. A mark that vanished (a refused prediction)
+ * counts. A changed fixture reports its four neighbours too: fences and gates are drawn by what stands beside them.
  */
 export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes): number[] {
-  const { marks, chests } = codes
+  const { marks, chests, fixtures } = codes
   const changed: number[] = []
   for (const key in state.objects) {
     const kind = state.objects[key]?.kind ?? null
@@ -118,6 +126,24 @@ export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes): num
     if (Object.hasOwn(state.chests, key)) continue
     chests.delete(key)
     changed.push(Number(key))
+  }
+  const standing = new Set(fixtureTiles(state))
+  const touch = (i: number): void => {
+    changed.push(i)
+    for (const n of [i - MAP_W, i + MAP_W, i % MAP_W > 0 ? i - 1 : -1, i % MAP_W < MAP_W - 1 ? i + 1 : -1]) {
+      if (n >= 0 && n < FIELD_TILES) changed.push(n)
+    }
+  }
+  for (const i of standing) {
+    const id = state.decor[String(i)] ?? ''
+    if (fixtures.get(i) === id) continue
+    fixtures.set(i, id)
+    touch(i)
+  }
+  for (const i of fixtures.keys()) {
+    if (standing.has(i)) continue
+    fixtures.delete(i)
+    touch(i)
   }
   return changed
 }

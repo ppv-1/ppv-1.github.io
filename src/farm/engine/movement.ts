@@ -4,6 +4,7 @@
 import { checkAwakeActor, claimedTile, FACING_OFFSET, getPlayer, isStepping, sortedKeys } from './common.ts'
 import { UNITS_PER_TILE } from './constants.ts'
 import { chestAt } from './chest.ts'
+import { blocks, fixtureAt } from './fixtures.ts'
 import { isWalkable, tileAt, tileIndex } from './map.ts'
 import { objectAt } from './objects.ts'
 import { moveSpeedUnits } from './settings.ts'
@@ -118,9 +119,9 @@ export function stepPlayer(state: FarmState, player: Player): void {
     goal.y += d.y
     const terrain = tileAt(goal.x, goal.y)
     if (terrain === null || !isWalkable(terrain) || isClaimed(state, goal.x, goal.y, player.id)) return
-    // clearing.md rule 3.8: objects and chests block like walls. Worked out only when a step is about to start (rule 2.6).
+    // clearing.md rule 3.8, stock.md rule 1.7: objects, chests, pens, trees and rail fences block like walls. Worked out only when a step is about to start (rule 2.6).
     const tile = tileIndex(goal.x, goal.y)
-    if (chestAt(state, tile) !== null || objectAt(state, tile) !== null) return
+    if (chestAt(state, tile) !== null || blocks(fixtureAt(state, tile)) || objectAt(state, tile) !== null) return
   }
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2

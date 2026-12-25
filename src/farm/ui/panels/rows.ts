@@ -10,6 +10,7 @@ import {
   STORAGE_ON,
   binValue,
   isShopOpen,
+  isStockItemId,
   rarityOf,
   sellPrice,
   shopMaterials,
@@ -23,6 +24,7 @@ import { counterText, REJECT_MESSAGES } from '../messages.ts'
 import { materialLines } from './materials.ts'
 import type { MaterialLine } from './materials.ts'
 import { stackName } from './rarity-text.ts'
+import { pointsText } from './stock-points.ts'
 
 export const MIN_QUANTITY = 1
 export const MAX_QUANTITY = MAX_STACK
@@ -61,10 +63,13 @@ export function seasonsText(seasons: readonly string[]): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
 
-/** "Ripe in 3 days. Spring. Sells for 50 gold." (rule 17.2); null for tools. A rare stack names its own price. */
+/** "Ripe in 3 days. Spring. Sells for 50 gold." (rule 17.2); null for tools and materials. A rare stack names its own price. */
 export function cropFacts(item: ItemId, rarity: Rarity = 'common'): string | null {
   const crop = cropOfItem(item)
-  if (crop === null) return null
+  if (crop === null) {
+    const price = sellPrice(item, rarity)
+    return isStockItemId(item) ? pointsText(item) : price === null ? null : `Sells for ${price} gold.`
+  }
   const ripe = `Ripe in ${crop.growthDays} days${crop.regrowDays === null ? '' : `, regrows in ${crop.regrowDays}`}`
   const wild = (WILD_CROPS as readonly string[]).includes(crop.id) ? ' Often gives its seed back.' : ''
   return `${ripe}. ${seasonsText(crop.seasons)}. Sells for ${sellPrice(crop.id, rarity) ?? crop.sellPrice} gold.${wild}`
@@ -94,7 +99,7 @@ function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partia
 
 /** Today's seeds in shop order. `quantities` holds the panel's typed values per item (missing gives 1). */
 export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
-  return rowsFor(state, playerId, quantities, (item) => item !== 'channel' && item !== 'chest')
+  return rowsFor(state, playerId, quantities, (item) => item !== 'channel' && item !== 'chest' && !isStockItemId(item))
 }
 
 /** The channel row, under its own heading; null when the shop does not stock it. */
@@ -105,6 +110,11 @@ export function channelRow(state: FarmState, playerId: string, quantities: Reado
 /** The storage chest; null until the shop sells it. */
 export function chestRow(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow | null {
   return rowsFor(state, playerId, quantities, (item) => item === 'chest')[0] ?? null
+}
+
+/** What the Stock update sells, in shop order; [] while its features are off. */
+export function stockRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
+  return rowsFor(state, playerId, quantities, isStockItemId)
 }
 
 export function hhmm(dayMinute: number): string {

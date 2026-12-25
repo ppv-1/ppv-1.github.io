@@ -1,6 +1,6 @@
 # Ledger update spec (Tillwick): skills, collection log, year goals, final balance
 
-Status: **draft, 2026-12-25, waiting for the user's sign-off.** No code before the user signs off this file **and** the change to the frozen [`types.ts`](../../src/farm/engine/types.ts) in rule 9. Roadmap: [roadmap.md](roadmap.md), update 4. Tasks: [PLAN.md](PLAN.md) phase 13.
+Status: **approved by the user on 2026-12-25, with its change to the frozen [`types.ts`](../../src/farm/engine/types.ts); being built.** Design choices of 2026-12-25 applied. Built like Clearing: a contract first, then lanes by path behind one switch per PR ([PLAN.md](PLAN.md)); the PR table is the release order.
 
 Design choices of 2026-12-25 applied.
 
@@ -347,7 +347,7 @@ export interface HousePaintedEvent extends EventBase { type: 'housePainted'; pla
    - e. `thisYear` like the other tallies.
    - f. `energy` up to `settings.energy + ENERGY_SLACK`, then cut to `maxEnergy`.
 4. **Why "cut" and not "refuse".** A check that refuses progress above its amount makes the whole save unreadable. If a balance change lowers an amount, every farm in the middle of that season would be lost. So the season orders' progress is cut in the same way. That part is built already and replaces "from 0 to that order's amount" in almanac.md rule 10.3. A goal or order that ends up exactly at its new amount counts as done and pays nothing more. The save does not say whether it was paid, so **a PR that lowers an order or goal amount must carry a migration** that compares with the old amounts and gives the gold or the stamp to those that were still open (clearing.md, PR 6). If an amount is **raised**, a finished one opens again and can pay a second time, once; that is accepted, and B6 and B9 should lower amounts rather than raise them.
-5. **Size.** The log adds at most about 70 characters for each of its entries: about 29,000 for 415. `thisYear` and a coat add about 2,000 for all records. clearing.md, stock.md and pantry.md together estimate about 725,000, so this makes about 756,000 of the 786,432 allowed: it fits, with about 30,000 to spare. LG-AC-24 measures it.
+5. **Size.** The log adds at most about 70 characters for each of its entries: about 29,000 for 415. `thisYear` and a coat add about 2,000 for all records. clearing.md, stock.md and pantry.md together estimate about 725,000, so this makes about 756,000 of the 917,504 allowed: it fits, with about 30,000 to spare. LG-AC-24 measures it.
 6. `isPlayerRecord` asks for `thisYear` and `coat` and allows energy up to the highest setting plus `ENERGY_SLACK`.
 
 ### 10. Protocol changes

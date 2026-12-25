@@ -21,7 +21,7 @@ import type { FarmState, GameEvent, Intent, Tally } from './types.ts'
 const CAN = 1
 const SEED = 2
 const BAG = 3
-const NONE: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
+const NONE: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
 const HOME = { x: 10, y: 10 }
 const AT_BIN = { x: 21, y: 5 }
 const AT_BOARD = { x: 15, y: 5 }

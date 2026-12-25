@@ -1,9 +1,11 @@
 // The storage chest, moving items, sorting the bag, and the cut-off rule (specs/farm/clearing.md rules 6 and 7).
 // actions.ts and movement.ts import this file, so it must not import them; `claimedTile` is in common.ts.
-// Depends on: constants, common, channels (hasChannel), inventory, map, objects (objectAt), weather. check<X>/apply<X> contract: see the header of economy.ts.
+// Depends on: constants, common, channels (hasChannel), fixtures, inventory, map, objects (objectAt), weather. check<X>/apply<X> contract: see the header of economy.ts.
 import { hasChannel } from './channels.ts'
 import { checkAwakeActor, claimedTile, getPlayer, isToolId, playerInReach } from './common.ts'
 import { CHEST_SLOTS, ENERGY_CHEST, HOTBAR_SLOTS, MAP_H, MAP_W, MAX_CHESTS } from './constants.ts'
+import { blocks, fixtureAt, fixtureTiles } from './fixtures.ts'
+import type { FixtureSource } from './fixtures.ts'
 import { addItems, canAdd, removeFromSlot, sortSlots } from './inventory.ts'
 import { isTillable, isWalkable, plotAt, spawnTile, tileAt, tileIndex, tileOfIndex, tilesAround } from './map.ts'
 import { objectAt } from './objects.ts'
@@ -46,10 +48,11 @@ function walk(from: number, open: Uint8Array): Uint8Array {
   return seen
 }
 
-/** Rule 6.8: true if something that blocks `tiles` (indices) would part open tiles from the first spawn tile. Objects count as open. Pure. */
-export function cutsOff(state: Pick<FarmState, 'chests'>, tiles: readonly number[]): boolean {
+/** Rule 6.8: true if something that blocks `tiles` (indices) would part open tiles from the first spawn tile. Objects, gates and slabs count as open. Pure. */
+export function cutsOff(state: Pick<FarmState, 'chests'> & FixtureSource, tiles: readonly number[]): boolean {
   const before = WALKABLE.slice()
   for (const tile of Object.keys(state.chests)) before[Number(tile)] = 0
+  for (const tile of fixtureTiles(state)) if (blocks(fixtureAt(state, tile))) before[tile] = 0
   const after = before.slice()
   for (const tile of tiles) after[tile] = 0
   if (after[START] !== 1) return true
@@ -71,7 +74,7 @@ export function cutsOff(state: Pick<FarmState, 'chests'>, tiles: readonly number
 }
 
 /** Rule 6.2: a present player, asleep or not, claims the tile (`isClaimed` of movement.ts skips sleepers). */
-function anyoneOn(state: FarmState, tx: number, ty: number): boolean {
+export function anyoneOn(state: FarmState, tx: number, ty: number): boolean {
   return Object.values(state.players).some((p) => {
     const tile = claimedTile(p)
     return tile.x === tx && tile.y === ty
@@ -86,7 +89,7 @@ export function checkPlaceChest(state: FarmState, player: Player, tx: number, ty
   const tile = tileIndex(tx, ty)
   if (objectAt(state, tile) !== null) return 'overgrown'
   const terrain = tileAt(tx, ty)
-  if (terrain === null || !isTillable(terrain) || hasChannel(state, tile) || chestAt(state, tile) !== null || anyoneOn(state, tx, ty)) return 'cannotPlace'
+  if (terrain === null || !isTillable(terrain) || hasChannel(state, tile) || chestAt(state, tile) !== null || fixtureAt(state, tile) !== null || anyoneOn(state, tx, ty)) return 'cannotPlace'
   if ((plotAt(state, tx, ty)?.crop ?? null) !== null) return 'occupied'
   if (Object.keys(state.chests).length >= MAX_CHESTS) return 'chestLimit'
   if (cutsOff(state, [tile])) return 'cutsOff'

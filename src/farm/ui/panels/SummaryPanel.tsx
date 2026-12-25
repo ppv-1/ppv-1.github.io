@@ -29,6 +29,7 @@ export function SummaryPanel({ summary, ripeNote, onStart }: SummaryPanelProps) 
         onStart()
       }}
     >
+      {summary.hungryText === null ? null : <p className="tw-warn pnl-line">{summary.hungryText}</p>}
       {summary.forced ? <p className="pnl-meta">It got too late. The day ended at 02:00.</p> : null}
       <h3 className="pnl-sub">Shipped</h3>
       {summary.lines.length === 0 ? (

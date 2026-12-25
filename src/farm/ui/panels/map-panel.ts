@@ -3,6 +3,7 @@
 import {
   cachesOf,
   CACHE_COUNT,
+  DECOR_ON,
   foundCaches,
   HOME_H,
   HOME_W,
@@ -11,12 +12,16 @@ import {
   MAP_W,
   objectAt,
   OBJECTS,
+  ORCHARD_ON,
   OVERGROWTH_ON,
+  penCover,
+  PENS_ON,
   plainObject,
   STORAGE_ON,
   tileAt,
   tileOfIndex,
   tilesAround,
+  treeStage,
   UNITS_PER_TILE,
   WILD_SEEDS_ON,
 } from '../../engine/index.ts'
@@ -32,7 +37,7 @@ export const MAP_PX_H = MAP_H * TILE_PX
 type Role = keyof typeof PALETTE
 /** The colours of the map; a pixel is an index into this list. The first is the ground. */
 export const MAP_ROLES = [
-  'ink', 'straw', 'water-mid', 'leaf-mid', 'bark-light', 'paper', 'leaf-light', 'stone-mid', 'sprout', 'sun', 'water-light', 'berry-light', 'foam',
+  'ink', 'straw', 'water-mid', 'leaf-mid', 'bark-light', 'paper', 'leaf-light', 'stone-mid', 'sprout', 'sun', 'water-light', 'berry-light', 'foam', 'stone-light',
 ] as const satisfies readonly Role[]
 type MapRole = (typeof MAP_ROLES)[number]
 
@@ -55,6 +60,12 @@ export const MAP_ELEMENTS = {
   ripe: { label: 'Ripe crop', role: 'sun', pattern: '1011' },
   channel: { label: 'Channel', role: 'water-light', pattern: '1100' },
   chest: { label: 'Chest', role: 'berry-light', pattern: '1111' },
+  pen: { label: 'Pen', role: 'bark-light', pattern: '0101' },
+  orchardTree: { label: 'Orchard tree', role: 'leaf-light', pattern: '1111' },
+  ripeTree: { label: 'Ripe orchard tree', role: 'sun', pattern: '1101' },
+  railFence: { label: 'Rail fence', role: 'bark-light', pattern: '0100' },
+  fieldGate: { label: 'Field gate', role: 'straw', pattern: '0001' },
+  paver: { label: 'Paving slab', role: 'stone-light', pattern: '1111' },
   found: { label: 'Found seeds', role: 'foam', pattern: '1111' },
 } as const satisfies Record<string, { label: string; role: MapRole; pattern: string }>
 export type MapElement = keyof typeof MAP_ELEMENTS
@@ -133,6 +144,9 @@ export function mapPixels(state: FarmState, me: string): Uint8Array {
   for (const [key, plot] of Object.entries(state.plots)) tile(tileOfIndex(Number(key)), plotElement(plot))
   for (const i of state.channels) tile(tileOfIndex(i), 'channel')
   for (const key of Object.keys(state.chests)) tile(tileOfIndex(Number(key)), 'chest')
+  if (PENS_ON) for (const key of Object.keys(state.pens)) for (const i of penCover(Number(key))) tile(tileOfIndex(i), 'pen')
+  if (ORCHARD_ON) for (const [key, tree] of Object.entries(state.trees)) tile(tileOfIndex(Number(key)), treeStage(tree) === 3 ? 'ripeTree' : 'orchardTree')
+  if (DECOR_ON) for (const [key, decor] of Object.entries(state.decor)) tile(tileOfIndex(Number(key)), decor)
   for (const i of found) tile(tileOfIndex(i), 'found')
   const overhang = (PLAYER_PX - TILE_PX) / 2
   for (const player of Object.values(state.players).sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
@@ -158,9 +172,25 @@ export interface LegendEntry {
 }
 
 /** Whether the farm can show the element yet. */
-function released(id: string): boolean {
+function released(id: MapElement): boolean {
   if (Object.hasOwn(OBJECTS, id)) return OVERGROWTH_ON
-  return id === 'chest' ? STORAGE_ON : id === 'found' ? WILD_SEEDS_ON : true
+  switch (id) {
+    case 'chest':
+      return STORAGE_ON
+    case 'found':
+      return WILD_SEEDS_ON
+    case 'pen':
+      return PENS_ON
+    case 'orchardTree':
+    case 'ripeTree':
+      return ORCHARD_ON
+    case 'railFence':
+    case 'fieldGate':
+    case 'paver':
+      return DECOR_ON
+    default:
+      return true
+  }
 }
 
 /** Rule 9.4, in its order. */

@@ -13,7 +13,7 @@ import type { ClockWriter } from '../hud/clock-writer.ts'
 import { hudSnapshot, type HudSnapshot, type SnapshotGate } from '../hud/snapshot.ts'
 import { probe } from '../session/probe.ts'
 import { dateLabel } from '../storage.ts'
-import { chooseTarget, contextAction, reachTiles, ringTiles } from '../target.ts'
+import { chooseTarget, contextAction, reachTiles, refusedTiles, ringTiles } from '../target.ts'
 
 const SHORT_SEASON: Readonly<Record<Season, string>> = { spring: 'Spr', summer: 'Sum', autumn: 'Aut', winter: 'Win' }
 
@@ -53,6 +53,7 @@ export interface PlayLoopOptions {
   messages: Readonly<Record<RejectReason, string>>
   /** True when the last save write failed (solo `saveFailed()`, or the co-op host's own write). */
   saveFailed(): boolean
+  /** An overlay covers the farm, so the stock card is not shown. Default never. */ overlayOpen?(): boolean
   /** A snapshot the gate let through; the screen puts it in React state. */
   onSnapshot(snapshot: HudSnapshot): void
   /** After each rendered frame. */
@@ -109,6 +110,8 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     frame.camera = camera
     frame.target = target
     frame.reach = reachTiles(state, me, target)
+    // Assigned loosely until the renderer has the field (stock.md rule 15.2).
+    Object.assign(frame, { refused: refusedTiles(state, me, target) })
     frame.aura = ringTiles(state, target)
     frame.hovered = hovered
     frame.nowMs = nowMs
@@ -123,7 +126,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
       clock.write(clockText(state), dateLabel(state.season, state.day, state.year), shortDateLabel(state.season, state.day, state.year))
     }
 
-    const snapshot = hudSnapshot(state, me, target, contextAction(state, me, target), messages, options.saveFailed())
+    const snapshot = hudSnapshot(state, me, target, contextAction(state, me, target), messages, options.saveFailed(), options.overlayOpen?.())
     const published = gate.offer(snapshot, nowMs)
     if (published !== null) options.onSnapshot(published)
 

@@ -1,9 +1,10 @@
-// clearing.md rules 6 and 7.1 with the storage switch on: CL-AC-30, 31, 32, 33, 42 and 58.
+// clearing.md rules 6 and 7.1 with the storage switch on: CL-AC-30, 31, 32, 33, 42 and 58, the last also with every fixture (SK-AC-40).
 import { describe, expect, it, vi } from 'vitest'
 import { chestAt, cutsOff } from './chest.ts'
 import { isStepping } from './common.ts'
 import { CHEST_SLOTS, ENERGY_CHEST, HOTBAR_SLOTS, MAP_H, MAP_W, MAX_CHESTS, MAX_STACK, TICK_MS } from './constants.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
+import { penCover } from './fixtures.ts'
 import { hashState } from './hash.ts'
 import { applyTime } from './intents.ts'
 import { starterRecord } from './inventory.ts'
@@ -29,7 +30,7 @@ import {
 import type { FarmState, GameEvent, Intent, InventorySlot, ItemStack, StoreIntent, TileXY } from './types.ts'
 import { weatherToday } from './weather.ts'
 
-vi.mock('./constants.ts', async (original) => ({ ...(await original<object>()), STORAGE_ON: true, OVERGROWTH_ON: true }))
+vi.mock('./constants.ts', async (original) => ({ ...(await original<object>()), STORAGE_ON: true, OVERGROWTH_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true }))
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
 const TX = 10
@@ -330,7 +331,6 @@ const terrainOpen = Array.from({ length: MAP_W * MAP_H }, (_, i) => {
   const terrain = tileAt(x, y)
   return terrain !== null && isWalkable(terrain)
 })
-const chestTiles = (state: FarmState): number[] => Object.keys(state.chests).map(Number)
 
 /** Rule 6.8a word for word: `before` and `after` are full walks without and with `tiles` blocked. */
 const parts = (before: Uint8Array, after: Uint8Array, tiles: readonly number[]): boolean => {
@@ -380,38 +380,51 @@ describe('cutsOff (rule 6.8, CL-AC-58)', () => {
     expect(validateIntent(state, use())).toBeNull()
   })
 
-  it('over 200 random sequences of placing and lifting it equals the full walk, and nobody is ever shut in', { timeout: 30_000 }, () => {
+  it('SK-AC-40 over 200 random sequences of placing and lifting chests and every fixture it equals the full walk, and nobody is ever shut in', { timeout: 30_000 }, () => {
     // About 2,800 full walks of the map: near a second alone, over the default 5 s when many test runs share the machine.
     const rng = { rng: 11 }
-    let refusals = 0
+    const refusals = { chest: 0, tree: 0, fence: 0, pen: 0 }
+    const kinds = ['chest', 'tree', 'fence', 'pen', 'open'] as const
     for (let round = 0; round < 200; round++) {
       const state = farm()
       let joined = reached(new Set())
+      const laid: { tiles: readonly number[]; blocks: boolean; lift: () => void }[] = []
+      const blocked = (): number[] => laid.flatMap((thing) => (thing.blocks ? thing.tiles : []))
       const centre = round % 4 === 0 ? { x: 1, y: 2 } : { x: 5 + nextInt(rng, 85), y: 8 + nextInt(rng, 50) }
       const near = (): number => at(Math.max(1, centre.x + nextInt(rng, 5) - 2), centre.y + nextInt(rng, 5) - 2)
       for (let step = 0; step < 14; step++) {
-        const laid = chestTiles(state)
         if (laid.length > 0 && nextInt(rng, 5) === 0) {
           // Lifting the middle one of five chests over the corner can leave an open tile behind the other four. A player only ever
-          // stands on tiles joined to (4,5), so it is enough that no lift and no accepted chest parts one of those.
-          delete state.chests[String(laid[nextInt(rng, laid.length)])]
-          const now = reached(new Set(chestTiles(state)))
+          // stands on tiles joined to (4,5), so it is enough that no lift and no accepted placement parts one of those.
+          laid.splice(nextInt(rng, laid.length), 1)[0]?.lift()
+          const now = reached(new Set(blocked()))
           expect(parts(joined, now, [])).toBe(false)
           joined = now
           continue
         }
-        const tiles = step % 3 === 0 ? [near(), near()] : [near()]
-        const now = reached(new Set([...laid, ...tiles]))
+        const kind = kinds[nextInt(rng, kinds.length)] ?? 'chest'
+        const tiles = kind === 'pen' ? penCover(near()) : step % 3 === 0 && kind !== 'open' ? [...new Set([near(), near()])] : [near()]
+        const free = tiles.every((tile) => terrainOpen[tile] === true && laid.every((thing) => !thing.tiles.includes(tile)))
+        const now = reached(new Set([...blocked(), ...tiles]))
         const cuts = parts(joined, now, tiles)
         expect(cutsOff(state, tiles)).toBe(cuts)
-        if (cuts) refusals++
-        else if (laid.length + tiles.length <= MAX_CHESTS && tiles.every((tile) => terrainOpen[tile])) {
-          for (const tile of tiles) state.chests[String(tile)] = emptySlots()
-          joined = now
+        if (kind !== 'open' && cuts) refusals[kind]++
+        else if (free) {
+          const maps = { chest: state.chests, tree: state.trees, fence: state.decor, open: state.decor, pen: state.pens }
+          const keys = (kind === 'pen' ? tiles.slice(0, 1) : tiles).map(String)
+          for (const key of keys) {
+            if (kind === 'chest') state.chests[key] = emptySlots()
+            else if (kind === 'tree') state.trees[key] = { kind: 'rustquince', days: 0 }
+            else if (kind === 'pen') state.pens[key] = { species: null, trough: 0, animals: [] }
+            else state.decor[key] = kind === 'fence' ? 'railFence' : step % 2 === 0 ? 'fieldGate' : 'paver'
+          }
+          laid.push({ tiles, blocks: kind !== 'open', lift: () => keys.forEach((key) => delete maps[kind][key]) })
+          // Gates and slabs are open tiles: they part nothing.
+          if (kind !== 'open') joined = now
         }
       }
     }
-    expect(refusals).toBeGreaterThan(20)
+    for (const count of Object.values(refusals)) expect(count).toBeGreaterThan(20)
   })
 })
 

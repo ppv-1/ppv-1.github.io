@@ -241,7 +241,7 @@ async function newLightFarm(browser, base, switches) {
   if ((await farm(page, 'overlay')) !== null) await press(page, 'Escape')
   await press(page, 'Escape')
   await waitOverlay(page, 'pause')
-  check('the pause sheet shows the setting', /Overgrowth: Light/.test(await dialog(page).innerText()))
+  check('the pause sheet shows the setting', /Overgrowth:?\s+Light/.test(await dialog(page).innerText()))
   await page.context().close()
   return light
 }

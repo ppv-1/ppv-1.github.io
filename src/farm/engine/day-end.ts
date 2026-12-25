@@ -5,14 +5,16 @@
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
 import { wateredByChannels } from './channels.ts'
 import { grantTools } from './clearing.ts'
-import { CLEARING_TOOLS_ON, MAX_GOLD, OVERGROWTH_ON, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
+import { CLEARING_TOOLS_ON, MAX_GOLD, ORCHARD_ON, OVERGROWTH_ON, PENS_ON, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
 import { nextDate } from './clock.ts'
 import { growTiles, helpedTiles } from './crop-effects.ts'
 import { growsIn, sellPrice } from './crops.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
 import { regrowWeeds } from './objects.ts'
+import { growTrees } from './orchard.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
+import { endPensDay } from './stock.ts'
 import { isWet, weatherToday } from './weather.ts'
 import { takeTallies } from './tallies.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
@@ -68,7 +70,7 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
 /**
  * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
  * MAX_GOLD, bin emptied, best night kept for the `bigDay` order); 2 grow watered live crops by one day
- * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2) and the charmworts and echopods of rule 17.6; 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
+ * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2) and the charmworts and echopods of rule 17.6, then the orchard trees and the pens (stock.md rule 9.3, 9.4); 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
  * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
  * new season (they lose their rarity), pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; growing mistcups water theirs in any weather, a new pack can be bought, weeds come back (clearing.md rule 3.10) and missing clearing tools are granted (rule 4.3); 7 everyone `asleep = false`; 8 present players to
  * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1, `dayEnded` (passedOut =
@@ -90,11 +92,13 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   state.bin = []
   countBigDay(state, earnings, t, events)
 
-  // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2). 3. Clear watered flags.
+  // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2), then trees and animals. 3. Clear watered flags.
   const growth = weatherToday(state) === 'storm' ? STORM_GROWTH_DAYS : 1
   const plots = plotsInOrder(state)
   const watered = plots.filter(({ plot }) => plot.watered).map(({ index }) => index)
   growTiles(state, watered, growth, helpedTiles(state, 'luck')) // the charmworts as they stand before anything grows
+  if (ORCHARD_ON) growTrees(state)
+  const unfed = PENS_ON ? endPensDay(state) : 0
   for (const { plot } of plots) plot.watered = false
 
   // 4. Restore energy. Passed out = present and awake, recorded before step 7 wakes everyone.
@@ -182,6 +186,7 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     paidBack,
     tallies,
     seasonTallies,
+    unfed,
   })
   if (seasonChanged) events.push({ type: 'seasonChanged', t, season: state.season, year: state.year })
   if (witheredTiles.length > 0) events.push({ type: 'withered', t, tiles: witheredTiles })

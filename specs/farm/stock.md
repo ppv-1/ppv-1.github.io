@@ -1,6 +1,6 @@
 # Stock update spec (Tillwick): pens, animals, orchard trees, compost, fences and paving
 
-Status: **draft, 2026-12-25, waiting for the user's sign-off.** No code before the user signs off this spec **and** its change to the frozen [`types.ts`](../../src/farm/engine/types.ts) (rule 11). Roadmap: [roadmap.md](roadmap.md), update 2.
+Status: **approved by the user on 2026-12-25, with its change to the frozen [`types.ts`](../../src/farm/engine/types.ts); being built.** Design choices of 2026-12-25 applied. Built like Clearing: a contract first, then lanes by path behind one switch per PR ([PLAN.md](PLAN.md)); the PR table is the release order.
 
 Design choices of 2026-12-25 applied.
 
@@ -47,7 +47,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 | D5 | Objects and chests block a step; prediction gets them by reference (rules 3.8, 12.6) | Pens, trees and rail fences join both |
 | D6 | The chest is placed with Use and lifted with the hoe, refused where a present player stands (rule 6) | The same pattern for fixtures |
 | D7 | `REGROW_GAP` (rule 3.10) | Fixtures keep weeds away like a chest |
-| D8 | `SAVE_VERSION` 3, `MAX_SAVE_CHARS` 786,432 (rule 11) | Save 4, SK-AC-29 |
+| D8 | `SAVE_VERSION` 3, `MAX_SAVE_CHARS` 917,504 (rule 11) | Save 4, SK-AC-29 |
 | D9 | Protocol 35 and 36 after its last PR; `ITEM_CODES` up to 41, `CROP_CODES` up to 16 (rule 12) | Rule 12 |
 | D10 | `Tally.cleared` as the fifth "Best at" field (rule 4.10) | Rule 10.6 |
 | D11 | 275 ids and 376 frames; live chunks (rules 2.3, 14) | Rule 14 |
@@ -140,7 +140,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 
    `rollRarity` caps the product at `MAX_LUCK`, as today. Tiles under a pen hold no crop, so no roll is ever used twice and no new salt is needed. With `rarity` `off` every product is `common`; happiness then only decides whether there is one.
 6. An animal never holds two products. One that is not collected still eats, and simply makes no more until it is.
-7. Vector, seed 1, pen tile (8,8) on the 96-wide map, tiles 776, 777, 778. Draws at day index 2: 171, 287, 331. So animal 0 gives `rare` at every happiness that produces, and animals 1 and 2 give `common` when Content and `rare` when Happy or Thriving.
+7. Vector, seed 1, pen tile (8,8) on the 96-wide map, tiles 776, 777, 778. Draws at day index 2: 171, 287, 331. So animal 0 gives `rare` when Content or Happy and `epic` when Thriving (at factor 3 the `epic` limit is 180, above its draw of 171), and animals 1 and 2 give `common` when Content and `rare` when Happy or Thriving.
 8. An animal that starts at 50, fed and tended daily, is Happy after 3 nights and Thriving after 7. One that fell to 0 produces again after 4 good nights. So a missed day costs about two and a half good ones, never the animal.
 9. Weather does nothing to animals or trees.
 
@@ -566,7 +566,7 @@ Breeding, young animals, animal names, petting scenes, sickness, death, selling 
 - Blocking pens and trees in co-op: a player can build where another wants to walk. Any player can lift any fixture, which is also how a careless guest can crate a friend's animal. The confirm is the only guard.
 - Four lumbrel pens may outrun every other income until update 3 brings something to spend it on. `MAX_PENS` and the product prices are the two numbers to turn.
 - The shop gains one tab with 13 rows; the section index keeps each section short. The bag gains 19 kinds of item.
-- Lots of plots with compost add up in the save. SK-AC-29 is the guard; by estimate this update adds 92,000 characters to clearing.md's 610,000, so about 702,000 against 786,432 allowed. If it fails, the limit also stands in `firestore.rules`, so raising it is the main session's decision.
+- Lots of plots with compost add up in the save. SK-AC-29 is the guard; by estimate this update adds 92,000 characters to clearing.md's 610,000, so about 702,000 against 917,504 allowed. If it fails, the limit also stands in `firestore.rules`, so raising it is the main session's decision.
 - 32x32 canopies in a tight orchard hide what stands behind them. Check on the canvas that a player between two rows can be seen.
 - **Not yet drawn**, so no one has seen it: the rail fence and gate; the crates with A's animals; the Fennock's new mane; quick compost, soil and icon; the trough on A's front rail and the animals' places round it; B's section index and rows inside the Stock tab of clearing.md's shelf, with C's points on the ticket, at both sizes (at 800x700 the rows have only about 340 px); a Yard section of five rows; the stock card raised above the hotbar (15.4h) and with A's animals; the marks in three columns. Check each on the canvas in its PR.
 - A section of five rows under the tabs may scroll, most likely at 800x700. clearing.md's own four tabs do not.

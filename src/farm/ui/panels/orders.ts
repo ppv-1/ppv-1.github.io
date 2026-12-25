@@ -17,19 +17,32 @@ export interface OrderCard {
 }
 
 function goalText(order: Order): string {
-  const verb = { deliver: 'Deliver', harvest: 'Harvest', bigDay: 'Ship' }[order.kind]
+  if (order.kind === 'tend') return `Tend animals ${timesText(order.amount)}`
+  const verb = { deliver: 'Deliver', harvest: 'Harvest', bigDay: 'Ship', collect: 'Collect' }[order.kind]
   return `${verb} ${amountText(order)}`
 }
 
-/** "7 Dewbulbs", "15 crops", "250 gold in one day". */
+const timesText = (n: number): string => `${n} ${n === 1 ? 'time' : 'times'}`
+
+/** "7 Dewbulbs", "15 crops", "250 gold in one day", "animals tended 15 times", "15 animal products". */
 function amountText(order: Order): string {
-  if (order.kind === 'deliver') return `${order.amount} ${ITEM_NAMES[order.crop]}s`
-  return order.kind === 'harvest' ? `${order.amount} crops` : `${order.amount} gold in one day`
+  switch (order.kind) {
+    case 'deliver':
+      return `${order.amount} ${ITEM_NAMES[order.crop]}s`
+    case 'harvest':
+      return `${order.amount} crops`
+    case 'bigDay':
+      return `${order.amount} gold in one day`
+    case 'tend':
+      return `animals tended ${timesText(order.amount)}`
+    case 'collect':
+      return `${order.amount} animal ${order.amount === 1 ? 'product' : 'products'}`
+  }
 }
 
 function iconOf(order: Order): string {
   if (order.kind === 'deliver') return `item.${order.crop}`
-  return order.kind === 'harvest' ? 'icon.basket.1' : 'icon.gold'
+  return { harvest: 'icon.basket.1', bigDay: 'icon.gold', tend: 'mark.tend', collect: 'item.quibbinEgg' }[order.kind]
 }
 
 /** The sends of one press of Deliver: one `deliver` per slot used (rule 9.1b), lowest rarity first (rule 15.8), or [] when nothing can be delivered. */
@@ -37,7 +50,7 @@ export function deliverActions(state: FarmState, me: string, index: OrderIndex):
   return deliverStacks(state, me, index).map(({ slot, count }) => ({ type: 'deliver', order: index, slot, count }))
 }
 
-/** The five cards of the season, or [] on a farm without orders. */
+/** The cards of the season, six with animals on the farm (stock.md rule 10.1), or [] on a farm without orders. */
 export function orderCards(state: FarmState, me: string): OrderCard[] {
   return currentBoard(state).map((order, i) => {
     const index = i as OrderIndex

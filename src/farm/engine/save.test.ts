@@ -27,11 +27,13 @@ const SAVE_KEYS = [
   'clearHome',
   'clockMs',
   'day',
+  'decor',
   'gold',
   'objects',
   'orders',
   'packBought',
   'packDraws',
+  'pens',
   'players',
   'plots',
   'ribbons',
@@ -40,6 +42,7 @@ const SAVE_KEYS = [
   'seed',
   'settings',
   'time',
+  'trees',
   'upgrades',
   'version',
   'year',
@@ -507,7 +510,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
       packDraws: 41,
       packBought: true,
     })
-    state.orders = { size: 3, progress: boardOf(state.seed, state.year, state.season, 3, state.settings).map((o) => o.amount) }
+    state.orders = { size: 3, progress: boardOf(state.seed, state.year, state.season, 3, state.settings).map((o) => o.amount), animals: 0 }
     setCrop(state, SOIL_B.x, SOIL_B.y, { kind: 'sunpod', days: 4, rarity: 'mythic' })
     state.bin = [
       { item: 'sunpod', count: 3 },
@@ -556,11 +559,14 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     expect(toSave(state)).toEqual({
       ...V1,
       ...fresh,
-      version: 3,
+      version: 4,
       plots: { [String(tileIndex(4, 6))]: V1.plots['244'] },
       objects: {},
       chests: {},
       clearHome: true,
+      pens: {},
+      trees: {},
+      decor: {},
       players: V1.players.map((p) => ({ ...p, today: zeroTally(), thisSeason: zeroTally() })),
     })
     expect(JSON.stringify(state.plots) + JSON.stringify(state.bin) + JSON.stringify(state.absent)).not.toContain('rarity')
@@ -620,16 +626,16 @@ describe('version 2 fields (almanac.md rule 10)', () => {
 
   it('AL-AC-18 orders: size 1..4, five entries, each an integer from 0', () => {
     const full = almanacState().orders.progress
-    for (const size of [0, 5, 1.5, '3', null]) rejects((s) => (s.orders = { size, progress: [0, 0, 0, 0, 0] }))
+    for (const size of [0, 5, 1.5, '3', null]) rejects((s) => (s.orders = { size, progress: [0, 0, 0, 0, 0], animals: 0 }))
     for (const progress of [null, {}, [0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, '0'], [0, 0, 0.5, 0, 0], [-1, 0, 0, 0, 0]]) {
-      rejects((s) => (s.orders = { size: 3, progress }))
+      rejects((s) => (s.orders = { size: 3, progress, animals: 0 }))
     }
-    rejects((s) => (s.orders = { size: 3, progress: [...full.slice(0, 4), MAX_TALLY + 1] }))
+    rejects((s) => (s.orders = { size: 3, progress: [...full.slice(0, 4), MAX_TALLY + 1], animals: 0 }))
   })
 
   it('LG-AC-23 order progress above its amount is cut to it on load, and stays done without paying again', () => {
     const load = (progress: number[], size = 3) => {
-      const state = fromSave({ ...almanacSave(), orders: { size, progress } })
+      const state = fromSave({ ...almanacSave(), orders: { size, progress, animals: 0 } })
       if (state === null) throw new Error('the save was refused')
       return state
     }
@@ -653,7 +659,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     expect(events).toEqual([])
     expect(toSave(cut)).toEqual(saved)
 
-    const off = fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress: [0, 0, 0, 1, 0] } })
+    const off = fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress: [0, 0, 0, 1, 0], animals: 0 } })
     expect(off?.orders.progress).toEqual([0, 0, 0, 0, 0])
   })
 

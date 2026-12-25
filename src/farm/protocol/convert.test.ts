@@ -11,9 +11,11 @@ import {
   MAX_CHESTS,
   MAX_GOLD,
   MAX_PACK_DRAWS,
+  MAX_PENS,
   MAX_RIBBONS,
   MAX_TALLY,
   MAX_TIME,
+  MAX_TREES,
   MAX_YEAR,
   MS_PER_DAY,
   RARITIES,
@@ -21,18 +23,21 @@ import {
   TICK_MS,
   cropDef,
   fromSave,
+  isProduceId,
+  isStockItemId,
   maxStackOf,
+  penCover,
   tileAt,
   tileIndex,
   toSave,
 } from '../engine/index.ts'
-import type { CropId, FarmState, InventorySlot, ItemId } from '../engine/index.ts'
+import type { CropId, FarmState, InventorySlot, ItemId, Pen, Plot } from '../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop, setPlot } from '../engine/test-helpers.ts'
 import { ITEM_CODES } from './codes.ts'
 import { MAX_SAVE_CHARS, MAX_WORLD_GUEST_RECORDS, MAX_WORLD_MEMBERS, PROTOCOL_VERSION } from './constants.ts'
 import { parseCreateOptions } from './messages.ts'
 import { applyToSchema, buildFarmState, roomMembers, type RoomMeta } from './convert.ts'
-import { BinEntrySchema, ChestSchema, FarmRoomState, PlayerSchema, PlotSchema } from './schema.ts'
+import { BinEntrySchema, ChestSchema, FarmRoomState, PenSchema, PlayerSchema, PlotSchema, TreeSchema } from './schema.ts'
 import type { FarmRoomStateType } from './schema.ts'
 
 const KEY_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -45,6 +50,18 @@ const FIELD_SETTINGS = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orde
 const ALL_ITEMS = ITEM_CODES.filter((i): i is ItemId => i !== null)
 
 const emptyChest = (): InventorySlot[] => Array.from({ length: CHEST_SLOTS }, () => null)
+
+function plotOf(s: FarmState, x: number, y: number): Plot {
+  const plot = s.plots[tileIndex(x, y)]
+  if (plot === undefined) throw new Error('fixture')
+  return plot
+}
+
+function penOf(s: FarmState, x: number, y: number): Pen {
+  const pen = s.pens[tileIndex(x, y)]
+  if (pen === undefined) throw new Error('fixture')
+  return pen
+}
 
 function chestOf(s: FarmState, x: number, y: number): InventorySlot[] {
   const slots = s.chests[tileIndex(x, y)]
@@ -65,10 +82,11 @@ function richState(): FarmState {
   }
   setCrop(s, 6, 10, { kind: 'brindlehusk', days: cropDef('brindlehusk').growthDays, rarity: 'epic' }, true)
   setPlot(s, 12, 11)
-  setPlot(s, 13, 11, { watered: true, crop: null })
+  setPlot(s, 13, 11, { watered: true, crop: null, compost: 'rich' })
+  plotOf(s, 3, 8).compost = 'quick'
   s.channels = [172, 173, 260]
   s.upgrades = { hoe: 3, wateringCan: 2, basket: 1, sluice: 3, tanglehook: 2, rubblemaul: 3 }
-  s.orders = { size: 4, progress: [5, 0, 2, 0, 100] }
+  s.orders = { size: 4, progress: [5, 0, 2, 0, 100, 7], animals: 5 }
   s.ribbons = { spring: 1, summer: 0, autumn: 3, winter: 2 }
   s.packDraws = 41
   s.packBought = true
@@ -87,12 +105,36 @@ function richState(): FarmState {
   if (stocked === undefined) throw new Error('fixture')
   stocked[0] = { item: 'wood', count: 99 }
   stocked[CHEST_SLOTS - 1] = { item: 'hushcap', count: 2, rarity: 'mythic' }
+  // The 19 items of the Stock update, products and fruit with a rarity.
+  ALL_ITEMS.filter((item) => isStockItemId(item) || (isProduceId(item) && !Object.hasOwn(CROP_TABLE, item))).forEach((item, i) => {
+    stocked[i + 1] = { item, count: i + 1, ...(isProduceId(item) ? { rarity: 'epic' as const } : {}) }
+  })
+  s.pens = {
+    [tileIndex(54, 20)]: {
+      species: 'fennock',
+      trough: 15,
+      animals: [
+        { happiness: 100, tended: true, product: 'common' },
+        { happiness: 0, tended: false, product: null },
+        { happiness: 70, tended: false, product: 'mythic' },
+      ],
+    },
+    [tileIndex(54, 24)]: { species: null, trough: 3, animals: [] },
+  }
+  s.trees = {
+    [tileIndex(58, 20)]: { kind: 'veilpear', days: 0 },
+    [tileIndex(58, 21)]: { kind: 'frostmedlar', days: 10, rarity: 'legendary' },
+    [tileIndex(58, 22)]: { kind: 'rustquince', days: 10 },
+  }
+  s.decor = { [tileIndex(59, 20)]: 'railFence', [tileIndex(60, 20)]: 'fieldGate', [tileIndex(61, 20)]: 'paver' }
   s.bin = [
     { item: 'sunpod', count: 12 },
     { item: 'brindlehusk', count: 1 },
     { item: 'brindlehusk', count: 2, rarity: 'rare' },
     { item: 'snowknot', count: 99 },
     { item: 'gildplum', count: 3, rarity: 'mythic' },
+    { item: 'quibbinEgg', count: 4, rarity: 'epic' },
+    { item: 'veilpear', count: 5 },
   ]
   const full = Array.from({ length: INVENTORY_SLOTS }, (_, i) => {
     const item = ALL_ITEMS[i % ALL_ITEMS.length] ?? 'hoe'
@@ -120,7 +162,7 @@ const META: RoomMeta = {
 function expected(s: FarmState): FarmState {
   const out: FarmState = { ...structuredClone(s), rng: 0, absent: {} }
   for (const p of Object.values(out.players)) {
-    p.today = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
+    p.today = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
     p.thisSeason = { ...p.today }
   }
   return out
@@ -172,7 +214,7 @@ describe('applyToSchema and buildFarmState (rule 7)', () => {
     s.bin.push({ item: 'gildplum', count: MAX_BIN_COUNT, rarity: 'mythic' })
     s.ribbons = { spring: MAX_RIBBONS, summer: MAX_RIBBONS, autumn: MAX_RIBBONS, winter: MAX_RIBBONS }
     s.packDraws = MAX_PACK_DRAWS
-    s.orders = { size: 4, progress: [1, 1, 1, 1, 1] }
+    s.orders = { size: 4, progress: [1, 1, 1, 1, 1, 1], animals: 12 }
     const a = s.players[KEY_A]
     if (a === undefined) throw new Error('fixture')
     a.energy = s.settings.energy
@@ -355,6 +397,44 @@ describe('almanac fields (almanac.md rule 11)', () => {
     }
   })
 
+  it('SK-AC-28 each fixture entry can be added, changed and removed by one patch, and a second apply changes nothing', () => {
+    const w = wire()
+    let state = richState()
+    applyToSchema(state, META, w.server)
+    w.sync()
+    const edits: ((n: FarmState) => void)[] = [
+      (n) => { n.pens[tileIndex(50, 24)] = { species: null, trough: 0, animals: [] } },
+      (n) => { Object.assign(penOf(n, 50, 24), { species: 'lumbrel', animals: [{ happiness: 50, tended: false, product: null }] }) },
+      (n) => { penOf(n, 50, 24).trough = 9 },
+      (n) => { Object.assign(penOf(n, 50, 24).animals[0] ?? {}, { tended: true }) },
+      (n) => { Object.assign(penOf(n, 50, 24).animals[0] ?? {}, { happiness: 58, tended: false, product: 'common' }) },
+      (n) => { penOf(n, 54, 20).animals.pop() },
+      (n) => { Object.assign(penOf(n, 50, 24), { species: null, animals: [] }) },
+      (n) => { delete n.pens[tileIndex(50, 24)] },
+      (n) => { n.trees[tileIndex(58, 23)] = { kind: 'veilpear', days: 6 } },
+      (n) => { n.trees[tileIndex(58, 23)] = { kind: 'veilpear', days: 10, rarity: 'rare' } },
+      (n) => { delete n.trees[tileIndex(58, 23)] },
+      (n) => { n.decor[tileIndex(59, 21)] = 'railFence' },
+      (n) => { n.decor[tileIndex(59, 21)] = 'fieldGate' },
+      (n) => { delete n.decor[tileIndex(59, 21)] },
+      (n) => { plotOf(n, 12, 11).compost = 'quick' },
+      (n) => { delete plotOf(n, 12, 11).compost },
+      (n) => { n.orders = { size: 2, progress: [0, 0, 0, 0, 0], animals: 0 } },
+      (n) => { n.orders = { size: 2, progress: [0, 0, 0, 0, 0, 3], animals: 12 } },
+    ]
+    for (const edit of edits) {
+      state = structuredClone(state)
+      edit(state)
+      applyToSchema(state, META, w.server)
+      expect(w.encoder.hasChanges, edit.toString()).toBe(true)
+      w.sync()
+      expect(buildFarmState(w.client), edit.toString()).toEqual(expected(state))
+      applyToSchema(structuredClone(state), META, w.server)
+      expect(w.encoder.hasChanges, edit.toString()).toBe(false)
+    }
+    expect([w.client.pens.size, w.client.trees.size, w.client.decor.size]).toEqual([2, 3, 3])
+  })
+
   it('AL-AC-21 settings cross the wire as positions in each list, every listed value', () => {
     const target = new FarmRoomState()
     for (const [key, values] of Object.entries(SETTING_VALUES)) {
@@ -391,7 +471,25 @@ describe('almanac fields (almanac.md rule 11)', () => {
     chest.item.push(200, 30)
     chest.count.push(5)
     target.chests.set('702', chest)
+    const pen = new PenSchema()
+    pen.species = 9
+    pen.happiness.push(50)
+    target.pens.set('703', pen)
+    const halfPen = new PenSchema()
+    halfPen.species = 1
+    halfPen.happiness.push(50)
+    halfPen.product.push(77)
+    target.pens.set('704', halfPen)
+    target.trees.set('705', new TreeSchema())
+    target.decor.set('706', 4)
+    const composted = new PlotSchema()
+    composted.compost = 3
+    target.plots.set('707', composted)
     const built = buildFarmState(target)
+    expect(built.pens['703']).toEqual({ species: null, trough: 0, animals: [] })
+    expect(built.pens['704']).toEqual({ species: 'quibbin', trough: 0, animals: [{ happiness: 50, tended: false, product: null }] })
+    expect([built.trees['705'], built.decor['706']]).toEqual([undefined, undefined])
+    expect(built.plots['707']).toEqual({ watered: false, crop: null })
     expect(built.settings.dayMinutes).toBe(DEFAULT_SETTINGS.dayMinutes)
     expect(built.settings.weather).toBe(DEFAULT_SETTINGS.weather)
     expect(built.settings.orders).toBe('hard')
@@ -409,7 +507,8 @@ describe('almanac fields (almanac.md rule 11)', () => {
     const fresh = buildFarmState(new FarmRoomState())
     expect(fresh.settings).toEqual(DEFAULT_SETTINGS)
     expect(fresh.upgrades).toEqual({ hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 })
-    expect(fresh.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0] })
+    expect(fresh.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0 })
+    expect([fresh.pens, fresh.trees, fresh.decor]).toEqual([{}, {}, {}])
     expect(fresh.ribbons).toEqual({ spring: 0, summer: 0, autumn: 0, winter: 0 })
   })
 
@@ -418,7 +517,8 @@ describe('almanac fields (almanac.md rule 11)', () => {
     applyToSchema(richState(), META, target)
     expect(target.plots.get(String(11 * MAP_W + 12))?.rarity).toBe(0)
     const built = buildFarmState(target)
-    const all = JSON.stringify(built)
+    // Only the waiting product of an animal is spelled out: null means that there is none.
+    const all = JSON.stringify({ ...built, pens: {} })
     expect(all).not.toContain('"common"')
     expect(all).toContain('"epic"')
   })
@@ -427,13 +527,25 @@ describe('almanac fields (almanac.md rule 11)', () => {
 /** Spawn points of game.md rule 5.2. */
 const isSpawnTile = (x: number, y: number): boolean => y === 5 && [3, 4, 6, 7].includes(x)
 
-describe('the biggest legal farm (CL-AC-40)', () => {
-  it('fits MAX_SAVE_CHARS and survives the save checks', () => {
+/** Free 3x3 blocks of soil for MAX_PENS pens, and the MAX_TREES soil tiles after them. */
+const PEN_CORNERS = Array.from({ length: MAX_PENS }, (_, i) => tileIndex(64 + 4 * i, 45))
+const TREE_TILES = Array.from({ length: MAX_TREES }, (_, i) => tileIndex(64 + i, 50))
+
+describe('the biggest legal farm (CL-AC-40, SK-AC-29)', () => {
+  // A plot with a crop and compost is longer than any fixture, so decor would only make the save smaller, and so do pens and trees.
+  it.each([['only crops', false], ['full pens and ripe trees', true]] as const)('fits MAX_SAVE_CHARS and survives the save checks: %s', (_, fixtures) => {
     const s = makeState({ settings: FIELD_SETTINGS, year: MAX_YEAR, season: 'autumn', day: 9, gold: MAX_GOLD, time: MAX_TIME })
     // The longest legal text of each part: names, flags and rarities.
     const ripe = { kind: 'brindlehusk', days: cropDef('brindlehusk').growthDays, withered: false, rarity: 'legendary' } as const
-    const full = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'larkspindle', count: 99, rarity: 'legendary' }) as const)
+    const full = Array.from({ length: INVENTORY_SLOTS }, () => ({ item: 'lumbrelCream', count: 99, rarity: 'legendary' }) as const)
     const path: number[] = []
+    const fixtureTiles = new Set(fixtures ? [...PEN_CORNERS.flatMap(penCover), ...TREE_TILES] : [])
+    if (fixtures) {
+      const animals = Array.from({ length: 3 }, () => ({ happiness: 100, tended: false, product: 'legendary' }) as const)
+      for (const corner of PEN_CORNERS) s.pens[corner] = { species: 'quibbin', trough: 15, animals: [...animals] }
+      for (const tile of TREE_TILES) s.trees[tile] = { kind: 'frostmedlar', days: 10, rarity: 'legendary' }
+      s.orders = { size: 4, progress: [0, 0, 0, 0, 0, 0], animals: 12 }
+    }
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const tile = tileAt(x, y)
@@ -442,26 +554,27 @@ describe('the biggest legal farm (CL-AC-40)', () => {
           s.objects[key] = null
           // The last row of soil holds the chests, where the indices are longest.
           if (y === MAP_H - 2 && x > MAP_W - 2 - MAX_CHESTS) s.chests[key] = [...full]
-          else s.plots[key] = { watered: false, crop: { ...ripe } }
+          else if (!fixtureTiles.has(Number(key))) s.plots[key] = { watered: false, crop: { ...ripe }, compost: 'quick' }
         }
         else if (tile === 'path' && !isSpawnTile(x, y)) path.push(tileIndex(x, y))
       }
     }
     s.channels = path
-    s.bin = Object.keys(CROP_TABLE).flatMap((item) =>
+    s.bin = ALL_ITEMS.filter(isProduceId).flatMap((item) =>
       RARITIES.map((rarity) => ({ item, count: MAX_BIN_COUNT, ...(rarity === 'common' ? {} : { rarity }) })),
     ) as FarmState['bin']
     for (let i = 0; i < MAX_WORLD_MEMBERS + MAX_WORLD_GUEST_RECORDS; i++) {
       const id = i.toString(16).repeat(32)
       const record = addAbsent(s, id, { name: 'N'.repeat(16), inventory: [...full], energy: s.settings.energy })
-      record.today = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY, cleared: MAX_TALLY }
+      record.today = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY, cleared: MAX_TALLY, tended: MAX_TALLY, collected: MAX_TALLY }
       record.thisSeason = { ...record.today }
     }
     const save = toSave(s)
-    expect([Object.keys(s.objects).length, Object.keys(s.plots).length, Object.keys(s.chests).length]).toEqual([5086, 5078, MAX_CHESTS])
+    expect([Object.keys(s.objects).length, Object.keys(s.plots).length, Object.keys(s.chests).length]).toEqual([5086, 5078 - fixtureTiles.size, MAX_CHESTS])
+    expect([Object.keys(s.pens).length, Object.keys(s.trees).length, fixtureTiles.size]).toEqual(fixtures ? [MAX_PENS, MAX_TREES, 60] : [0, 0, 0])
     expect(fromSave(save)).not.toBeNull()
     const size = JSON.stringify(save).length
-    console.info(`CL-AC-40: biggest legal save is ${size} of ${MAX_SAVE_CHARS} characters; ${Object.keys(s.plots).length} plots, ${path.length} channels`)
+    console.info(`SK-AC-29: biggest legal save is ${size} of ${MAX_SAVE_CHARS} characters; ${Object.keys(s.plots).length} plots, ${path.length} channels`)
     expect(size).toBeLessThan(MAX_SAVE_CHARS)
     expect(parseCreateOptions({ v: PROTOCOL_VERSION, playerId: KEY_A, name: 'Ada', save })).toMatchObject({ save })
   })

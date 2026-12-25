@@ -7,9 +7,24 @@ import { giveSeedBack } from './caches.ts'
 import { canHoldChannel, hasChannel } from './channels.ts'
 import { applyLiftChest, applyPlaceChest, checkLiftChest, checkPlaceChest, chestAt } from './chest.ts'
 import { applyClear, checkClear, clearTiles, isClearingTool } from './clearing.ts'
-import { addTally, checkAwakeActor, cropOfSeed, getPlayer, isSeedId, playerInReach } from './common.ts'
+import {
+  addTally,
+  checkAwakeActor,
+  compostOf,
+  cropOfSeed,
+  getPlayer,
+  isDecorId,
+  isProduceId,
+  isSeedId,
+  playerInReach,
+  speciesOfCrate,
+  treeOfSapling,
+} from './common.ts'
+import { applyCompost, checkCompost } from './compost.ts'
 import {
   CLEARING_TOOLS_ON,
+  COMPOST_ON,
+  DECOR_ON,
   ENERGY_CHANNEL,
   ENERGY_HARVEST,
   ENERGY_HOE,
@@ -17,6 +32,8 @@ import {
   ENERGY_WATER,
   BRIGHT_BONUS_PERCENT,
   HARVEST_BONUS_PERCENT,
+  ORCHARD_ON,
+  PENS_ON,
   RARITY_YIELD,
   STORAGE_ON,
   WILD_SEEDS_ON,
@@ -24,12 +41,28 @@ import {
 } from './constants.ts'
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { growTiles } from './crop-effects.ts'
+import { applyLiftDecor, applyPlaceDecor, checkLiftDecor, checkPlaceDecor } from './decor.ts'
+import { fixtureAt, penAt } from './fixtures.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { isTillable, plotAt, tileAt, tileIndex, tilesAround } from './map.ts'
 import { objectAt } from './objects.ts'
+import { applyLiftTree, applyPick, applyPlaceTree, checkLiftTree, checkPick, checkPlaceTree } from './orchard.ts'
 import { countHarvest } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
+import {
+  applyCollect,
+  applyFeed,
+  applyLiftPen,
+  applyMoveIn,
+  applyPlacePen,
+  checkCollect,
+  checkFeed,
+  checkLiftPen,
+  checkMoveIn,
+  checkPlacePen,
+  penTiles,
+} from './stock.ts'
 import { swath, swathCost } from './upgrades.ts'
 import { isWet, weatherToday } from './weather.ts'
 import type { RngHolder } from './rng.ts'
@@ -54,7 +87,7 @@ const PERCENT = 100
 const BONUS_YIELD = 1
 
 /** Energy cost of `useItem` with this item: hoe ENERGY_HOE, wateringCan ENERGY_WATER, a seed ENERGY_PLANT,
- * a channel ENERGY_CHANNEL, anything else null (not usable; clearing tools and chests answer in their own modules). Lifting a channel with the hoe costs ENERGY_CHANNEL instead. Pure. */
+ * a channel ENERGY_CHANNEL, anything else null (not usable; clearing tools, chests and the stock update answer in their own modules). Lifting a channel with the hoe costs ENERGY_CHANNEL instead. Pure. */
 export function useItemCost(item: ItemId): number | null {
   if (item === 'hoe') return ENERGY_HOE
   if (item === 'wateringCan') return ENERGY_WATER
@@ -68,6 +101,58 @@ function lifts(state: FarmState, item: ItemId, tx: number, ty: number): boolean 
   return item === 'hoe' && hasChannel(state, tileIndex(tx, ty))
 }
 
+/** One `useItem` of the stock update: its checks after `noItem`, its effect, and the tiles it changes. */
+interface StockUse {
+  check: () => RejectReason | null
+  apply: (intent: UseItemIntent, events: GameEvent[]) => void
+  tiles: TileXY[]
+}
+
+/**
+ * stock.md rule 11.1: what the selected stack does on this tile when that is a row of the stock update, else null: the hoe on a fixture, feed mix or
+ * produce on a pen, and the fixtures, crates and composts whose switch is on. Reads only.
+ */
+function stockUse(state: FarmState, player: Player, tx: number, ty: number): StockUse | null {
+  const stack = player.inventory[player.selectedSlot] ?? null
+  if (stack === null) return null
+  const { item } = stack
+  const tile = tileIndex(tx, ty)
+  const tiles = [{ x: tx, y: ty }]
+  if (item === 'hoe') {
+    const fixture = fixtureAt(state, tile)
+    if (fixture === null) return null
+    if (fixture.kind === 'pen') return { check: () => checkLiftPen(player, fixture.pen), apply: (i, e) => applyLiftPen(state, player, fixture.tile, i, e), tiles }
+    if (fixture.kind === 'tree') return { check: () => checkLiftTree(player, fixture.tree), apply: (i, e) => applyLiftTree(state, player, i, e), tiles }
+    return { check: () => checkLiftDecor(player, fixture.decor), apply: (i, e) => applyLiftDecor(state, player, fixture.decor, i, e), tiles }
+  }
+  if (PENS_ON) {
+    if (item === 'pen') {
+      return { check: () => checkPlacePen(state, player, tx, ty), apply: (i, e) => applyPlacePen(state, player, i, e), tiles: penTiles(player.facing, tx, ty) }
+    }
+    const pen = penAt(state, tile)?.pen ?? null
+    const species = speciesOfCrate(item)
+    if (species !== null) {
+      return { check: () => checkMoveIn(player, pen, species), apply: (i, e) => (pen === null ? undefined : applyMoveIn(state, player, pen, species, i, e)), tiles }
+    }
+    if (pen !== null && (item === 'feedMix' || isProduceId(item))) {
+      return { check: () => checkFeed(player, pen, stack), apply: (i, e) => applyFeed(state, player, pen, i, e), tiles }
+    }
+  }
+  const tree = ORCHARD_ON ? treeOfSapling(item) : null
+  if (tree !== null) return { check: () => checkPlaceTree(state, player, tree, tx, ty), apply: (i, e) => applyPlaceTree(state, player, tree, i, e), tiles }
+  if (DECOR_ON && isDecorId(item)) {
+    return { check: () => checkPlaceDecor(state, player, item, tx, ty), apply: (i, e) => applyPlaceDecor(state, player, item, i, e), tiles }
+  }
+  const compost = COMPOST_ON ? compostOf(item) : null
+  if (compost !== null) return { check: () => checkCompost(state, player, tx, ty), apply: (i, e) => applyCompost(state, player, compost, i, e), tiles }
+  return null
+}
+
+/** True if a channel, a chest or a fixture takes up the tile. */
+function isTaken(state: FarmState, tile: number): boolean {
+  return hasChannel(state, tile) || chestAt(state, tile) !== null || fixtureAt(state, tile) !== null
+}
+
 /** The target part of the `useItem` row: why `item` cannot work on this one tile, or null. */
 function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): RejectReason | null {
   const plot = plotAt(state, tx, ty)
@@ -75,7 +160,7 @@ function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): Rej
   if ((item === 'hoe' || item === 'channel') && objectAt(state, tile) !== null) return 'overgrown'
   if (item === 'hoe') {
     const terrain = tileAt(tx, ty)
-    const freshSoil = plot === null && terrain !== null && isTillable(terrain) && !hasChannel(state, tile) && chestAt(state, tile) === null
+    const freshSoil = plot === null && terrain !== null && isTillable(terrain) && !isTaken(state, tile)
     const witheredCrop = plot !== null && plot.crop !== null && plot.crop.withered
     if (!freshSoil && !witheredCrop) return 'notTillable'
   } else if (item === 'wateringCan') {
@@ -86,7 +171,7 @@ function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): Rej
     if (plot.crop !== null) return 'occupied'
     if (!growsIn(cropOfSeed(item), state.season)) return 'outOfSeason'
   } else if (item === 'channel') {
-    if (!canHoldChannel(tile) || hasChannel(state, tile) || chestAt(state, tile) !== null) return 'cannotPlace'
+    if (!canHoldChannel(tile) || isTaken(state, tile)) return 'cannotPlace'
     if (plot !== null && plot.crop !== null) return 'occupied'
   }
   return null
@@ -95,6 +180,7 @@ function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): Rej
 /**
  * Rule 15.2 `useItem` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `noItem` (selected slot empty),
  * `notUsable` (produce, materials); a clearing tool, a chest and the hoe on a chest: the rows of clearing.ts and chest.ts;
+ * the items of stock.md, and the hoe on a fixture: `stockUse`;
  * hoe and channel: `overgrown` first; hoe: `notTillable` (not soil with no plot, and not a plot with a withered crop);
  * can: `notTilled` (no plot), `alreadyWatered`; seed: `notTilled` (no plot), `occupied` (crop not null),
  * `outOfSeason`; channel: `cannotPlace`, `occupied` (any crop); then `noEnergy` (cost > energy). The hoe on a channel:
@@ -113,6 +199,8 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
   if (CLEARING_TOOLS_ON && isClearingTool(item)) return checkClear(state, player, item, tx, ty)
   if (STORAGE_ON && item === 'chest') return checkPlaceChest(state, player, tx, ty)
   if (item === 'hoe' && chestAt(state, tileIndex(tx, ty)) !== null) return checkLiftChest(state, player, tx, ty)
+  const stock = stockUse(state, player, tx, ty)
+  if (stock !== null) return stock.check()
   if (lifts(state, item, tx, ty)) {
     if (ENERGY_CHANNEL > player.energy) return 'noEnergy'
     return canAdd(player.inventory, 'channel', 1) ? null : 'inventoryFull'
@@ -126,12 +214,14 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
 }
 
 /**
- * The tiles `useItem` changes once `checkUseItem` passed: a seed, a channel or a chest (laid or lifted) the target only, a tool the valid tiles of its swath,
+ * The tiles `useItem` changes once `checkUseItem` passed: a pen its 9 tiles, a seed, a channel or a chest (laid or lifted) the target only, a tool the valid tiles of its swath,
  * dropped from the end until the player can pay (almanac.md rules 4.3, 4.4). Reads only.
  */
 export function useTiles(state: FarmState, player: Player, tx: number, ty: number): TileXY[] {
   const item = player.inventory[player.selectedSlot]?.item
   if (isClearingTool(item)) return clearTiles(state, player, item, tx, ty)
+  const stock = stockUse(state, player, tx, ty)
+  if (stock !== null) return stock.tiles
   if ((item !== 'hoe' && item !== 'wateringCan') || lifts(state, item, tx, ty) || chestAt(state, tileIndex(tx, ty)) !== null) return [{ x: tx, y: ty }]
   const tiles = swath(state, player, item, tx, ty).filter((p) => tileReason(state, item, p.x, p.y) === null)
   while (swathCost(state, item, tiles.length) > player.energy) tiles.pop()
@@ -174,6 +264,8 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
   if (isClearingTool(item)) return applyClear(state, player, item, intent, events)
   if (item === 'chest') return applyPlaceChest(state, player, intent, events)
   if (item === 'hoe' && chestAt(state, tileIndex(intent.tx, intent.ty)) !== null) return applyLiftChest(state, player, intent, events)
+  const stock = stockUse(state, player, intent.tx, intent.ty)
+  if (stock !== null) return stock.apply(intent, events)
   if (lifts(state, item, intent.tx, intent.ty)) return liftChannel(state, player, intent, events)
   if (item === 'channel') return layChannel(state, player, intent, events)
   const tiles = useTiles(state, player, intent.tx, intent.ty)
@@ -210,7 +302,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
  * Rule 15.2 `harvest` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `nothingToHarvest` (no plot, no
  * crop, or not ripe), `noEnergy` (ENERGY_HARVEST > energy), `inventoryFull` (the RARITY_YIELD of
  * the crop's rarity does not fit).
- * Answers for the target only. Reads only; never draws the RNG.
+ * On a pen or tree the rows of stock.md rule 11.1. Answers for the target only. Reads only; never draws the RNG.
  */
 export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -218,6 +310,9 @@ export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectRea
   const player = getPlayer(state, intent.playerId)
   if (player === null) return 'unknownPlayer'
   if (!playerInReach(player, intent.tx, intent.ty)) return 'outOfReach'
+  const fixture = fixtureAt(state, tileIndex(intent.tx, intent.ty))
+  if (fixture?.kind === 'pen') return checkCollect(player, fixture.pen)
+  if (fixture?.kind === 'tree') return checkPick(player, fixture.tree)
   const plot = plotAt(state, intent.tx, intent.ty)
   if (plot === null || plot.crop === null || !isRipe(plot.crop)) return 'nothingToHarvest'
   if (ENERGY_HARVEST > player.energy) return 'noEnergy'
@@ -267,7 +362,7 @@ export function takeHarvest(state: FarmState, player: Player, tx: number, ty: nu
 }
 
 /**
- * Harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
+ * On a pen or tree: `applyCollect` or `applyPick`. Else harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
  * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched. Once all are picked
  * and paid for, each zestroot gives energy and each hastebloom grows the crops around it (rules 17.6b, 17.6c). Appends one
  * `harvested { t: state.time, playerId, tx, ty, crop, count, rarity (above common only), bonus, seedBack, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
@@ -276,6 +371,9 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   const { playerId } = intent
   const player = getPlayer(state, playerId)
   if (player === null) return
+  const fixture = fixtureAt(state, tileIndex(intent.tx, intent.ty))
+  if (fixture?.kind === 'pen') return applyCollect(state, player, fixture.pen, intent, events)
+  if (fixture?.kind === 'tree') return applyPick(state, player, fixture.tree, intent, events)
   const picked = takeHarvest(state, player, intent.tx, intent.ty, player.inventory, state)
   for (const { tile, ...harvest } of picked) {
     const plot = plotAt(state, tile.x, tile.y)

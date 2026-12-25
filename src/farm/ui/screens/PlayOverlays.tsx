@@ -2,7 +2,7 @@
 // re-renders only the open panel, never the HUD.
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { MAX_PLAYERS, STORAGE_ON } from '../../engine/index.ts'
+import { MAX_PLAYERS } from '../../engine/index.ts'
 import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, UpgradeLevel } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import type { NavAction, NavState } from '../nav.ts'
@@ -16,6 +16,7 @@ import {
   GuidePanel,
   InventoryPanel,
   lastSaveText,
+  LiftSheet,
   MapPanel,
   MysterySection,
   PausePanel,
@@ -27,10 +28,11 @@ import {
   UpgradesSection,
 } from '../panels/index.ts'
 import { inventorySlots, sortBag } from '../panels/inventory-pick.ts'
+import { liftPrompt } from '../panels/lift-prompt.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
 import { packets, packLeftText, packRows } from '../panels/packs.ts'
 import { channelRow, shipAll, shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
-import { shopTabs } from '../panels/shop-tabs.ts'
+import { hasSupplies, shopTabs } from '../panels/shop-tabs.ts'
 import { ripeNote } from '../panels/rarity-text.ts'
 import type { DaySummary } from '../panels/summarize.ts'
 import { upgradeRows } from '../panels/upgrades.ts'
@@ -57,6 +59,7 @@ export interface PlayOverlaysProps {
   shipResult: string | null
   boardResult: string | null
   /** The chest that overlay `chest` shows. */ chestTile: TileXY | null
+  /** The pen or tree that overlay `lift` asks about. */ liftTile: TileXY | null
   /** The answer to the local player's last `store`, a new object each time. */ chestAnswer: { refused: RejectReason | null } | null
   quantities: Partial<Record<ShopItemId, number>>
   /** Co-op players for the pause sheet, else null. */
@@ -80,7 +83,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const overlay = nav.overlay
   const [, setTick] = useState(0)
   // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
-  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'chest' || overlay === 'summary' || overlay === 'pause'
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'chest' || overlay === 'lift' || overlay === 'summary' || overlay === 'pause'
 
   useEffect(() => {
     if (!live) return
@@ -92,6 +95,13 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const back = (): void => dispatch({ type: 'back' })
   const me = session.playerId
   const state = session.state()
+  const prompt = overlay === 'lift' ? liftPrompt(state, me, props.liftTile) : null
+
+  // Another farmer changed or took what the question was about.
+  const moot = overlay === 'lift' && prompt === null
+  useEffect(() => {
+    if (moot) dispatch({ type: 'close' })
+  }, [moot, dispatch])
 
   switch (overlay) {
     case 'inventory':
@@ -109,7 +119,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       // What the closed packets hold is not told before they are turned over.
       const packLeft = packLeftText(state, pack === null || pack.done ? 0 : pack.event.seeds.length)
       const opened = pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings) }
-      if (STORAGE_ON) {
+      if (hasSupplies()) {
         return (
           <SuppliesPanel
             tabs={shopTabs(state, me, props.quantities)}
@@ -194,6 +204,17 @@ export function PlayOverlays(props: PlayOverlaysProps) {
     case 'chest':
       return props.chestTile === null ? null : (
         <ChestPanel state={state} me={me} tile={props.chestTile} answer={props.chestAnswer} onSend={(action) => session.send(action)} onClose={close} />
+      )
+    case 'lift':
+      return prompt === null ? null : (
+        <LiftSheet
+          prompt={prompt}
+          onLift={() => {
+            if (props.liftTile !== null) session.send({ type: 'useItem', tx: props.liftTile.x, ty: props.liftTile.y })
+            close()
+          }}
+          onClose={close}
+        />
       )
     case 'map':
       return <MapPanel getState={() => session.state()} me={me} onClose={close} />

@@ -41,7 +41,7 @@ describe('parseDrawing', () => {
     expect(rows.slice(0, 16).some((r) => r.replace(/\./g, '') !== '')).toBe(true)
   })
 
-  it('expands the manifest to 275 ids', () => {
-    expect(expandManifest().length).toBe(275)
+  it('expands the manifest to 525 ids', () => {
+    expect(expandManifest().length).toBe(525)
   })
 })

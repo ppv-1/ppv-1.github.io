@@ -10,7 +10,7 @@ import {
   pruneSave,
   toIntent,
 } from './messages.ts'
-import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, ITEM_NAMES, MAP_H, MAP_W, MAX_TALLY, SAVE_VERSION, cropDef, fromSave, isIntent, toSave } from '../engine/index.ts'
+import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, ITEM_NAMES, isStockItemId, MAP_H, MAP_W, MAX_TALLY, SAVE_VERSION, cropDef, fromSave, isIntent, toSave } from '../engine/index.ts'
 import type { FarmSave, GameEvent } from '../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop, setPlot, setSlot } from '../engine/test-helpers.ts'
 
@@ -126,6 +126,10 @@ const ACTIONS = [
   { type: 'store', to: 'chest', tx: MAP_W - 1, ty: MAP_H - 1, slot: INVENTORY_SLOTS - 1, item: 'hushcap', count: 99 },
   { type: 'store', to: 'bag', tx: 0, ty: 0, slot: CHEST_SLOTS - 1, item: 'wood', count: 1 },
   { type: 'sortBag' },
+  { type: 'tend', tx: 0, ty: 0 },
+  { type: 'tend', tx: MAP_W - 1, ty: MAP_H - 1 },
+  { type: 'buy', item: 'pen', count: 1 },
+  { type: 'buy', item: 'paver', count: 99 },
   { type: 'upgrade', line: 'rubblemaul', level: 3 },
 ] as const
 
@@ -206,6 +210,14 @@ describe('parseActMessage (N-AC-5)', () => {
       { type: 'ping', kind: 'look', tx: 0.5, ty: 0 },
       { type: 'ping', tx: 0, ty: 0 },
       { type: 'buy', item: 'channelSeed', count: 1 },
+      { type: 'buy', item: 'quibbinEgg', count: 1 },
+      { type: 'buy', item: 'veilpear', count: 1 },
+      { type: 'tend', tx: MAP_W, ty: 0 },
+      { type: 'tend', tx: 0, ty: MAP_H },
+      { type: 'tend', tx: -1, ty: 0 },
+      { type: 'tend', tx: 0, ty: -1 },
+      { type: 'tend', tx: 0.5, ty: 0 },
+      { type: 'tend', tx: 0 },
     ]
     for (const action of bad) expect(parseActMessage({ seq: 1, action }), JSON.stringify(action)).toBeNull()
   })
@@ -234,6 +246,7 @@ describe('parseActMessage (N-AC-5)', () => {
       expect(parseActMessage({ seq: 1, action: { type: 'store', to: 'chest', tx: 1, ty: 1, slot: 0, item, count: 1 } }), item).not.toBeNull()
     }
     expect(parseActMessage({ seq: 1, action: { type: 'buy', item: 'larkspindleSeed', count: 1 } })).not.toBeNull()
+    for (const item of Object.keys(ITEM_NAMES).filter(isStockItemId)) expect(parseActMessage({ seq: 1, action: { type: 'buy', item, count: 1 } }), item).not.toBeNull()
     for (const item of ['wood', 'tanglehook', 'larkspindle']) expect(parseActMessage({ seq: 1, action: { type: 'buy', item, count: 1 } })).toBeNull()
   })
 
@@ -303,7 +316,7 @@ describe('pruneSave (N-AC-8)', () => {
     s.bin = [{ item: 'dewbulb', count: 1, rarity: 'mythic' }]
     s.channels = [172, 173]
     s.upgrades.hoe = 2
-    s.orders = { size: 3, progress: [1, 2, 0, 0, 4] }
+    s.orders = { size: 3, progress: [1, 2, 0, 0, 4], animals: 0 }
     s.ribbons.winter = 2
     s.packDraws = 7
     s.packBought = true
@@ -345,7 +358,7 @@ describe('server message validators (N-AC-9)', () => {
       type: 'dayEnded',
       t: 20,
       earnings: 40,
-      breakdown: [{ item: 'dewbulb', count: 2, gold: 40 }],
+      breakdown: [{ item: 'dewbulb', count: 2, gold: 40 }, { item: 'rustquince', count: 1, rarity: 'rare', gold: 120 }],
       passedOut: [KEY],
       forced: true,
       year: 1,
@@ -353,8 +366,9 @@ describe('server message validators (N-AC-9)', () => {
       day: 1,
       weather: 'storm',
       paidBack: 150,
-      tallies: [{ playerId: KEY, name: 'Ada', earned: MAX_TALLY, tilled: 0, planted: 3, watered: 4, harvested: 5, cleared: 6 }],
+      tallies: [{ playerId: KEY, name: 'Ada', earned: MAX_TALLY, tilled: 0, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8 }],
       seasonTallies: null,
+      unfed: 2,
     },
     {
       type: 'dayEnded',
@@ -369,9 +383,23 @@ describe('server message validators (N-AC-9)', () => {
       weather: 'frost',
       paidBack: 0,
       tallies: [],
-      seasonTallies: [{ playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6 }],
+      seasonTallies: [{ playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8 }],
+      unfed: 0,
     },
     { type: 'withered', t: 20, tiles: [1, 2] },
+    { type: 'orderDone', t: 21, order: 5, reward: 75, ribbon: true },
+    { type: 'bought', t: 21, playerId: KEY, item: 'pen', count: 1, cost: 400 },
+    { type: 'shipped', t: 21, playerId: KEY, item: 'lumbrelCream', count: 2, rarity: 'rare', value: 210 },
+    { type: 'placed', t: 21, playerId: KEY, tx: 4, ty: 6, item: 'quibbinCrate' },
+    { type: 'lifted', t: 21, playerId: KEY, tx: 4, ty: 6, item: 'railFence' },
+    { type: 'fed', t: 21, playerId: KEY, tx: 4, ty: 6, item: 'snowknot', count: 2, servings: 10 },
+    { type: 'tended', t: 21, playerId: KEY, tx: 4, ty: 6, species: 'fennock', happiness: 58 },
+    { type: 'collected', t: 21, playerId: KEY, tx: 4, ty: 6, item: 'fennockFloss', count: 3, rarity: 'mythic' },
+    { type: 'collected', t: 21, playerId: KEY, tx: 4, ty: 6, item: 'veilpear', count: 1 },
+    { type: 'composted', t: 21, playerId: KEY, tx: 4, ty: 6, kind: 'quick' },
+    ...(['limitReached', 'penFull', 'troughFull', 'nothingToTend', 'alreadyComposted'] as const).map(
+      (reason) => ({ type: 'rejected', t: 22, playerId: KEY, intent: 'tend', reason }) as const,
+    ),
     { type: 'rejected', t: 30, playerId: KEY, intent: 'useItem', reason: 'outOfReach' },
   ]
 
@@ -401,7 +429,7 @@ describe('server message validators (N-AC-9)', () => {
       { t: 1, events: [{ ...day, breakdown: [{ item: 'dewbulb', count: 1 }] }] },
       { t: 1, events: [{ type: 'toString', t: 0 }] },
     ]
-    const row = { playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6 }
+    const row = { playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8 }
     // A saved world can hold 12 members and 16 more records, and all of them can have a row.
     const rows = (n: number) => ({ t: 1, events: [{ ...day, tallies: Array(n).fill(row) }] })
     expect(parseEventsMessage(rows(28))).not.toBeNull()
@@ -425,6 +453,17 @@ describe('server message validators (N-AC-9)', () => {
       event('packOpened', { playerId: KEY, size: 4, seeds: [], cost: 1 }),
       event('packOpened', { playerId: KEY, size: 3, seeds: ['dewbulb'], cost: 1 }),
       event('packOpened', { playerId: KEY, size: 3, seeds: Array(11).fill('dewbulbSeed'), cost: 1 }),
+      event('orderDone', { order: 6, reward: 1, ribbon: false }),
+      event('placed', { playerId: KEY, tx: 1, ty: 1, item: 'chest' }),
+      event('lifted', { playerId: KEY, tx: 1, item: 'pen' }),
+      event('fed', { playerId: KEY, tx: 1, ty: 1, item: 'hay', count: 1, servings: 1 }),
+      event('fed', { playerId: KEY, tx: 1, ty: 1, item: 'feedMix', count: 1 }),
+      event('tended', { playerId: KEY, tx: 1, ty: 1, species: 'cow', happiness: 50 }),
+      event('collected', { playerId: KEY, tx: 1, ty: 1, item: 'dewbulb', count: 1 }),
+      event('collected', { playerId: KEY, tx: 1, ty: 1, item: 'veilpear', count: 1, rarity: 'common' }),
+      event('composted', { playerId: KEY, tx: 1, ty: 1, kind: 'richCompost' }),
+      { t: 1, events: [{ ...day, unfed: undefined }] },
+      { t: 1, events: [{ ...day, tallies: [{ ...row, tended: undefined }] }] },
       { t: 1, events: [{ ...day, weather: 'hail' }] },
       { t: 1, events: [{ ...day, paidBack: undefined }] },
       { t: 1, events: [{ ...day, tallies: undefined }] },

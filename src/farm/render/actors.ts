@@ -48,7 +48,13 @@ export interface Actors {
   /** Top centre of each visible plate after the last update, screen px. */
   readonly heads: ReadonlyMap<string, { x: number; y: number }>
   /** `pennants`: ids of the players who wear the pennant (almanac.md rule 7.4). */
-  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, pennants: ReadonlySet<string>): void
+  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, pennants: ReadonlySet<string>, props?: readonly Prop[]): void
+}
+
+/** Something another module put into `sorted`, ordered with the trees and players (pens and orchard trees). */
+export interface Prop {
+  readonly node: Container
+  readonly key: SortKey
 }
 
 interface PlayerSlot {
@@ -140,7 +146,7 @@ export function createActors(tables: Tables): Actors {
     sorted,
     labels,
     heads,
-    update(state, camera, nowMs, fx, pennants) {
+    update(state, camera, nowMs, fx, pennants, props = []) {
       if (state.season !== lastSeason) {
         const tex = tables.tree[state.season]
         for (const e of entities) if (e.isTree) setTexture(e.body, tex)
@@ -199,8 +205,9 @@ export function createActors(tables: Tables): Actors {
         node.y = bottom
         heads.set(id, { x: node.x, y: bottom - tag.height })
       }
-      order.sort((a, b) => compareSorted(a.key, b.key))
-      for (let i = 0; i < order.length; i++) order[i].node.zIndex = i
+      const all: Prop[] = props.length === 0 ? order : [...order, ...props]
+      all.sort((a, b) => compareSorted(a.key, b.key))
+      for (let i = 0; i < all.length; i++) all[i].node.zIndex = i
     },
   }
 }

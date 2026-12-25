@@ -2,7 +2,7 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, currentBoard, MAX_PLAYERS, selectedItem } from '../../engine/index.ts'
+import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
 import type { FarmState, GameEvent, RejectReason, ShopItemId, TileXY } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
@@ -19,17 +19,17 @@ import { createInputRouter, type InputCommand } from '../input/router.ts'
 import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
-import { clearingNotice, counterText, REJECT_MESSAGES, rejectText, TOOLS_WAITING_TEXT, toolsWaiting } from '../messages.ts'
+import { clearingNotice, counterText, refusalText, REJECT_MESSAGES, TOOLS_WAITING_TEXT, toolsWaiting } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
 import { orderDoneText } from '../panels/orders.ts'
 import { packOpenedText, packOpenedToast } from '../panels/packs.ts'
 import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
-import { harvestToast } from '../panels/rarity-text.ts'
+import { collectToast, harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
-import type { InteractResult } from '../target.ts'
+import { chooseTarget, type InteractResult } from '../target.ts'
 import { PlayOverlays, type OpenedPack } from './PlayOverlays.tsx'
 import { crossedMidnight, MIDNIGHT_TEXT, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 import { isTypingTarget, useReducedMotion } from './dom.ts'
@@ -87,6 +87,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [shipResult, setShipResult] = useState<string | null>(null)
   const [boardResult, setBoardResult] = useState<string | null>(null)
   const [chestTile, setChestTile] = useState<TileXY | null>(null)
+  const [liftTile, setLiftTile] = useState<TileXY | null>(null)
   const [chestAnswer, setChestAnswer] = useState<{ refused: RejectReason | null } | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
@@ -158,6 +159,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           if (outcome.overlay === 'shipping') setShipResult(null)
           if (outcome.overlay === 'board') setBoardResult(null)
           if (outcome.overlay === 'chest') setChestTile(outcome.tile)
+          if (outcome.overlay === 'lift') setLiftTile(outcome.tile)
           dispatch({ type: 'open', overlay: outcome.overlay })
           break
         case 'ui':
@@ -252,6 +254,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     const overlay = nav.overlay
     if (overlay === null) return
     const onKey = (e: KeyboardEvent): void => {
+      // Space opened this question: while it is still held it must not press the focused button.
+      if (overlay === 'lift' && e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault()
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Escape') {
         e.preventDefault()
@@ -287,7 +291,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           // The answer of a co-op server can come after the sheet closed.
           else showToast(packOpenedText(event), true)
         } else if (event.type === 'rejected' && event.playerId === me) {
-          const text = rejectText(event.reason, selectedItem(state, me)?.item)
+          const text = refusalText(event, state, me, chooseTarget(state, me, hover.get()))
           if (event.intent === 'buy' || event.intent === 'buyPack' || event.intent === 'upgrade') {
             if (overlay === 'shop') setShopResult(counterText(event.reason))
             else showToast(counterText(event.reason))
@@ -303,6 +307,9 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         } else if (event.type === 'harvested') {
           // Rule 15.12: epic or better is news for everyone on the farm.
           const text = harvestToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
+          if (text !== null) showToast(text, true)
+        } else if (event.type === 'collected') {
+          const text = collectToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
           if (text !== null) showToast(text, true)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
@@ -326,7 +333,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         }
       }
     },
-    [session, me, dispatch, showToast, updateTips],
+    [session, me, hover, dispatch, showToast, updateTips],
   )
   const eventsRef = useRef(onEvents)
   useEffect(() => {
@@ -345,6 +352,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       gate,
       messages: REJECT_MESSAGES,
       saveFailed: () => saveFailedRef.current(),
+      overlayOpen: () => navRef.current.overlay !== null,
       onSnapshot: setSnapshot,
       onFrame: (info: LoopFrameInfo) => {
         cameraRef.current = info.camera
@@ -503,6 +511,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           shipResult={shipResult}
           boardResult={boardResult}
           chestTile={chestTile}
+          liftTile={liftTile}
           chestAnswer={chestAnswer}
           quantities={quantities}
           tips={tips}

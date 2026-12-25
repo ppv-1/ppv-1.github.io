@@ -8,6 +8,44 @@ import {
   CHEST_PRICE,
   CHEST_SLOTS,
   CLEARING_TOOLS_ON,
+  COMPOST_DAYS,
+  COMPOST_FIBRE,
+  COMPOST_LUCK,
+  COMPOST_ON,
+  COMPOST_PRICE,
+  DECOR_ON,
+  ENERGY_COMPOST,
+  ENERGY_FEED,
+  ENERGY_PLACE,
+  ENERGY_TEND,
+  FEED_PER_CROP,
+  FENCE_PRICE,
+  FENCE_WOOD,
+  GATE_PRICE,
+  GATE_WOOD,
+  HAPPY_HUNGRY,
+  HAPPY_LEFT_ALONE,
+  HAPPY_LUCK,
+  HAPPY_MAX,
+  HAPPY_PRODUCES,
+  HAPPY_TENDED,
+  MAX_PENS,
+  MAX_TREES,
+  ORCHARD_ON,
+  PAVER_PRICE,
+  PAVER_STONE,
+  PEN_ANIMALS,
+  PEN_PRICE,
+  PEN_SIZE,
+  PEN_STONE,
+  PEN_WOOD,
+  PENS_ON,
+  SPECIES,
+  STOCK_ORDERS_ON,
+  TREE_FRUIT_DAYS,
+  TREE_GROWTH_DAYS,
+  TREES,
+  TROUGH_MAX,
   ENERGY_CHANNEL,
   ENERGY_CHEST,
   ENERGY_RUBBLEMAUL,
@@ -40,8 +78,9 @@ import {
   WILD_SEEDS_ON,
   settingsLuck,
 } from '../../engine/index.ts'
-import type { CropId, MaterialCost, WorldSettings } from '../../engine/index.ts'
+import type { CropId, ItemId, MaterialCost, WorldSettings } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
+import { happyWord, likesText } from '../hud/stock-card.ts'
 import { costText } from './materials.ts'
 import { hhmm, seasonsText } from './rows.ts'
 import { PACK_BAG_SIZE, PACK_SIZES } from './packs.ts'
@@ -168,6 +207,77 @@ function wildSection(): GuideSection[] {
   ]
 }
 
+/** Stock.md rule 15.10. The tables of the animals and of happiness stand under this text. */
+function animalSection(settings: WorldSettings): GuideSection[] {
+  if (!PENS_ON) return []
+  return [
+    {
+      title: 'Animals',
+      text: [
+        `Animals live in pens. The shop sells a pen for ${priceText(settings, PEN_PRICE, { wood: PEN_WOOD, stone: PEN_STONE })}. It covers ${PEN_SIZE} by ${PEN_SIZE} tiles of free soil, blocks the way and holds ${PEN_ANIMALS} animals of one kind. A farm can hold ${MAX_PENS} pens.`,
+        `Every animal comes in a crate. Select it and press ${USE_KEY} at a pen to move it in. You work a pen from outside, at any of its tiles.`,
+        `Fill the trough with ${USE_KEY}: feed mix gives 1 serving, a crop the animal likes gives ${FEED_PER_CROP}. The trough holds ${TROUGH_MAX}. A filling costs ${ENERGY_FEED} energy. Rare crops are never taken as feed.`,
+        `Tend each animal once a day with ${INTERACT_KEY}, for ${ENERGY_TEND} energy. The same key collects what they made.`,
+        `Each night an animal eats, and gives one product if its happiness is ${HAPPY_PRODUCES} or more. Collect it, or it makes no more.`,
+        `Happiness goes from 0 to ${HAPPY_MAX}. Fed and tended adds ${HAPPY_TENDED}, fed but not tended takes ${-HAPPY_LEFT_ALONE}, and a night without food takes ${-HAPPY_HUNGRY}. No animal ever dies or runs away.`,
+        `The ${ITEM_NAMES.hoe} takes out the last animal, or lifts an empty pen. An animal in its crate starts again when it moves in.`,
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Stock.md rule 15.10. The table of the trees stands under this text. */
+function orchardSection(): GuideSection[] {
+  if (!ORCHARD_ON) return []
+  return [
+    {
+      title: 'Orchard',
+      text: [
+        `Plant a sapling on free soil with ${USE_KEY}, for ${ENERGY_PLACE} energy. It grows up in ${TREE_GROWTH_DAYS} nights, in any season, and needs no water. A farm can hold ${MAX_TREES} trees, and they block the way.`,
+        `A grown tree bears fruit every ${TREE_FRUIT_DAYS} nights in its two seasons. Pick it with ${INTERACT_KEY}. Ripe fruit hangs until you pick it, and no season harms a tree.`,
+        `The ${ITEM_NAMES.hoe} digs a tree up, and it starts again as a sapling.`,
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Stock.md rules 7 and 15.10; rich compost does nothing without rarity, so the shop does not sell it there. */
+function compostSection(settings: WorldSettings): GuideSection[] {
+  if (!COMPOST_ON) return []
+  const price = priceText(settings, COMPOST_PRICE, { fibre: COMPOST_FIBRE })
+  const rich = settingsLuck(settings) > 0
+  const days = `${COMPOST_DAYS} ${COMPOST_DAYS === 1 ? 'day' : 'days'}`
+  return [
+    {
+      title: 'Compost',
+      text: [
+        `Compost goes on tilled soil with ${USE_KEY}, with or without a crop, for ${ENERGY_COMPOST} energy. ${rich ? 'Either kind costs' : 'It costs'} ${price}. A plot holds one at a time, and one crop uses it up.`,
+        ...(rich ? [`Rich compost: the next crop that ripens there has ${COMPOST_LUCK} times the luck for a rare one.`] : []),
+        `Quick compost: the next crop there is ripe ${days} sooner.`,
+        'Compost stays in the soil through dry nights and withered crops.',
+      ],
+      steps: [],
+    },
+  ]
+}
+
+function decorSection(settings: WorldSettings): GuideSection[] {
+  if (!DECOR_ON) return []
+  return [
+    {
+      title: 'Fences and gates',
+      text: [
+        `A rail fence costs ${priceText(settings, FENCE_PRICE, { wood: FENCE_WOOD })} and blocks the way for everyone. A field gate costs ${priceText(settings, GATE_PRICE, { wood: GATE_WOOD })} and opens for every farmer by itself. A paving slab costs ${priceText(settings, PAVER_PRICE, { stone: PAVER_STONE })} and is only for looks.`,
+        `Place them on free soil with ${USE_KEY}, for ${ENERGY_PLACE} energy. The ${ITEM_NAMES.hoe} lifts them again.`,
+        'Nothing you place may close off part of the farm. To fence a field all round, leave a gap or use a gate.',
+      ],
+      steps: [],
+    },
+  ]
+}
+
 function storageSection(settings: WorldSettings): GuideSection[] {
   if (!STORAGE_ON) return []
   return [
@@ -255,6 +365,7 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
             text: [
               `The board beside the shop holds ${ORDERS_PER_SEASON} orders each season. Read it with ${INTERACT_KEY}. Deliver crops there, all at once or in parts; harvests and your best shipping day count by themselves.`,
               `A finished order pays at once. Deliveries pay ${REWARD_SMALL_PERCENT} to ${REWARD_LARGE_PERCENT} percent of what the crops sell for. Finish all ${ORDERS_PER_SEASON} to earn the season's ribbon.`,
+              ...(STOCK_ORDERS_ON ? ['With animals in pens on the first morning of a season, the board holds one more order, about them. The ribbon needs it too.'] : []),
               'When the season ends, crops in unfinished orders are paid back at their normal price.',
             ],
             steps: [],
@@ -282,6 +393,10 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
     ...clearingSection(settings),
     ...wildSection(),
     ...storageSection(settings),
+    ...animalSection(settings),
+    ...orchardSection(),
+    ...compostSection(settings),
+    ...decorSection(settings),
     MAP_SECTION,
     ...raritySection(settings),
     mysterySection(settings),
@@ -340,4 +455,59 @@ export function guideWildRows(): GuideWildRow[] {
     ripeIn: `${crop.growthDays} days`,
     sellPrice: crop.sellPrice,
   }))
+}
+
+export interface GuideAnimalRow {
+  /** The crate, for the icon. */ item: ItemId
+  name: string
+  /** One crate. */ price: number
+  /** "2 servings". */ eats: string
+  likes: string
+  gives: string
+  sellPrice: number
+}
+
+/** The first table under "Animals". */
+export function guideAnimalRows(): GuideAnimalRow[] {
+  return Object.values(SPECIES).map((species) => ({
+    item: `${species.id}Crate`,
+    name: species.name,
+    price: species.price,
+    eats: `${species.servings} ${species.servings === 1 ? 'serving' : 'servings'}`,
+    likes: likesText(species),
+    gives: ITEM_NAMES[species.product],
+    sellPrice: species.sellPrice,
+  }))
+}
+
+export interface GuideHappinessRow {
+  /** "30 to 69". */ range: string
+  word: string
+  /** What it does to a product: "No product", "Normal", "2 times"; null on a farm without rarity. */ luck: string | null
+}
+
+/** The second table under "Animals" (stock.md rule 4.5). */
+export function guideHappinessRows(settings: WorldSettings): GuideHappinessRow[] {
+  const rare = settingsLuck(settings) > 0
+  return [{ from: 0, luck: 0 }, ...HAPPY_LUCK].map(({ from, luck }, i) => {
+    const last = (HAPPY_LUCK[i]?.from ?? HAPPY_MAX + 1) - 1
+    return {
+      range: last === from ? `${from}` : `${from} to ${last}`,
+      word: happyWord(from),
+      luck: !rare ? null : luck === 0 ? 'No product' : luck === 1 ? 'Normal' : `${luck} times`,
+    }
+  })
+}
+
+export interface GuideTreeRow {
+  /** The fruit, for the icon. */ item: ItemId
+  name: string
+  seasons: string
+  /** One sapling. */ price: number
+  /** One fruit. */ sellPrice: number
+}
+
+/** The table under "Orchard". */
+export function guideTreeRows(): GuideTreeRow[] {
+  return Object.values(TREES).map(({ id, name, seasons, saplingPrice, sellPrice }) => ({ item: id, name, seasons: seasonsText(seasons), price: saplingPrice, sellPrice }))
 }

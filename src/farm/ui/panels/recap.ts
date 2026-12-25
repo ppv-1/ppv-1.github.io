@@ -1,7 +1,7 @@
 // The co-op recap (specs/farm/almanac.md rules 6.5, 9.5 and 14.7): tally rows in, ready text out. Pure.
 import type { TallyRow, WorldSettings } from '../../engine/index.ts'
 
-const WORK_FIELDS = ['tilled', 'planted', 'watered', 'harvested', 'cleared'] as const
+const WORK_FIELDS = ['tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected'] as const
 
 const BEST_AT: Readonly<Record<(typeof WORK_FIELDS)[number], (percent: number) => string>> = {
   tilled: (p) => `Tilled ${p} % of the soil`,
@@ -9,6 +9,8 @@ const BEST_AT: Readonly<Record<(typeof WORK_FIELDS)[number], (percent: number) =
   watered: (p) => `Watered ${p} % of the crops`,
   harvested: (p) => `Harvested ${p} % of the produce`,
   cleared: (p) => `Cleared ${p} % of the overgrowth`,
+  tended: (p) => `Tended ${p} % of the animals`,
+  collected: (p) => `Collected ${p} % of the stock and fruit`,
 }
 
 export interface RecapLine {

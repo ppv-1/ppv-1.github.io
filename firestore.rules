@@ -17,7 +17,7 @@ service cloud.firestore {
         return doc.kind == 'solo' && doc.ownerUid == uid();
       }
       function hasGoodSave(doc) {
-        return doc.save is string && doc.save.size() > 0 && doc.save.size() <= 786432
+        return doc.save is string && doc.save.size() > 0 && doc.save.size() <= 917504
           && doc.name is string && doc.name.size() > 0 && doc.name.size() <= 24
           && doc.writer is string && doc.writer.size() > 0 && doc.writer.size() <= 64
           && doc.updatedAt == request.time;

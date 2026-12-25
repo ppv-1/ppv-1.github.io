@@ -48,9 +48,9 @@ describe('the shape of the new intents and state', () => {
     for (const edit of bad) expect(isIntent({ ...store, ...edit })).toBe(false)
   })
 
-  it('a new farm round-trips at version 3, and a version 2 save gains the new fields', () => {
+  it('a new farm round-trips, and a version 2 save gains the new fields', () => {
     const save = toSave(createFarm(7))
-    expect(save).toMatchObject({ version: 3, objects: {}, chests: {}, clearHome: false })
+    expect(save).toMatchObject({ version: 4, objects: {}, chests: {}, clearHome: false })
     expect(toSave(fromSave(save) as NonNullable<ReturnType<typeof fromSave>>)).toEqual(save)
     const v2 = { ...save, version: 2 }
     expect(fromSave(v2)).toMatchObject({ clearHome: true, settings: { overgrowth: 'light' } })

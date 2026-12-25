@@ -14,7 +14,7 @@ import { rarityOf, rollRarity, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
 import { fromSave, toSave } from './save.ts'
 import { addPlayer, centreOf, eventsOfType, fillInventory, makeState, playerOf, setCrop, setPlot, setSlot, slotsWith } from './test-helpers.ts'
-import type { CropId, CropState, FarmState, GameEvent, Intent, ItemStack, OrderIndex, Rarity, TileXY } from './types.ts'
+import type { CropId, CropState, FarmState, GameEvent, Intent, ItemStack, OrderIndex, ProduceId, Rarity, TileXY } from './types.ts'
 
 const HOME: TileXY = { x: 10, y: 10 }
 const BAG = 3
@@ -311,7 +311,7 @@ describe('orders (rule 15.8)', () => {
 
 describe('a random farm (rules 15.1 to 15.9)', () => {
   /** Prices worked out here, not with sellPrice. */
-  const priceOf = (crop: CropId, rarity: Rarity): number => Math.trunc((CROPS[crop].sellPrice * RARITY_PRICE_PERCENT[rarity]) / 100)
+  const priceOf = (crop: ProduceId, rarity: Rarity): number => Math.trunc((CROPS[crop as CropId].sellPrice * RARITY_PRICE_PERCENT[rarity]) / 100)
   const keyOf = (thing: { item: string; rarity?: Rarity }): string => `${thing.item} ${rarityOf(thing)}`
 
   const FREE_FROM = 21

@@ -26,11 +26,11 @@ function isAxis(value: unknown): boolean {
 }
 
 /**
- * Rule 15.1, the exact runtime shape check. A non-null, non-array object with a known `type` (the 17 IntentType
+ * Rule 15.1, the exact runtime shape check. A non-null, non-array object with a known `type` (the 18 IntentType
  * values), `t` a safe integer >= 0, `playerId` a string of 1..MAX_PLAYER_ID_LENGTH code units, and per type:
  * `join` name string 1..MAX_NAME_LENGTH and `record` (key present) null or `isPlayerRecord` with
  * `record.id === playerId`; `move` dx, dy each -1, 0 or 1, run a boolean; `selectSlot` slot integer 0..HOTBAR_SLOTS-1;
- * `moveItem` from, to integers 0..INVENTORY_SLOTS-1; `useItem` and `harvest` tx 0..MAP_W-1, ty 0..MAP_H-1
+ * `moveItem` from, to integers 0..INVENTORY_SLOTS-1; `useItem`, `harvest` and `tend` tx 0..MAP_W-1, ty 0..MAP_H-1
  * integers; `buy` item a ShopItemId, count integer 1..MAX_STACK; `ship` slot 0..INVENTORY_SLOTS-1,
  * count 1..MAX_STACK integers; `deliver` order 0..ORDERS_PER_SEASON-1, slot and count as `ship`; `upgrade` line an UpgradeLine;
  * `buyPack` size a PackSize number; `ping` kind 'look' or 'cheer', tx, ty in the map; `store` to 'chest' or 'bag',
@@ -60,6 +60,7 @@ export function isIntent(value: unknown): value is Intent {
       return isIntIn(v.from, 0, INVENTORY_SLOTS - 1) && isIntIn(v.to, 0, INVENTORY_SLOTS - 1)
     case 'useItem':
     case 'harvest':
+    case 'tend':
       return isIntIn(v.tx, 0, MAP_W - 1) && isIntIn(v.ty, 0, MAP_H - 1)
     case 'buy':
       return isShopItemId(v.item) && isIntIn(v.count, 1, MAX_STACK)

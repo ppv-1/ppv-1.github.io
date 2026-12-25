@@ -10,7 +10,7 @@ import {
   bestRipe,
   settingsLuck,
 } from '../../engine/index.ts'
-import type { FarmState, HarvestedEvent, ItemId, Rarity, WorldSettings } from '../../engine/index.ts'
+import type { CollectedEvent, FarmState, HarvestedEvent, ItemId, Rarity, WorldSettings } from '../../engine/index.ts'
 
 const PER_MILLE_PER_PERCENT = 10
 /** Rule 15.12: a toast for everyone from this rarity up. */
@@ -46,9 +46,17 @@ export function ripeNote(state: FarmState): string | null {
 
 /** Rule 15.12: "Ada harvested a mythic Dewbulb." for epic or better; null otherwise. */
 export function harvestToast(event: Pick<HarvestedEvent, 'crop' | 'rarity'>, name: string): string | null {
-  const rarity = event.rarity ?? 'common'
+  return rareToast(event.rarity, `${name} harvested`, event.crop)
+}
+
+/** The same for an animal product or a fruit (stock.md rule 15.7). */
+export function collectToast(event: Pick<CollectedEvent, 'item' | 'rarity'>, name: string): string | null {
+  return rareToast(event.rarity, `${name} collected`, event.item)
+}
+
+function rareToast(rarity: Rarity = 'common', who: string, item: ItemId): string | null {
   if (RARITIES.indexOf(rarity) < RARITIES.indexOf(TOAST_FROM)) return null
-  return `${name} harvested ${withArticle(rarity)} ${ITEM_NAMES[event.crop]}.`
+  return `${who} ${withArticle(rarity)} ${ITEM_NAMES[item]}.`
 }
 
 /** "with 1 epic, 2 rare" for what one Deliver takes above common, rarest first; "" when all are common. */

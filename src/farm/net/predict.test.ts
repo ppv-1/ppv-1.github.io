@@ -16,7 +16,7 @@ const TY = 30
 const TILE = TY * MAP_W + TX
 const SEEDED = 4242
 
-vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true }))
+vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true }))
 // Stands in for the seed's draw, so the test sees whether the prediction passes the farm's seed on.
 vi.mock('../engine/caches.ts', async (original) => ({
   ...(await original<object>()),
@@ -216,9 +216,36 @@ describe('objects and chests in the prediction (clearing.md rule 12.6)', () => {
     expect(walk(farm).x).toBeGreaterThan(start)
   })
 
+  it('SK-AC-3 a pen, a tree and a rail fence stop a step, a gate and a slab do not, as in the engine, walking and running', () => {
+    const fixtures: [string, boolean, (farm: FarmState) => void][] = [
+      ['a corner tile of a pen', true, (farm) => { farm.pens[TILE - 2 * MAP_W] = { species: null, trough: 0, animals: [] } }],
+      ['a pen beside the way', false, (farm) => { farm.pens[TILE + MAP_W] = { species: null, trough: 0, animals: [] } }],
+      ['a tree', true, (farm) => { farm.trees[TILE] = { kind: 'veilpear', days: 0 } }],
+      ['a rail fence', true, (farm) => { farm.decor[TILE] = 'railFence' }],
+      ['a gate', false, (farm) => { farm.decor[TILE] = 'fieldGate' }],
+      ['a slab', false, (farm) => { farm.decor[TILE] = 'paver' }],
+    ]
+    for (const [name, stops, place] of fixtures) {
+      for (const run of [false, true]) {
+        const farm = createFarm(1)
+        farm.time = 1000
+        // No object from the seed, so only the fixture can stop the step.
+        farm.objects[TILE] = null
+        place(farm)
+        const base = { ...walker(), moveX: 0 as const }
+        const predicted = predictLocal(base, [{ seq: 1, dx: 1, dy: 0, run, ct: 1000 }], 1000, 1200, [], farm)
+        expect(predicted.x === start, `${name}, run ${run}`).toBe(stops)
+        farm.players['p1'] = structuredClone(base)
+        advance(farm, [{ type: 'move', t: 1000, playerId: 'p1', dx: 1, dy: 0, run }], 1200)
+        expect(predicted, `${name}, run ${run}`).toEqual(farm.players['p1'])
+      }
+    }
+  })
+
   it('writes nothing to the farm it reads', () => {
     const farm = createFarm(SEEDED)
     farm.objects[TILE + 1] = rock
+    farm.trees[TILE] = { kind: 'veilpear', days: 0 }
     const before = structuredClone(farm)
     walk(farm)
     expect(farm).toEqual(before)

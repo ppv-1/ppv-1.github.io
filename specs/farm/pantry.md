@@ -1,6 +1,6 @@
 # Pond and pantry update spec (Tillwick): fishing, processing machines
 
-Status: **draft, 2026-12-25, waiting for the user's sign-off.** No code before the user signs off this file and its change to the frozen [`types.ts`](../../src/farm/engine/types.ts) (rule 9). Roadmap: [roadmap.md](roadmap.md), update 3. Tasks: [PLAN.md](PLAN.md) phase 12.
+Status: **approved by the user on 2026-12-25, with its change to the frozen [`types.ts`](../../src/farm/engine/types.ts); being built.** Design choices of 2026-12-25 applied. Built like Clearing: a contract first, then lanes by path behind one switch per PR ([PLAN.md](PLAN.md)); the PR table is the release order.
 Design choices of 2026-12-25 applied.
 
 ## Purpose
@@ -315,7 +315,7 @@ export interface ReelIntent extends IntentBase { type: 'reel'; /** Ripples met. 
    - c. Rarity is allowed on fish and products, never on machines or the rod.
 4. The day end (stock.md rule 9) gains: every `casts` back to 0 with the energy, absent records too; `extras` where `orders.animals` is set; rule 5.5 after the date step; every line null when players wake.
 5. An open line is lost with a reload; the energy stays spent.
-6. The largest bin entry pays 7,140 x `MAX_BIN_COUNT`, and all entries together stay far below 2^53. `MAX_SAVE_CHARS` need not change: 28 machines, three more numbers per record and tally, and up to 305 more bin entries, 5 for each of 61 new items, add about 23,000 characters by estimate. With clearing.md and stock.md that is about 725,000 of the 786,432 allowed (PP-AC-24 measures it).
+6. The largest bin entry pays 7,140 x `MAX_BIN_COUNT`, and all entries together stay far below 2^53. `MAX_SAVE_CHARS` need not change: 28 machines, three more numbers per record and tally, and up to 305 more bin entries, 5 for each of 61 new items, add about 23,000 characters by estimate. With clearing.md and stock.md that is about 725,000 of the 917,504 allowed (PP-AC-24 measures it).
 
 ### 10. Protocol changes
 

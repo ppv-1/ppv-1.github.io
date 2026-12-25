@@ -1,5 +1,5 @@
 // Target tile and context action of specs/farm/ui.md rules 7.5 and 7.6, with the objects and chests of clearing.md
-// rule 10. Reads the state only.
+// rule 10 and the pens and trees of stock.md rule 15. Reads the state only.
 import {
   actionTiles,
   auraTiles,
@@ -10,6 +10,7 @@ import {
   claimedTile,
   COUNTER_TILE,
   DOOR_TILE,
+  fixtureAt,
   harvestTiles,
   hasChannel,
   inReach,
@@ -17,24 +18,30 @@ import {
   MAP_W,
   objectAt,
   OBJECTS,
+  penTiles,
   plotAt,
   selectedItem,
   targetTile,
   tileAt,
   tileIndex,
   tileOfIndex,
+  treeOfSapling,
+  treeStage,
 } from '../engine/index.ts'
-import type { ClearingTool, FarmState, FieldObject, RejectReason, TileXY, UpgradeLevel } from '../engine/index.ts'
+import type { ClearingTool, FarmState, FieldObject, ItemId, RejectReason, TileXY, UpgradeLevel } from '../engine/index.ts'
 import type { LocalAction } from '../protocol/session.ts'
+import { liftPrompt } from './panels/lift-prompt.ts'
 
-export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'orders' | 'chest' | 'none'
+export type ContextAction = 'harvest' | 'collect' | 'tend' | 'sleep' | 'shop' | 'ship' | 'orders' | 'chest' | 'none'
 
-/** What `interact` (KeyE or a right click) does: send an action, open an overlay, or nothing. */
+/** What `interact` (KeyE or a right click) or `use` does: send an action, open an overlay, or nothing. */
 export type InteractResult =
   | { kind: 'send'; action: LocalAction }
   | { kind: 'open'; overlay: 'sleep' | 'shop' | 'shipping' | 'board' }
   /** The chest sheet shows the chest on `tile`. */
   | { kind: 'open'; overlay: 'chest'; tile: TileXY }
+  /** The question asks about the pen or tree on `tile`. */
+  | { kind: 'open'; overlay: 'lift'; tile: TileXY }
   | { kind: 'none' }
 
 /** Stations in the rule 7.6 fallback order, each with its context action. */
@@ -54,37 +61,60 @@ export function chooseTarget(state: FarmState, playerId: string, hovered: TileXY
 /** The tiles to highlight (almanac.md rule 9.4): all that one action would change, or the target alone when it is refused. */
 export function reachTiles(state: FarmState, playerId: string, target: TileXY | null): TileXY[] {
   if (target === null) return []
-  // A chest covers the target alone, accepted or not, so the walk of `cutsOff` is not needed each frame (clearing.md rule 6.8d).
-  const find = selectedItem(state, playerId)?.item === 'chest' ? harvestTiles : actionTiles
-  const tiles = find(state, playerId, target.x, target.y)
-  return tiles.length === 0 ? [target] : tiles
+  const item = selectedItem(state, playerId)?.item
+  // What `cutsOff` may refuse covers known tiles, so its walk is not needed each frame (clearing.md rule 6.8d).
+  const tiles = (mayCutOff(item) ? harvestTiles : actionTiles)(state, playerId, target.x, target.y)
+  if (tiles.length > 0) return tiles
+  if (item !== 'pen') return [target]
+  return useReason(state, playerId, target) === null ? penOnMap(state, playerId, target) : []
 }
 
-let lastChest: { key: string; reason: RejectReason | null } | null = null
+/** Stock.md rule 15.2: the 9 tiles of the pen in hand when it cannot stand there, for the out-of-reach outline; else []. */
+export function refusedTiles(state: FarmState, playerId: string, target: TileXY | null): TileXY[] {
+  return target === null || reachTiles(state, playerId, target).length > 0 ? [] : penOnMap(state, playerId, target)
+}
+
+/** The tiles on the map that the pen in hand would cover. */
+function penOnMap(state: FarmState, playerId: string, { x, y }: TileXY): TileXY[] {
+  const player = state.players[playerId]
+  return player === undefined ? [] : penTiles(player.facing, x, y).filter((t) => tileAt(t.x, t.y) !== null)
+}
+
+/** The items that block a way, so placing one is checked with `cutsOff`. */
+function mayCutOff(item: ItemId | undefined): boolean {
+  return item === 'chest' || item === 'pen' || item === 'railFence' || treeOfSapling(item) !== null
+}
+
+let lastPlace: { key: string; reason: RejectReason | null } | null = null
 
 /**
- * `canUseItem` for code that asks every frame, such as the hint. With a chest in hand the last answer is kept until something it
+ * `canUseItem` for code that asks every frame, such as the hint. With an item of `mayCutOff` in hand the last answer is kept until something it
  * depends on changes, because `cutsOff` may walk the map (clearing.md rule 6.8d).
  */
 export function useReason(state: FarmState, playerId: string, target: TileXY): RejectReason | null {
   const { x, y } = target
   const player = state.players[playerId]
-  if (player === undefined || selectedItem(state, playerId)?.item !== 'chest') return canUseItem(state, playerId, x, y)
-  const tile = tileIndex(x, y)
+  const item = selectedItem(state, playerId)?.item
+  if (player === undefined || !mayCutOff(item)) return canUseItem(state, playerId, x, y)
+  const covered = item === 'pen' ? penOnMap(state, playerId, target) : [target]
   const key = JSON.stringify([
-    tile,
+    item,
+    player.facing,
+    x,
+    y,
     playerId,
     player.asleep,
     player.energy,
     claimedTile(player),
     Object.values(state.players).map(claimedTile),
     Object.keys(state.chests),
-    hasChannel(state, tile),
-    plotAt(state, x, y),
-    objectAt(state, tile),
+    Object.keys(state.pens),
+    Object.keys(state.trees),
+    state.decor,
+    covered.map((t) => [hasChannel(state, tileIndex(t.x, t.y)), plotAt(state, t.x, t.y), objectAt(state, tileIndex(t.x, t.y))]),
   ])
-  if (lastChest?.key !== key) lastChest = { key, reason: canUseItem(state, playerId, x, y) }
-  return lastChest.reason
+  if (lastPlace?.key !== key) lastPlace = { key, reason: canUseItem(state, playerId, x, y) }
+  return lastPlace.reason
 }
 
 /** An object on the target, and what is still needed to hit it. */
@@ -112,7 +142,7 @@ export function ringTiles(state: FarmState, target: TileXY | null): TileXY[] {
 }
 
 /**
- * Rule 7.6: `harvest` if the target holds a ripe crop; `sleep`, `shop`, `ship` or `orders` if the target is the
+ * Rule 7.6: `harvest` if the target holds a ripe crop; on a pen or tree `collect`, `tend` or `none` (stock.md rule 15.3); `sleep`, `shop`, `ship` or `orders` if the target is the
  * door, counter, bin or board; `chest` if it holds a chest (clearing.md rule 10.4); else the first of door, counter,
  * bin, board, chest in reach; else `none`.
  */
@@ -120,6 +150,12 @@ export function contextAction(state: FarmState, playerId: string, target: TileXY
   if (target !== null) {
     const crop = plotAt(state, target.x, target.y)?.crop ?? null
     if (crop !== null && isRipe(crop)) return 'harvest'
+    const fixture = fixtureAt(state, tileIndex(target.x, target.y))
+    if (fixture?.kind === 'tree') return treeStage(fixture.tree) === 3 ? 'collect' : 'none'
+    if (fixture?.kind === 'pen') {
+      if (fixture.pen.animals.some((animal) => animal.product !== null)) return 'collect'
+      return fixture.pen.animals.some((animal) => !animal.tended) ? 'tend' : 'none'
+    }
     if (chestAt(state, tileIndex(target.x, target.y)) !== null) return 'chest'
     const hit = STATIONS.find((s) => s.tile.x === target.x && s.tile.y === target.y)
     if (hit !== undefined) return hit.action
@@ -141,8 +177,8 @@ const OVERLAY_OF = {
 } as const
 
 /**
- * What `interact` does at `target` (rule 7.6): an asleep local player sends `wake`; `harvest` sends
- * `harvest { tx, ty }`; `sleep`, `shop`, `ship`, `orders` and `chest` open their overlay.
+ * What `interact` does at `target` (rule 7.6): an asleep local player sends `wake`; `harvest` and `collect` send
+ * `harvest { tx, ty }`; `tend` sends `tend { tx, ty }`; `sleep`, `shop`, `ship`, `orders` and `chest` open their overlay.
  */
 export function interactResult(state: FarmState, playerId: string, target: TileXY | null): InteractResult {
   const player = Object.prototype.hasOwnProperty.call(state.players, playerId) ? state.players[playerId] : undefined
@@ -150,13 +186,19 @@ export function interactResult(state: FarmState, playerId: string, target: TileX
   if (player.asleep) return { kind: 'send', action: { type: 'wake' } }
   const context = contextAction(state, playerId, target)
   if (context === 'none') return { kind: 'none' }
-  if (context === 'harvest') {
+  if (context === 'harvest' || context === 'collect' || context === 'tend') {
     if (target === null) return { kind: 'none' }
-    return { kind: 'send', action: { type: 'harvest', tx: target.x, ty: target.y } }
+    return { kind: 'send', action: { type: context === 'tend' ? 'tend' : 'harvest', tx: target.x, ty: target.y } }
   }
   if (context === 'chest') {
     const tile = target !== null && chestAt(state, tileIndex(target.x, target.y)) !== null ? target : chestInReach(state, playerId)
     return tile === null ? { kind: 'none' } : { kind: 'open', overlay: 'chest', tile }
   }
   return { kind: 'open', overlay: OVERLAY_OF[context] }
+}
+
+/** What `use` does at `target`: `useItem`, or first the question of stock.md rule 15.5. */
+export function useResult(state: FarmState, playerId: string, target: TileXY): InteractResult {
+  if (liftPrompt(state, playerId, target) !== null) return { kind: 'open', overlay: 'lift', tile: target }
+  return { kind: 'send', action: { type: 'useItem', tx: target.x, ty: target.y } }
 }

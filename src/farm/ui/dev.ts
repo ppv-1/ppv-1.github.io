@@ -3,22 +3,31 @@
 import {
   cachesOf,
   chestAt,
+  blocks,
   CLEARING_TOOLS_ON,
   clockOf,
+  COMPOST_ON,
+  DECOR_ON,
+  fixtureAt,
   foundCaches,
   isWalkable,
   MAP_H,
   MAP_W,
   objectAt,
+  ORCHARD_ON,
   OVERGROWTH_ON,
+  penCover,
+  PENS_ON,
+  STOCK_ORDERS_ON,
   STORAGE_ON,
   tileAt,
   tileIndex,
   tileOfIndex,
+  treeStage,
   UNITS_PER_TILE,
   WILD_SEEDS_ON,
 } from '../engine/index.ts'
-import type { Clock, Facing, FarmState, FieldObject, ObjectKind, Player, Season, TileXY, WildCropId } from '../engine/index.ts'
+import type { Clock, CropStage, Facing, FarmState, FieldObject, ObjectKind, OrchardTree, Pen, Player, Season, TileXY, WildCropId } from '../engine/index.ts'
 import type { SessionStatus } from '../protocol/session.ts'
 import { farmAudio } from './audio/index.ts'
 import type { SoundId } from './audio/index.ts'
@@ -61,6 +70,21 @@ export interface DevSwitches {
   clearingTools: boolean
   wildSeeds: boolean
   storage: boolean
+  pens: boolean
+  orchard: boolean
+  compost: boolean
+  decor: boolean
+  stockOrders: boolean
+}
+
+/** x and y are the top-left tile. */
+export interface DevPen extends TileXY, Pen {
+  /** Null when no tile beside it is open. */ stand: Stand | null
+}
+
+export interface DevTree extends TileXY, OrchardTree {
+  stage: CropStage
+  /** Null when all four sides are blocked. */ stand: Stand | null
 }
 
 /** The handle a playtest reads through `window`. Every getter returns a copy; the methods set a scene up. */
@@ -83,17 +107,22 @@ export interface DevHandle {
   readonly switches: DevSwitches
   /** The seed mounds in the order of `cachesOf`; null without a session. */
   readonly mounds: DevMound[] | null
+  /** Ascending tile; null without a session. */
+  readonly pens: DevPen[] | null
+  readonly trees: DevTree[] | null
   /** RangeError unless an integer 1..1000; true when a solo session took it. */
   setTimeScale(n: number): boolean
   /** Nearest to the local player by steps, one that can be stood beside first; any kind when left out. */
   nearestObject(kind?: ObjectKind): DevObject | null
   /** Solo only: stands the local player on an open tile. */
   place(x: number, y: number, facing?: Facing): boolean
+  /** Solo only: puts the local player to sleep on the spot, so the next frame ends the day. False while asleep or paused. */
+  skipNight(): boolean
   /** Menu only: replaces this browser's save with a new farm. Reload the page to see it in the menu. */
   writeFarm(options?: DevFarm): boolean
 }
 
-type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'writeFarm'
+type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'skipNight' | 'writeFarm'
 
 const SIDES: readonly { dx: number; dy: number; facing: Facing }[] = [
   { dx: 0, dy: 1, facing: 'up' },
@@ -110,7 +139,7 @@ function isOpen(state: FarmState, x: number, y: number): boolean {
   const terrain = tileAt(x, y)
   if (terrain === null || !isWalkable(terrain)) return false
   const tile = tileIndex(x, y)
-  return objectAt(state, tile) === null && chestAt(state, tile) === null
+  return objectAt(state, tile) === null && chestAt(state, tile) === null && !blocks(fixtureAt(state, tile))
 }
 
 function standBeside(state: FarmState, { x, y }: TileXY): Stand | null {
@@ -124,6 +153,22 @@ function moundsOf(state: FarmState): DevMound[] {
   return cachesOf(state.seed).map(({ tile, crop, count }) => {
     const at = tileOfIndex(tile)
     return { ...at, crop, count, found: found.has(tile), stand: standBeside(state, at) }
+  })
+}
+
+function pensOf(state: FarmState): DevPen[] {
+  if (!PENS_ON) return []
+  return Object.entries(state.pens).map(([key, pen]) => {
+    const stands = penCover(Number(key)).map((tile) => standBeside(state, tileOfIndex(tile)))
+    return { ...tileOfIndex(Number(key)), ...copy(pen), stand: stands.find((stand) => stand !== null) ?? null }
+  })
+}
+
+function treesOf(state: FarmState): DevTree[] {
+  if (!ORCHARD_ON) return []
+  return Object.entries(state.trees).map(([key, tree]) => {
+    const at = tileOfIndex(Number(key))
+    return { ...at, ...tree, stage: treeStage(tree), stand: standBeside(state, at) }
   })
 }
 
@@ -175,8 +220,20 @@ export function createDevHandle(
     renderCounts: () => (source.renderer === null ? null : copy(source.renderer.debugCounts())),
     hudCommits: () => commits(),
     sounds: () => farmAudio.asked(),
-    switches: () => ({ overgrowth: OVERGROWTH_ON, clearingTools: CLEARING_TOOLS_ON, wildSeeds: WILD_SEEDS_ON, storage: STORAGE_ON }),
+    switches: () => ({
+      overgrowth: OVERGROWTH_ON,
+      clearingTools: CLEARING_TOOLS_ON,
+      wildSeeds: WILD_SEEDS_ON,
+      storage: STORAGE_ON,
+      pens: PENS_ON,
+      orchard: ORCHARD_ON,
+      compost: COMPOST_ON,
+      decor: DECOR_ON,
+      stockOrders: STOCK_ORDERS_ON,
+    }),
     mounds: () => (source.session === null ? null : moundsOf(source.session.state())),
+    pens: () => (source.session === null ? null : pensOf(source.session.state())),
+    trees: () => (source.session === null ? null : treesOf(source.session.state())),
   }
   const methods: Pick<DevHandle, DevMethod> = {
     setTimeScale(n) {
@@ -199,9 +256,17 @@ export function createDevHandle(
       const state = session.state()
       const player = state.players[session.playerId]
       if (player === undefined || player.asleep || !isOpen(state, x, y)) return false
-      // The one write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
+      // With `skipNight` the only write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
       const half = UNITS_PER_TILE / 2
       Object.assign(player, { x: x * UNITS_PER_TILE + half, y: y * UNITS_PER_TILE + half, facing, moveX: 0, moveY: 0 })
+      return true
+    },
+    skipNight() {
+      const session = source.session
+      if (session === null || !isSoloSession(session) || session.isPaused()) return false
+      const player = session.state().players[session.playerId]
+      if (player === undefined || player.asleep) return false
+      Object.assign(player, { asleep: true, moveX: 0, moveY: 0, run: false })
       return true
     },
     writeFarm(options = {}) {

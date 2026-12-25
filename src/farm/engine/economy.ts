@@ -8,17 +8,18 @@
 // `t = state.time` (the tick boundary T; farm.ts advances `time` only after the tick). The dispatcher and the
 // `rejected` event live in farm.ts.
 import { isShopOpen } from './clock.ts'
-import { addTally, checkAwakeActor, getPlayer, isCropId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
+import { addTally, checkAwakeActor, getPlayer, isProduceId, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
 import { CHANNEL_PRICE, CHEST_PRICE, MAX_BIN_COUNT, STORAGE_ON } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
 import { BIN_TILE, COUNTER_TILE } from './map.ts'
 import { copyBag, shopMaterials, takeMaterials } from './materials.ts'
 import { rarityOf, withRarity } from './rarity.ts'
+import { stockOffers } from './stock-shop.ts'
 import type { BuyIntent, FarmState, GameEvent, RejectReason, ShipIntent, ShopItemId, ShopOffer } from './types.ts'
 
 /** Rule 11.2: `{ item: seedOf(crop), price: seedPrice }` for every shop crop that grows in `state.season`, in CROPS
- * table order (spring: dewbulbSeed 20, sunpodSeed 40), then the channel (almanac.md rule 5.1) and the chest (clearing.md rule 6.1), sold all year. Reads only; returns new objects. */
+ * table order (spring: dewbulbSeed 20, sunpodSeed 40), then the channel (almanac.md rule 5.1) the chest (clearing.md rule 6.1) and the goods of stock.md, sold all year. Reads only; returns new objects. */
 export function shopStock(state: FarmState): ShopOffer[] {
   const offers: ShopOffer[] = []
   for (const crop of SHOP_CROP_IDS) {
@@ -27,10 +28,11 @@ export function shopStock(state: FarmState): ShopOffer[] {
   }
   offers.push({ item: 'channel', price: CHANNEL_PRICE })
   if (STORAGE_ON) offers.push({ item: 'chest', price: CHEST_PRICE })
+  offers.push(...stockOffers(state))
   return offers
 }
 
-/** Today's price of one `item`, or null when the shop does not sell it today (out of season, a pack or wild seed, or the chest while storage is off). */
+/** Today's price of one `item`, or null when the shop does not sell it today (out of season, a pack or wild seed, or anything whose switch is off). */
 function priceOf(state: FarmState, item: ShopItemId): number | null {
   return shopStock(state).find((offer) => offer.item === item)?.price ?? null
 }
@@ -104,7 +106,7 @@ export function applyShip(state: FarmState, intent: ShipIntent, events: GameEven
   const player = getPlayer(state, intent.playerId)
   if (player === null) return
   const stack = player.inventory[intent.slot] ?? null
-  if (stack === null || !isCropId(stack.item)) return
+  if (stack === null || !isProduceId(stack.item)) return
   const item = stack.item
   const rarity = rarityOf(stack)
   removeFromSlot(player.inventory, intent.slot, intent.count)

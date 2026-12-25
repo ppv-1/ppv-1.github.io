@@ -1,10 +1,18 @@
 // The Sound part of the pause sheet (specs/farm/clearing.md rule 8.5), read from markup.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { farmAudio } from '../audio/index.ts'
 import { DEFAULT_CHOICE } from './farm-settings.ts'
 import { PausePanel } from './PausePanel.tsx'
+
+const sound = vi.hoisted(() => ({ on: true }))
+vi.mock('../audio/index.ts', async (original) => ({
+  ...(await original<object>()),
+  get SOUND_ON() {
+    return sound.on
+  },
+}))
 
 const noop = (): void => undefined
 const pause = (): string =>
@@ -13,7 +21,16 @@ const pause = (): string =>
   )
 
 describe('Sound in the pause sheet', () => {
-  afterEach(() => farmAudio.settings.set({ volume: 5, muted: false }))
+  afterEach(() => {
+    sound.on = true
+    farmAudio.settings.set({ volume: 5, muted: false })
+  })
+
+  it('is not there until sound is released', () => {
+    sound.on = false
+    expect(pause()).not.toContain('Sound')
+    expect(pause()).not.toContain('role="switch"')
+  })
 
   it('has a slider with the label Volume, from 0 to 10, and a Mute switch', () => {
     const html = pause()

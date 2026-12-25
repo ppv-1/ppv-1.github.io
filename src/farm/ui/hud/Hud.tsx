@@ -8,6 +8,7 @@ import { saveChip } from '../panels/cloud-text.ts'
 import type { ClockWriter } from './clock-writer.ts'
 import { Hotbar } from './Hotbar.tsx'
 import { RoomCode } from './RoomCard.tsx'
+import { StockCard } from './StockCard.tsx'
 import type { HudSnapshot } from './snapshot.ts'
 import './hud.css'
 
@@ -62,6 +63,17 @@ function splitHint(hint: string): { key: string | null; text: string } {
   return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
 }
 
+/** One key and what it does, or plain text. */
+function Hint({ hint }: { hint: string }) {
+  const { key, text } = splitHint(hint)
+  return (
+    <span className="hud-hint">
+      {key === null ? null : <kbd className="tw-kbd">{key}</kbd>}
+      <span className="hud-action-text">{text}</span>
+    </span>
+  )
+}
+
 export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
@@ -84,9 +96,11 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
   const energy = snapshot?.energy ?? 0
   const maxEnergy = snapshot?.maxEnergy ?? 0
   const filled = maxEnergy <= 0 ? 0 : Math.ceil((energy / maxEnergy) * ENERGY_CELLS)
-  const hint = splitHint(snapshot?.hint ?? '')
+  const hint = snapshot?.hint ?? ''
+  const second = snapshot?.hintSecond ?? ''
+  const note = snapshot?.hintNote ?? ''
   const chip = saveChip(cloud, mode, snapshot?.saveFailed === true)
-  const lineText = toast ?? hint.text
+  const lineText = toast ?? hint
 
   return (
     <div className="hud">
@@ -155,13 +169,15 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
             <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
           ) : (
             <>
-              {hint.key === null ? null : <kbd className="tw-kbd">{hint.key}</kbd>}
-              <span className="hud-action-text">{hint.text}</span>
+              <Hint hint={hint} />
+              {second === '' ? null : <Hint hint={second} />}
+              {note === '' ? null : <span className="tw-label hud-action-note">{note}</span>}
             </>
           )}
         </div>
         <Hotbar slots={snapshot?.hotbar ?? EMPTY_SLOTS} onSelectSlot={onSelectSlot} />
       </div>
+      {snapshot === null || snapshot.stock === null || overlayOpen ? null : <StockCard card={snapshot.stock} />}
     </div>
   )
 }

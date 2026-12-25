@@ -1,9 +1,12 @@
 // Small primitives shared by every module: id and range guards, player lookup, own-key writes, reach test, record copy.
 // Depends on: constants, rarity (rarityOf, withRarity).
-import { CROPS, MAP_H, MAP_W, MAX_TALLY, REACH, UNITS_PER_TILE, UPGRADE_PRICES } from './constants.ts'
+import { CROPS, MAP_H, MAP_W, MAX_TALLY, REACH, SPECIES, TREES, UNITS_PER_TILE, UPGRADE_PRICES } from './constants.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import type {
+  CompostKind,
+  CrateId,
   CropId,
+  DecorId,
   Facing,
   FarmState,
   ItemId,
@@ -11,16 +14,22 @@ import type {
   MaterialId,
   Player,
   PlayerRecord,
+  ProduceId,
+  SaplingId,
   SeedId,
   ShopCropId,
   ShopItemId,
+  SpeciesId,
+  StockItemId,
+  StockProductId,
   Tally,
   TileXY,
   ToolId,
+  TreeId,
   UpgradeLine,
 } from './types.ts'
 
-/** Every crop id, in rule-9 table order (the key order of CROPS). Also every produce id. */
+/** Every crop id, in rule-9 table order (the key order of CROPS). */
 export const CROP_IDS: readonly CropId[] = Object.keys(CROPS) as CropId[]
 
 /** The crops whose seeds the shop sells, in table order. The others are the pack and the wild crops. */
@@ -37,6 +46,18 @@ export const MATERIAL_IDS: readonly MaterialId[] = ['wood', 'stone', 'fibre']
 
 /** Every seed id, in rule-9 table order. */
 export const SEED_IDS: readonly SeedId[] = CROP_IDS.map((c) => seedOf(c))
+
+/** Every species, in the order of stock.md rule 3.1. */
+export const SPECIES_IDS: readonly SpeciesId[] = Object.keys(SPECIES) as SpeciesId[]
+
+/** Every orchard tree, in the order of stock.md rule 6.1. Also every fruit id. */
+export const TREE_IDS: readonly TreeId[] = Object.keys(TREES) as TreeId[]
+
+/** Every animal product, in the order of SPECIES. */
+export const STOCK_PRODUCT_IDS: readonly StockProductId[] = SPECIES_IDS.map((s) => SPECIES[s].product)
+
+/** Every fence, gate and slab, in the order of stock.md rule 1.1. */
+export const DECOR_IDS: readonly DecorId[] = ['railFence', 'fieldGate', 'paver']
 
 /** Largest u32, the range of `seed` and `rng`. */
 export const U32_MAX = 0xffffffff
@@ -144,15 +165,15 @@ export function copyRecord(record: PlayerRecord): PlayerRecord {
   }
 }
 
-/** A new tally of six zeros. */
+/** A new tally of zeros. */
 export function zeroTally(): Tally {
-  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
+  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
 }
 
-/** A new object with the six fields only. Pure. */
+/** A new object with the tally fields only. Pure. */
 function copyTally(tally: Tally): Tally {
-  const { earned, tilled, planted, watered, harvested, cleared } = tally
-  return { earned, tilled, planted, watered, harvested, cleared }
+  const { earned, tilled, planted, watered, harvested, cleared, tended, collected } = tally
+  return { earned, tilled, planted, watered, harvested, cleared, tended, collected }
 }
 
 /** almanac.md rule 6.1: adds `amount` to one field of both tallies, capped at MAX_TALLY. MUTATES `record`. */
@@ -170,9 +191,49 @@ export function cropOfSeed(seed: SeedId): CropId {
   return seed.slice(0, -'Seed'.length) as CropId
 }
 
-/** Runtime guard: a crop id (equivalently, a produce id). */
+/** Runtime guard: a crop id. What can be sold is `isProduceId`. */
 export function isCropId(value: unknown): value is CropId {
   return typeof value === 'string' && (CROP_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: a fruit, which is also the id of its tree. */
+export function isTreeId(value: unknown): value is TreeId {
+  return typeof value === 'string' && (TREE_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: an animal product. */
+export function isStockProductId(value: unknown): value is StockProductId {
+  return typeof value === 'string' && (STOCK_PRODUCT_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: what ships, sells and may have a rarity (stock.md rule 5.2). */
+export function isProduceId(value: unknown): value is ProduceId {
+  return isCropId(value) || isStockProductId(value) || isTreeId(value)
+}
+
+/** The species in a crate, or null for any other item. */
+export function speciesOfCrate(item: unknown): SpeciesId | null {
+  return SPECIES_IDS.find((s) => item === (`${s}Crate` satisfies CrateId)) ?? null
+}
+
+/** The tree of a sapling, or null for any other item. */
+export function treeOfSapling(item: unknown): TreeId | null {
+  return TREE_IDS.find((t) => item === (`${t}Sapling` satisfies SaplingId)) ?? null
+}
+
+/** The kind of a compost item, or null for any other item. */
+export function compostOf(item: unknown): CompostKind | null {
+  return item === 'richCompost' ? 'rich' : item === 'quickCompost' ? 'quick' : null
+}
+
+/** Runtime guard: a fence, gate or slab. */
+export function isDecorId(value: unknown): value is DecorId {
+  return typeof value === 'string' && (DECOR_IDS as readonly string[]).includes(value)
+}
+
+/** Runtime guard: an item the Stock update sells. */
+export function isStockItemId(value: unknown): value is StockItemId {
+  return value === 'pen' || value === 'feedMix' || speciesOfCrate(value) !== null || treeOfSapling(value) !== null || compostOf(value) !== null || isDecorId(value)
 }
 
 /** Runtime guard: a tool id. */
@@ -185,9 +246,9 @@ export function isSeedId(value: unknown): value is SeedId {
   return typeof value === 'string' && (SEED_IDS as readonly string[]).includes(value)
 }
 
-/** Runtime guard: what `buy` may name, a seed, 'channel' or 'chest'. Pack and wild seeds pass; the shop refuses them as `notInStock`. */
+/** Runtime guard: what `buy` may name. What the shop does not sell today passes too; it refuses that as `notInStock`. */
 export function isShopItemId(value: unknown): value is ShopItemId {
-  return value === 'channel' || value === 'chest' || isSeedId(value)
+  return value === 'channel' || value === 'chest' || isSeedId(value) || isStockItemId(value)
 }
 
 /** Runtime guard: a material id. */
@@ -197,5 +258,5 @@ export function isMaterialId(value: unknown): value is MaterialId {
 
 /** Runtime guard: any item id. */
 export function isItemId(value: unknown): value is ItemId {
-  return isToolId(value) || isShopItemId(value) || isCropId(value) || isMaterialId(value)
+  return isToolId(value) || isShopItemId(value) || isProduceId(value) || isMaterialId(value)
 }

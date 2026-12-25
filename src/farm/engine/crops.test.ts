@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { CROPS, GROWTH_STAGES, MAP_W, SEASONS, WILD_CROPS } from './constants.ts'
 import type * as constants from './constants.ts'
 import { CROP_IDS, SEED_IDS, seedOf, SHOP_CROP_IDS, TOOL_IDS } from './common.ts'
-import { cropDef, cropStage, growsIn, isRipe, sellPrice } from './crops.ts'
+import { cropDef, cropStage, growCrop, growsIn, isRipe, sellPrice } from './crops.ts'
 import { endDay } from './day-end.ts'
 import { boardOf } from './board.ts'
 import { checkBuy, shopStock } from './economy.ts'
@@ -11,7 +11,7 @@ import { rarityOf } from './rarity.ts'
 import { addPlayer, clockMsAt, makeState, setCrop } from './test-helpers.ts'
 import type { CropDef, CropId } from './types.ts'
 
-vi.mock('./constants.ts', async (original) => ({ ...(await original<typeof constants>()), WILD_SEEDS_ON: true, STORAGE_ON: true }))
+vi.mock('./constants.ts', async (original) => ({ ...(await original<typeof constants>()), WILD_SEEDS_ON: true, STORAGE_ON: true, COMPOST_ON: false }))
 
 /** game.md rule 9, then almanac.md rule 17.2, then clearing.md rule 16.6. */
 const RULE_9_TABLE: readonly CropDef[] = [
@@ -155,6 +155,18 @@ describe('wild crops (clearing.md rule 16.6)', () => {
       endDay(state, false, [])
       expect(plot.crop?.kind).toBe(kind)
       expect(state.plots[String(10 * MAP_W + 11)]?.crop?.kind).toBe('larkspindle')
+    }
+  })
+})
+
+describe('with COMPOST_ON off', () => {
+  it('growCrop does not read or use up compost', () => {
+    const state = makeState({ day: 3 })
+    for (const [compost, days, after] of [['quick', 0, 1], ['rich', 2, 3]] as const) {
+      const plot = setCrop(state, 7, 12, { kind: 'dewbulb', days }) // draws 279: rare with rich compost
+      plot.compost = compost
+      if (plot.crop !== null) growCrop(state, 12 * MAP_W + 7, plot.crop, 1)
+      expect(plot).toEqual({ watered: false, crop: { kind: 'dewbulb', days: after, withered: false }, compost })
     }
   })
 })

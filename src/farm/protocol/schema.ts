@@ -11,6 +11,8 @@ export const PlotSchema = schema(
     withered: t.boolean().default(false),
     /** RARITIES position; 0 = absent (common). */
     rarity: t.uint8().default(0),
+    /** COMPOST_CODES; 0 = none. */
+    compost: t.uint8().default(0),
   },
   'FarmPlot',
 )
@@ -66,6 +68,32 @@ export const ChestSchema = schema(
   'FarmChest',
 )
 
+/** One pen: the arrays hold one entry for each animal, in the order they moved in (stock.md rule 12.3). */
+export const PenSchema = schema(
+  {
+    /** SPECIES_CODES; 0 = empty. */
+    species: t.uint8().default(0),
+    trough: t.uint8().default(0),
+    happiness: t.array('uint8'),
+    /** 1 = tended today. */
+    tended: t.array('uint8'),
+    /** 0 = none, else 1 + RARITIES position. */
+    product: t.array('uint8'),
+  },
+  'FarmPen',
+)
+
+export const TreeSchema = schema(
+  {
+    /** TREE_CODES. */
+    kind: t.uint8().default(0),
+    days: t.uint8().default(0),
+    /** RARITIES position; 0 = absent (common). */
+    rarity: t.uint8().default(0),
+  },
+  'FarmTree',
+)
+
 export const FarmRoomState = schema(
   {
     seed: t.uint32().default(0),
@@ -81,8 +109,9 @@ export const FarmRoomState = schema(
     /** 6 levels in UPGRADE_LINES order. */
     upgrades: t.array('uint8'),
     orderSize: t.uint8().default(1),
-    /** 5 entries. */
+    /** 5 entries, or 6 with an animal order. */
     orderProgress: t.array('uint32'),
+    orderAnimals: t.uint8().default(0),
     /** 4 counts in SEASON_CODES order. */
     ribbons: t.array('uint16'),
     /** Key String(tile index), value 1; a lifted channel removes its key. */
@@ -100,6 +129,12 @@ export const FarmRoomState = schema(
     /** Key String(tile index). */
     chests: t.map(ChestSchema),
     clearHome: t.boolean().default(false),
+    /** Key String(index of the top-left tile). */
+    pens: t.map(PenSchema),
+    /** Key String(tile index). */
+    trees: t.map(TreeSchema),
+    /** Key String(tile index); DECOR_CODES. */
+    decor: t.map('uint8'),
     /** Key = player key; present players only (a dropped one stays with connected false). */
     players: t.map(PlayerSchema),
   },
@@ -109,5 +144,7 @@ export const FarmRoomState = schema(
 export type PlotSchemaType = SchemaType<typeof PlotSchema>
 export type BinEntrySchemaType = SchemaType<typeof BinEntrySchema>
 export type ChestSchemaType = SchemaType<typeof ChestSchema>
+export type PenSchemaType = SchemaType<typeof PenSchema>
+export type TreeSchemaType = SchemaType<typeof TreeSchema>
 export type PlayerSchemaType = SchemaType<typeof PlayerSchema>
 export type FarmRoomStateType = SchemaType<typeof FarmRoomState>

@@ -9,7 +9,7 @@ const ME = 'me'
 const tile = { t: 0, playerId: ME, tx: 1, ty: 1 }
 const own = { t: 0, playerId: ME }
 const harvested = { ...tile, type: 'harvested', crop: 'dewbulb', count: 1, bonus: false, regrows: false, seedBack: false } as const
-const none: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0 }
+const none: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
 
 /** One row per event type; the Record makes a new type a compile error until rule 8.2 says what it sounds like. */
 const ROWS: Record<GameEventType, [GameEvent, SoundId[]][]> = {
@@ -47,13 +47,23 @@ const ROWS: Record<GameEventType, [GameEvent, SoundId[]][]> = {
   delivered: [[{ ...own, type: 'delivered', order: 0, item: 'dewbulb', count: 1, value: 1 }, ['coin']]],
   upgraded: [[{ ...own, type: 'upgraded', line: 'hoe', level: 2, cost: 1 }, ['coin']]],
   stored: [[{ ...tile, type: 'stored', to: 'chest', item: 'dewbulb', count: 1 }, ['thud']]],
+  // Stock update (stock.md rule 15.11).
+  placed: [[{ ...tile, type: 'placed', item: 'railFence' }, ['soil']]],
+  lifted: [[{ ...tile, type: 'lifted', item: 'railFence' }, ['soil']]],
+  composted: [[{ ...tile, type: 'composted', kind: 'rich' }, ['soil']]],
+  fed: [[{ ...tile, type: 'fed', item: 'feedMix', count: 1, servings: 3 }, ['thud']]],
+  tended: [[{ ...tile, type: 'tended', species: 'quibbin', happiness: 50 }, ['seed']]],
+  collected: [
+    [{ ...tile, type: 'collected', item: 'quibbinEgg', count: 1 }, ['pick']],
+    [{ ...tile, type: 'collected', item: 'veilpear', count: 1, rarity: 'epic' }, ['shine']],
+  ],
   orderDone: [[{ t: 0, type: 'orderDone', order: 0, reward: 1, ribbon: false }, ['done']]],
   rejected: [[{ ...own, type: 'rejected', intent: 'useItem', reason: 'noEnergy' }, ['refuse']]],
   dayEnded: [
     [
       {
         t: 0, type: 'dayEnded', earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2,
-        weather: 'rain', paidBack: 0, tallies: [{ ...none, playerId: ME, name: 'Me' }], seasonTallies: null,
+        weather: 'rain', paidBack: 0, tallies: [{ ...none, playerId: ME, name: 'Me' }], seasonTallies: null, unfed: 0,
       },
       ['night'],
     ],

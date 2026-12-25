@@ -1,7 +1,32 @@
-// The HUD context hint line (specs/farm/ui.md rule 9, clearing.md rule 10.1). Reads the state only. `context` and `messages` are passed in.
-import { ITEM_NAMES, OBJECTS, STORM_GROWTH_DAYS, chestAt, cropDef, hasChannel, isRipe, isShopOpen, plotAt, selectedItem, tileIndex } from '../../engine/index.ts'
-import type { CropState, FarmState, ItemId, RejectReason, TileXY } from '../../engine/index.ts'
+// The HUD context hint lines (specs/farm/ui.md rule 9, clearing.md rule 10.1, stock.md rule 15.3). Reads the state only. `context` and `messages` are passed in.
+import {
+  COMPOST_ON,
+  ITEM_NAMES,
+  OBJECTS,
+  SPECIES,
+  STORM_GROWTH_DAYS,
+  TREES,
+  TREE_FRUIT_DAYS,
+  TREE_GROWTH_DAYS,
+  chestAt,
+  compostOf,
+  cropDef,
+  feedCount,
+  fixtureAt,
+  hasChannel,
+  isDecorId,
+  isRipe,
+  isShopOpen,
+  plotAt,
+  selectedItem,
+  speciesOfCrate,
+  tileIndex,
+  treeStage,
+  validateIntent,
+} from '../../engine/index.ts'
+import type { CropState, FarmState, Fixture, ItemId, ItemStack, OrchardTree, Pen, RejectReason, TileXY } from '../../engine/index.ts'
 import { rejectText } from '../messages.ts'
+import { liftWords } from '../panels/lift-prompt.ts'
 import { objectTarget, useReason } from '../target.ts'
 import type { ContextAction, ObjectTarget } from '../target.ts'
 import { weatherOf } from './weather-text.ts'
@@ -9,9 +34,17 @@ import { weatherOf } from './weather-text.ts'
 const USE_KEY = 'Space'
 const INTERACT_KEY = 'E'
 
+/** "Crate the Quibbin (happiness is lost)". */
+function liftText(fixture: Fixture): string {
+  const { act, loses } = liftWords(fixture)
+  return loses === null ? act : `${act} (${loses})`
+}
+
 /** The verb a valid `useItem` of `item` performs on the target, for "Space: Till". */
 function useVerb(state: FarmState, item: ItemId, target: TileXY): string {
   if (item === 'hoe') {
+    const fixture = fixtureAt(state, tileIndex(target.x, target.y))
+    if (fixture !== null) return liftText(fixture)
     if (chestAt(state, tileIndex(target.x, target.y)) !== null) return 'Lift chest'
     if (hasChannel(state, tileIndex(target.x, target.y))) return 'Lift channel'
     return plotAt(state, target.x, target.y) === null ? 'Till' : 'Clear'
@@ -19,6 +52,8 @@ function useVerb(state: FarmState, item: ItemId, target: TileXY): string {
   if (item === 'channel') return 'Lay channel'
   if (item === 'chest') return 'Place chest'
   if (item === 'wateringCan') return 'Water'
+  if (item === 'pen' || isDecorId(item)) return `Place ${ITEM_NAMES[item].toLowerCase()}`
+  if (compostOf(item) !== null) return `Add ${ITEM_NAMES[item].toLowerCase()}`
   return `Plant ${ITEM_NAMES[item]}`
 }
 
@@ -34,6 +69,8 @@ function plantedHint(state: FarmState, crop: CropState, watered: boolean, reason
   const left = Math.max(1, cropDef(crop.kind).growthDays - crop.days - stormDays)
   const eta = `${left} ${left === 1 ? 'day' : 'days'} to ripe`
   if (reason === null && item === 'wateringCan') return `${USE_KEY}: Water ${name}, ${eta}`
+  const compost = compostOf(item)
+  if (reason === null && compost !== null) return `${USE_KEY}: Add ${ITEM_NAMES[`${compost}Compost`].toLowerCase()} to ${name}, ${eta}`
   return `${name}: ${watered ? 'watered' : 'needs water'}, ${eta}`
 }
 
@@ -62,6 +99,9 @@ function contextText(state: FarmState, context: ContextAction, target: TileXY | 
       return `${INTERACT_KEY}: Read the board`
     case 'chest':
       return `${INTERACT_KEY}: Open chest`
+    // `hintLines` words these two: they need the pen or tree.
+    case 'collect':
+    case 'tend':
     case 'none':
       return ''
   }
@@ -93,6 +133,66 @@ export function hintFor(
   if (object !== null) return objectHint(object, reason, messages)
   if (target !== null && reason === null && item !== null) return `${USE_KEY}: ${useVerb(state, item.item, target)}`
   if (context !== 'none') return contextText(state, context, target, messages)
-  if (reason === 'cannotPlace' && item?.item === 'chest') return rejectText(reason, 'chest')
+  // On a fence, gate or slab the refusal would speak of the soil under it.
+  const fixture = target === null ? null : fixtureAt(state, tileIndex(target.x, target.y))
+  if (fixture?.kind === 'decor' && item?.item !== 'hoe') return `${ITEM_NAMES[fixture.decor]}. Lift it with the ${ITEM_NAMES.hoe}.`
+  if (reason === 'cannotPlace' || reason === 'notUsable') return rejectText(reason, item?.item)
   return reason === null ? '' : messages[reason]
+}
+
+export interface HintLines {
+  /** "E: Tend the Quibbin (2 of 3)", or plain text; "" for none. */ hint: string
+  /** The other key when both work now: "Space: Add 8 feed mix"; "" for none. */ second: string
+  /** A line without a key under them: "Rich compost"; "" for none. */ note: string
+}
+
+/** "2 of 3": the first untended animal, which is the one the next `tend` takes. */
+function tendText({ species, animals }: Pen): string {
+  const place = animals.findIndex((animal) => !animal.tended) + 1
+  return `Tend the ${species === null ? 'animal' : SPECIES[species].name}${animals.length > 1 ? ` (${place} of ${animals.length})` : ''}`
+}
+
+/** What Space does on a pen or tree, for an item the engine takes there. */
+function fixtureUseText(fixture: Fixture, stack: ItemStack): string {
+  const { item } = stack
+  const crated = speciesOfCrate(item)
+  if (crated !== null) return `Move in the ${SPECIES[crated].name}`
+  if (item === 'hoe' || fixture.kind !== 'pen') return liftText(fixture)
+  const count = feedCount(fixture.pen, stack)
+  return `Add ${count} ${ITEM_NAMES[item].toLowerCase()}${item === 'feedMix' || count === 1 ? '' : 's'}`
+}
+
+/** Stock.md rule 15.3d: how far the tree is, because its picture does not say. */
+export function treeText({ season, day, settings }: Pick<FarmState, 'season' | 'day' | 'settings'>, tree: OrchardTree): string {
+  const { name, seasons } = TREES[tree.kind]
+  const nights = (n: number): string => `${n} ${n === 1 ? 'night' : 'nights'}`
+  if (treeStage(tree) === 3) return `${name}: ripe`
+  if (tree.days < TREE_GROWTH_DAYS) return `${name}: grown in ${nights(TREE_GROWTH_DAYS - tree.days)}`
+  const left = TREE_GROWTH_DAYS + TREE_FRUIT_DAYS - tree.days
+  // The two fruiting seasons follow each other. Too little of the last one left: the tree waits for the first.
+  const at = seasons.indexOf(season)
+  const inSeason = at < 0 ? 0 : settings.seasonDays - day + 1 + (seasons.length - 1 - at) * settings.seasonDays
+  return left <= inSeason ? `${name}: fruit in ${nights(left)}` : `${name}: no fruit until ${seasons[0]}`
+}
+
+/** Stock.md rule 15.3b: on a pen or tree every key that works now, E first. A key that would be refused is not shown. */
+function fixtureLines(state: FarmState, me: string, target: TileXY, fixture: Fixture, context: ContextAction): HintLines {
+  const lines: string[] = []
+  const at = { t: state.time, playerId: me, tx: target.x, ty: target.y }
+  if (context === 'collect' && validateIntent(state, { type: 'harvest', ...at }) === null) lines.push(`${INTERACT_KEY}: Collect`)
+  if (context === 'tend' && fixture.kind === 'pen' && validateIntent(state, { type: 'tend', ...at }) === null) lines.push(`${INTERACT_KEY}: ${tendText(fixture.pen)}`)
+  const stack = selectedItem(state, me)
+  if (stack !== null && useReason(state, me, target) === null) lines.push(`${USE_KEY}: ${fixtureUseText(fixture, stack)}`)
+  const how = fixture.kind === 'tree' ? treeText(state, fixture.tree) : ''
+  const [hint = how, second = ''] = lines
+  return { hint, second, note: lines.length > 0 ? how : '' }
+}
+
+/** Everything the action line shows for the target. */
+export function hintLines(state: FarmState, me: string, target: TileXY | null, context: ContextAction, messages: Readonly<Record<RejectReason, string>>): HintLines {
+  const awake = state.players[me]?.asleep === false
+  const fixture = target === null || !awake ? null : fixtureAt(state, tileIndex(target.x, target.y))
+  if (target !== null && fixture !== null && fixture.kind !== 'decor') return fixtureLines(state, me, target, fixture, context)
+  const compost = COMPOST_ON && target !== null && awake ? plotAt(state, target.x, target.y)?.compost : undefined
+  return { hint: hintFor(state, me, target, context, messages), second: '', note: compost === undefined ? '' : ITEM_NAMES[`${compost}Compost`] }
 }

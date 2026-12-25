@@ -1,6 +1,6 @@
 // Farm engine data types. Types only: no runtime values. Spec: specs/farm/game.md.
 // Frozen after sign-off; changes need the user's approval. Almanac update (specs/farm/almanac.md): approved 2026-12-19.
-// Clearing update (specs/farm/clearing.md rule 11.1): approved 2026-12-25.
+// Clearing update (specs/farm/clearing.md rule 11.1) and Stock update (specs/farm/stock.md rule 11): approved 2026-12-25.
 // All state is plain JSON (structuredClone-safe): no classes, Map, Set, typed arrays or undefined.
 // Every number in state is an integer.
 
@@ -18,6 +18,28 @@ export type WildCropId = 'larkspindle' | 'emberquill' | 'tawnyburr' | 'hushcap'
 
 /** Every crop. */
 export type CropId = ShopCropId | PackCropId | WildCropId
+
+/** Pen animals (stock.md rule 3). */
+export type SpeciesId = 'quibbin' | 'fennock' | 'lumbrel'
+
+/** What the animals give. */
+export type StockProductId = 'quibbinEgg' | 'fennockFloss' | 'lumbrelCream'
+
+/** Orchard trees; also the fruit item (stock.md rule 6). */
+export type TreeId = 'veilpear' | 'rustquince' | 'frostmedlar'
+
+/** One animal, bought and carried. */
+export type CrateId = `${SpeciesId}Crate`
+
+export type SaplingId = `${TreeId}Sapling`
+
+/** One-tile fixtures from wood and stone (stock.md rule 8). */
+export type DecorId = 'railFence' | 'fieldGate' | 'paver'
+
+export type CompostKind = 'rich' | 'quick'
+
+/** Every item of the Stock update that the counter sells. */
+export type StockItemId = 'pen' | CrateId | SaplingId | 'feedMix' | `${CompostKind}Compost` | DecorId
 
 /** What a pack crop does besides selling (almanac.md rule 17.6). */
 export type CropEffect = 'waters' | 'refreshes' | 'hurries' | 'luck' | 'copies'
@@ -58,6 +80,8 @@ export interface Tally {
   /** Tiles. */ watered: number
   /** Produce items. */ harvested: number
   /** Objects removed. */ cleared: number
+  /** Animals. */ tended: number
+  /** Items from pens and trees. */ collected: number
 }
 
 /** One player's tally in a `dayEnded` event. */
@@ -67,17 +91,19 @@ export interface TallyRow extends Tally {
 }
 
 /** Position of an order on the board. */
-export type OrderIndex = 0 | 1 | 2 | 3 | 4
+export type OrderIndex = 0 | 1 | 2 | 3 | 4 | 5
 
 /** One order of a season's board. Computed by `boardOf`, never in state (almanac.md rule 3). */
 export type Order =
   | { kind: 'deliver'; crop: ShopCropId; amount: number; reward: number }
   | { kind: 'harvest' | 'bigDay'; amount: number; reward: number }
+  | { kind: 'tend' | 'collect'; amount: number; reward: number }
 
 /** Progress on the current board. */
 export interface OrdersState {
   /** Players present on the season's first morning, 1..MAX_PLAYERS. */ size: number
-  /** Exactly ORDERS_PER_SEASON entries, each 0..the order's amount. */ progress: number[]
+  /** ORDERS_PER_SEASON entries, one more when `animals` is above 0 and orders are on; each 0..the order's amount. */ progress: number[]
+  /** Animals in pens on the season's first morning, 0..12 (stock.md rule 10). */ animals: number
 }
 
 /** Tools never stack, never ship and are never used up. */
@@ -86,17 +112,17 @@ export type ToolId = 'hoe' | 'wateringCan' | 'tanglehook' | 'rubblemaul'
 /** Seed packet item of a crop, for example 'dewbulbSeed'. */
 export type SeedId = `${CropId}Seed`
 
-/** Harvested produce item; its id equals the crop id so the bin and the crop table share keys. */
-export type ProduceId = CropId
+/** What the bin takes: crops, animal products and fruit. A crop's produce has the id of the crop. */
+export type ProduceId = CropId | StockProductId | TreeId
 
 /** Cleared from the field, spent at the counter (clearing.md rule 5). */
 export type MaterialId = 'wood' | 'stone' | 'fibre'
 
-/** What `buy` sells: a seed, the clay channel or the storage chest. */
-export type ShopItemId = SeedId | 'channel' | 'chest'
+/** What `buy` sells: a seed, the clay channel, the storage chest or an item of the Stock update. */
+export type ShopItemId = SeedId | 'channel' | 'chest' | StockItemId
 
 /** Every item that can sit in an inventory slot. */
-export type ItemId = ToolId | SeedId | ProduceId | 'channel' | 'chest' | MaterialId
+export type ItemId = ToolId | SeedId | ProduceId | 'channel' | 'chest' | MaterialId | StockItemId
 
 /** What can stand on soil (clearing.md rule 3). */
 export type ObjectKind = 'weed' | 'log' | 'rock' | 'stump' | 'boulder' | 'cache'
@@ -141,6 +167,26 @@ export interface CropDef {
   /** Effect of a pack crop, else null. */ effect: CropEffect | null
 }
 
+/** Static definition of a species. Lives in the constant `SPECIES`, never in state. */
+export interface SpeciesDef {
+  id: SpeciesId
+  name: string
+  /** Gold for one crate. */ price: number
+  /** Eaten each night. */ servings: number
+  /** Crops it takes as feed. */ eats: readonly ShopCropId[]
+  product: StockProductId
+  /** Gold per product, at common rarity. */ sellPrice: number
+}
+
+/** Static definition of an orchard tree. Lives in the constant `TREES`, never in state. */
+export interface TreeDef {
+  id: TreeId
+  name: string
+  /** Seasons it fruits in. */ seasons: readonly Season[]
+  saplingPrice: number
+  /** Gold per fruit, at common rarity. */ sellPrice: number
+}
+
 /** Items in one slot. count is 1..maxStackOf(item) (tools 1, everything else MAX_STACK). */
 export interface ItemStack {
   /** Item id. */ item: ItemId
@@ -166,6 +212,28 @@ export interface CropState {
 export interface Plot {
   /** Watered today; cleared at day end. */ watered: boolean
   /** The crop on it, or null for empty tilled soil. */ crop: CropState | null
+  /** Absent means no compost. */ compost?: CompostKind
+}
+
+/** One animal of a pen. */
+export interface Animal {
+  /** 0..HAPPY_MAX. */ happiness: number
+  /** Tended today; cleared at day end. */ tended: boolean
+  /** Rarity of the waiting product, or null. */ product: Rarity | null
+}
+
+/** A placed pen, PEN_SIZE tiles square. */
+export interface Pen {
+  /** Null exactly when it is empty. */ species: SpeciesId | null
+  /** Servings, 0..TROUGH_MAX. */ trough: number
+  /** In the order they moved in, at most PEN_ANIMALS. */ animals: Animal[]
+}
+
+/** A placed orchard tree on one tile. */
+export interface OrchardTree {
+  kind: TreeId
+  /** 0..TREE_GROWTH_DAYS + TREE_FRUIT_DAYS; ripe at the top. */ days: number
+  /** Ripe trees only. Absent means common; 'common' itself is never written. */ rarity?: Rarity
 }
 
 /**
@@ -222,6 +290,9 @@ export interface FarmState {
   /** Marks by tile index; null = cleared; no key = as the seed says. */ objects: Record<string, FieldObject | null>
   /** Storage chests by tile index, CHEST_SLOTS slots each. */ chests: Record<string, InventorySlot[]>
   /** The home field has no generated objects (farms from save 2). */ clearHome: boolean
+  /** Pens by the index of their top-left tile. */ pens: Record<string, Pen>
+  /** Orchard trees by tile index. */ trees: Record<string, OrchardTree>
+  /** Fences, gates and slabs by tile index. */ decor: Record<string, DecorId>
 }
 
 /** Fields every intent has. */
@@ -264,24 +335,24 @@ export interface MoveItemIntent extends IntentBase {
   /** Destination slot, 0..INVENTORY_SLOTS-1. */ to: number
 }
 
-/** Uses the selected hotbar item (hoe, watering can or seed) on a target tile. */
+/** Uses the selected hotbar item on a target tile. */
 export interface UseItemIntent extends IntentBase {
   /** Discriminator. */ type: 'useItem'
   /** Target column. */ tx: number
   /** Target row. */ ty: number
 }
 
-/** Takes a ripe crop from a target tile. Needs no tool. */
+/** Takes a ripe crop, the waiting products of a pen or ripe fruit from a target tile. Needs no tool. */
 export interface HarvestIntent extends IntentBase {
   /** Discriminator. */ type: 'harvest'
   /** Target column. */ tx: number
   /** Target row. */ ty: number
 }
 
-/** Buys seeds, channels or chests at the shop counter with the shared gold. */
+/** Buys seeds or other goods at the shop counter with the shared gold. */
 export interface BuyIntent extends IntentBase {
   /** Discriminator. */ type: 'buy'
-  /** Seed item, 'channel' or 'chest'. */ item: ShopItemId
+  /** What it sells. */ item: ShopItemId
   /** How many, 1..MAX_STACK. */ count: number
 }
 
@@ -347,6 +418,13 @@ export interface SortBagIntent extends IntentBase {
   type: 'sortBag'
 }
 
+/** Tends the next untended animal of the pen on a tile (stock.md rule 4.2). */
+export interface TendIntent extends IntentBase {
+  type: 'tend'
+  tx: number
+  ty: number
+}
+
 /** One entry of the farm's intent log. Intents with equal apply time run in log order. */
 export type Intent =
   | JoinIntent
@@ -366,6 +444,7 @@ export type Intent =
   | PingIntent
   | StoreIntent
   | SortBagIntent
+  | TendIntent
 
 /** The discriminator values of Intent. */
 export type IntentType = Intent['type']
@@ -415,6 +494,11 @@ export type RejectReason =
   | 'notAtChest'
   | 'chestFull'
   | 'cannotStore'
+  | 'limitReached'
+  | 'penFull'
+  | 'troughFull'
+  | 'nothingToTend'
+  | 'alreadyComposted'
 
 /** Fields every GameEvent has. */
 export interface EventBase {
@@ -477,11 +561,11 @@ export interface HarvestedEvent extends TileEventBase {
   /** True if a wild crop gave one seed back. */ seedBack: boolean
 }
 
-/** Seeds, channels or chests were bought. */
+/** Goods were bought at the counter. */
 export interface BoughtEvent extends EventBase {
   /** Discriminator. */ type: 'bought'
   /** Buyer. */ playerId: string
-  /** Seed item, 'channel' or 'chest'. */ item: ShopItemId
+  /** What it sells. */ item: ShopItemId
   /** How many. */ count: number
   /** Gold taken from the shared wallet. */ cost: number
 }
@@ -530,6 +614,7 @@ export interface DayEndedEvent extends EventBase {
   /** Gold paid back for unfinished deliveries; 0 unless the season changed. */ paidBack: number
   /** Today's tallies, ascending id (almanac.md rule 6.3). */ tallies: TallyRow[]
   /** The ended season's tallies on a season change, else null. */ seasonTallies: TallyRow[] | null
+  /** Animals that did not eat (stock.md rule 9). */ unfed: number
 }
 
 /** The season changed at a day end. */
@@ -608,6 +693,47 @@ export interface StoredEvent extends TileEventBase {
   count: number
 }
 
+/** A fixture was placed, or an animal moved in from its crate. */
+export interface PlacedEvent extends TileEventBase {
+  type: 'placed'
+  item: StockItemId
+}
+
+/** A fixture went back into the bag, or an animal into its crate. */
+export interface LiftedEvent extends TileEventBase {
+  type: 'lifted'
+  item: StockItemId
+}
+
+/** Feed went into a trough. */
+export interface FedEvent extends TileEventBase {
+  type: 'fed'
+  item: ItemId
+  /** Items used. */ count: number
+  /** Servings added. */ servings: number
+}
+
+/** An animal was tended. */
+export interface TendedEvent extends TileEventBase {
+  type: 'tended'
+  species: SpeciesId
+  happiness: number
+}
+
+/** A product or fruit went into the bag; one event for each product or tree. */
+export interface CollectedEvent extends TileEventBase {
+  type: 'collected'
+  item: StockProductId | TreeId
+  count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
+}
+
+/** A plot got compost. */
+export interface CompostedEvent extends TileEventBase {
+  type: 'composted'
+  kind: CompostKind
+}
+
 /** A player pinged a tile or cheered. */
 export interface PingedEvent extends TileEventBase {
   type: 'pinged'
@@ -658,14 +784,20 @@ export type GameEvent =
   | ChestPlacedEvent
   | ChestLiftedEvent
   | StoredEvent
+  | PlacedEvent
+  | LiftedEvent
+  | FedEvent
+  | TendedEvent
+  | CollectedEvent
+  | CompostedEvent
   | RejectedEvent
 
 /** The discriminator values of GameEvent. */
 export type GameEventType = GameEvent['type']
 
-/** Version 3 save (rule 17, almanac.md rule 10, clearing.md rule 11). Holds the farm and every player record; no transient fields. */
+/** Version 4 save (rule 17, almanac.md rule 10, clearing.md rule 11, stock.md rule 11). Holds the farm and every player record; no transient fields. */
 export interface FarmSave {
-  /** Save format version, SAVE_VERSION. */ version: 3
+  /** Save format version, SAVE_VERSION. */ version: 4
   /** FarmState.seed. */ seed: number
   /** FarmState.time. */ time: number
   /** FarmState.clockMs. */ clockMs: number
@@ -687,6 +819,9 @@ export interface FarmSave {
   objects: Record<string, FieldObject | null>
   chests: Record<string, InventorySlot[]>
   clearHome: boolean
+  pens: Record<string, Pen>
+  trees: Record<string, OrchardTree>
+  decor: Record<string, DecorId>
 }
 
 /**
@@ -705,7 +840,7 @@ export interface Clock {
 
 /** One item on sale today. */
 export interface ShopOffer {
-  /** Seed item, 'channel' or 'chest'. */ item: ShopItemId
+  /** What it sells. */ item: ShopItemId
   /** Gold each. */ price: number
 }
 

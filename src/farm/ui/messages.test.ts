@@ -10,11 +10,12 @@ const REASONS: readonly RejectReason[] = [
   'notAtBin', 'cannotShip', 'notEnoughItems', 'notAtBed',
   'notAtBoard', 'orderDone', 'wrongItem', 'cannotPlace', 'maxLevel', 'alreadyUpgraded', 'packSoldOut',
   'overgrown', 'nothingToClear', 'wrongTool', 'toolTooWeak', 'chestLimit', 'cutsOff', 'chestNotEmpty', 'notAtChest', 'chestFull', 'cannotStore',
+  'limitReached', 'penFull', 'troughFull', 'nothingToTend', 'alreadyComposted',
 ]
 
 describe('REJECT_MESSAGES (FU-AC-3)', () => {
-  it('has exactly the 43 reject reasons', () => {
-    expect(REASONS).toHaveLength(43)
+  it('has exactly the 48 reject reasons', () => {
+    expect(REASONS).toHaveLength(48)
     expect(Object.keys(REJECT_MESSAGES).sort()).toEqual([...REASONS].sort())
   })
 

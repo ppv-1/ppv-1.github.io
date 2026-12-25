@@ -1,7 +1,7 @@
 // Sprite ids the renderer needs (specs/farm/ui.md rule 5.3, art.md rule 5) and the names of their frames.
 // Pure data: no Pixi. Frame names follow art.md rule 7: a one-frame sprite is `<id>`, a sprite with n > 1 frames
 // has `<id>.0` .. `<id>.<n-1>`.
-import { CROPS, OBJECTS, RARITIES } from '../engine/index.ts'
+import { CROPS, DECOR_IDS, OBJECTS, RARITIES, SPECIES_IDS, STOCK_PRODUCT_IDS, TREE_IDS } from '../engine/index.ts'
 import type { CropId, Facing, ItemId, ObjectKind, Season } from '../engine/index.ts'
 
 /** Art px per tile (art.md rule 1). ui/camera.ts keeps its own copy; FU-AC-24 checks they match. */
@@ -31,6 +31,26 @@ export const USE_FRAMES = 3
 export const CHANNEL_STATES = ['dry', 'wet', 'frozen'] as const
 export const CHANNEL_PARTS = ['hub', 'n', 'e', 's', 'w'] as const
 
+/** Orchard stages 0 sapling to 3 ripe (stock.md rule 6.9). */
+export const TREE_STAGE_COUNT = 4
+/** Idle frames of each animal (stock.md rule 14). */
+export const ANIMAL_FRAMES = 2
+export const COMPOST_KINDS = ['rich', 'quick'] as const
+export const GATE_AXES = ['h', 'v'] as const
+export const GATE_STATES = ['closed', 'open'] as const
+
+/** The items of the Stock update (stock.md rule 12.2). */
+const STOCK_ITEMS: readonly ItemId[] = [
+  'pen',
+  ...SPECIES_IDS.map((s) => `${s}Crate` as ItemId),
+  ...TREE_IDS.map((t) => `${t}Sapling` as ItemId),
+  'feedMix',
+  ...COMPOST_KINDS.map((k) => `${k}Compost` as ItemId),
+  ...DECOR_IDS,
+  ...STOCK_PRODUCT_IDS,
+  ...TREE_IDS,
+]
+
 /** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds, produce and materials. */
 export const ITEM_LIST: readonly ItemId[] = [
   'hoe',
@@ -41,6 +61,7 @@ export const ITEM_LIST: readonly ItemId[] = [
   'wood',
   'stone',
   'fibre',
+  ...STOCK_ITEMS,
 ]
 
 function frames(id: string, count: number): string[] {
@@ -67,6 +88,12 @@ function build(): string[] {
   const objectIds = new Set(SEASON_LIST.flatMap((s) => OBJECT_KINDS.map((k) => objectSpriteId(k, s))))
   for (const id of objectIds) out.push(...frames(id, OBJECT_VARIANTS))
   out.push('chest')
+  out.push('pen.back', 'pen.front', 'trough.empty', 'trough.full', 'mark.hungry', 'mark.tend')
+  for (const s of SPECIES_IDS) out.push(...frames(`animal.${s}`, ANIMAL_FRAMES))
+  for (const t of TREE_IDS) for (let n = 0; n < TREE_STAGE_COUNT; n++) for (const s of SEASON_LIST) out.push(`orchard.${t}.${n}.${s}`)
+  out.push('railFence.post', ...FENCE_RAILS.map((d) => `railFence.${d}`))
+  for (const a of GATE_AXES) for (const o of GATE_STATES) out.push(`fieldGate.${a}.${o}`)
+  out.push('paver', ...COMPOST_KINDS.map((k) => `soil.compost.${k}`))
   for (let p = 0; p < PLAYER_COUNT; p++) {
     for (const f of FACINGS) {
       out.push(...frames(`player.${p}.${f}.idle`, 1))

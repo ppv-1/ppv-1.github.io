@@ -1,7 +1,7 @@
-// "Farm supplies" (specs/farm/clearing.md rule 10.6): the shelf with tabs and tiles, and the ticket with what is picked and the one button. The
-// goods come from `shopTabs`. It replaces `ShopPanel` once the shop sells chests.
-import { useId, useLayoutEffect, useRef, useState } from 'react'
-import type { KeyboardEvent } from 'react'
+// "Farm supplies" (specs/farm/clearing.md rule 10.6, stock.md rule 15.1): the shelf with tabs and tiles, or with an index and rows on the
+// Stock tab, and the ticket with what is picked and the one button. The goods come from `shopTabs`. It replaces `ShopPanel` once `HAS_SUPPLIES`.
+import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { KeyboardEvent, ReactNode } from 'react'
 import type { ShopItemId } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { ARROWS } from './InventoryPanel.tsx'
@@ -14,11 +14,18 @@ import { stopHeldEnter, usePressGuard } from './press-guard.ts'
 import { QuantityField } from './QuantityField.tsx'
 import { MAX_QUANTITY } from './rows.ts'
 import { CardPair } from './Sheet.tsx'
-import { pickGood, SHOP_TITLE, stepTab, stepTile } from './shop-tabs.ts'
-import type { ShopGood, ShopTabId, ShopTabView } from './shop-tabs.ts'
+import { pickGood, pickSection, SHOP_TITLE, stepRow, stepSection, stepTab, stepTile } from './shop-tabs.ts'
+import type { ShopGood, ShopTabId, ShopTabView, StockSectionId } from './shop-tabs.ts'
 
 /** Squares in the picture of how wide a tool works: the widest level fills them. */
 const SWATH_SQUARES = 5
+
+/** What is open and picked; null is the first one. */
+interface Pick {
+  tab: ShopTabId
+  /** Only a tab with an index has sections. */ section: StockSectionId | null
+  good: string | null
+}
 
 export interface SuppliesPanelProps {
   /** `shopTabs(state, me, quantities)`. */ tabs: readonly ShopTabView[]
@@ -37,10 +44,11 @@ export interface SuppliesPanelProps {
 
 export function SuppliesPanel(props: SuppliesPanelProps) {
   const { tabs, gold, result, onAct, onPick, onQuantity, onClose } = props
-  const [at, setAt] = useState<{ tab: ShopTabId; good: string | null }>({ tab: 'seeds', good: null })
+  const [at, setAt] = useState<Pick>({ tab: 'seeds', section: null, good: null })
   const mayPress = usePressGuard()
   const id = useId()
   const tabButtons = useRef<Partial<Record<ShopTabId, HTMLButtonElement | null>>>({})
+  const sectionButtons = useRef<Partial<Record<StockSectionId, HTMLButtonElement | null>>>({})
   const tiles = useRef<(HTMLButtonElement | null)[]>([])
   const ticket = useRef<HTMLDivElement>(null)
   const toTicket = useRef(false)
@@ -55,11 +63,15 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
 
   const picked = pickGood(tabs, at.tab, at.good)
   if (picked === null) return null
-  const { tab, good } = picked
-  const index = tab.goods.indexOf(good)
+  const { tab } = picked
+  const inSection = pickSection(tab, at.section, at.good)
+  const section = inSection?.section ?? null
+  const good = inSection?.good ?? picked.good
+  const goods = section?.goods ?? tab.goods
+  const index = goods.indexOf(good)
   const closed = good.disabledReason === 'shopClosed'
 
-  const choose = (next: { tab: ShopTabId; good: string | null }): void => {
+  const choose = (next: Pick): void => {
     setAt(next)
     if (next.tab !== tab.id || next.good !== good.id) onPick()
   }
@@ -68,19 +80,60 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
     const next = stepTab(tabs, tab.id, event.key)
     if (next === null) return
     event.preventDefault()
-    choose({ tab: next, good: null })
+    choose({ tab: next, section: null, good: null })
     tabButtons.current[next]?.focus()
+  }
+
+  const onSectionKey = (event: KeyboardEvent): void => {
+    const next = section === null ? null : stepSection(tab.sections, section.id, event.key)
+    if (next === null) return
+    event.preventDefault()
+    choose({ tab: tab.id, section: next, good: null })
+    sectionButtons.current[next]?.focus()
   }
 
   const onTileKey = (event: KeyboardEvent): void => {
     stopHeldEnter(event)
     const direction = ARROWS[event.key]
-    if (direction === undefined) return
+    const next = section !== null ? stepRow(goods.length, index, event.key) : direction === undefined ? null : stepTile(goods.length, index, direction)
+    if (next === null) return
     event.preventDefault()
-    const next = stepTile(tab.goods.length, index, direction)
-    choose({ tab: tab.id, good: tab.goods[next]?.id ?? null })
+    choose({ tab: tab.id, section: section?.id ?? null, good: goods[next]?.id ?? null })
     tiles.current[next]?.focus()
   }
+
+  /** The tiles of a tab, or the rows of a section. */
+  const goodsGroup = (className: string, label: string): ReactNode => (
+    <div className={className} role="group" aria-label={label} onKeyDown={onTileKey}>
+      {goods.map((g, i) => (
+        <button
+          key={g.id}
+          ref={(el) => {
+            tiles.current[i] = el
+          }}
+          type="button"
+          className={g === good ? 'pnl-tile tw-selected' : 'pnl-tile'}
+          aria-pressed={g === good}
+          tabIndex={g === good ? 0 : -1}
+          data-autofocus={g === good || undefined}
+          onClick={() => {
+            toTicket.current = true
+            choose({ tab: tab.id, section: section?.id ?? null, good: g.id })
+          }}
+        >
+          <ItemIcon frame={g.frame} size={32} />
+          <span className="pnl-name">
+            <span className="pnl-good-line">
+              <span className="pnl-strong">{g.name}</span>
+              {g.placed === null ? null : <span className="tw-label tw-num">{g.placed}</span>}
+              <span className={g.goldShort ? 'tw-label tw-warn pnl-short' : 'tw-label'}>{section === null ? g.priceText : g.line}</span>
+            </span>
+            <MaterialCosts lines={g.tileMaterials} />
+          </span>
+        </button>
+      ))}
+    </div>
+  )
 
   const soldOut = tab.id === 'packs' && good.disabledReason === 'packSoldOut' ? good.disabledText : null
 
@@ -100,7 +153,7 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
             aria-selected={t === tab}
             aria-controls={`${id}-goods`}
             tabIndex={t === tab ? 0 : -1}
-            onClick={() => choose({ tab: t.id, good: null })}
+            onClick={() => choose({ tab: t.id, section: null, good: null })}
           >
             {t.label}
           </button>
@@ -109,32 +162,43 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
       <div id={`${id}-goods`} className="pnl-goods" role="tabpanel" aria-labelledby={`${id}-${tab.id}`}>
         {closed ? <p className="tw-warn pnl-hours">{props.hoursText}</p> : null}
         {tab.id === 'packs' ? <PackNotes leftText={props.packLeft} soldOutText={soldOut} /> : null}
-        <div className="pnl-tiles" role="group" aria-label={tab.label} onKeyDown={onTileKey}>
-          {tab.goods.map((g, i) => (
-            <button
-              key={g.id}
-              ref={(el) => {
-                tiles.current[i] = el
-              }}
-              type="button"
-              className={g === good ? 'pnl-tile tw-selected' : 'pnl-tile'}
-              aria-pressed={g === good}
-              tabIndex={g === good ? 0 : -1}
-              data-autofocus={g === good || undefined}
-              onClick={() => {
-                toTicket.current = true
-                choose({ tab: tab.id, good: g.id })
-              }}
-            >
-              <ItemIcon frame={g.frame} size={32} />
-              <span className="pnl-name">
-                <span className="pnl-strong">{g.name}</span>
-                <span className={g.goldShort ? 'tw-label tw-warn pnl-short' : 'tw-label'}>{g.priceText}</span>
-                <MaterialCosts lines={g.tileMaterials} />
-              </span>
-            </button>
-          ))}
-        </div>
+        {section === null ? (
+          goodsGroup('pnl-tiles', tab.label)
+        ) : (
+          <div className="pnl-sections">
+            <div className="pnl-index" role="tablist" aria-orientation="vertical" aria-label="Sections" onKeyDown={onSectionKey}>
+              {tab.sections.map((s) => (
+                <button
+                  key={s.id}
+                  ref={(el) => {
+                    sectionButtons.current[s.id] = el
+                  }}
+                  type="button"
+                  role="tab"
+                  id={`${id}-${s.id}`}
+                  className={s === section ? 'pnl-tab tw-selected' : 'pnl-tab'}
+                  aria-selected={s === section}
+                  aria-controls={`${id}-section`}
+                  tabIndex={s === section ? 0 : -1}
+                  onClick={() => choose({ tab: tab.id, section: s.id, good: null })}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+            <div id={`${id}-section`} className="pnl-section" role="tabpanel" aria-labelledby={`${id}-${section.id}`}>
+              <h3 className="pnl-sub pnl-section-head">
+                {section.label}
+                {section.placed === null ? null : <span className="tw-num">{section.placed}</span>}
+              </h3>
+              {section.limitText === null ? null : <p className="tw-warn pnl-hours">{section.limitText}</p>}
+              {/* The key makes a newly opened section start at its top. */}
+              <div key={section.id} className="pnl-section-goods">
+                {goodsGroup('pnl-rows', section.label)}
+              </div>
+            </div>
+          </div>
+        )}
         {tab.id !== 'packs' || props.opened === null ? null : (
           <PacketReveal key={props.opened.id} packets={props.opened.packets} reducedMotion={props.reducedMotion} onOpened={props.onOpened} />
         )}
@@ -169,7 +233,18 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
             </div>
           </div>
           {good.widths === null ? null : <Widths widths={good.widths} />}
-          <p className="pnl-ticket-facts">{good.facts}</p>
+          {good.points.length === 0 ? (
+            <p className="pnl-ticket-facts">{good.facts}</p>
+          ) : (
+            <dl className="pnl-points">
+              {good.points.map((point) => (
+                <Fragment key={point.word}>
+                  <dt>{point.word}</dt>
+                  <dd>{point.text}</dd>
+                </Fragment>
+              ))}
+            </dl>
+          )}
           {good.total === null && good.materials.length === 0 ? null : (
             <div className="pnl-ticket-cost">
               {good.total === null ? null : (

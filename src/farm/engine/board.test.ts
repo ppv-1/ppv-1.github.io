@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CROPS, DEFAULT_SETTINGS, SEASONS } from './constants.ts'
 import { boardOf } from './board.ts'
+import { fnv1a } from './hash.ts'
 import type { Order, WorldSettings } from './types.ts'
 
 const S = DEFAULT_SETTINGS
@@ -40,5 +41,15 @@ describe('boardOf', () => {
     expect(at({ orders: 'hard' })).toEqual([8, 11, 15, 23, 375])
     expect(at({ seasonDays: 14 })).toEqual([10, 14, 20, 30, 250])
     expect(at({ orders: 'off' })).toEqual([])
+  })
+  it('with the Stock orders off, gives the boards from before the Stock update, whatever the animals', () => {
+    const levels = ['easy', 'normal', 'hard'] as const
+    const parts: string[] = []
+    for (let seed = 0; seed < 1000; seed++) {
+      const settings = { orders: levels[seed % 3] ?? 'normal', seasonDays: seed % 2 === 0 ? 7 : 14 } as const
+      for (const season of SEASONS) parts.push(JSON.stringify(boardOf(seed, 1 + (seed % 7), season, 1 + (seed % 4), settings, seed % 13)))
+    }
+    // Computed with the board.ts of the commit before the Stock update.
+    expect(fnv1a(parts.join(''))).toBe('5fa30064')
   })
 })

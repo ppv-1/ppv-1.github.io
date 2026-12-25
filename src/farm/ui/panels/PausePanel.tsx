@@ -2,7 +2,7 @@
 // count and each player's connection word, at every width (rule 8.6).
 import { useId, useSyncExternalStore } from 'react'
 import type { SessionPlayer } from '../../protocol/session.ts'
-import { farmAudio, MAX_VOLUME } from '../audio/index.ts'
+import { farmAudio, MAX_VOLUME, SOUND_ON } from '../audio/index.ts'
 import { RoomCode } from '../hud/RoomCard.tsx'
 import type { WorldSettings } from '../../engine/index.ts'
 import type { SaveLine } from './cloud-text.ts'
@@ -100,7 +100,7 @@ export function PausePanel({ mode, save, settings, players, roomCode, maxPlayers
           </ul>
         </div>
       )}
-      <SoundControls />
+      {SOUND_ON ? <SoundControls /> : null}
       <h3 className="pnl-sub">World settings</h3>
       <dl className="pnl-facts pnl-settings-facts">
         {settingFacts(settings).map((fact) => (

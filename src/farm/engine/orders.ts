@@ -1,21 +1,24 @@
 // Season orders at the quest board (specs/farm/almanac.md rule 3). Owner: O1.
-// Depends on: constants, board (boardOf), common, crops (sellPrice), inventory (removeFromSlot), map (BOARD_TILE), rarity.
+// Depends on: constants, board (boardOf), stock-orders (animalsInPens), common, crops (sellPrice), inventory (removeFromSlot), map (BOARD_TILE), rarity.
 import { boardOf } from './board.ts'
 import { addTally, checkAwakeActor, getPlayer, isCropId, playerInReach, sortedKeys } from './common.ts'
-import { MAX_GOLD, MAX_RIBBONS, ORDERS_PER_SEASON, RARITIES } from './constants.ts'
+import { MAX_GOLD, MAX_RIBBONS, ORDERS_PER_SEASON, RARITIES, STOCK_ORDERS_ON } from './constants.ts'
 import { sellPrice } from './crops.ts'
 import { removeFromSlot } from './inventory.ts'
 import { BOARD_TILE } from './map.ts'
 import { rarityOf, withRarity } from './rarity.ts'
-import type { DeliverIntent, FarmState, GameEvent, Order, OrderIndex, Rarity, RejectReason } from './types.ts'
+import { animalsInPens } from './stock-orders.ts'
+import type { DeliverIntent, FarmState, GameEvent, Order, OrderIndex, PlayerRecord, Rarity, RejectReason } from './types.ts'
 
 /** Rule 3.2: the positions of the two orders that count by themselves. */
 const HARVEST_ORDER: OrderIndex = 3
 const BIG_DAY_ORDER: OrderIndex = 4
+/** stock.md rule 10.1: the order for animals, `tend` or `collect`. */
+const STOCK_ORDER: OrderIndex = 5
 
-/** The five orders of the current season, or [] on a farm without orders. Reads only. */
+/** The five or six orders of the current season, or [] on a farm without orders. Reads only. */
 export function currentBoard(state: FarmState): Order[] {
-  return boardOf(state.seed, state.year, state.season, state.orders.size, state.settings)
+  return boardOf(state.seed, state.year, state.season, state.orders.size, state.settings, state.orders.animals)
 }
 
 function progressOf(state: FarmState, index: number): number {
@@ -49,6 +52,29 @@ export function countBigDay(state: FarmState, earnings: number, t: number, event
   raiseProgress(state, BIG_DAY_ORDER, earnings, t, events)
 }
 
+/** Adds `count` to the sixth order if this season's board has one of that kind. */
+function countStock(state: FarmState, kind: 'tend' | 'collect', count: number, events: GameEvent[]): void {
+  if (currentBoard(state)[STOCK_ORDER]?.kind !== kind) return
+  raiseProgress(state, STOCK_ORDER, progressOf(state, STOCK_ORDER) + count, state.time, events)
+}
+
+/** stock.md rules 10.2 and 10.6: one `tend` worked. `applyTend` calls it after its own event. */
+export function countTend(state: FarmState, player: PlayerRecord, events: GameEvent[]): void {
+  if (!STOCK_ORDERS_ON) return
+  addTally(player, 'tended', 1)
+  countStock(state, 'tend', 1, events)
+}
+
+/**
+ * stock.md rules 10.2 and 10.6: `count` items were taken from a pen or a tree; fruit is only in the tally, not in the order. `applyCollect` and
+ * `applyPick` call it once for each `harvest`, after their `collected` events.
+ */
+export function countCollected(state: FarmState, player: PlayerRecord, count: number, from: 'pen' | 'tree', events: GameEvent[]): void {
+  if (!STOCK_ORDERS_ON) return
+  addTally(player, 'collected', count)
+  if (from === 'pen') countStock(state, 'collect', count, events)
+}
+
 /**
  * Rules 3.9 and 8.7, at a season's end and before the date changes: pays back unfinished deliveries and starts the new
  * board for the players present. Returns the gold paid back, before the MAX_GOLD clamp. MUTATES `state`.
@@ -62,7 +88,9 @@ export function endSeasonOrders(state: FarmState): number {
   state.gold = Math.min(MAX_GOLD, state.gold + paidBack)
   // An empty farm still needs a legal size.
   const size = Math.max(1, sortedKeys(state.players).length)
-  state.orders = { size, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) }
+  const animals = STOCK_ORDERS_ON ? animalsInPens(state) : 0
+  const length = ORDERS_PER_SEASON + (animals > 0 && state.settings.orders !== 'off' ? 1 : 0)
+  state.orders = { size, progress: Array.from({ length }, () => 0), animals }
   return paidBack
 }
 

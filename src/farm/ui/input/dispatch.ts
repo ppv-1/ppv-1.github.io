@@ -1,7 +1,7 @@
 // Turns a router command into what the shell does (specs/farm/ui.md rules 7.5 to 7.7). Pure.
 import { claimedTile, targetTile } from '../../engine/index.ts'
 import type { FarmState, TileXY } from '../../engine/index.ts'
-import { chooseTarget, interactResult, type InteractResult } from '../target.ts'
+import { chooseTarget, interactResult, useResult, type InteractResult } from '../target.ts'
 import { cycleSlot } from './mouse.ts'
 import type { InputCommand } from './router.ts'
 
@@ -9,7 +9,7 @@ import type { InputCommand } from './router.ts'
 export type CommandOutcome = InteractResult | { kind: 'ui'; command: 'inventory' | 'map' | 'pause' }
 
 /**
- * `move` is not handled here: the walker turns it into actions. `use` sends `useItem` at the target (`chooseTarget` with `hovered`); `interact` runs
+ * `move` is not handled here: the walker turns it into actions. `use` runs `useResult` at the target (`chooseTarget` with `hovered`); `interact` runs
  * `interactResult` at the target; `slot` sends `selectSlot`; `cycle` sends `selectSlot(cycleSlot(selected, dir))`.
  * Gives `none` when the player is absent.
  */
@@ -42,5 +42,5 @@ export function resolveCommand(
   const target = chooseTarget(state, playerId, hovered)
   if (command.kind === 'interact') return interactResult(state, playerId, target)
   if (target === null) return { kind: 'none' }
-  return { kind: 'send', action: { type: 'useItem', tx: target.x, ty: target.y } }
+  return useResult(state, playerId, target)
 }

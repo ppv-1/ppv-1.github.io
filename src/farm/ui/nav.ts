@@ -9,6 +9,8 @@ export type OverlayId =
   | 'board'
   | 'chest'
   | 'map'
+  /** The question before a pen or tree is lifted (stock.md rule 15.5). */
+  | 'lift'
   | 'summary'
   | 'pause'
   | 'controls'
@@ -42,7 +44,7 @@ export type NavAction =
 export const NAV_START: NavState = Object.freeze({ screen: 'menu', overlay: null, returnTo: null })
 
 /** Overlays the play screen opens only over an empty screen (rule 8.2). */
-const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'board', 'chest', 'map', 'pause', 'sleep']
+const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'board', 'chest', 'map', 'lift', 'pause', 'sleep']
 const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'guide', 'confirmNew', 'newFarm', 'signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict']
 /** These need their own button; Escape does not close them (rule 8.3). */
 const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'ended']

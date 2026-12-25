@@ -13,6 +13,7 @@ import { createField } from './field.ts'
 import { LAYERS } from './layers.ts'
 import { createEffectSprites, createHighlights, createNight, createWeather } from './overlay.ts'
 import { createPingLayer } from './ping-layer.ts'
+import { createStock } from './stock.ts'
 import { countNodes } from './pool.ts'
 import { createOverscanGround, createTerrainLayer, createWaterLayer } from './terrain.ts'
 import { buildTables } from './textures.ts'
@@ -44,6 +45,8 @@ export interface RenderFrame {
   aura: readonly TileXY[]
   /** Drawn with highlight.far when not in `reach`. */
   hovered: TileXY | null
+  /** Drawn with highlight.far: every tile of a refused placement, such as a pen's 9 (stock.md rule 15.2). */
+  refused?: readonly TileXY[]
   /** Ids of the players who wear the pennant (almanac.md rule 7.4). */
   pennants: ReadonlySet<string>
   /** Real now. */
@@ -95,6 +98,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     const channels = createChannels(tables)
     const highlights = createHighlights(tables)
     const actors = createActors(tables)
+    const stock = createStock(tables, actors.sorted)
     const pings = createPingLayer(tables)
     actors.labels.addChild(pings.container)
     const effectSprites = createEffectSprites(tables)
@@ -158,8 +162,9 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         channels.update(state, camera)
         ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs, seed: state.seed })
         field.shake(fx, nowMs, reduced)
-        highlights.update(frame.reach, frame.aura, frame.hovered)
-        actors.update(state, camera, nowMs, fx, frame.pennants)
+        highlights.update(frame.reach, frame.aura, frame.hovered, frame.refused)
+        stock.update(state, field.isLive, nowMs, reduced)
+        actors.update(state, camera, nowMs, fx, frame.pennants, stock.props)
         pings.update(state, frame.events, camera, nowMs, reduced, actors.heads)
         effectSprites.update(fx, nowMs, reduced)
         weather.update(state, nowMs, reduced, camera)

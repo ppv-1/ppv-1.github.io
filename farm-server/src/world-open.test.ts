@@ -149,6 +149,47 @@ describe('opening a world', () => {
   }, TEST_TIMEOUT_MS)
 })
 
+/** Takes the fields of the Stock update out of a save, all but `version`. */
+function dropStockFields(save: Record<string, unknown>): void {
+  for (const key of ['pens', 'trees', 'decor']) delete save[key]
+  delete (save.orders as Record<string, unknown>).animals
+  for (const player of save.players as Record<'today' | 'thisSeason', Record<string, unknown>>[]) {
+    for (const tally of [player.today, player.thisSeason]) {
+      delete tally.tended
+      delete tally.collected
+    }
+  }
+}
+
+describe('a world saved before the Stock update', () => {
+  it('SK-AC-1 opens a version 3 save and writes it back as version 4', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    const old = JSON.parse(stored.doc.save) as Record<string, unknown>
+    old.version = 3
+    old.gold = 4321
+    dropStockFields(old)
+    backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })
+    harness = await startWith(backend)
+    const room = await openWorld(harness, a, id)
+    await expect.poll(() => room.state?.gold, { timeout: 5000 }).toBe(4321)
+    expect([room.state.pens.size, room.state.trees.size, room.state.decor.size, room.state.orderAnimals]).toEqual([0, 0, 0, 0])
+    await room.leave(true)
+    await expect.poll(() => JSON.parse(backend.worldOf(id)?.doc.save ?? '{}') as unknown, { timeout: 5000 }).toMatchObject({
+      version: 4,
+      gold: 4321,
+      pens: {},
+      trees: {},
+      decor: {},
+      orders: { animals: 0 },
+    })
+  }, TEST_TIMEOUT_MS)
+})
+
 describe('a world saved before the Clearing update', () => {
   it('opens a version 2 save and migrates it (clearing.md rule 11.3)', async () => {
     const backend = new MemoryAccounts()
@@ -165,6 +206,7 @@ describe('a world saved before the Clearing update', () => {
     delete old.settings?.overgrowth
     delete old.upgrades?.tanglehook
     delete old.upgrades?.rubblemaul
+    dropStockFields(old)
     // Plot 244 of the 40-wide map is tile (4, 6).
     old.plots = { '244': { watered: false, crop: null } }
     backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })

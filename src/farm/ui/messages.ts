@@ -1,6 +1,7 @@
-// Player-facing text for every engine reject reason (specs/farm/ui.md rule 10) and the notices of clearing.md rules 4.3b, 10.11 and 16.9.
-import { cacheAt, CLEARING_TOOLS_ON, isClearingTool, ITEM_NAMES, OBJECTS, tileIndex } from '../engine/index.ts'
-import type { ChestLiftedEvent, ChestPlacedEvent, FarmState, ItemId, ObjectHitEvent, RejectReason, StoredEvent } from '../engine/index.ts'
+// Player-facing text for every engine reject reason (specs/farm/ui.md rule 10, stock.md rule 15.13) and the notices of clearing.md rules 4.3b, 10.11
+// and 16.9.
+import { cacheAt, CLEARING_TOOLS_ON, DECOR_ON, fixtureAt, isClearingTool, isDecorId, ITEM_NAMES, OBJECTS, selectedItem, speciesOfCrate, tileIndex, treeOfSapling } from '../engine/index.ts'
+import type { ChestLiftedEvent, ChestPlacedEvent, FarmState, ItemId, ObjectHitEvent, RejectedEvent, RejectReason, StoredEvent, TileXY } from '../engine/index.ts'
 
 export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.freeze({
   unknownPlayer: 'You are not on the farm right now.',
@@ -41,16 +42,42 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   wrongTool: 'That needs the other clearing tool.',
   toolTooWeak: 'That needs a better tool. Upgrade it at the shop.',
   chestLimit: 'The farm has all the chests it can hold.',
-  cutsOff: 'That would close off part of the farm. Leave a gap.',
+  cutsOff: `That would close off part of the farm. Leave a gap${DECOR_ON ? ' or use a gate' : ''}.`,
   chestNotEmpty: 'Empty the chest before you lift it.',
   notAtChest: 'There is no chest here.',
   chestFull: 'The chest is full.',
   cannotStore: 'Tools stay with you.',
+  limitReached: 'The farm has all of these it can hold.',
+  penFull: 'This pen is full.',
+  troughFull: 'The trough is full.',
+  nothingToTend: 'Nothing to tend here now.',
+  alreadyComposted: 'This soil has compost already.',
 })
 
-/** The message with `item` in hand: `cannotPlace` is about a channel or a chest (clearing.md rule 10.9). */
+/** `cannotPlace` for the item in hand (clearing.md rule 10.9); null for a channel, which has the plain message. */
+function placeText(item: ItemId | null): string | null {
+  if (item === 'chest') return 'A chest needs free soil.'
+  if (item === 'pen') return 'A pen needs 3 by 3 tiles of free soil.'
+  if (speciesOfCrate(item) !== null) return 'An animal needs a pen to move into.'
+  if (treeOfSapling(item) !== null) return 'A sapling needs free soil.'
+  return isDecorId(item) ? `A ${ITEM_NAMES[item].toLowerCase()} needs free soil.` : null
+}
+
+/** The message with `item` in hand: `cannotPlace` is about what the player tried to place, and feed belongs in a pen. */
 export function rejectText(reason: RejectReason, item: ItemId | null = null): string {
-  return reason === 'cannotPlace' && item === 'chest' ? 'A chest needs free soil.' : REJECT_MESSAGES[reason]
+  if (reason === 'notUsable' && item === 'feedMix') return 'Feed goes into the trough of a pen.'
+  return (reason === 'cannotPlace' ? placeText(item) : null) ?? REJECT_MESSAGES[reason]
+}
+
+/** The message for the local player's refused intent. A pen or tree on the target gives some reasons another meaning (stock.md rule 15.13). */
+export function refusalText({ intent, reason }: Pick<RejectedEvent, 'intent' | 'reason'>, state: FarmState, me: string, target: TileXY | null): string {
+  const item = selectedItem(state, me)?.item ?? null
+  if (intent !== 'useItem') return rejectText(reason, item)
+  // Only a pen refuses the item in hand as the wrong one.
+  if (reason === 'wrongItem') return 'That does not belong in this pen.'
+  const fixture = target === null ? null : fixtureAt(state, tileIndex(target.x, target.y))
+  if (reason === 'occupied' && item === 'hoe' && fixture !== null) return fixture.kind === 'tree' ? 'Pick the fruit first.' : 'Collect what is waiting first.'
+  return rejectText(reason, item)
 }
 
 /** The message at the shop counter, where `notEnoughItems` is about materials (clearing.md rule 10.9). */

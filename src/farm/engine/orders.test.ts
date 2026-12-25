@@ -3,7 +3,7 @@ import { MAX_GOLD, MAX_RIBBONS, TICK_MS } from './constants.ts'
 import { endDay } from './day-end.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
 import { tileIndex } from './map.ts'
-import { checkDeliver, currentBoard, deliverStacks } from './orders.ts'
+import { checkDeliver, countCollected, countTend, currentBoard, deliverStacks } from './orders.ts'
 import { replay } from './replay.ts'
 import { addPlayer, eventsOfType, eventTypes, joinIntent, makeState, playerOf, setCrop, setSlot } from './test-helpers.ts'
 import type { StateOptions } from './test-helpers.ts'
@@ -156,14 +156,14 @@ describe('season end (almanac.md rule 3.9)', () => {
     const events = night(state)
     expect(eventsOfType(events, 'dayEnded')[0]?.paidBack).toBe(150)
     expect(state.gold).toBe(150 + 150)
-    expect(state.orders).toEqual({ size: 3, progress: [0, 0, 0, 0, 0] })
+    expect(state.orders).toEqual({ size: 3, progress: [0, 0, 0, 0, 0], animals: 0 })
   })
 
   it('keeps the board mid-season, and uses size 1 with nobody present', () => {
     const state = makeState({ day: 6 })
-    state.orders = { size: 2, progress: [0, 3, 0, 0, 0] }
+    state.orders = { size: 2, progress: [0, 3, 0, 0, 0], animals: 0 }
     expect(eventsOfType(night(state), 'dayEnded')[0]?.paidBack).toBe(0)
-    expect(state.orders).toEqual({ size: 2, progress: [0, 3, 0, 0, 0] })
+    expect(state.orders).toEqual({ size: 2, progress: [0, 3, 0, 0, 0], animals: 0 })
     night(state)
     expect(state.orders.size).toBe(1)
   })
@@ -179,8 +179,20 @@ describe('orders off (almanac.md rule 14.3)', () => {
     const events = night(state)
     expect(eventTypes(events)).toEqual(['dayEnded', 'seasonChanged'])
     expect(eventsOfType(events, 'dayEnded')[0]?.paidBack).toBe(0)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0] })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0 })
     expect(state.ribbons.spring).toBe(0)
+  })
+})
+
+describe('Stock orders switched off (stock.md rule 10)', () => {
+  it('tending and collecting change nothing', () => {
+    const state = atBoard()
+    const before = structuredClone(state)
+    const events: GameEvent[] = []
+    countTend(state, playerOf(state, 'p1'), events)
+    countCollected(state, playerOf(state, 'p1'), 3, 'pen', events)
+    countCollected(state, playerOf(state, 'p1'), 3, 'tree', events)
+    expect([state, events]).toEqual([before, []])
   })
 })
 

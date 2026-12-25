@@ -2,16 +2,19 @@
 // Depends on: actions (the checks and the same tile lists the actions apply), common.
 import { checkHarvest, checkUseItem, takeHarvest, useTiles } from './actions.ts'
 import { getPlayer } from './common.ts'
+import { fixtureAt } from './fixtures.ts'
+import { tileIndex } from './map.ts'
 import { copyBag } from './materials.ts'
 import type { FarmState, TileXY } from './types.ts'
 
 /**
- * The tiles a `harvest` of (tx, ty) would change, the target first; empty when it is refused. A co-op client has no
+ * The tiles a `harvest` of (tx, ty) would change, the target first (only the target on a pen or tree, stock.md rule 4.3); empty when it is refused. A co-op client has no
  * `rng`, so a bonus that fills the bag can make it differ by a tile.
  */
 export function harvestTiles(state: FarmState, playerId: string, tx: number, ty: number): TileXY[] {
   const player = getPlayer(state, playerId)
   if (player === null || checkHarvest(state, { type: 'harvest', t: state.time, playerId, tx, ty }) !== null) return []
+  if (fixtureAt(state, tileIndex(tx, ty)) !== null) return [{ x: tx, y: ty }]
   return takeHarvest(state, player, tx, ty, copyBag(player.inventory), { rng: state.rng }).map((p) => p.tile)
 }
 

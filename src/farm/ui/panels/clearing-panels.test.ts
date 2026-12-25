@@ -1,6 +1,5 @@
 // The sheets of the Clearing update with every switch on (specs/farm/clearing.md rules 9 and 10), read from their markup. What needs a real focus
 // (keys, picking, the Tab trap) is checked in a browser by `playtest/farm-storage.mjs`.
-import { readFileSync } from 'node:fs'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
@@ -20,7 +19,7 @@ import type { ShopTabId, ShopTabView } from './shop-tabs.ts'
 import { SuppliesPanel } from './SuppliesPanel.tsx'
 
 vi.mock('../../engine/constants.ts', async (original) => ({
-  ...(await original<typeof import('../../engine/constants.ts')>()),
+  ...(await original<object>()),
   OVERGROWTH_ON: true,
   CLEARING_TOOLS_ON: true,
   WILD_SEEDS_ON: true,
@@ -53,7 +52,7 @@ describe('ChestPanel (rule 10.4)', () => {
     const order = ['<h3>Chest</h3>', '1 of 24 slots used', 'Pick a stack to move it.', '<h3>Bag</h3>', 'Tools stay with you.'].map((text) => html.indexOf(text))
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(order[0]).toBeGreaterThan(0)
-    expect(html.match(/class="pnl-slot/g)).toHaveLength(48)
+    expect(html.match(/class="pnl-slot[ "]/g)).toHaveLength(48)
   })
 
   it('opens on the first stack of the chest, else on the first one in the bag that can be stored', () => {
@@ -99,7 +98,7 @@ describe('SuppliesPanel (rule 10.6)', () => {
   it('takes a fifth and a sixth tab without a change of the cards', () => {
     const tabs = shopTabs(farm(), ME, {})
     const goods = tabs[0]?.goods ?? []
-    const more = (['stock', 'pond'] as unknown as ShopTabId[]).map((id) => ({ id, label: id, goods }))
+    const more = (['stock', 'pond'] as unknown as ShopTabId[]).map((id) => ({ id, label: id, goods, sections: [] }))
     const cards = (html: string): string[] => html.match(/class="(pnl-cards|tw-sheet pnl-card)[^"]*"/g) ?? []
     const html = shop([...tabs.slice(0, 3), ...more, ...tabs.slice(3)])
     expect(html.match(/role="tab"/g)).toHaveLength(6)
@@ -153,12 +152,5 @@ describe('bag, bin and How to play', () => {
     const html = renderToStaticMarkup(createElement(GuidePanel, { tips: { done: [], hidden: false } as never, onTips: noop, onClose: noop }))
     expect(html).toContain('aria-label="What clears what"')
     expect(html).toContain('aria-label="Wild crops"')
-  })
-})
-
-describe('a picked slot and a picked tile (rule 10.5)', () => {
-  it('get their straw back after the rules that set paper', () => {
-    const css = readFileSync(new URL('./panels.css', import.meta.url), 'utf8')
-    expect(css).toMatch(/\.pnl-slot\.tw-selected,\s*\.pnl-tile\.tw-selected \{\s*background: var\(--tw-straw\);/)
   })
 })

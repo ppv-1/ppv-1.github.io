@@ -1,16 +1,20 @@
 // Typed lookup tables over the texture book, built once so frames never build name strings.
 import type { Texture } from 'pixi.js'
-import { RARITIES } from '../engine/index.ts'
-import type { CropId, Facing, ObjectKind, Season } from '../engine/index.ts'
+import { RARITIES, SPECIES_IDS, TREE_IDS } from '../engine/index.ts'
+import type { CropId, Facing, ObjectKind, Season, SpeciesId, TreeId } from '../engine/index.ts'
 import type { TextureBook } from './atlas.ts'
 import type { ShoreDir } from './shore.ts'
 import {
+  ANIMAL_FRAMES,
   CHANNEL_PARTS,
   CHANNEL_STATES,
+  COMPOST_KINDS,
   CROP_LIST,
   CROP_STAGE_COUNT,
   FACINGS,
   FENCE_RAILS,
+  GATE_AXES,
+  GATE_STATES,
   GROUND_VARIANTS,
   OBJECT_KINDS,
   OBJECT_VARIANTS,
@@ -18,6 +22,7 @@ import {
   SEASON_LIST,
   SHORE_CORNERS,
   SHORE_EDGES,
+  TREE_STAGE_COUNT,
   objectSpriteId,
   USE_FRAMES,
   WALK_FRAMES,
@@ -53,6 +58,19 @@ export interface Tables {
   /** [season][kind][variant] */ object: Record<Season, Record<ObjectKind, Texture[]>>
   chest: Texture
   item: (name: string) => Texture
+  penBack: Texture
+  penFront: Texture
+  troughEmpty: Texture
+  troughFull: Texture
+  /** [species][frame] */ animal: Record<SpeciesId, Texture[]>
+  markHungry: Texture
+  markTend: Texture
+  /** [tree][stage][season] */ orchard: Record<TreeId, Record<Season, Texture>[]>
+  railPost: Texture
+  /** Arms in the order n, e, s, w. */ railArm: Texture[]
+  gate: Record<(typeof GATE_AXES)[number], Record<(typeof GATE_STATES)[number], Texture>>
+  paver: Texture
+  /** rich, quick. */ compost: Texture[]
   /** [spawnIndex][facing] */ player: Record<Facing, PlayerFrames>[]
   shadowSmall: Texture
   shadowLarge: Texture
@@ -101,6 +119,23 @@ export function buildTables(book: TextureBook): Tables {
     ) as Tables['object'],
     chest: get('chest'),
     item: get,
+    penBack: get('pen.back'),
+    penFront: get('pen.front'),
+    troughEmpty: get('trough.empty'),
+    troughFull: get('trough.full'),
+    animal: Object.fromEntries(SPECIES_IDS.map((s) => [s, each(ANIMAL_FRAMES, (n) => get(`animal.${s}.${n}`))])) as Tables['animal'],
+    markHungry: get('mark.hungry'),
+    markTend: get('mark.tend'),
+    orchard: Object.fromEntries(
+      TREE_IDS.map((t) => [t, each(TREE_STAGE_COUNT, (n) => bySeason((s) => get(`orchard.${t}.${n}.${s}`)))]),
+    ) as Tables['orchard'],
+    railPost: get('railFence.post'),
+    railArm: FENCE_RAILS.map((d) => get(`railFence.${d}`)),
+    gate: Object.fromEntries(
+      GATE_AXES.map((a) => [a, Object.fromEntries(GATE_STATES.map((o) => [o, get(`fieldGate.${a}.${o}`)]))]),
+    ) as Tables['gate'],
+    paver: get('paver'),
+    compost: COMPOST_KINDS.map((k) => get(`soil.compost.${k}`)),
     player: each(PLAYER_COUNT, (p) =>
       Object.fromEntries(
         FACINGS.map((f) => [

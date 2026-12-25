@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { TallyRow } from '../../engine/index.ts'
 import { pennantHolders, recap, shownRecap } from './recap.ts'
 
-const row = (playerId: string, over: Partial<TallyRow> = {}): TallyRow => ({ playerId, name: playerId.toUpperCase(), earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, ...over })
+const row = (playerId: string, over: Partial<TallyRow> = {}): TallyRow => ({ playerId, name: playerId.toUpperCase(), earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0, ...over })
 const titles = (rows: TallyRow[]) => recap(rows).lines.map((l) => [l.playerId, l.title])
 
 describe('recap (AL-AC-24)', () => {

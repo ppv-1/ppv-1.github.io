@@ -67,7 +67,7 @@ describe('solo session with the clearing update', () => {
     expect(events).toEqual([expect.objectContaining({ type: 'stored', playerId: PLAYER, to: 'chest', item: 'dewbulbSeed', count: 3 })])
   })
 
-  it('opens a version 2 save and saves it back as version 3, crops in place', () => {
+  it('opens a version 2 save and saves it back in the version of today, crops in place', () => {
     const { kv, text } = storeWith(VERSION_2)
     const store = createSaveStore(kv)
     const loaded = store.load()
@@ -77,7 +77,7 @@ describe('solo session with the clearing update', () => {
     session.frame(10)
     expect(session.saveNow()).toBe(true)
     const saved = JSON.parse(text()) as FarmSave
-    expect(saved.version).toBe(3)
+    expect(saved.version).toBe(SAVE_VERSION)
     expect(saved.plots).toEqual({ [tileIndex(4, 6)]: { watered: false, crop: { kind: 'dewbulb', days: 1, withered: false } } })
     expect(saved.channels).toEqual([tileIndex(4, 7)])
     expect(saved).toMatchObject({ gold: 150, objects: {}, chests: {}, clearHome: true, settings: { overgrowth: 'light' }, upgrades: { hoe: 2, tanglehook: 1 } })

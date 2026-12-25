@@ -6,6 +6,8 @@ import type {
   FarmState,
   InventorySlot,
   ItemStack,
+  OrchardTree,
+  Pen,
   Player,
   Plot,
   Rarity,
@@ -14,21 +16,29 @@ import type {
   WorldSettings,
 } from '../engine/index.ts'
 import {
+  COMPOST_CODES,
+  DECOR_CODES,
+  SPECIES_CODES,
+  TREE_CODES,
+  codeOf,
   decodeCrop,
   decodeFacing,
   decodeItem,
   decodeObject,
+  decodeProduct,
   decodeRarity,
   decodeSeason,
   encodeCrop,
   encodeFacing,
   encodeItem,
   encodeObject,
+  encodeProduct,
   encodeRarity,
   encodeSeason,
+  entryAt,
 } from './codes.ts'
-import { BinEntrySchema, ChestSchema, PlayerSchema, PlotSchema } from './schema.ts'
-import type { FarmRoomStateType, PlayerSchemaType, PlotSchemaType } from './schema.ts'
+import { BinEntrySchema, ChestSchema, PenSchema, PlayerSchema, PlotSchema, TreeSchema } from './schema.ts'
+import type { FarmRoomStateType, PenSchemaType, PlayerSchemaType, PlotSchemaType, TreeSchemaType } from './schema.ts'
 
 /** Per-member connection data the engine does not hold. */
 export interface MemberMeta {
@@ -88,6 +98,21 @@ function writePlot(plot: Plot, target: PlotSchemaType): void {
   put(target, 'days', plot.crop === null ? 0 : plot.crop.days)
   put(target, 'withered', plot.crop === null ? false : plot.crop.withered)
   put(target, 'rarity', plot.crop === null ? 0 : encodeRarity(plot.crop.rarity))
+  put(target, 'compost', codeOf(COMPOST_CODES, plot.compost ?? null))
+}
+
+function writePen(pen: Pen, target: PenSchemaType): void {
+  put(target, 'species', codeOf(SPECIES_CODES, pen.species))
+  put(target, 'trough', pen.trough)
+  syncArray(target.happiness, pen.animals.map((animal) => animal.happiness))
+  syncArray(target.tended, pen.animals.map((animal) => Number(animal.tended)))
+  syncArray(target.product, pen.animals.map((animal) => encodeProduct(animal.product)))
+}
+
+function writeTree(tree: OrchardTree, target: TreeSchemaType): void {
+  put(target, 'kind', codeOf(TREE_CODES, tree.kind))
+  put(target, 'days', tree.days)
+  put(target, 'rarity', encodeRarity(tree.rarity))
 }
 
 /** Writes a bag or a chest into its three arrays, each exactly `size` long. */
@@ -118,7 +143,7 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
 
 /**
  * Rule 7.1. Writes `state` and `meta` into `target`, assigning a field only when it differs; adds
- * and deletes plot, object, chest and player entries to match; replaces differing bin entries, then trims or extends.
+ * and deletes plot, object, chest, fixture and player entries to match; replaces differing bin entries, then trims or extends.
  * A player missing from meta.members gets connected true, lastSeq 0.
  */
 export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoomStateType): void {
@@ -132,6 +157,7 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   put(target, 'timeScale', meta.timeScale)
   put(target, 'hostId', meta.hostId)
   put(target, 'orderSize', state.orders.size)
+  put(target, 'orderAnimals', state.orders.animals)
   put(target, 'packDraws', state.packDraws)
   put(target, 'packBought', state.packBought)
   put(target, 'clearHome', state.clearHome)
@@ -152,15 +178,13 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   if (target.bin.length > state.bin.length) target.bin.splice(state.bin.length)
 
   syncMap(target.plots, state.plots, () => new PlotSchema(), writePlot)
-  // Not syncMap: a mark is a plain number, which cannot be written in place.
-  deleteStale(target.objects, state.objects)
-  for (const [key, mark] of Object.entries(state.objects)) {
-    const code = encodeObject(mark)
-    if (target.objects.get(key) !== code) target.objects.set(key, code)
-  }
+  syncCodes(target.objects, state.objects, encodeObject)
   syncMap(target.chests, state.chests, () => new ChestSchema(), (slots, entry) =>
     writeSlots(slots, CHEST_SLOTS, entry.item, entry.count, entry.rarity),
   )
+  syncMap(target.pens, state.pens, () => new PenSchema(), writePen)
+  syncMap(target.trees, state.trees, () => new TreeSchema(), writeTree)
+  syncCodes(target.decor, state.decor, (decor) => codeOf(DECOR_CODES, decor))
   syncMap(
     target.players,
     state.players,
@@ -184,6 +208,15 @@ function deleteStale<V>(target: SchemaMap<V>, source: Readonly<Record<string, un
     if (!Object.hasOwn(source, key)) stale.push(key)
   })
   for (const key of stale) target.delete(key)
+}
+
+/** syncMap for a map of plain numbers, which cannot be written in place. */
+function syncCodes<S>(target: SchemaMap<number>, source: Readonly<Record<string, S>>, encode: (value: S) => number): void {
+  deleteStale(target, source)
+  for (const [key, value] of Object.entries(source)) {
+    const code = encode(value)
+    if (target.get(key) !== code) target.set(key, code)
+  }
 }
 
 /** Deletes entries whose key is not in `source`, then writes every source value (adding new entries). */
@@ -234,7 +267,22 @@ function readPlot(entry: PlotSchemaType): Plot {
     kind === null || kind === undefined
       ? null
       : { kind, days: int(entry.days), withered: entry.withered === true, ...rarityKey(entry.rarity) }
-  return { watered: entry.watered === true, crop }
+  const compost = entryAt(COMPOST_CODES, int(entry.compost)) ?? null
+  return { watered: entry.watered === true, crop, ...(compost === null ? {} : { compost }) }
+}
+
+/** An unknown species reads as an empty pen, because `species` is null exactly when there is no animal. */
+function readPen(entry: PenSchemaType): Pen {
+  const species = entryAt(SPECIES_CODES, int(entry.species)) ?? null
+  const animals =
+    species === null
+      ? []
+      : Array.from({ length: entry.happiness.length }, (_, i) => ({
+          happiness: int(entry.happiness.at(i)),
+          tended: entry.tended.at(i) === 1,
+          product: decodeProduct(int(entry.product.at(i))),
+        }))
+  return { species: animals.length === 0 ? null : species, trough: int(entry.trough), animals }
 }
 
 /** Each setting is its wire position in its list; a missing or unknown position reads as the default. */
@@ -293,7 +341,7 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
 
 /**
  * Rule 7.2. A new plain FarmState from the synced state: rng 0, absent {}, unknown codes decoded
- * defensively (slot null, crop null, object cleared, facing 'down', season 'spring').
+ * defensively (slot null, crop null, object cleared, pen empty, tree and decor left out, facing 'down', season 'spring').
  */
 export function buildFarmState(source: FarmRoomStateType): FarmState {
   const plots: Record<string, Plot> = {}
@@ -307,6 +355,20 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
   const chests: FarmState['chests'] = {}
   source.chests.forEach((entry, key) => {
     chests[key] = readSlots(CHEST_SLOTS, entry.item, entry.count, entry.rarity)
+  })
+  const pens: FarmState['pens'] = {}
+  source.pens.forEach((entry, key) => {
+    pens[key] = readPen(entry)
+  })
+  const trees: FarmState['trees'] = {}
+  source.trees.forEach((entry, key) => {
+    const kind = entryAt(TREE_CODES, int(entry.kind))
+    if (kind) trees[key] = { kind, days: int(entry.days), ...rarityKey(entry.rarity) }
+  })
+  const decor: FarmState['decor'] = {}
+  source.decor.forEach((code, key) => {
+    const kind = entryAt(DECOR_CODES, int(code))
+    if (kind) decor[key] = kind
   })
   const players: Record<string, Player> = {}
   source.players.forEach((entry, key) => {
@@ -338,7 +400,8 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     channels: readChannels(source),
     orders: {
       size: Math.min(MAX_PLAYERS, Math.max(1, int(source.orderSize))),
-      progress: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => int(source.orderProgress.at(i))),
+      progress: Array.from({ length: Math.max(ORDERS_PER_SEASON, source.orderProgress.length) }, (_, i) => int(source.orderProgress.at(i))),
+      animals: int(source.orderAnimals),
     },
     ribbons: Object.fromEntries(SEASONS.map((season, i) => [season, int(source.ribbons.at(i))])) as FarmState['ribbons'],
     packDraws: int(source.packDraws),
@@ -346,6 +409,9 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     clearHome: source.clearHome === true,
     objects,
     chests,
+    pens,
+    trees,
+    decor,
   }
 }
 

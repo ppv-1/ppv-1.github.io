@@ -72,13 +72,16 @@ export function makeState(options: StateOptions = {}): FarmState {
     settings: { ...DEFAULT_SETTINGS, ...options.settings },
     upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
-    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
+    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0), animals: 0 },
     ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
     packDraws: 0,
     packBought: false,
     objects: {},
     chests: {},
     clearHome: false,
+    pens: {},
+    trees: {},
+    decor: {},
   }
 }
 
@@ -185,7 +188,7 @@ export function playerOf(state: FarmState, playerId: string): Player {
 
 /** Sets the plot at tile (x, y), key `String(y * MAP_W + x)`. Default: tilled, unwatered, no crop. Returns it. */
 export function setPlot(state: FarmState, x: number, y: number, plot: Plot = { watered: false, crop: null }): Plot {
-  const copy: Plot = { watered: plot.watered, crop: plot.crop === null ? null : { ...plot.crop } }
+  const copy: Plot = { ...plot, crop: plot.crop === null ? null : { ...plot.crop } }
   setOwn(state.plots, String(y * MAP_W + x), copy)
   return copy
 }

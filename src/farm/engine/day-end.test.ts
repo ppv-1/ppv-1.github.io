@@ -133,6 +133,7 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
         paidBack: 0,
         tallies: [],
         seasonTallies: null,
+        unfed: 0,
       },
     ])
   })

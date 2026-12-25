@@ -1,10 +1,10 @@
 // Held Space or E keeps acting on each newly faced tile (specs/farm/ui.md rule 7.9), and a held clearing tool on one
 // object until it is gone (clearing.md rule 10.2). Pure: the caller passes the
 // time, the state and the local player, as for the walker.
-import { chestAt, harvestTiles, hasChannel, isClearingTool, objectAt, selectedItem, tileIndex, useItemTiles } from '../../engine/index.ts'
-import type { FarmState, TileXY } from '../../engine/index.ts'
+import { chestAt, fixtureAt, harvestTiles, hasChannel, isClearingTool, objectAt, selectedItem, speciesOfCrate, tileIndex, treeOfSapling, useItemTiles } from '../../engine/index.ts'
+import type { FarmState, ItemId, TileXY } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
-import { chooseTarget } from '../target.ts'
+import { chooseTarget, contextAction } from '../target.ts'
 
 /** Minimum real ms between two sends of one held action. A frame (33 ms at 30 fps) plus this must stay under the fastest tile, 130 ms. */
 export const ACTION_REPEAT_MIN_MS = 90
@@ -20,6 +20,11 @@ export interface Repeater {
   frame(nowMs: number, state: FarmState, playerId: string, hovered: TileXY | null): void
   /** The hold ended. */
   end(): void
+}
+
+/** Placed by a fresh press only (clearing.md rules 6.4 and 10.2, stock.md rule 15.3f): what is dear or lives. */
+function needsPress(item: ItemId | undefined): boolean {
+  return item === 'chest' || item === 'pen' || item === 'fieldGate' || speciesOfCrate(item) !== null || treeOfSapling(item) !== null
 }
 
 export function createRepeater(send: (action: LocalAction) => void): Repeater {
@@ -68,15 +73,16 @@ export function createRepeater(send: (action: LocalAction) => void): Repeater {
       if (action === 'use') {
         const item = selectedItem(state, playerId)?.item
         const tile = tileIndex(t.x, t.y)
-        // Only a fresh press places a chest, or lifts a channel or a chest (almanac.md rule 5.3, clearing.md rules 6.4 and 10.2).
-        if (item === 'chest' || (item === 'hoe' && (hasChannel(state, tile) || chestAt(state, tile) !== null))) return
+        // Only a fresh press lifts what stands on a tile (almanac.md rule 5.3, clearing.md rule 6.4, stock.md rule 1.6).
+        if (needsPress(item) || (item === 'hoe' && (hasChannel(state, tile) || chestAt(state, tile) !== null || fixtureAt(state, tile) !== null))) return
         if (isClearingTool(item) && nowMs - (hitAt.get(`${t.x},${t.y}`) ?? -Infinity) < HIT_REPEAT_MS) return
       }
-      const tiles = tilesAt(state, playerId, t)
+      const tends = action === 'interact' && contextAction(state, playerId, t) === 'tend'
+      const tiles = tends ? [t] : tilesAt(state, playerId, t)
       if (tiles.length === 0) return
       // Before the send: a solo state may change under it.
       record(nowMs, state, playerId, tiles)
-      send({ type: action === 'use' ? 'useItem' : 'harvest', tx: t.x, ty: t.y })
+      send({ type: action === 'use' ? 'useItem' : tends ? 'tend' : 'harvest', tx: t.x, ty: t.y })
       sentAt = nowMs
     },
     end(): void {

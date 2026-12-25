@@ -33,6 +33,13 @@
 //   caches.ts     | E4    seed caches, rings, seed back (clearing.md rule 16)
 //   chest.ts      | E5    storage chest, store, sortBag, cutsOff (clearing.md rules 6 and 7)
 //   save-clearing.ts | E1 save migration 2 to 3 (clearing.md rule 11.3)
+//   fixtures.ts, place-fixture.ts, stock-shop.ts | SK-C1  lookups, shared placing and lifting, prices (stock.md rule 1)
+//   stock.ts      | SK1   pens and animals (stock.md rules 2 to 4)
+//   orchard.ts    | SK2   orchard trees (stock.md rule 6)
+//   compost.ts    | SK3   compost on a plot (stock.md rule 7)
+//   decor.ts      | SK4   fences, gates, slabs (stock.md rule 8)
+//   stock-orders.ts | SK5 the sixth order (stock.md rule 10)
+//   save-stock.ts | SK6   save migration 3 to 4 (stock.md rule 11.3)
 //   day-end.ts    | D | FE10  sleep, wake, endDay
 export { sealTallies } from './tallies.ts'
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
@@ -40,7 +47,26 @@ export { replay } from './replay.ts'
 export { actionTiles, harvestTiles, useItemTiles } from './swath.ts'
 export { upgradePrice } from './upgrades.ts'
 export { hashState } from './hash.ts'
-export { claimedTile, isMaterialId, isStepping, isToolId, MATERIAL_IDS, SHOP_CROP_IDS, UPGRADE_LINES, zeroTally } from './common.ts'
+export {
+  claimedTile,
+  compostOf,
+  DECOR_IDS,
+  isDecorId,
+  isMaterialId,
+  isProduceId,
+  isStepping,
+  isStockItemId,
+  isToolId,
+  MATERIAL_IDS,
+  SHOP_CROP_IDS,
+  SPECIES_IDS,
+  speciesOfCrate,
+  STOCK_PRODUCT_IDS,
+  TREE_IDS,
+  treeOfSapling,
+  UPGRADE_LINES,
+  zeroTally,
+} from './common.ts'
 export { isIntent, applyTime } from './intents.ts'
 export { toSave, fromSave, isPlayerRecord } from './save.ts'
 export {
@@ -74,6 +100,10 @@ export { isClearingTool } from './clearing.ts'
 export { shopMaterials, takeMaterials, upgradeMaterials } from './materials.ts'
 export { cacheAt, cachesOf, foundCaches } from './caches.ts'
 export { chestAt, cutsOff } from './chest.ts'
+export { blocks, decorAt, fixtureAt, penAt, penCover, treeAt } from './fixtures.ts'
+export { feedCount, penTiles } from './stock.ts'
+export { treeStage } from './orchard.ts'
+export type { Fixture, FixtureSource } from './fixtures.ts'
 export type { ClearingTool } from './clearing.ts'
 export type { SeedCache } from './caches.ts'
 export type * from './types.ts'

@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '../../engine/index.ts'
 import type { WorldSettings } from '../../engine/index.ts'
 import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
-import { guideClearingRows, guideCropRows, guideSections, guideWildRows } from './guide.ts'
+import { guideAnimalRows, guideClearingRows, guideCropRows, guideHappinessRows, guideSections, guideTreeRows, guideWildRows } from './guide.ts'
 import { ItemIcon } from './ItemIcon.tsx'
 import { packCropRows } from './packs.ts'
 import { rarityFrame, rarityTable } from './rarity-text.ts'
@@ -104,6 +104,31 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
               </tbody>
             </table>
           ) : null}
+          {section.title === 'Animals' ? <AnimalTables settings={settings ?? DEFAULT_SETTINGS} /> : null}
+          {section.title === 'Orchard' ? (
+            <table className="pnl-table" aria-label="Orchard trees">
+              <thead>
+                <tr>
+                  {['Tree', 'Fruits in', 'Sapling', 'Fruit sells for'].map((head) => (
+                    <th key={head} scope="col" className="tw-label">{head}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {guideTreeRows().map((row) => (
+                  <tr key={row.item}>
+                    <th scope="row">
+                      <ItemIcon frame={`item.${row.item}`} size={32} />
+                      {' '}{row.name}
+                    </th>
+                    <td>{row.seasons}</td>
+                    <td className="tw-num">{row.price}</td>
+                    <td className="tw-num">{row.sellPrice}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : null}
           {section.title === 'Wild seeds' ? (
             <table className="pnl-table" aria-label="Wild crops">
               <thead>
@@ -161,5 +186,57 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
         </button>
       </div>
     </Sheet>
+  )
+}
+
+/** Under "Animals" (specs/farm/stock.md rule 15.10): the three species, and what happiness does. */
+function AnimalTables({ settings }: { settings: WorldSettings }) {
+  const happiness = guideHappinessRows(settings)
+  const withLuck = happiness.some((row) => row.luck !== null)
+  return (
+    <>
+      <table className="pnl-table" aria-label="Animals">
+        <thead>
+          <tr>
+            {['Animal', 'Crate', 'Eats', 'Likes', 'Gives', 'Sells for'].map((head) => (
+              <th key={head} scope="col" className="tw-label">{head}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {guideAnimalRows().map((row) => (
+            <tr key={row.item}>
+              <th scope="row">
+                <ItemIcon frame={`item.${row.item}`} size={32} />
+                {' '}{row.name}
+              </th>
+              <td className="tw-num">{row.price}</td>
+              <td>{row.eats}</td>
+              <td>{row.likes}</td>
+              <td>{row.gives}</td>
+              <td className="tw-num">{row.sellPrice}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <table className="pnl-table" aria-label="Happiness">
+        <thead>
+          <tr>
+            {['Happiness', 'Mood', ...(withLuck ? ['Luck for its product'] : [])].map((head) => (
+              <th key={head} scope="col" className="tw-label">{head}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {happiness.map((row) => (
+            <tr key={row.word}>
+              <th scope="row" className="tw-num">{row.range}</th>
+              <td>{row.word}</td>
+              {withLuck ? <td>{row.luck}</td> : null}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
   )
 }

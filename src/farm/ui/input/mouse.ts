@@ -3,7 +3,7 @@
 import { HOTBAR_SLOTS, inReach } from '../../engine/index.ts'
 import type { FarmState, TileXY } from '../../engine/index.ts'
 import { screenToTile, type CameraView } from '../camera.ts'
-import { interactResult, type InteractResult } from '../target.ts'
+import { interactResult, useResult, type InteractResult } from '../target.ts'
 
 /** Minimum real ms between two wheel hotbar steps. */
 export const WHEEL_STEP_MS = 80
@@ -17,7 +17,7 @@ const RIGHT_BUTTON = 2
 
 /**
  * A click on the canvas at map tile `tile` (from `screenToTile`; null off the map). `button` is
- * `MouseEvent.button`: 0 (left) sends `useItem` at the tile; 2 (right) runs the context action on that tile
+ * `MouseEvent.button`: 0 (left) runs `useResult` at the tile; 2 (right) runs the context action on that tile
  * (`interactResult`, so an asleep player sends `wake`). A tile out of reach gives `outOfReach`. Anything else
  * gives `none`. A left click while asleep gives `none` (only interact passes while asleep).
  */
@@ -28,7 +28,7 @@ export function mouseClick(state: FarmState, playerId: string, tile: TileXY | nu
   if (player.asleep) return button === RIGHT_BUTTON ? interactResult(state, playerId, tile) : { kind: 'none' }
   if (tile === null) return { kind: 'none' }
   if (!inReach(state, playerId, tile.x, tile.y)) return { kind: 'outOfReach' }
-  if (button === LEFT_BUTTON) return { kind: 'send', action: { type: 'useItem', tx: tile.x, ty: tile.y } }
+  if (button === LEFT_BUTTON) return useResult(state, playerId, tile)
   return interactResult(state, playerId, tile)
 }
 

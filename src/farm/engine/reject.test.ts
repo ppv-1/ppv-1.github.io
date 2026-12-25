@@ -57,8 +57,8 @@ const ALL_REASONS = [
   'cannotPlace',
   'packSoldOut',
 ] as const satisfies readonly RejectReason[]
-/** Only possible with a clearing switch on (constants.ts), so their cases stand in the tests of clearing.ts, chest.ts and objects.ts. */
-type ClearingReason =
+/** Only possible with a clearing or stock switch on (constants.ts), so their cases stand in the tests of the modules that give them. */
+type SwitchedReason =
   | 'overgrown'
   | 'nothingToClear'
   | 'wrongTool'
@@ -69,7 +69,12 @@ type ClearingReason =
   | 'notAtChest'
   | 'chestFull'
   | 'cannotStore'
-const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | ClearingReason>] extends [never] ? true : false = true
+  | 'limitReached'
+  | 'penFull'
+  | 'troughFull'
+  | 'nothingToTend'
+  | 'alreadyComposted'
+const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | SwitchedReason>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
 const NEAR: TileXY = { x: 11, y: 10 } // soil in reach of HOME

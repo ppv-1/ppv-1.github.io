@@ -454,7 +454,7 @@ export interface SortBagIntent extends IntentBase { type: 'sortBag' }
    - b. `chests`: at most `MAX_CHESTS`; every key a canonical soil index with no plot and no channel; exactly 24 valid slots; no tools. Connection (rule 6.8) is not checked.
    - c. `clearHome` a boolean; the wild crops, their seeds and their produce are legal wherever a crop's are; `overgrowth` a listed value; levels 1 to 3 on six lines; materials, chests and the new tools never have a rarity.
    - d. Under a plot, channel or chest only a `null` mark is kept, which is all that play can leave there (rule 3.2a). The loader **drops** any other mark under one, and the save loads. Without this, an edited save could carry a full mark under every crop and pass `MAX_SAVE_CHARS` in a later update.
-5. **Size.** The largest legal save grows with the soil: about 610,000 characters by estimate, against 262,144 allowed today. **`MAX_SAVE_CHARS` becomes 786,432.** The same number stands in `firestore.rules`, which the main session changes in the same PR. It stays under the provider's 1 MiB for one document. A real farm with 1,500 crops takes about 150,000. The estimate holds with a `null` mark under each crop, which is all that play can leave there. Rule 11.4d also accepts `{ kind, hp }` marks under crops; one under every crop would make about 710,000. By the estimates of the four specs the later updates add about 92,000, 23,000 and 31,000, so about 756,000 in the end.
+5. **Size.** The largest legal save grows with the soil: about 610,000 characters by estimate, against 262,144 allowed today. **`MAX_SAVE_CHARS` becomes 917,504.** The same number stands in `firestore.rules`, which the main session changes in the same PR. It stays under the provider's 1 MiB for one document. A real farm with 1,500 crops takes about 150,000. The estimate holds with a `null` mark under each crop, which is all that play can leave there. Rule 11.4d also accepts `{ kind, hp }` marks under crops; one under every crop would make about 710,000. By the estimates of the four specs the later updates add about 92,000, 23,000 and 31,000, so about 756,000 in the end. **Raised to 917,504 on 2026-12-25 (user decision), seven eighths of the provider's 1 MiB document cap:** the largest legal farm measured 620,731 characters after this update and 715,638 after Stock, above the estimates, and the two later updates add more. One limit for all four updates means `firestore.rules` is deployed once.
 6. An older page shows a version 3 save as "saved by a newer version" and leaves it alone. The firestore rules must be deployed before the page and the server.
 7. New checks are in rules 4.4, 6.2, 6.4, 6.6 and 7.1. The hoe gains `overgrown` before `notTillable`, a channel gains `overgrown` before `cannotPlace`, and a chest on the tile gives a channel `cannotPlace`.
 
@@ -510,7 +510,7 @@ export interface SortBagIntent extends IntentBase { type: 'sortBag' }
 | `CHEST_SLOTS`, `MAX_CHESTS`, `ENERGY_CHEST` | 24, 8, 2 |
 | `SETTING_VALUES.overgrowth`, default | `off`, `light`, `wild`; `light` |
 | `SAVE_VERSION` | 3 |
-| Protocol: `MAX_SAVE_CHARS` | 786432 |
+| Protocol: `MAX_SAVE_CHARS` | 917504 |
 | Renderer: `CHUNK_TILES`, `CHUNK_KEEP_TILES` | 16, 4 |
 | UI: `HIT_REPEAT_MS`, `MAP_REFRESH_MS` | 250, 1000 |
 | Audio: `MAX_VOICES`, `MAX_VOLUME` | 8, 10 |

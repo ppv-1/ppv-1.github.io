@@ -109,7 +109,7 @@ try {
   // ---- Create ----
   await allowed('own create in a free slot (slot 0, rev 1)', setDoc(ref(A, `${A.uid}-0`), newSolo(A.uid, PLAYER_A)))
   await allowed('own create in slot 9 (last slot)', setDoc(ref(A, `${A.uid}-9`), newSolo(A.uid, PLAYER_A)))
-  await allowed('create with a save of exactly 786432 characters', setDoc(ref(A, `${A.uid}-8`), newSolo(A.uid, PLAYER_A, { save: 'x'.repeat(786_432) })))
+  await allowed('create with a save of exactly 917504 characters', setDoc(ref(A, `${A.uid}-8`), newSolo(A.uid, PLAYER_A, { save: 'x'.repeat(917_504) })))
   await denied('create in another user\'s slot', setDoc(ref(A, `${B.uid}-0`), newSolo(A.uid, PLAYER_A)))
   await denied('create in another user\'s slot as that user (ownerUid of B, written by A)', setDoc(ref(A, `${B.uid}-1`), newSolo(B.uid, PLAYER_B)))
   await denied('create in slot 10 (two digits)', setDoc(ref(A, `${A.uid}-10`), newSolo(A.uid, PLAYER_A)))
@@ -122,7 +122,7 @@ try {
   await denied('create with a foreign owner', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { ownerUid: B.uid })))
   await denied('create with live not null', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { live: { holder: 'x', until: Date.now() + 1000 } })))
   await denied('create with an extra field', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { extra: 1 })))
-  await denied('create with a save of 786433 characters', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { save: 'x'.repeat(786_433) })))
+  await denied('create with a save of 917505 characters', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { save: 'x'.repeat(917_505) })))
   await denied('create with a client-made updatedAt', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { updatedAt: Date.now() })))
   await denied('create with an empty name', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { name: '' })))
   await denied('create with a 25-character name', setDoc(ref(A, `${A.uid}-1`), newSolo(A.uid, PLAYER_A, { name: 'n'.repeat(25) })))

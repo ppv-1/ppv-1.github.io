@@ -149,6 +149,24 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(session.frame(1)).toEqual(events)
   })
 
+  it('sends tend like any action and passes the stock events on (stock.md rule 12.4)', async () => {
+    const { session, handle } = await running()
+    session.send({ type: 'tend', tx: 10, ty: 11 })
+    expect(handle.acts()).toEqual([{ seq: 1, action: { type: 'tend', tx: 10, ty: 11 } }])
+    const at = { t: 100, playerId: HOST, tx: 10, ty: 11 }
+    const events: GameEvent[] = [
+      { type: 'placed', ...at, item: 'pen' },
+      { type: 'fed', ...at, item: 'feedMix', count: 8, servings: 8 },
+      { type: 'tended', ...at, species: 'quibbin', happiness: 50 },
+      { type: 'collected', ...at, item: 'quibbinEgg', count: 1 },
+      { type: 'composted', ...at, kind: 'rich' },
+      { type: 'lifted', ...at, item: 'quibbinCrate' },
+      { type: 'rejected', t: 100, playerId: HOST, intent: 'tend', reason: 'nothingToTend' },
+    ]
+    handle.emit('events', { t: 100, events })
+    expect(session.frame(1)).toEqual(events)
+  })
+
   it('drops send outside running and a repeated stop, sends a repeated direction, and numbers seq from 1', async () => {
     const { session, connector } = make({ kind: 'host', save: null })
     session.send({ type: 'selectSlot', slot: 1 })
@@ -172,7 +190,7 @@ describe('createCoopSession (N-AC-27)', () => {
     const mine = { type: 'rejected', t: 110, playerId: HOST, intent: 'useItem', reason: 'outOfReach' }
     const theirs = { type: 'rejected', t: 110, playerId: GUEST, intent: 'useItem', reason: 'outOfReach' }
     handle.emit('events', { t: 110, events: [tilled, theirs, mine] })
-    handle.emit('events', { t: 120, events: [{ type: 'dayEnded', t: 120, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: null }] })
+    handle.emit('events', { t: 120, events: [{ type: 'dayEnded', t: 120, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: null, unfed: 0 }] })
     handle.emit('events', 'garbage')
     const first = session.frame(10)
     expect(first.map((e: GameEvent) => e.type)).toEqual(['tilled', 'rejected', 'dayEnded'])

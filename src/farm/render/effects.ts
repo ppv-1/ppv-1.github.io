@@ -153,6 +153,11 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
       case 'channelLifted':
       case 'chestPlaced':
       case 'chestLifted':
+      case 'placed':
+      case 'lifted':
+      case 'fed':
+      case 'tended':
+      case 'composted':
         fx.useStarts.set(e.playerId, ctx.nowMs)
         break
       case 'objectHit': {
@@ -172,6 +177,10 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
         fx.useStarts.set(e.playerId, ctx.nowMs)
         pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.crop}`)
         if (e.seedBack) pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.crop}Seed`, SEED_BACK_DX)
+        break
+      case 'collected':
+        fx.useStarts.set(e.playerId, ctx.nowMs)
+        pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.item}`)
         break
       case 'rejected':
         if (e.playerId === ctx.localPlayerId && (e.intent === 'useItem' || e.intent === 'harvest') && ctx.target) {

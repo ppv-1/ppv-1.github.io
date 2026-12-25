@@ -3,6 +3,7 @@ import { copyStack } from './common.ts'
 import { CHEST_MATERIALS, UPGRADE_MATERIALS } from './constants.ts'
 import type { MaterialCost } from './constants.ts'
 import { removeFromSlot } from './inventory.ts'
+import { stockMaterials } from './stock-shop.ts'
 import type { FarmState, InventorySlot, MaterialId, ShopItemId, UpgradeLine } from './types.ts'
 
 /** Rules 4.9 and 5.4: materials for the next level of a line; {} at the last level and with `overgrowth` off. Reads only. */
@@ -11,10 +12,10 @@ export function upgradeMaterials(state: Pick<FarmState, 'settings' | 'upgrades'>
   return UPGRADE_MATERIALS[line][state.upgrades[line] - 1] ?? {}
 }
 
-/** Rules 5.4 and 6.1: materials for `count` of a shop item; {} for all but the chest and with `overgrowth` off. Reads only. */
+/** Rules 5.4 and 6.1, stock.md rule 1.1: materials for `count` of a shop item; {} for what costs gold only and with `overgrowth` off. Reads only. */
 export function shopMaterials(state: Pick<FarmState, 'settings'>, item: ShopItemId, count: number): MaterialCost {
-  if (item !== 'chest' || state.settings.overgrowth === 'off') return {}
-  return Object.fromEntries(entriesOf(CHEST_MATERIALS).map(([material, each]) => [material, each * count]))
+  if (state.settings.overgrowth === 'off') return {}
+  return Object.fromEntries(entriesOf(item === 'chest' ? CHEST_MATERIALS : stockMaterials(item)).map(([material, each]) => [material, each * count]))
 }
 
 function entriesOf(cost: MaterialCost): [MaterialId, number][] {

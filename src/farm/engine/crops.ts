@@ -1,8 +1,8 @@
 // Crop table access, growth stages, ripeness, season fit and sell prices (specs/farm/game.md rule 9), and the growth
 // step with its rarity roll (almanac.md rule 15).
-// Owner: Group A, task FE4. Depends on: constants, common (isCropId, sortedPlotIndices), rarity, weather (dayIndexOf).
-import { isCropId, sortedPlotIndices } from './common.ts'
-import { CROPS, GROWTH_STAGES, RARITIES, RARITY_PRICE_PERCENT } from './constants.ts'
+// Owner: Group A, task FE4. Depends on: constants, common, rarity, weather (dayIndexOf).
+import { isCropId, isTreeId, sortedPlotIndices, SPECIES_IDS } from './common.ts'
+import { COMPOST_DAYS, COMPOST_LUCK, COMPOST_ON, CROPS, GROWTH_STAGES, RARITIES, RARITY_PRICE_PERCENT, SPECIES, TREES } from './constants.ts'
 import { rollRarity, settingsLuck } from './rarity.ts'
 import type { CropDef, CropId, CropStage, CropState, FarmState, ItemId, Rarity, Season } from './types.ts'
 import { dayIndexOf } from './weather.ts'
@@ -41,22 +41,39 @@ export function growsIn(crop: CropId, season: Season): boolean {
   return CROPS[crop].seasons.includes(season)
 }
 
+/** Bin price at common rarity: a crop, a fruit or an animal product, else null. */
+function basePrice(item: ItemId): number | null {
+  if (isCropId(item)) return CROPS[item].sellPrice
+  if (isTreeId(item)) return TREES[item].sellPrice
+  const species = SPECIES_IDS.find((id) => SPECIES[id].product === item)
+  return species === undefined ? null : SPECIES[species].sellPrice
+}
+
 /** Bin price of one item, rounded down (almanac.md rule 15.1); null for anything but produce (rule 11.3). Pure. */
 export function sellPrice(item: ItemId, rarity: Rarity = 'common'): number | null {
-  return isCropId(item) ? Math.floor((CROPS[item].sellPrice * RARITY_PRICE_PERCENT[rarity]) / PERCENT) : null
+  const price = basePrice(item)
+  return price === null ? null : Math.floor((price * RARITY_PRICE_PERCENT[rarity]) / PERCENT)
 }
 
 /**
  * The only place where a crop grows ripe: adds `days` to a live crop, never past ripe. A crop that becomes ripe here rolls
  * its rarity with the farm's current date (almanac.md rule 15.2), so call it before the date advances. `luck` multiplies
- * the luck of the settings (rule 16.1); rollRarity caps the product at MAX_LUCK. MUTATES `crop`.
+ * the luck of the settings (rule 16.1); rollRarity caps the product at MAX_LUCK. Compost on the plot of `tile` acts here
+ * and is used up (stock.md rules 7.3, 7.4): quick adds days to a growth that would not ripen the crop, rich adds luck to the roll. MUTATES `crop` and that plot.
  */
 export function growCrop(state: FarmState, tile: number, crop: CropState, days: number, luck = 1): void {
   if (!isGrowing(crop)) return
   const { growthDays } = CROPS[crop.kind]
+  const plot = COMPOST_ON ? state.plots[String(tile)] : undefined
   crop.days = Math.min(growthDays, crop.days + days)
+  if (crop.days < growthDays && plot?.compost === 'quick') {
+    crop.days = Math.min(growthDays, crop.days + COMPOST_DAYS)
+    delete plot.compost
+  }
   if (crop.days < growthDays) return
-  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings) * luck)
+  const rich = plot?.compost === 'rich'
+  if (rich) delete plot.compost
+  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings) * luck * (rich ? COMPOST_LUCK : 1))
   if (rarity !== 'common') crop.rarity = rarity
 }
 

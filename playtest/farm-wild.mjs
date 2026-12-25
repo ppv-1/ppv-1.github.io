@@ -142,7 +142,8 @@ async function clearMound(page) {
   await walkPath(page, stand)
   await face(page, stand.facing)
   await press(page, HOOK_KEY)
-  check('the hint counts the hits of the mound', /Hit seed mound \(3 left\)/.test(await page.locator('body').innerText()))
+  await page.getByText('Hit seed mound (3 left)').first().waitFor({ timeout: 5000 })
+  check('the hint counts the hits of the mound', true)
   for (let i = 0; i < 3; i += 1) {
     await press(page, 'Space')
     await sleep(350)

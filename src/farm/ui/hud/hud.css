@@ -196,6 +196,24 @@
   padding-bottom: 8px;
 }
 
+/* A key with what it does; a pen can have two (stock.md rule 15.3b). */
+.hud-hint {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-hint + .hud-hint {
+  margin-left: 12px;
+}
+
+/* A second line for the soil under the crop. */
+.hud-action:has(.hud-action-note) {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
 .hud-action-empty {
   visibility: hidden;
 }
@@ -333,6 +351,106 @@
   height: 12px;
   background: var(--tw-ink);
   animation: hud-blink 1s steps(2, jump-none) infinite;
+}
+
+/* The stock card (stock.md rule 15.4). `StockCard` sets its place; it lets every press through to the field. */
+.hud-stock {
+  position: absolute;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.hud-stock-name {
+  display: block;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--tw-ink);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.hud-stock > p {
+  padding-top: 6px;
+}
+
+/* The last column holds "Legendary", so the bars of a pen all have one length. */
+.hud-stock-row {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) 106px;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--tw-bark-mid);
+}
+
+.hud-stock-mid {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.hud-stock-bar {
+  position: relative;
+  height: 10px;
+  border: 2px solid var(--tw-ink);
+}
+
+.hud-stock-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--tw-ink);
+}
+
+/* Paper on both sides, so a notch shows on the filled part too. */
+.hud-stock-bar > i {
+  position: absolute;
+  top: -2px;
+  width: 2px;
+  height: 12px;
+  background: var(--tw-ink);
+  box-shadow: 1px 0 0 var(--tw-paper), -1px 0 0 var(--tw-paper);
+}
+
+.hud-stock-next {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hud-stock-trough {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+}
+
+.hud-stock-cells {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.hud-stock-cells > span {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+}
+
+.hud-stock-cells i {
+  height: 12px;
+  border: 2px solid var(--tw-ink);
+}
+
+/* Beside the card a long message wraps before it reaches it; above the action line the card takes the place of the tips. */
+@media (min-width: 900px) {
+  .hud:has(.hud-stock:not([data-raised])) .hud-action {
+    max-width: calc(100vw - 664px);
+  }
+}
+
+.hud:has(.hud-stock[data-raised]) .hud-tips {
+  visibility: hidden;
 }
 
 /* First-steps card (rule 17.4): never wider than the hotbar strip (8 slots of 52 px, 40 px under 900 px), so it
@@ -474,6 +592,51 @@
 
   .hud-action-text {
     font-size: 15px;
+  }
+
+  .hud-action:has(.hud-hint + .hud-hint) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .hud-hint + .hud-hint {
+    margin-left: 0;
+  }
+
+  .hud:has(.hud-stock) .hud-action {
+    max-width: 352px;
+  }
+
+  .hud-stock {
+    font-size: 13px;
+  }
+
+  .hud-stock-name {
+    font-size: 16px;
+  }
+
+  .hud-stock-row {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 0 6px;
+    padding: 3px 0;
+  }
+
+  .hud-stock-next {
+    grid-column: 2;
+    font-size: 13px;
+  }
+
+  .hud-stock .tw-label {
+    font-size: 12px;
+  }
+
+  .hud-stock-cells {
+    gap: 4px;
+  }
+
+  .hud-stock-cells i {
+    border-width: 1px;
   }
 
   .hud-slot {

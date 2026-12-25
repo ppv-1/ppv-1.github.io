@@ -16,8 +16,10 @@ import {
   REWARD_PER_HARVEST,
   REWARD_SMALL_PERCENT,
   SEASONS,
+  STOCK_ORDERS_ON,
 } from './constants.ts'
 import { nextInt } from './rng.ts'
+import { stockOrder } from './stock-orders.ts'
 import { stream } from './stream.ts'
 import type { Order, Season, ShopCropId, WorldSettings } from './types.ts'
 
@@ -31,8 +33,8 @@ function scale(base: number, year: number, size: number, percent: number, k: num
   return Math.ceil(n / AMOUNT_DIVISOR)
 }
 
-/** Rule 3.2: five orders in order, or [] when orders are off. */
-export function boardOf(seed: number, year: number, season: Season, size: number, settings: Pick<WorldSettings, 'orders' | 'seasonDays'>): Order[] {
+/** Rule 3.2: five orders in order, or [] when orders are off. stock.md rule 10.1: a sixth when `animals` (`orders.animals`) is above 0. */
+export function boardOf(seed: number, year: number, season: Season, size: number, settings: Pick<WorldSettings, 'orders' | 'seasonDays'>, animals = 0): Order[] {
   const percent = ORDER_PERCENT[settings.orders]
   if (percent === null) return []
   const k = settings.seasonDays === LONG_SEASON_DAYS ? 2 : 1
@@ -54,11 +56,14 @@ export function boardOf(seed: number, year: number, season: Season, size: number
   const o1 = deliver(b, ORDER_SMALL[b] + nextInt(rng, ORDER_SMALL_SPREAD), REWARD_SMALL_PERCENT)
   const o2 = deliver(c, (ORDER_LARGE[c] ?? 0) + nextInt(rng, ORDER_LARGE_SPREAD), REWARD_LARGE_PERCENT)
   const o3Amount = scale(ORDER_HARVEST + nextInt(rng, ORDER_HARVEST_SPREAD), year, size, percent, k)
+  // Last, so the first five stay as they were. It draws on every farm.
+  const stock = STOCK_ORDERS_ON ? stockOrder(rng, animals, settings) : null
   return [
     o0,
     o1,
     o2,
     { kind: 'harvest', amount: o3Amount, reward: o3Amount * REWARD_PER_HARVEST },
     { kind: 'bigDay', amount: bigAmount, reward: Math.floor((bigAmount * REWARD_BIG_DAY_PERCENT) / 100) },
+    ...(stock === null ? [] : [stock]),
   ]
 }

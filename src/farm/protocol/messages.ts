@@ -17,6 +17,8 @@ import {
   WEATHERS,
   copySettings,
   fromSave,
+  isProduceId,
+  isStockItemId,
   isWorldSettings,
   toSave,
 } from '../engine/index.ts'
@@ -44,7 +46,7 @@ import {
   PROTOCOL_VERSION,
 } from './constants.ts'
 import type { ErrCode } from './constants.ts'
-import { ITEM_CODES, OBJECT_CODES, PACK_SIZES } from './codes.ts'
+import { COMPOST_CODES, ITEM_CODES, OBJECT_CODES, PACK_SIZES, SPECIES_CODES } from './codes.ts'
 import { cleanName, cleanText, isPlayerKey } from './identity.ts'
 import type { LocalAction } from './session.ts'
 import { isAccountPlayerId, isWorldId } from './world.ts'
@@ -102,6 +104,7 @@ export const LOCAL_ACTION_TYPES = [
   'buyPack',
   'store',
   'sortBag',
+  'tend',
 ] as const satisfies readonly LocalAction['type'][]
 
 /** An intent the server builds from a client action: every intent except join and leave. */
@@ -156,10 +159,12 @@ function isAxis(v: unknown): v is -1 | 0 | 1 {
 
 const CROP_IDS: readonly string[] = Object.keys(CROPS)
 const SEED_IDS: readonly string[] = CROP_IDS.map((c) => `${c}Seed`)
-const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel', 'chest']
 const PING_KINDS: readonly string[] = ['look', 'cheer']
 const STORE_TO: readonly string[] = ['chest', 'bag']
 const ITEM_IDS: readonly unknown[] = ITEM_CODES.slice(1)
+const STOCK_ITEMS = ITEM_IDS.filter(isStockItemId)
+const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel', 'chest', ...STOCK_ITEMS]
+const PRODUCE_IDS = ITEM_IDS.filter(isProduceId)
 
 /** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
 function parseCommon(v: unknown): JoinOptions | ErrCode {
@@ -258,6 +263,7 @@ function parseAction(a: unknown): LocalAction | null {
         : null
     case 'useItem':
     case 'harvest':
+    case 'tend':
       return isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1) ? { type: a.type, tx: a.tx, ty: a.ty } : null
     case 'buy':
       return typeof a.item === 'string' && SHOP_ITEMS.includes(a.item) && isIntIn(a.count, 1, MAX_STACK)
@@ -325,11 +331,17 @@ const ENUMS = {
   weather: WEATHERS,
   /** Above common only: 'common' is never written. */ rarity: RARITIES.slice(1),
   order: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => i),
+  /** With the animal order, which is never a delivery (stock.md rule 10.1). */ anyOrder: Array.from({ length: ORDERS_PER_SEASON + 1 }, (_, i) => i),
   level: [1, 2, 3],
   line: UPGRADE_LINES,
   pingKind: PING_KINDS,
   packSize: PACK_SIZES,
   item: ITEM_IDS,
+  produce: PRODUCE_IDS,
+  /** What a pen or a tree gives. */ gathered: PRODUCE_IDS.filter((id) => !CROP_IDS.includes(id)),
+  stockItem: STOCK_ITEMS,
+  species: SPECIES_CODES.slice(1),
+  compost: COMPOST_CODES.slice(1),
   objectKind: OBJECT_CODES.slice(1),
   storeTo: STORE_TO,
 } as const satisfies Record<string, readonly unknown[]>
@@ -348,7 +360,7 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   planted: { ...TILE_FIELDS, crop: 'crop' },
   harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', rarity: 'rarity', bonus: 'bool', regrows: 'bool', seedBack: 'bool' },
   bought: { playerId: 'string', item: 'shopItem', count: 'int', cost: 'int' },
-  shipped: { playerId: 'string', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
+  shipped: { playerId: 'string', item: 'produce', count: 'int', rarity: 'rarity', value: 'int' },
   slept: { playerId: 'string' },
   woke: { playerId: 'string' },
   dayEnded: {
@@ -363,11 +375,12 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
     paidBack: 'int',
     tallies: 'rows',
     seasonTallies: 'rowsOrNull',
+    unfed: 'int',
   },
   seasonChanged: { season: 'season', year: 'int' },
   withered: { tiles: 'ints' },
   delivered: { playerId: 'string', order: 'order', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
-  orderDone: { order: 'order', reward: 'int', ribbon: 'bool' },
+  orderDone: { order: 'anyOrder', reward: 'int', ribbon: 'bool' },
   upgraded: { playerId: 'string', line: 'line', level: 'level', cost: 'int' },
   channelLaid: TILE_FIELDS,
   channelLifted: TILE_FIELDS,
@@ -375,6 +388,12 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   chestPlaced: TILE_FIELDS,
   chestLifted: TILE_FIELDS,
   stored: { ...TILE_FIELDS, to: 'storeTo', item: 'item', count: 'int' },
+  placed: { ...TILE_FIELDS, item: 'stockItem' },
+  lifted: { ...TILE_FIELDS, item: 'stockItem' },
+  fed: { ...TILE_FIELDS, item: 'item', count: 'int', servings: 'int' },
+  tended: { ...TILE_FIELDS, species: 'species', happiness: 'int' },
+  collected: { ...TILE_FIELDS, item: 'gathered', count: 'int', rarity: 'rarity' },
+  composted: { ...TILE_FIELDS, kind: 'compost' },
   pinged: { ...TILE_FIELDS, kind: 'pingKind' },
   packOpened: { playerId: 'string', size: 'packSize', seeds: 'seeds', cost: 'int' },
   rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
@@ -398,6 +417,7 @@ const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
   ping: true,
   store: true,
   sortBag: true,
+  tend: true,
 }
 
 const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
@@ -444,13 +464,18 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   notAtChest: true,
   chestFull: true,
   cannotStore: true,
+  limitReached: true,
+  penFull: true,
+  troughFull: true,
+  nothingToTend: true,
+  alreadyComposted: true,
 }
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v)
 }
 
-const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested', 'cleared'] as const satisfies readonly (keyof Tally)[]
+const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected'] as const satisfies readonly (keyof Tally)[]
 
 /** The rows of a TallyRow list copied with known fields only, or undefined for a bad row. */
 /** A saved world holds at most its members and MAX_KNOWN_KEYS more records, and each can have a row. */
@@ -497,7 +522,7 @@ function copyField(v: unknown, kind: FieldKind): unknown {
       const out: Obj[] = []
       for (const line of v) {
         if (!isObj(line)) return undefined
-        const item = copyField(line.item, 'crop')
+        const item = copyField(line.item, 'produce')
         if (item === undefined || !isInt(line.count) || !isInt(line.gold)) return undefined
         const rarity = line.rarity === undefined ? undefined : copyField(line.rarity, 'rarity')
         if (line.rarity !== undefined && rarity === undefined) return undefined

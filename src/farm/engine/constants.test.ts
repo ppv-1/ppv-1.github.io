@@ -49,7 +49,7 @@ describe('CROPS (rule 9)', () => {
   })
 
   it('names every item per rule 12.1', () => {
-    expect(Object.keys(ITEM_NAMES)).toHaveLength(41)
+    expect(Object.keys(ITEM_NAMES)).toHaveLength(60)
     expect(ITEM_NAMES.dewbulbSeed).toBe('Dewbulb seeds')
     expect(ITEM_NAMES.brindlehusk).toBe('Brindlehusk')
     expect(ITEM_NAMES.wateringCan).toBe('Watering can')

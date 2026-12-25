@@ -17,7 +17,7 @@ const CLI_TEST_TIMEOUT_MS = 30_000
 describe('atlas', () => {
   it('A-AC-7 holds every manifest id at its declared size and frame count', () => {
     const ids = expandManifest()
-    expect(ids.length).toBe(275)
+    expect(ids.length).toBe(525)
     let frames = 0
     for (const { id, entry } of ids) {
       const names = frameNames(id, entry.frames)
@@ -31,8 +31,8 @@ describe('atlas', () => {
       if (entry.frames > 1) expect(result.atlas.animations[id]).toEqual(names)
       else expect(result.atlas.animations[id]).toBeUndefined()
     }
-    expect(frames).toBe(376)
-    expect(Object.keys(result.atlas.frames).length).toBe(376)
+    expect(frames).toBe(735)
+    expect(Object.keys(result.atlas.frames).length).toBe(735)
     expect(result.atlas.meta.image).toBe('sheet.png')
     expect(result.atlas.meta.size).toEqual({ w: result.packed.width, h: result.packed.height })
   })

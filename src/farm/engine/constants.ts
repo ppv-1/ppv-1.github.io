@@ -1,6 +1,7 @@
 // Every rule number of the farm engine (specs/farm/game.md rule 2), with the names the spec gives them.
-// index.ts re-exports this whole file, so only spec-named constants and the clearing switches belong here.
+// index.ts re-exports this whole file, so only spec-named constants and the feature switches belong here.
 import { addClearingFields } from './save-clearing.ts'
+import { addStockFields } from './save-stock.ts'
 import type {
   CropDef,
   CropId,
@@ -14,7 +15,11 @@ import type {
   Season,
   SeedId,
   ShopCropId,
+  SpeciesDef,
+  SpeciesId,
   ToolId,
+  TreeDef,
+  TreeId,
   UpgradeLevel,
   UpgradeLine,
   Weather,
@@ -368,10 +373,87 @@ export const CHEST_SLOTS = 24
 export const MAX_CHESTS = 8
 export const ENERGY_CHEST = 2
 
+// Stock update (specs/farm/stock.md rule 13)
+/** One switch per pull request 1 to 5 of stock.md, all off until it is released; as the clearing switches above. PR 0 has nothing to switch. */
+export const PENS_ON: boolean = false
+export const ORCHARD_ON: boolean = false
+export const COMPOST_ON: boolean = false
+export const DECOR_ON: boolean = false
+export const STOCK_ORDERS_ON: boolean = false
+
+/** Rule 3.1, in table order. */
+export const SPECIES: Readonly<Record<SpeciesId, SpeciesDef>> = {
+  quibbin: { id: 'quibbin', name: 'Quibbin', price: 150, servings: 1, eats: ['snowknot', 'brindlehusk'], product: 'quibbinEgg', sellPrice: 20 },
+  fennock: { id: 'fennock', name: 'Fennock', price: 400, servings: 2, eats: ['dewbulb', 'snowknot'], product: 'fennockFloss', sellPrice: 40 },
+  lumbrel: { id: 'lumbrel', name: 'Lumbrel', price: 900, servings: 3, eats: ['sunpod', 'brindlehusk'], product: 'lumbrelCream', sellPrice: 70 },
+}
+/** Rule 6.1, in table order. */
+export const TREES: Readonly<Record<TreeId, TreeDef>> = {
+  veilpear: { id: 'veilpear', name: 'Veilpear', seasons: ['spring', 'summer'], saplingPrice: 300, sellPrice: 60 },
+  rustquince: { id: 'rustquince', name: 'Rustquince', seasons: ['summer', 'autumn'], saplingPrice: 400, sellPrice: 80 },
+  frostmedlar: { id: 'frostmedlar', name: 'Frostmedlar', seasons: ['autumn', 'winter'], saplingPrice: 500, sellPrice: 100 },
+}
+
+/** Tiles a side. */
+export const PEN_SIZE = 3
+export const PEN_ANIMALS = 3
+export const MAX_PENS = 4
+/** Servings. */
+export const TROUGH_MAX = 15
+export const PEN_PRICE = 400
+export const PEN_WOOD = 40
+export const PEN_STONE = 20
+export const FEED_PRICE = 12
+/** Servings of one liked crop; feed mix gives 1. */
+export const FEED_PER_CROP = 5
+
+export const HAPPY_START = 50
+export const HAPPY_MAX = 100
+/** Below this an animal makes nothing. */
+export const HAPPY_PRODUCES = 30
+export const HAPPY_TENDED = 8
+export const HAPPY_LEFT_ALONE = -4
+export const HAPPY_HUNGRY = -20
+/** Rule 4.5: the luck factor from each happiness up, lowest first. */
+export const HAPPY_LUCK: readonly { readonly from: number; readonly luck: number }[] = [
+  { from: HAPPY_PRODUCES, luck: 1 },
+  { from: 70, luck: 2 },
+  { from: HAPPY_MAX, luck: 3 },
+]
+
+/** Nights from sapling to grown. */
+export const TREE_GROWTH_DAYS = 7
+/** Nights in season from grown to ripe. */
+export const TREE_FRUIT_DAYS = 3
+export const MAX_TREES = 24
+
+export const COMPOST_PRICE = 10
+export const COMPOST_FIBRE = 4
+export const COMPOST_LUCK = 2
+export const COMPOST_DAYS = 1
+
+export const FENCE_PRICE = 5
+export const FENCE_WOOD = 2
+export const GATE_PRICE = 20
+export const GATE_WOOD = 4
+export const PAVER_PRICE = 5
+export const PAVER_STONE = 2
+
+/** Placing or lifting any fixture, and moving an animal in or out. */
+export const ENERGY_PLACE = 1
+export const ENERGY_FEED = 1
+export const ENERGY_TEND = 1
+export const ENERGY_COMPOST = 1
+
+/** Rule 10.3. */
+export const STOCK_ORDER_PERCENT: Readonly<Record<Exclude<WorldSettings['orders'], 'off'>, number>> = { easy: 50, normal: 70, hard: 90 }
+export const REWARD_PER_TEND = 5
+export const REWARD_PER_COLLECT = 10
+
 // Save (rule 17)
-export const SAVE_VERSION = 3
+export const SAVE_VERSION = 4
 /** SAVE_MIGRATIONS[i] turns a version i + 1 save into version i + 2. Append only. */
-export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields]
+export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields, addStockFields]
 /** Rules 17.2 and 17.6: 134386560000 ms, MAX_YEAR years of full-length days; `advance` runs no tick at or past it. */
 export const MAX_TIME = MAX_YEAR * SEASONS.length * DAYS_PER_SEASON * MS_PER_DAY
 
@@ -582,4 +664,23 @@ export const ITEM_NAMES: Readonly<Record<ItemId, string>> = {
   emberquill: 'Emberquill',
   tawnyburr: 'Tawnyburr',
   hushcap: 'Hushcap',
+  pen: 'Pen',
+  quibbinCrate: 'Quibbin crate',
+  fennockCrate: 'Fennock crate',
+  lumbrelCrate: 'Lumbrel crate',
+  veilpearSapling: 'Veilpear sapling',
+  rustquinceSapling: 'Rustquince sapling',
+  frostmedlarSapling: 'Frostmedlar sapling',
+  feedMix: 'Feed mix',
+  richCompost: 'Rich compost',
+  quickCompost: 'Quick compost',
+  railFence: 'Rail fence',
+  fieldGate: 'Field gate',
+  paver: 'Paving slab',
+  quibbinEgg: 'Quibbin egg',
+  fennockFloss: 'Fennock floss',
+  lumbrelCream: 'Lumbrel cream',
+  veilpear: 'Veilpear',
+  rustquince: 'Rustquince',
+  frostmedlar: 'Frostmedlar',
 }

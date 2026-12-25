@@ -1,8 +1,8 @@
-// Layers 3 and 4 (ui.md rule 5.4): plot, crop, rarity, object and chest sprites, made only for tiles that show
-// something and only in chunks near the camera (clearing.md rules 2.3 and 14.4: one tile high, so no depth sort).
+// Layers 3 and 4 (ui.md rule 5.4): paver, plot, compost, crop, rarity, object, chest, fence and gate sprites, made only for
+// tiles that show something and only in chunks near the camera (clearing.md rules 2.3 and 14.4: one tile high, so no depth sort).
 import { Container } from 'pixi.js'
 import type { Sprite, Texture } from 'pixi.js'
-import { chestAt, MAP_W, objectAt } from '../engine/index.ts'
+import { chestAt, DECOR_ON, decorAt, MAP_W, objectAt } from '../engine/index.ts'
 import type { FarmState } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
 import { CHUNK_COUNT, CHUNK_KEEP_TILES, chunkBounds, chunkInView, chunkOf } from './chunks.ts'
@@ -20,17 +20,20 @@ import { EFFECT_MS, shakeOffset, twinkleAlpha } from './effects.ts'
 import type { Effects } from './effects.ts'
 import { makeSprite, setTexture, tileCentreX, tileCentreY, tileFootX, tileFootY } from './pool.ts'
 import { CROP_STAGE_COUNT, OBJECT_VARIANTS } from './sprites.ts'
+import { fenceArms, gateAxis, playerTiles } from './stock.ts'
 import type { Tables } from './textures.ts'
 
 export interface FieldLayers {
   readonly plots: Container
   readonly crops: Container
-  /** Draws the tiles whose plot, crop, rarity, object or chest changed, and the chunks that came near the camera or left it. */
+  /** Draws the tiles whose plot, crop, rarity, compost, object, chest or fixture changed, the gates that opened or closed, and the chunks that came near the camera or left it. */
   update(state: Readonly<FarmState>, camera: Camera): void
   /** Slow glimmer of the rarity markers (almanac.md rule 15.11); still when `reduced`. */
   twinkle(nowMs: number, reduced: boolean): void
   /** Moves the objects that were hit (clearing.md rule 10.3); they rest when `reduced`. */
   shake(fx: Effects, nowMs: number, reduced: boolean): void
+  /** Whether the chunk's sprites exist now. */
+  isLive(chunk: number): boolean
   /** Live chunks, and every field sprite made so far (the free list included). */
   counts(): { liveChunks: number; fieldSprites: number }
 }
@@ -49,13 +52,18 @@ function chunkLayer(parent: Container): { groups: Container[]; sprites: Map<numb
 export function createField(tables: Tables): FieldLayers {
   const plots = new Container()
   const crops = new Container()
+  // Bottom to top: paving, soil, compost (stock.md rule 14.7: plot, compost, then crop).
+  const paverLayer = chunkLayer(plots.addChild(new Container()))
   const plotLayer = chunkLayer(plots.addChild(new Container()))
+  const compostLayer = chunkLayer(plots.addChild(new Container()))
   const cropLayer = chunkLayer(crops.addChild(new Container()))
-  // Objects and chests never share a tile with a plot (rule 3.2a), so they are one layer.
+  // Objects, chests, fence posts and gates never share a tile with a plot (rule 3.2a), so they are one layer.
   const thingLayer = chunkLayer(crops.addChild(new Container()))
+  // A fence's arms n, e, s, w lie over its post (stock.md rule 14.5a).
+  const armLayers = Array.from({ length: 4 }, () => chunkLayer(crops.addChild(new Container())))
   // Markers are their own layer above every crop sprite, so no crop is drawn over one.
   const markerLayer = chunkLayer(crops.addChild(new Container()))
-  const layers = [plotLayer, cropLayer, thingLayer, markerLayer]
+  const layers = [paverLayer, plotLayer, compostLayer, cropLayer, thingLayer, ...armLayers, markerLayer]
   const free: Sprite[] = []
   const live = new Uint8Array(CHUNK_COUNT)
   const codes = createFieldCodes()
@@ -63,6 +71,8 @@ export function createField(tables: Tables): FieldLayers {
   // What decides every generated object and the weed art; a change redraws the live chunks.
   let seen = ''
   let made = 0
+  // Tiles a player claims or stands on: a gate there is drawn open.
+  let trodden = new Set<number>()
 
   /** Shows `texture` for a tile in one layer, or gives the tile's sprite back when there is none. */
   function put(layer: ReturnType<typeof chunkLayer>, i: number, chunk: number, texture: Texture | undefined, x: number, y: number): void {
@@ -96,6 +106,9 @@ export function createField(tables: Tables): FieldLayers {
 
   function thingTexture(state: Readonly<FarmState>, i: number, tx: number, ty: number): Texture | undefined {
     if (chestAt(state, i)) return tables.chest
+    const decor = decorAt(state, i)
+    if (decor === 'railFence') return tables.railPost
+    if (decor === 'fieldGate') return tables.gate[gateAxis(state, i)][trodden.has(i) ? 'open' : 'closed']
     const object = objectAt(state, i)
     return object ? tables.object[state.season][object.kind][(tx + ty) % OBJECT_VARIANTS] : undefined
   }
@@ -106,6 +119,11 @@ export function createField(tables: Tables): FieldLayers {
     const chunk = chunkOf(tx, ty)
     const on = live[chunk] === 1
     const pc = on ? codes.plots[i] : PLOT_NONE
+    const decor = on ? decorAt(state, i) : null
+    put(paverLayer, i, chunk, decor === 'paver' ? tables.paver : undefined, tileFootX(tx), tileFootY(ty))
+    put(compostLayer, i, chunk, on ? tables.compost[codes.composts[i] - 1] : undefined, tileFootX(tx), tileFootY(ty))
+    const arms = decor === 'railFence' ? fenceArms(state, i) : 0
+    armLayers.forEach((layer, k) => put(layer, i, chunk, arms & (1 << k) ? tables.railArm[k] : undefined, tileFootX(tx), tileFootY(ty)))
     put(plotLayer, i, chunk, pc === PLOT_NONE ? undefined : pc === PLOT_WET ? tables.soilWet : tables.soilDry, tileFootX(tx), tileFootY(ty))
     put(cropLayer, i, chunk, on ? cropTexture(codes.crops[i]) : undefined, tileFootX(tx), tileFootY(ty))
     put(thingLayer, i, chunk, on ? thingTexture(state, i, tx, ty) : undefined, tileFootX(tx), tileFootY(ty))
@@ -127,6 +145,7 @@ export function createField(tables: Tables): FieldLayers {
         if (over) fx.shakes.delete(tile)
       }
     },
+    isLive: (chunk) => live[chunk] === 1,
     counts: () => ({ liveChunks: live.reduce((a, b) => a + b, 0), fieldSprites: made }),
     update(state, camera) {
       const n = encodeField(state, codes)
@@ -134,6 +153,11 @@ export function createField(tables: Tables): FieldLayers {
       const world = `${state.seed},${state.settings.overgrowth},${state.clearHome},${state.season}`
       const redraw = world !== seen
       seen = world
+      if (DECOR_ON) {
+        const now = playerTiles(state)
+        for (const i of [...now, ...trodden]) if (now.has(i) !== trodden.has(i) && decorAt(state, i) === 'fieldGate') dirty.push(i)
+        trodden = now
+      }
       for (let c = 0; c < CHUNK_COUNT; c++) {
         const visible = chunkInView(c, camera)
         for (const layer of layers) layer.groups[c].visible = visible

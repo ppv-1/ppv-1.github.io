@@ -16,21 +16,21 @@ import { BinEntrySchema, ChestSchema, FarmRoomState, PlayerSchema, PlotSchema } 
 
 describe('protocol constants (sync.md rule 2)', () => {
   it('pins the rule-2 values', () => {
-    expect(PROTOCOL_VERSION).toBe(25)
-    expect(ACCOUNT_PROTOCOL_VERSION).toBe(26)
+    expect(PROTOCOL_VERSION).toBe(37)
+    expect(ACCOUNT_PROTOCOL_VERSION).toBe(38)
     expect(ROOM_NAME).toBe('farm')
     expect(ROOM_CODE_ALPHABET).toHaveLength(32)
     expect(ROOM_CODE_ALPHABET).not.toMatch(/[IO01]/)
     expect(ROOM_CODE_LENGTH).toBe(6)
     expect(SIM_INTERVAL_MS).toBe(50)
-    expect(MAX_SAVE_CHARS).toBe(786432)
+    expect(MAX_SAVE_CHARS).toBe(917504)
     expect(MAX_SEQ).toBe(2 ** 31 - 1)
     expect(RATE_LIMIT_MESSAGES).toBe(30)
     expect(ERR).toEqual({ version: 4100, badOptions: 4101, badSave: 4102, duplicate: 4103, noCode: 4104, closing: 4105, full: 4106, auth: 4107, notMember: 4108, worldOpen: 4109, worldBusy: 4110, accountsOff: 4111, worldLimit: 4112, memberLimit: 4113, newerSave: 4114, cloudDown: 4115 })
   })
 
   it('has the rule-5 table sizes and brindlehusk codes', () => {
-    expect(ITEM_CODES).toHaveLength(42)
+    expect(ITEM_CODES).toHaveLength(61)
     expect(ITEM_CODES[6]).toBe('brindlehuskSeed')
     expect(ITEM_CODES[12]).toBe('brindlehusk')
     expect(CROP_CODES[4]).toBe('brindlehusk')
@@ -45,7 +45,7 @@ describe('FarmRoomState (sync.md rule 6)', () => {
     expect([s.seed, s.time, s.clockMs, s.year, s.season, s.day, s.gold, s.timeScale]).toEqual([0, 0, 0, 1, 0, 1, 0, 1])
     expect(s.hostId).toBe('')
     expect([s.orderSize, s.packDraws, s.packBought]).toEqual([1, 0, false])
-    expect(s.upgrades.length + s.orderProgress.length + s.ribbons.length + s.settings.length + s.channels.size + s.objects.size + s.chests.size).toBe(0)
+    expect(s.upgrades.length + s.orderProgress.length + s.ribbons.length + s.settings.length + s.channels.size + s.objects.size + s.chests.size + s.pens.size + s.trees.size + s.decor.size + s.orderAnimals).toBe(0)
     expect(s.clearHome).toBe(false)
   })
 

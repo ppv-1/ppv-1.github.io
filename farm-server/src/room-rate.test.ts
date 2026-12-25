@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { RATE_LIMIT_MESSAGES } from '../../src/farm/protocol/index.ts'
-import { Harness, TEST_TIMEOUT_MS, act, pkey, sleep, waitFor, waitForPlayer } from './test-helpers.ts'
+import { Harness, TEST_TIMEOUT_MS, act, collectEvents, pkey, sleep, waitFor, waitForPlayer } from './test-helpers.ts'
 import type { FarmRoomClient } from './test-helpers.ts'
 
 const h = new Harness()
@@ -67,5 +67,18 @@ describe('the last move wins under the rate limit (N-AC-33)', () => {
     await waitFor('ack of the refused act', () => me(room).lastSeq === last + 1)
     expect(me(room).selectedSlot).toBe(1)
     expect(me(room).moveY).toBe(1)
+  }, TEST_TIMEOUT_MS)
+
+  it('counts tend like any act: one in the window reaches the engine, one past it does not', async () => {
+    const room = await h.create(1)
+    await waitForPlayer(room, 1)
+    const events = collectEvents(room)
+    const tends = (): number => events.filter((e) => e.type === 'rejected' && e.intent === 'tend').length
+    const last = fillWindow(room, { type: 'tend', tx: 4, ty: 6 })
+    act(room, last + 1, { type: 'tend', tx: 4, ty: 6 }) // refused
+    await waitFor('the engine to answer the first', () => tends() > 0)
+    await waitFor('ack of the refused act', () => me(room).lastSeq === last + 1)
+    await sleep(200)
+    expect(tends()).toBe(1)
   }, TEST_TIMEOUT_MS)
 })

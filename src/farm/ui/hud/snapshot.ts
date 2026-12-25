@@ -3,7 +3,9 @@ import { HOTBAR_SLOTS, rarityOf } from '../../engine/index.ts'
 import type { FarmState, ItemId, ItemStack, Rarity, RejectReason, TileXY } from '../../engine/index.ts'
 import { stackName } from '../panels/rarity-text.ts'
 import { itemFrame } from '../panels/upgrades.ts'
-import { hintFor } from './hint.ts'
+import { hintLines } from './hint.ts'
+import { stockCard } from './stock-card.ts'
+import type { StockCard } from './stock-card.ts'
 import type { ContextAction } from '../target.ts'
 import { weatherOf, type FarmWeather } from './weather-text.ts'
 
@@ -43,7 +45,10 @@ export interface HudSnapshot {
   /** At or under LOW_ENERGY_PERCENT: show "Tired" plus a non-colour marker. */ lowEnergy: boolean
   /** Always HOTBAR_SLOTS entries. */ hotbar: readonly HotbarSlotView[]
   selectedSlot: number
-  /** `hintFor` text, "" for none. */ hint: string
+  /** `hintLines().hint`, "" for none. */ hint: string
+  /** The second key on a pen or tree, "" for none. */ hintSecond: string
+  /** A line without a key under them, "" for none. */ hintNote: string
+  /** The pen the player faces, or null (stock.md rule 15.4). */ stock: StockCard | null
   /** Today's weather and the forecast; null with weather off. */ weather: FarmWeather | null
   /** Show "Not saved: storage is full or blocked". */ saveFailed: boolean
 }
@@ -72,6 +77,7 @@ export function hudSnapshot(
   context: ContextAction,
   messages: Readonly<Record<RejectReason, string>>,
   saveFailed: boolean,
+  overlayOpen = false,
 ): HudSnapshot {
   const player = state.players[playerId]
   const hotbar: HotbarSlotView[] = []
@@ -80,6 +86,7 @@ export function hudSnapshot(
     hotbar.push(slotView(i, stack, player !== undefined && player.selectedSlot === i, state.upgrades))
   }
   const energy = player?.energy ?? 0
+  const lines = hintLines(state, playerId, target, context, messages)
   const maxEnergy = state.settings.energy
   return {
     present: player !== undefined,
@@ -90,7 +97,10 @@ export function hudSnapshot(
     lowEnergy: player !== undefined && energy * 100 <= maxEnergy * LOW_ENERGY_PERCENT,
     hotbar,
     selectedSlot: player?.selectedSlot ?? 0,
-    hint: hintFor(state, playerId, target, context, messages),
+    hint: lines.hint,
+    hintSecond: lines.second,
+    hintNote: lines.note,
+    stock: stockCard(state, playerId, target, overlayOpen),
     weather: weatherOf(state),
     saveFailed,
   }
@@ -110,6 +120,9 @@ export function sameSnapshot(a: HudSnapshot, b: HudSnapshot): boolean {
     a.lowEnergy !== b.lowEnergy ||
     a.selectedSlot !== b.selectedSlot ||
     a.hint !== b.hint ||
+    a.hintSecond !== b.hintSecond ||
+    a.hintNote !== b.hintNote ||
+    JSON.stringify(a.stock) !== JSON.stringify(b.stock) ||
     a.weather?.today.word !== b.weather?.today.word ||
     a.weather?.tomorrow.word !== b.weather?.tomorrow.word ||
     a.saveFailed !== b.saveFailed ||

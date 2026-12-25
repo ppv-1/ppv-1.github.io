@@ -1,6 +1,8 @@
-// CL-AC-14, 15, 17, 18 and the overgrowth half of 42: what stands on a tile, and the weeds that come back (specs/farm/clearing.md rule 3).
+// CL-AC-14, 15, 17, 18 and the overgrowth half of 42: what stands on a tile, and the weeds that come back (specs/farm/clearing.md rule 3),
+// also with the fixtures of stock.md rule 1.11 (SK-AC-2).
 import { describe, expect, it, vi } from 'vitest'
 import { nextDate } from './clock.ts'
+import { DECOR_IDS } from './common.ts'
 import { CLEAR_ROWS, HOME_H, HOME_W, MAP_H, MAP_W, MS_PER_DAY, OBJECT_PER_MILLE, OBJECTS, REGROW_GAP, REGROW_TRIES, TICK_MS } from './constants.ts'
 import { advance, canUseItem, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
@@ -8,9 +10,9 @@ import { tileAt, tileIndex, tileOfIndex } from './map.ts'
 import { generatedObject, objectAt, plainObject, regrowWeeds } from './objects.ts'
 import { replay } from './replay.ts'
 import { addPlayer, cloneState, emptySlots, eventsOfType, joinIntent, makeState, setPlot, slotsWith } from './test-helpers.ts'
-import type { FarmState, FieldObject, Intent, ObjectKind, WorldSettings } from './types.ts'
+import type { FarmState, FieldObject, Intent, ObjectKind, OrchardTree, Pen, WorldSettings } from './types.ts'
 
-vi.mock('./constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, CLEARING_TOOLS_ON: true, STORAGE_ON: true, WILD_SEEDS_ON: true }))
+vi.mock('./constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, CLEARING_TOOLS_ON: true, STORAGE_ON: true, WILD_SEEDS_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true }))
 
 type Overgrowth = WorldSettings['overgrowth']
 const KINDS = Object.keys(OBJECTS) as ObjectKind[]
@@ -36,6 +38,8 @@ function clearedFarm(overgrowth: Overgrowth): FarmState {
   for (const tile of SOIL) state.objects[String(tile)] = null
   return state
 }
+const emptyPen = (): Pen => ({ species: null, trough: 0, animals: [] })
+const sapling = (): OrchardTree => ({ kind: 'veilpear', days: 0 })
 const weeds = (state: FarmState): number[] => SOIL.filter((tile) => state.objects[String(tile)] != null)
 function count(state: FarmState, read: typeof plainObject): number[] {
   const kinds = SOIL.map((tile) => read(state, tile)?.kind)
@@ -118,9 +122,11 @@ describe('objectAt (rule 3.2)', () => {
     for (const marked of [true, false]) {
       if (marked) state.objects[key] = { ...WEED }
       else delete state.objects[key]
-      for (const cover of [{ plots: { [key]: { watered: false, crop: null } } }, { channels: [tile] }, { chests: { [key]: emptySlots() } }]) {
+      for (const cover of [{ plots: { [key]: { watered: false, crop: null } } }, { channels: [tile] }, { chests: { [key]: emptySlots() } }, { trees: { [key]: sapling() } }, ...DECOR_IDS.map((id) => ({ decor: { [key]: id } }))]) {
         expect(objectAt({ ...state, ...cover }, tile)).toBeNull()
       }
+      // Any of a pen's 9 tiles.
+      for (let i = 0; i < 9; i++) expect(objectAt({ ...state, pens: { [at(43 - (i % 3), 11 - Math.floor(i / 3))]: emptyPen() } }, tile)).toBeNull()
       expect(objectAt(state, tile)).not.toBeNull()
     }
   })
@@ -165,11 +171,13 @@ describe('weeds come back (rule 3.10)', () => {
     expect(state.rng).toBe(rng)
   })
 
-  it.each([
+  it.each<[string, (s: FarmState, x: number, y: number) => void]>([
     ['a plot', (s: FarmState, x: number, y: number) => void setPlot(s, x, y)],
     ['a channel', (s: FarmState, x: number, y: number) => void s.channels.push(tileIndex(x, y))],
     ['a chest', (s: FarmState, x: number, y: number) => void (s.chests[at(x, y)] = emptySlots())],
-  ])('CL-AC-18 %s stops a weed at 3 tiles in every direction, and not at 4', (_, place) => {
+    ['a tree', (s: FarmState, x: number, y: number) => void (s.trees[at(x, y)] = sapling())],
+    ...DECOR_IDS.map((id) => [id, (s: FarmState, x: number, y: number) => void (s.decor[at(x, y)] = id)] as [string, (s: FarmState, x: number, y: number) => void]),
+  ])('CL-AC-18 SK-AC-2 %s stops a weed at 3 tiles in every direction, and not at 4', (_, place) => {
     const [x, y] = FIRST_NIGHT[1]
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [0, 0]] as const) {
       for (const gap of [REGROW_GAP, REGROW_GAP + 1]) {
@@ -178,6 +186,19 @@ describe('weeds come back (rule 3.10)', () => {
         regrowWeeds(state)
         const grows = gap > REGROW_GAP && (dx !== 0 || dy !== 0)
         expect(state.objects[at(x, y)]).toEqual(grows ? WEED : null)
+      }
+    }
+  })
+
+  it('SK-AC-2 a pen stops a weed at 3 tiles from its nearest tile in every direction, and not at 4', () => {
+    const [x, y] = FIRST_NIGHT[1]
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1], [0, 0]] as const) {
+      for (const gap of [REGROW_GAP, REGROW_GAP + 1]) {
+        const state = clearedFarm('light')
+        // The middle of the pen is one tile past its near side, and its key one tile up and left of that.
+        state.pens[at(x + dx * (gap + 1) - 1, y + dy * (gap + 1) - 1)] = emptyPen()
+        regrowWeeds(state)
+        expect(state.objects[at(x, y)]).toEqual(gap > REGROW_GAP && (dx !== 0 || dy !== 0) ? WEED : null)
       }
     }
   })

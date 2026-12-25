@@ -25,12 +25,18 @@ function soundsOf(event: GameEvent): readonly EffectId[] {
     case 'channelLifted':
     case 'chestPlaced':
     case 'chestLifted':
+    // Stock update (stock.md rule 15.11).
+    case 'placed':
+    case 'lifted':
+    case 'composted':
       return ['soil']
     case 'watered':
       return ['pour']
     case 'planted':
+    case 'tended':
       return ['seed']
     case 'harvested':
+    case 'collected':
       return RARITIES.indexOf(rarityOf(event)) >= RARITIES.indexOf('epic') ? ['shine'] : ['pick']
     case 'bought':
     case 'packOpened':
@@ -39,6 +45,7 @@ function soundsOf(event: GameEvent): readonly EffectId[] {
     case 'upgraded':
       return ['coin']
     case 'stored':
+    case 'fed':
       return ['thud']
     case 'orderDone':
       return ['done']

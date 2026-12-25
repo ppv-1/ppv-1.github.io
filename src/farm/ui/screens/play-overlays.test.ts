@@ -3,27 +3,33 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Constants from '../../engine/constants.ts'
-import { CHEST_SLOTS, createFarm, tileIndex, toSave } from '../../engine/index.ts'
+import { CHEST_SLOTS, createFarm, DEFAULT_SETTINGS, tileIndex, toSave } from '../../engine/index.ts'
 import type { OverlayId } from '../nav.ts'
 import { createSoloSession } from '../session/solo.ts'
 import { memoryStore } from '../session/test-store.ts'
 import { loadTips } from '../storage.ts'
 import { PlayOverlays } from './PlayOverlays.tsx'
 
-const flags = vi.hoisted(() => ({ storage: false }))
+const flags = vi.hoisted(() => ({ storage: false, orchard: false }))
 vi.mock('../../engine/constants.ts', async (original) => ({
   ...(await original<typeof Constants>()),
   get STORAGE_ON() {
     return flags.storage
   },
+  get ORCHARD_ON() {
+    return flags.orchard
+  },
 }))
 
 const ME = '0123456789abcdef0123456789abcdef'
 const TILE = { x: 60, y: 50 }
+/** Below the first farmer, who starts with the hoe in hand. */
+const TREE = { x: 4, y: 6 }
 const noop = (): void => undefined
 
-function markup(overlay: OverlayId, chestTile: { x: number; y: number } | null = null): string {
-  const farm = createFarm(1)
+function markup(overlay: OverlayId, chestTile: { x: number; y: number } | null = null, liftTile: { x: number; y: number } | null = null): string {
+  const farm = createFarm(1, { ...DEFAULT_SETTINGS, overgrowth: 'off' })
+  if (flags.orchard) farm.trees[String(tileIndex(TREE.x, TREE.y))] = { kind: 'veilpear', days: 2 }
   farm.chests[String(tileIndex(TILE.x, TILE.y))] = Array.from({ length: CHEST_SLOTS }, (_, i) => (i === 0 ? { item: 'wood', count: 9 } : null))
   const session = createSoloSession({ playerId: ME, name: 'Ada', save: toSave(farm), store: memoryStore(), nowMs: 0 })
   session.frame(0)
@@ -41,6 +47,7 @@ function markup(overlay: OverlayId, chestTile: { x: number; y: number } | null =
       shipResult: null,
       boardResult: null,
       chestTile,
+      liftTile,
       chestAnswer: null,
       quantities: {},
       players: null,
@@ -60,6 +67,14 @@ function markup(overlay: OverlayId, chestTile: { x: number; y: number } | null =
 describe('PlayOverlays', () => {
   beforeEach(() => {
     flags.storage = false
+    flags.orchard = false
+  })
+
+  it('sells the Stock update in Farm supplies, also without storage, and asks before a tree is dug up (stock.md rule 15.5)', () => {
+    flags.orchard = true
+    expect(markup('shop')).toContain('Farm supplies')
+    expect(markup('lift', null, TREE)).toContain('Dig up Veilpear?')
+    expect(markup('lift', null, TILE)).toBe('')
   })
 
   it('shows the farm map whatever the switches say', () => {

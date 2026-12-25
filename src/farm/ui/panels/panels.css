@@ -728,6 +728,111 @@
   text-align: left;
 }
 
+/* The index and the rows of the Stock tab (stock.md rule 15.1). Title, tabs, hours and index stay in place; only the rows scroll. */
+.pnl-card:has(.pnl-sections) {
+  display: flex;
+  flex-direction: column;
+}
+
+.pnl-body:has(.pnl-sections),
+.pnl-goods:has(.pnl-sections) {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.pnl-sections {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+  min-height: 0;
+  margin-top: 4px;
+}
+
+.pnl-index {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 0 0 2px;
+}
+
+.pnl-index .pnl-tab {
+  min-height: 42px;
+  padding: 4px 12px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.pnl-index .pnl-tab.tw-selected {
+  font-weight: 800;
+}
+
+.pnl-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 100%;
+}
+
+.pnl-card .pnl-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  padding-bottom: 4px;
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+/* The padding holds the focus ring of a row, which the scrolling box would cut off. */
+.pnl-section-goods {
+  min-height: 0;
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-color: var(--tw-bark-mid) var(--tw-paper);
+}
+
+.pnl-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.pnl-rows .pnl-tile {
+  align-items: center;
+  /* A row that scrolls into view brings its focus ring. */
+  scroll-margin: 6px;
+}
+
+/* Room for the filled square of the picked row. */
+.pnl-rows .pnl-good-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  padding-right: 12px;
+}
+
+.pnl-tiles .pnl-good-line {
+  display: contents;
+}
+
+/* What an item does, in points. */
+.pnl-points {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.pnl-points dt {
+  font-weight: 700;
+}
+
+.pnl-points dd {
+  margin: 0;
+}
+
 /* A price with its material lines. */
 .pnl-mat {
   display: flex;
@@ -1005,6 +1110,11 @@
   font-size: 14px;
 }
 
+/* The Stock update adds six entries: closer lines keep the sheet from scrolling at 1280x720 and 800x700. */
+.pnl-map-legend:has(> :nth-child(21)) {
+  line-height: 1.25;
+}
+
 .pnl-map-legend li {
   display: flex;
   align-items: center;
@@ -1123,6 +1233,23 @@
     gap: 4px;
     padding: 4px;
     font-size: 14px;
+  }
+
+  .pnl-sections {
+    grid-template-columns: 128px minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .pnl-index .pnl-tab {
+    padding: 4px 8px;
+  }
+
+  .pnl-rows {
+    gap: 6px;
+  }
+
+  .pnl-rows .pnl-tile {
+    gap: 8px;
   }
 
   /* Clear of the longest name. */
@@ -1307,7 +1434,8 @@
   box-shadow: var(--tw-shadow);
 }
 
-.pnl-order:last-child {
+/* Five orders fill the last row with the fifth; a sixth shares it (stock.md rule 15.8). */
+.pnl-order:last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
