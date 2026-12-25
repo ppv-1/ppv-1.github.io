@@ -6,6 +6,8 @@ import type { FarmState, Season } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
 import { inView } from './chunks.ts'
 import { useFrame, walkFrame } from './effects.ts'
+import { createFishingView } from './fishing.ts'
+import type { FishingView } from './fishing.ts'
 import { binSortKey, boardSortKey, buildingFootprint } from './footprint.ts'
 import { placeLabels } from './labels.ts'
 import type { Plate } from './labels.ts'
@@ -48,7 +50,7 @@ export interface Actors {
   /** Top centre of each visible plate after the last update, screen px. */
   readonly heads: ReadonlyMap<string, { x: number; y: number }>
   /** `pennants`: ids of the players who wear the pennant (almanac.md rule 7.4). */
-  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, pennants: ReadonlySet<string>, props?: readonly Prop[]): void
+  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, pennants: ReadonlySet<string>, props?: readonly Prop[], reduced?: boolean): void
 }
 
 /** Something another module put into `sorted`, ordered with the trees and players (pens and orchard trees). */
@@ -61,6 +63,7 @@ interface PlayerSlot {
   entity: Entity
   shadow: Sprite
   plate: NamePlate
+  fishing: FishingView
 }
 
 export function createActors(tables: Tables): Actors {
@@ -134,7 +137,7 @@ export function createActors(tables: Tables): Actors {
     entity.node.visible = false
     const plate = createPlate(tables.pennant)
     labels.addChild(plate.node)
-    slots.push({ entity, shadow: entity.node.children[0] as Sprite, plate })
+    slots.push({ entity, shadow: entity.node.children[0] as Sprite, plate, fishing: createFishingView(tables, entity.node, entity.body) })
   }
 
   let lastSeason: Season | null = null
@@ -146,7 +149,7 @@ export function createActors(tables: Tables): Actors {
     sorted,
     labels,
     heads,
-    update(state, camera, nowMs, fx, pennants, props = []) {
+    update(state, camera, nowMs, fx, pennants, props = [], reduced = false) {
       if (state.season !== lastSeason) {
         const tex = tables.tree[state.season]
         for (const e of entities) if (e.isTree) setTexture(e.body, tex)
@@ -180,10 +183,13 @@ export function createActors(tables: Tables): Actors {
         const useF = useFrame(fx, p.id, nowMs)
         // The stride keeps pace with the farm's move speed (almanac.md rule 14.13).
         const walkMs = (nowMs * moveSpeedUnits(state.settings, p.run)) / MOVE_SPEED_UNITS.normal
-        const tex = useF >= 0 ? frames.use[useF] : p.moveX !== 0 || p.moveY !== 0 || isStepping(p) ? frames.walk[walkFrame(walkMs)] : frames.idle
+        // The farmer holds the last use frame while a line is out (pantry.md rule 12.6).
+        const tex = useF >= 0 ? frames.use[useF] : p.line ? frames.use[2] : p.moveX !== 0 || p.moveY !== 0 || isStepping(p) ? frames.walk[walkFrame(walkMs)] : frames.idle
         setTexture(slot.entity.body, tex)
         slot.entity.node.position.set(fx0, fy0)
         slot.entity.node.visible = true
+        const dipped = !reduced && p.line !== null && state.clockMs >= p.line.biteAt
+        slot.fishing.update(p, useF, dipped, reduced)
         slot.entity.key.footY = fy0
         slot.entity.key.x = fx0
         slot.entity.key.id = p.id

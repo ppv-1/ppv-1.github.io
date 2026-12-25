@@ -1,4 +1,4 @@
-// What each sound is made from (specs/farm/clearing.md rule 8.2), and the one function that builds it.
+// What each sound is made from (specs/farm/clearing.md rule 8.2, pantry.md rule 7.9), and the one function that builds it.
 import type { EffectId } from './sounds.ts'
 
 /** One note or noise burst. The sweep is the pitch of an oscillator, or the filter frequency of noise. */
@@ -42,6 +42,7 @@ export const RECIPES: Readonly<Record<EffectId, readonly Layer[]>> = {
   done: notes('triangle', [523, 659, 784], 110, 0.35),
   refuse: [tone('sine', 200, 170, 70, 0.45)],
   night: notes('sine', [392, 330, 262], 220, 0.35),
+  tug: [tone('sine', 160, 120, 90, 0.6)],
 }
 
 export const RAIN = { lowpassHz: 1200, gain: 0.12, fadeMs: 500 } as const

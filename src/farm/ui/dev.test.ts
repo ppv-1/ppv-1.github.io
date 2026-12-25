@@ -51,6 +51,9 @@ const GETTERS = [
   'mounds',
   'pens',
   'trees',
+  'machines',
+  'ponds',
+  'fishing',
 ]
 
 describe('DEV handle (FU-AC-22 shape)', () => {

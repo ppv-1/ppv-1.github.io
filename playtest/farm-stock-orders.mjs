@@ -3,10 +3,11 @@
 // Seed 1: spring and summer draw "Tend animals"; 3 animals, 7-day seasons and normal give 15 times for 75 gold (rule 10.5).
 import { dialog, face, launchEdge, press, sleep, waitOverlay, waitUntil, walkTo, farm } from './farm-helpers.mjs'
 import {
-  act, check, closeSheet, inPlay, openMenu, place, runStock, shot, shots, sleepNight, startDay, state, tileKey, writeFarm, written,
+  act, check, closeSheet, inPlay, openMenu, place, runStock, shots, sleepNight, startDay, state, tileKey, writeFarm, written,
 } from './farm-stock-helpers.mjs'
 
 const SEED = 1
+const SMALL = { width: 480, height: 360 }
 const PEN = tileKey(9, 8) // used from (10,7) facing down
 const AMOUNT = 15
 const REWARD = 75
@@ -50,6 +51,7 @@ async function solo(browser, base) {
   await shots(page, 'solo-six-cards')
   await closeSheet(page)
   await place(page, 10, 7, 'down')
+  await act(page, 'KeyE') // the night was fed, so E collects first (rule 15.3)
   await act(page, 'KeyE')
   check('one tend counts once', (await state(page)).orders.progress[5] === 1, JSON.stringify((await state(page)).orders))
   await page.context().close()
@@ -87,14 +89,21 @@ async function coop(browser, base) {
   await B.getByLabel('Room code').fill((await farm(A, 'status')).roomCode)
   await B.getByRole('button', { name: 'Join', exact: true }).click()
   await inPlay(B)
+  // With two slow software canvases the walking player's own picture lags for many seconds; a small window keeps the frame rate up.
+  const shrink = async () => {
+    for (const page of [A, B]) await page.setViewportSize(SMALL)
+    await sleep(300)
+  }
+  await shrink()
 
-  for (const [page, who] of [[A, 'host'], [B, 'guest']]) {
+  // Players block each other and both start on row 5, so the guest, further along it, goes first.
+  for (const [page, who, rest] of [[B, 'guest', [18, 6]], [A, 'host', [16, 6]]]) {
     await board(page, true)
     check(`co-op: the ${who} sees six cards`, (await cards(page)) === 6, String(await cards(page)))
-    await shot(page, `coop-${who}-board`)
+    await shots(page, `coop-${who}-board`)
+    await shrink()
     await closeSheet(page)
-    // Out of the other's way: players block each other.
-    await walkTo(page, who === 'host' ? 18 : 16, 6)
+    await walkTo(page, ...rest)
   }
 
   const gold = (await state(A)).gold
@@ -102,7 +111,7 @@ async function coop(browser, base) {
   await face(A, 'down')
   await act(A, 'KeyE')
   await act(A, 'KeyE')
-  await walkTo(A, 14, 7)
+  await walkTo(A, 7, 6) // off row 7, which the guest walks twice
   await walkTo(B, 10, 7)
   await face(B, 'down')
   await act(B, 'KeyE')

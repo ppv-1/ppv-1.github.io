@@ -156,14 +156,14 @@ describe('season end (almanac.md rule 3.9)', () => {
     const events = night(state)
     expect(eventsOfType(events, 'dayEnded')[0]?.paidBack).toBe(150)
     expect(state.gold).toBe(150 + 150)
-    expect(state.orders).toEqual({ size: 3, progress: [0, 0, 0, 0, 0], animals: 0 })
+    expect(state.orders).toEqual({ size: 3, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
   })
 
   it('keeps the board mid-season, and uses size 1 with nobody present', () => {
     const state = makeState({ day: 6 })
-    state.orders = { size: 2, progress: [0, 3, 0, 0, 0], animals: 0 }
+    state.orders = { size: 2, progress: [0, 3, 0, 0, 0], animals: 0, extras: { catch: false, make: false } }
     expect(eventsOfType(night(state), 'dayEnded')[0]?.paidBack).toBe(0)
-    expect(state.orders).toEqual({ size: 2, progress: [0, 3, 0, 0, 0], animals: 0 })
+    expect(state.orders).toEqual({ size: 2, progress: [0, 3, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
     night(state)
     expect(state.orders.size).toBe(1)
   })
@@ -179,7 +179,7 @@ describe('orders off (almanac.md rule 14.3)', () => {
     const events = night(state)
     expect(eventTypes(events)).toEqual(['dayEnded', 'seasonChanged'])
     expect(eventsOfType(events, 'dayEnded')[0]?.paidBack).toBe(0)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0 })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
     expect(state.ribbons.spring).toBe(0)
   })
 })

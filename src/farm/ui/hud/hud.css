@@ -449,8 +449,276 @@
   }
 }
 
+/* A machine card can stand where the tips are. */
+.hud:has(.hud-machine) .hud-tips,
 .hud:has(.hud-stock[data-raised]) .hud-tips {
   visibility: hidden;
+}
+
+/* The fishing ticket (pantry.md rule 7.12). Every press goes through it to the field. The pond's colours are the art palette's. */
+.hud-bottom > .hud-ticket {
+  --pond-dark: #2c4f6b;
+  --pond-mid: #3f7fa0;
+  --pond-foam: #d4ecea;
+
+  display: flex;
+  gap: 12px;
+  max-width: calc(100vw - 32px);
+  line-height: 1.2;
+  pointer-events: none;
+}
+
+.hud-ticket-side {
+  width: 116px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  font-size: 16px;
+}
+
+.hud-ticket-count {
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.hud-fields {
+  display: flex;
+  border: var(--tw-border);
+  background: var(--pond-dark);
+}
+
+.hud-field {
+  position: relative;
+  width: 132px;
+  height: 100px;
+  overflow: hidden;
+}
+
+/* A shadow, not a border, so the middle of every field is the middle of its float. */
+.hud-field + .hud-field {
+  box-shadow: -2px 0 0 var(--tw-ink);
+}
+
+.hud-field > svg {
+  position: absolute;
+  inset: 0;
+  fill: none;
+}
+
+.hud-field > .pnl-icon {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.hud-reel {
+  stroke: var(--tw-paper);
+  stroke-width: 1.5;
+}
+
+.hud-band {
+  stroke: var(--pond-mid);
+  stroke-width: 10;
+}
+
+.hud-ring {
+  stroke: var(--pond-foam);
+  stroke-width: 3;
+}
+
+.hud-ring-edge {
+  stroke: var(--tw-ink);
+  stroke-width: 7;
+}
+
+.hud-ring-met {
+  stroke: var(--tw-sun);
+  stroke-width: 5;
+}
+
+.hud-ring-met .hud-ring-edge {
+  stroke-width: 9;
+}
+
+.hud-now {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  color: var(--tw-paper);
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.hud-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: var(--tw-border);
+  background: var(--tw-paper);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.hud-mark svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--tw-paper);
+  stroke-width: 3.2;
+}
+
+.hud-mark-turn {
+  background: var(--tw-straw);
+}
+
+.hud-mark-hit {
+  background: var(--tw-ink);
+}
+
+.hud-mark-miss {
+  border-style: dashed;
+  background: none;
+}
+
+.hud-field .hud-mark {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+}
+
+.hud-field .hud-mark-miss {
+  border-color: var(--tw-paper);
+}
+
+.hud-stub {
+  align-items: center;
+}
+
+.hud-stub-what {
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  font-size: 16px;
+  line-height: 1.3;
+}
+
+.hud-stub-name {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.hud-stub-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-left: 12px;
+  border-left: 2px dashed var(--tw-ink);
+  white-space: nowrap;
+}
+
+.hud-marks {
+  display: flex;
+  gap: 4px;
+}
+
+/* The line keeps its place but only speaks: a machine card says it beside the machine, or the ticket stands here. */
+.hud-bottom > .hud-action-spoken {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hud-action-out {
+  position: absolute;
+  bottom: 0;
+}
+
+/* The card of the machine in front of the player (pantry.md rule 7.2). `MachineCard` sets its place, side and tail. */
+.hud-machine {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: max-content;
+  min-width: 184px;
+  max-width: 244px;
+  line-height: 1.25;
+}
+
+.hud-machine[role='dialog'] {
+  pointer-events: auto;
+}
+
+.hud-machine-name {
+  font-size: 16px;
+  font-weight: 800;
+}
+
+.hud-machine-run {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-machine-text {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.hud-machine-btns {
+  display: flex;
+  gap: 14px;
+  padding: 6px 4px 4px;
+}
+
+.hud-machine-btns .tw-btn {
+  min-height: 36px;
+  padding: 4px 12px;
+  white-space: nowrap;
+}
+
+/* A square on its corner; the two edges away from the card are ink. `--tail` counts from the outside of the border. */
+.hud-tail {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: solid var(--tw-ink);
+  border-width: 0 2px 2px 0;
+  background: var(--tw-paper);
+}
+
+:is([data-side='above'], [data-side='below']) > .hud-tail {
+  left: calc(clamp(12px, var(--tail), 100% - 8px) - 8px);
+}
+
+:is([data-side='left'], [data-side='right']) > .hud-tail {
+  top: calc(clamp(12px, var(--tail), 100% - 8px) - 8px);
+}
+
+[data-side='above'] > .hud-tail {
+  bottom: -9px;
+  transform: rotate(45deg);
+}
+
+[data-side='below'] > .hud-tail {
+  top: -9px;
+  transform: rotate(225deg);
+}
+
+[data-side='right'] > .hud-tail {
+  left: -9px;
+  transform: rotate(135deg);
+}
+
+[data-side='left'] > .hud-tail {
+  right: -9px;
+  transform: rotate(-45deg);
 }
 
 /* First-steps card (rule 17.4): never wider than the hotbar strip (8 slots of 52 px, 40 px under 900 px), so it
@@ -637,6 +905,15 @@
 
   .hud-stock-cells i {
     border-width: 1px;
+  }
+
+  .hud-stub-what {
+    font-size: 15px;
+  }
+
+  .hud-machine {
+    min-width: 168px;
+    max-width: 212px;
   }
 
   .hud-slot {

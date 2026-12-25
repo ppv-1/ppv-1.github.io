@@ -19,7 +19,7 @@ import type { FarmState, Intent, ItemId, Pen } from './types.ts'
 const at = (x: number, y: number): string => String(tileIndex(x, y))
 const tend: Intent = { type: 'tend', t: 0, playerId: 'p1', tx: 11, ty: 10 }
 const use: Intent = { type: 'useItem', t: 0, playerId: 'p1', tx: 11, ty: 10 }
-const NEW_ITEMS = Object.keys(constants.ITEM_NAMES).slice(41) as ItemId[]
+const NEW_ITEMS = Object.keys(constants.ITEM_NAMES).slice(41, 60) as ItemId[]
 const emptyPen = (): Pen => ({ species: null, trough: 0, animals: [] })
 
 /** p1 at (10,10), facing right, with one item in hand. */
@@ -63,7 +63,7 @@ describe('stock switches (stock.md, task breakdown)', () => {
     addPlayer(state, 'p1', { asleep: true })
     expect(eventsOfType(advance(state, [], 10), 'dayEnded')[0]?.unfed).toBe(0)
     expect([state.pens, state.trees]).toEqual(before)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0 })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
   })
 })
 
@@ -73,7 +73,7 @@ describe('the shape of the new intents, items and state', () => {
     for (const edit of [{ tx: 96 }, { ty: 64 }, { tx: -1 }, { ty: 0.5 }]) expect(isIntent({ ...tend, ...edit })).toBe(false)
   })
 
-  it('the 19 new items stand last in ITEM_NAMES; 13 are bought, 6 are produce (rules 1.1, 5.1, 12.2)', () => {
+  it('the 19 new items stand 42nd to 60th in ITEM_NAMES; 13 are bought, 6 are produce (rules 1.1, 5.1, 12.2)', () => {
     expect(NEW_ITEMS).toHaveLength(19)
     expect(NEW_ITEMS.every(isItemId)).toBe(true)
     expect(NEW_ITEMS.map(isStockItemId)).toEqual([...Array.from({ length: 13 }, () => true), ...Array.from({ length: 6 }, () => false)])
@@ -85,13 +85,13 @@ describe('the shape of the new intents, items and state', () => {
     expect(NEW_ITEMS.slice(0, 13).every((item) => sellPrice(item) === null)).toBe(true)
   })
 
-  it('a new farm round-trips at version 4, and a version 3 save gains the new fields and keeps the rest', () => {
+  it('a new farm round-trips, and a version 3 save gains the new fields and keeps the rest', () => {
     const state = createFarm(7)
     advance(state, [{ type: 'join', t: 0, playerId: 'p1', name: 'Ana', record: null }], 10)
     setPlot(state, 11, 10)
     state.chests[at(22, 20)] = emptySlots()
     const save = toSave(state)
-    expect(save).toMatchObject({ version: 4, pens: {}, trees: {}, decor: {}, orders: { animals: 0 } })
+    expect(save).toMatchObject({ version: constants.SAVE_VERSION, pens: {}, trees: {}, decor: {}, orders: { animals: 0 } })
     expect(toSave(fromSave(save) as FarmState)).toEqual(save)
 
     const v3 = JSON.parse(JSON.stringify({ ...save, version: 3 })) as Record<string, unknown> & typeof save

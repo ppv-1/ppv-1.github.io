@@ -16,8 +16,8 @@ import { BinEntrySchema, ChestSchema, FarmRoomState, PlayerSchema, PlotSchema } 
 
 describe('protocol constants (sync.md rule 2)', () => {
   it('pins the rule-2 values', () => {
-    expect(PROTOCOL_VERSION).toBe(37)
-    expect(ACCOUNT_PROTOCOL_VERSION).toBe(38)
+    expect(PROTOCOL_VERSION).toBe(49)
+    expect(ACCOUNT_PROTOCOL_VERSION).toBe(50)
     expect(ROOM_NAME).toBe('farm')
     expect(ROOM_CODE_ALPHABET).toHaveLength(32)
     expect(ROOM_CODE_ALPHABET).not.toMatch(/[IO01]/)
@@ -30,7 +30,7 @@ describe('protocol constants (sync.md rule 2)', () => {
   })
 
   it('has the rule-5 table sizes and brindlehusk codes', () => {
-    expect(ITEM_CODES).toHaveLength(61)
+    expect(ITEM_CODES).toHaveLength(127)
     expect(ITEM_CODES[6]).toBe('brindlehuskSeed')
     expect(ITEM_CODES[12]).toBe('brindlehusk')
     expect(CROP_CODES[4]).toBe('brindlehusk')

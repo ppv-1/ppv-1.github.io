@@ -28,6 +28,9 @@ describe('join (rule 13.2)', () => {
       energy: MAX_ENERGY,
       today: zeroTally(),
       thisSeason: zeroTally(),
+      casts: 0,
+      thisYear: zeroTally(),
+      coat: 'own',
       x: 4500,
       y: 5500,
       facing: 'down',
@@ -35,6 +38,7 @@ describe('join (rule 13.2)', () => {
       moveY: 0, run: false,
       asleep: false,
       spawnIndex: 0,
+      line: null,
     })
   })
 
@@ -105,6 +109,9 @@ describe('join (rule 13.2)', () => {
       energy: 42,
       today: zeroTally(),
       thisSeason: zeroTally(),
+      casts: 0,
+      thisYear: zeroTally(),
+      coat: 'own',
     })
     const back = advance(state, [joinIntent(20, 'p1', 'Annie')], 30)
     expect(back).toEqual([{ type: 'playerJoined', t: 20, playerId: 'p1', name: 'Annie', restored: true }])
@@ -139,8 +146,11 @@ describe('join (rule 13.2)', () => {
       inventory: slotsWith({ 3: { item: 'sunpod', count: 4 } }),
       selectedSlot: 3,
       energy: 77,
-      today: { earned: 5, tilled: 4, planted: 3, watered: 2, harvested: 1, cleared: 6, tended: 7, collected: 8 },
-      thisSeason: { earned: 50, tilled: 40, planted: 30, watered: 20, harvested: 10, cleared: 60, tended: 70, collected: 80 },
+      today: { earned: 5, tilled: 4, planted: 3, watered: 2, harvested: 1, cleared: 6, tended: 7, collected: 8, fished: 9, made: 11 },
+      thisSeason: { earned: 50, tilled: 40, planted: 30, watered: 20, harvested: 10, cleared: 60, tended: 70, collected: 80, fished: 90, made: 110 },
+      casts: 12,
+      thisYear: { earned: 51, tilled: 41, planted: 31, watered: 21, harvested: 11, cleared: 61, tended: 71, collected: 81, fished: 91, made: 111 },
+      coat: 'rust',
     }
     const events = advance(state, [joinIntent(0, 'p1', 'New', record)], 10)
     expect(events[0]).toEqual({ type: 'playerJoined', t: 0, playerId: 'p1', name: 'New', restored: true })
@@ -148,7 +158,7 @@ describe('join (rule 13.2)', () => {
     expect([p.name, p.energy, p.selectedSlot]).toEqual(['New', 77, 3])
     expect(p.inventory).toEqual(record.inventory)
     expect(p.inventory).not.toBe(record.inventory)
-    expect([p.today, p.thisSeason]).toEqual([record.today, record.thisSeason])
+    expect([p.today, p.thisSeason, p.thisYear, p.coat]).toEqual([record.today, record.thisSeason, record.thisYear, record.coat])
     expect(p.today).not.toBe(record.today)
     expect(state.absent).toEqual({})
   })

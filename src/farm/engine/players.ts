@@ -9,6 +9,7 @@ import { CLEARING_TOOLS_ON, MAX_PLAYERS } from './constants.ts'
 import { moveStack, starterRecord } from './inventory.ts'
 import { spawnCentre, spawnTile } from './map.ts'
 import { isClaimed } from './movement.ts'
+import { maxEnergy } from './skills.ts'
 import type {
   FarmState,
   GameEvent,
@@ -35,7 +36,7 @@ export function checkJoin(state: FarmState, intent: JoinIntent): RejectReason | 
 
 /**
  * Rule 13.2 effect: record = copy of `intent.record` if not null, else the `absent` record if any, else
- * `starterRecord`; `name = intent.name`; energy cut to `settings.energy` (almanac.md rule 14.6);
+ * `starterRecord`; `name = intent.name`; energy cut to `maxEnergy` (almanac.md rule 14.6);
  * delete `absent[playerId]`; `spawnIndex = lowestFreeSpawn(state)`;
  * position = `spawnCentre(freeSpawnPoint(...))`, facing 'down', moveX = moveY = 0, asleep false. Appends
  * `playerJoined { t: state.time, playerId, name, restored }` (restored false only for a starter kit).
@@ -48,7 +49,7 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
   if (intent.record !== null) record = copyRecord(intent.record)
   else if (absent !== null) record = copyRecord(absent)
   else {
-    record = starterRecord(id, intent.name, state.settings.energy)
+    record = starterRecord(id, intent.name, maxEnergy(state))
     restored = false
   }
   if (CLEARING_TOOLS_ON) grantTools(record) // a new record too: slots 3 and 4 are its first empty ones (clearing.md rule 4.2)
@@ -59,7 +60,7 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
     ...record,
     id,
     name: intent.name,
-    energy: Math.min(record.energy, state.settings.energy),
+    energy: Math.min(record.energy, maxEnergy(state)),
     x: at.x,
     y: at.y,
     facing: 'down',
@@ -68,7 +69,9 @@ export function applyJoin(state: FarmState, intent: JoinIntent, events: GameEven
     run: false,
     asleep: false,
     spawnIndex,
+    line: null,
   })
+  state.mostPlayers = Math.max(state.mostPlayers, presentCount(state)) // pantry.md rule 6.4a
   events.push({ type: 'playerJoined', t: state.time, playerId: id, name: intent.name, restored })
 }
 
@@ -124,11 +127,13 @@ export function checkSelectSlot(state: FarmState, intent: SelectSlotIntent): Rej
   return checkAwakeActor(state, intent.playerId)
 }
 
-/** Rule 12.5: `selectedSlot = slot`. Emits nothing (rule 15.4). */
+/** Rule 12.5: `selectedSlot = slot`; a line comes in (pantry.md rule 1.5). Emits nothing (rule 15.4). */
 export function applySelectSlot(state: FarmState, intent: SelectSlotIntent, events: GameEvent[]): void {
   void events
   const player = getPlayer(state, intent.playerId)
-  if (player !== null) player.selectedSlot = intent.slot
+  if (player === null) return
+  player.selectedSlot = intent.slot
+  player.line = null
 }
 
 /** Rule 15.2 `moveItem` row: `unknownPlayer`, `asleep`, `sameSlot` (from == to), `emptySlot` (from is null). */
@@ -141,9 +146,11 @@ export function checkMoveItem(state: FarmState, intent: MoveItemIntent): RejectR
   return null
 }
 
-/** Rule 12.4: `inventory.moveStack(player.inventory, from, to)`. Emits nothing (rule 15.4). */
+/** Rule 12.4: `inventory.moveStack(player.inventory, from, to)`; a line comes in (pantry.md rule 1.5). Emits nothing (rule 15.4). */
 export function applyMoveItem(state: FarmState, intent: MoveItemIntent, events: GameEvent[]): void {
   void events
   const player = getPlayer(state, intent.playerId)
-  if (player !== null) moveStack(player.inventory, intent.from, intent.to)
+  if (player === null) return
+  moveStack(player.inventory, intent.from, intent.to)
+  player.line = null
 }

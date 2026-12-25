@@ -28,6 +28,7 @@ export function applyMove(state: FarmState, intent: MoveIntent, events: GameEven
     else if (!stepping) stop(player)
     return
   }
+  player.line = null // pantry.md rule 1.5: a turn too, but not a stop
   player.run = intent.run
   const dir = facingFor(player.facing, intent.dx, intent.dy)
   const standing = !stepping && player.moveX === 0 && player.moveY === 0
@@ -119,14 +120,14 @@ export function stepPlayer(state: FarmState, player: Player): void {
     goal.y += d.y
     const terrain = tileAt(goal.x, goal.y)
     if (terrain === null || !isWalkable(terrain) || isClaimed(state, goal.x, goal.y, player.id)) return
-    // clearing.md rule 3.8, stock.md rule 1.7: objects, chests, pens, trees and rail fences block like walls. Worked out only when a step is about to start (rule 2.6).
+    // clearing.md rule 3.8, stock.md rule 1.7: objects, chests, pens, trees, machines and rail fences block like walls. Worked out only when a step is about to start (rule 2.6).
     const tile = tileIndex(goal.x, goal.y)
     if (chestAt(state, tile) !== null || blocks(fixtureAt(state, tile)) || objectAt(state, tile) !== null) return
   }
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2
   // The last tick moves only what is left, so every speed ends exactly on the centre.
-  const speed = moveSpeedUnits(state.settings, player.run)
+  const speed = moveSpeedUnits(state.settings, player.run, state.skills)
   if (d.x !== 0) player.x += d.x * Math.min(speed, Math.abs(goal.x * UNITS_PER_TILE + half - player.x))
   else player.y += d.y * Math.min(speed, Math.abs(goal.y * UNITS_PER_TILE + half - player.y))
 }

@@ -38,6 +38,7 @@ function seed(backend: MemoryAccounts, id: string, users: TestUser[]): void {
     energy: 100,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    casts: 0,
   }))
   save.players.sort((x, y) => (x.id < y.id ? -1 : 1))
   const members: WorldDoc['members'] = {}

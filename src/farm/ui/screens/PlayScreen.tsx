@@ -2,7 +2,7 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, currentBoard, MAX_PLAYERS } from '../../engine/index.ts'
+import { clockOf, currentBoard, MAX_PLAYERS, selectedItem } from '../../engine/index.ts'
 import type { FarmState, GameEvent, RejectReason, ShopItemId, TileXY } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
@@ -10,10 +10,12 @@ import { farmAudio, rainFalls, soundsFor } from '../audio/index.ts'
 import type { CameraView } from '../camera.ts'
 import { FarmView, type FarmPointerEvent } from '../FarmView.tsx'
 import { Banner, createClockWriter, currentTip, Hud, TIP_STEPS, tipsAfter, TipsCard, tipText, toggleTips, wetToday } from '../hud/index.ts'
+import { createRingWriter, fishingTicket, ringRadii, sameTicket, type Ticket } from '../hud/fishing-ticket.ts'
+import { machineQuestion } from '../hud/machine-card.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, TOAST_MS, type HudSnapshot } from '../hud/snapshot.ts'
 import { resolveCommand } from '../input/dispatch.ts'
 import { bindKeys } from '../input/keys-dom.ts'
-import { createHoverTracker, createWheelGate, mouseClick } from '../input/mouse.ts'
+import { createHoverTracker, createWheelGate, LEFT_BUTTON, mouseClick } from '../input/mouse.ts'
 import { createPingGate } from '../input/ping-gate.ts'
 import { createInputRouter, type InputCommand } from '../input/router.ts'
 import { createRepeater } from '../input/repeater.ts'
@@ -25,8 +27,10 @@ import { orderDoneText } from '../panels/orders.ts'
 import { packOpenedText, packOpenedToast } from '../panels/packs.ts'
 import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
-import { collectToast, harvestToast } from '../panels/rarity-text.ts'
+import { catchToast, collectToast, harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
+import { createFishing } from '../session/fishing.ts'
+import { probe, isSoloSession } from '../session/probe.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
 import { chooseTarget, type InteractResult } from '../target.ts'
@@ -88,6 +92,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [boardResult, setBoardResult] = useState<string | null>(null)
   const [chestTile, setChestTile] = useState<TileXY | null>(null)
   const [liftTile, setLiftTile] = useState<TileXY | null>(null)
+  const [ticket, setTicket] = useState<Ticket | null>(null)
   const [chestAnswer, setChestAnswer] = useState<{ refused: RejectReason | null } | null>(null)
   const [quantities, setQuantities] = useState<Partial<Record<ShopItemId, number>>>({})
   const [coop, setCoop] = useState<CoopView | null>(() => (session.mode === 'coop' ? coopView(session) : null))
@@ -97,6 +102,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [router] = useState(() => createInputRouter())
   const walker = useMemo(() => createWalker((action) => session.send(action)), [session])
   const repeater = useMemo(() => createRepeater((action) => session.send(action)), [session])
+  const fishing = useMemo(() => createFishing((action) => session.send(action)), [session])
+  const [rings] = useState(createRingWriter)
   const pingGate = useMemo(() => createPingGate(session.mode === 'coop'), [session])
   const [hover] = useState(createHoverTracker)
   const [wheel] = useState(() => createWheelGate())
@@ -107,6 +114,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   /** An order finished by day in the batch that ended the day: the summary hides toasts, so it shows after it. */
   const afterSummary = useRef<string | null>(null)
   const saveFailedRef = useRef(saveFailed)
+  const liftTileRef = useRef(liftTile)
+  const calmRef = useRef(reducedMotion)
   const me = session.playerId
   const [tips, setTips] = useState<TipsMemory>(() => loadTips(kv))
   const tipsRef = useRef(tips)
@@ -125,6 +134,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   useEffect(() => {
     navRef.current = nav
     saveFailedRef.current = saveFailed
+    liftTileRef.current = liftTile
+    calmRef.current = reducedMotion
   })
 
   const showToast = useCallback((text: string, good = false) => {
@@ -159,7 +170,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           if (outcome.overlay === 'shipping') setShipResult(null)
           if (outcome.overlay === 'board') setBoardResult(null)
           if (outcome.overlay === 'chest') setChestTile(outcome.tile)
-          if (outcome.overlay === 'lift') setLiftTile(outcome.tile)
+          if (outcome.overlay === 'lift' || outcome.overlay === 'liftMachine') setLiftTile(outcome.tile)
           dispatch({ type: 'open', overlay: outcome.overlay })
           break
         case 'ui':
@@ -175,6 +186,12 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     [session, dispatch, showToast],
   )
 
+  /** Pantry.md rule 3.5: with the rod in hand a press can belong to the fishing game. */
+  const fishingPress = useCallback(
+    () => selectedItem(session.state(), me)?.item === 'withyRod' && fishing.press(performance.now()),
+    [session, me, fishing],
+  )
+
   const handleCommands = useCallback(
     (commands: readonly InputCommand[]) => {
       for (const command of commands) {
@@ -183,7 +200,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         else if (command.kind === 'ping') {
           const outcome = resolveCommand(session.state(), me, command, hover.get())
           if (outcome.kind === 'send' && pingGate.allow(performance.now())) applyOutcome(outcome)
-        } else {
+        } else if (command.kind === 'use' && fishingPress()) continue
+        else {
           const before = session.state()
           applyOutcome(resolveCommand(before, me, command, hover.get()))
           if ((command.kind === 'use' || command.kind === 'interact') && before.players[me]?.asleep === false) {
@@ -192,7 +210,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         }
       }
     },
-    [session, me, hover, walker, repeater, pingGate, applyOutcome],
+    [session, me, hover, walker, repeater, pingGate, applyOutcome, fishingPress],
   )
   const commandsRef = useRef(handleCommands)
   useEffect(() => {
@@ -255,7 +273,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     if (overlay === null) return
     const onKey = (e: KeyboardEvent): void => {
       // Space opened this question: while it is still held it must not press the focused button.
-      if (overlay === 'lift' && e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault()
+      if ((overlay === 'lift' || overlay === 'liftMachine') && e.repeat && (e.code === 'Space' || e.code === 'Enter')) e.preventDefault()
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
       if (e.code === 'Escape') {
         e.preventDefault()
@@ -311,6 +329,9 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         } else if (event.type === 'collected') {
           const text = collectToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
           if (text !== null) showToast(text, true)
+        } else if (event.type === 'reeled' && event.playerId !== me) {
+          const text = catchToast(event, state.players[event.playerId]?.name ?? 'Another farmer')
+          if (text !== null) showToast(text, true)
         } else if (event.type === 'shipped' && event.playerId === me && overlay === 'shipping') {
           setShipResult(null)
         } else if (event.type === 'delivered' && event.playerId === me) {
@@ -353,6 +374,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       messages: REJECT_MESSAGES,
       saveFailed: () => saveFailedRef.current(),
       overlayOpen: () => navRef.current.overlay !== null,
+      askedMachine: () => (navRef.current.overlay === 'liftMachine' ? liftTileRef.current : null),
       onSnapshot: setSnapshot,
       onFrame: (info: LoopFrameInfo) => {
         cameraRef.current = info.camera
@@ -365,10 +387,20 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           toolsNoticed.current = true
           showToast(TOOLS_WAITING_TEXT)
         }
+        const now = performance.now()
+        const bites = fishing.frame({ nowMs: now, state: info.state, me, events: info.events, calm: calmRef.current, stopped: isSoloSession(session) && session.isPaused() })
+        if (bites) farmAudio.play(['tug'])
+        const game = fishing.game()
+        probe.fishing = game
+        const nextTicket = fishingTicket(game)
+        setTicket((prev) => (sameTicket(prev, nextTicket) ? prev : nextTicket))
+        rings.write(ringRadii(game))
+        // The question about a busy machine closes by itself (pantry.md rule 7.2e).
+        if (navRef.current.overlay === 'liftMachine' && machineQuestion(info.state, me, liftTileRef.current) === null) dispatch({ type: 'close' })
         if (player?.asleep === true) walker.reset()
         else {
-          walker.frame(performance.now(), player)
-          repeater.frame(performance.now(), info.state, me, hover.get())
+          walker.frame(now, player)
+          repeater.frame(now, info.state, me, hover.get())
         }
         farmAudio.setRain(rainFalls(info.state, navRef.current))
         if (info.events.length > 0) eventsRef.current(info.events, info.state)
@@ -378,7 +410,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       loop.stop()
       farmAudio.setRain(false)
     }
-  }, [renderer, session, hover, clock, router, walker, repeater, me, showToast])
+  }, [renderer, session, hover, clock, router, walker, repeater, fishing, rings, me, dispatch, showToast])
 
   // Co-op: the room strip, banners and the ended notice follow the session status.
   useEffect(() => {
@@ -421,7 +453,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           hover.clear()
           break
         case 'down': {
-          if (!router.enabled) return
+          if (!router.enabled || (event.button === LEFT_BUTTON && fishingPress())) return
           const tile = screenToTile(camera, event.xPx, event.yPx)
           applyOutcome(mouseClick(session.state(), me, tile, event.button))
           break
@@ -434,7 +466,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         }
       }
     },
-    [hover, router, wheel, session, me, applyOutcome, handleCommands],
+    [hover, router, wheel, session, me, applyOutcome, handleCommands, fishingPress],
   )
 
   const onSelectSlot = useCallback((slot: number) => send({ type: 'selectSlot', slot }), [send])
@@ -462,6 +494,12 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
             cloud={status === null ? soloCloud : (status.cloud ?? null)}
             mode={session.mode}
             overlayOpen={nav.overlay !== null}
+            ticket={ticket}
+            rings={rings}
+            onMachineAnswer={(lift) => {
+              if (lift && liftTile !== null) send({ type: 'useItem', tx: liftTile.x, ty: liftTile.y })
+              dispatch({ type: 'close' })
+            }}
             tips={
               tip === null || tipStep === null ? null : (
                 <TipsCard

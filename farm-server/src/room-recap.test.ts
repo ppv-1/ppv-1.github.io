@@ -1,6 +1,6 @@
 // almanac.md rules 6.4 and 7 against a real room: live tallies stay secret until the morning, pings reach everyone.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { PING_COOLDOWN_MS, MAP_H, MAP_W } from '../../src/farm/engine/index.ts'
+import { PING_COOLDOWN_MS, MAP_H, MAP_W, zeroTally } from '../../src/farm/engine/index.ts'
 import type { GameEvent } from '../../src/farm/engine/index.ts'
 import { MSG } from '../../src/farm/protocol/index.ts'
 import { Harness, TEST_TIMEOUT_MS, act, collectEvents, collectSnapshots, pkey, sleep, waitFor, waitForPlayer } from './test-helpers.ts'
@@ -10,8 +10,8 @@ beforeAll(() => h.start(), TEST_TIMEOUT_MS)
 afterEach(() => h.leaveAll())
 afterAll(() => h.stop(), TEST_TIMEOUT_MS)
 
-/** Field names of the five tally numbers and their two holders. `watered` and `tended` are left out: a plot and a pen have fields of those names. */
-const TALLY_KEYS = ['earned', 'tilled', 'planted', 'harvested', 'collected', 'today', 'thisSeason', 'tallies']
+/** Field names of the tally numbers and their two holders. `watered` and `tended` are left out: a plot and a pen have fields of those names. */
+const TALLY_KEYS = ['earned', 'tilled', 'planted', 'harvested', 'collected', 'fished', 'made', 'casts', 'today', 'thisSeason', 'tallies']
 
 describe('live tallies are secret (rule 6.4)', () => {
   it('reach no client in the state, the events or a snapshot before the morning, then arrive in dayEnded', async () => {
@@ -38,7 +38,7 @@ describe('live tallies are secret (rule 6.4)', () => {
     await waitFor('a snapshot', () => snaps.length > 0)
     for (const snap of snaps) {
       for (const record of snap.save.players) {
-        expect(record.today).toEqual({ earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 })
+        expect(record.today).toEqual(zeroTally())
         expect(record.thisSeason).toEqual(record.today)
       }
     }

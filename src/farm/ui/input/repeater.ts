@@ -1,7 +1,7 @@
 // Held Space or E keeps acting on each newly faced tile (specs/farm/ui.md rule 7.9), and a held clearing tool on one
 // object until it is gone (clearing.md rule 10.2). Pure: the caller passes the
 // time, the state and the local player, as for the walker.
-import { chestAt, fixtureAt, harvestTiles, hasChannel, isClearingTool, objectAt, selectedItem, speciesOfCrate, tileIndex, treeOfSapling, useItemTiles } from '../../engine/index.ts'
+import { chestAt, fixtureAt, harvestTiles, hasChannel, isClearingTool, isMachineId, objectAt, selectedItem, speciesOfCrate, tileIndex, treeOfSapling, useItemTiles } from '../../engine/index.ts'
 import type { FarmState, ItemId, TileXY } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { chooseTarget, contextAction } from '../target.ts'
@@ -22,9 +22,9 @@ export interface Repeater {
   end(): void
 }
 
-/** Placed by a fresh press only (clearing.md rules 6.4 and 10.2, stock.md rule 15.3f): what is dear or lives. */
+/** Placed by a fresh press only (clearing.md rules 6.4 and 10.2, stock.md rule 15.3f, pantry.md rule 7.2f): what is dear or lives. */
 function needsPress(item: ItemId | undefined): boolean {
-  return item === 'chest' || item === 'pen' || item === 'fieldGate' || speciesOfCrate(item) !== null || treeOfSapling(item) !== null
+  return item === 'chest' || item === 'pen' || item === 'fieldGate' || isMachineId(item) || speciesOfCrate(item) !== null || treeOfSapling(item) !== null
 }
 
 export function createRepeater(send: (action: LocalAction) => void): Repeater {

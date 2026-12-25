@@ -32,7 +32,7 @@ const GROWTH = { mistcup: 5, zestroot: 3, hastebloom: 3, charmwort: 6, echopod: 
 const FULL = 'Left in this bag: 4 Mistcup, 4 Zestroot, 4 Hastebloom, 3 Charmwort, 3 Echopod, 2 Gildplum.'
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 const oneLine = (text) => text.replace(/\s+/g, ' ')
 const text = async (page) => oneLine(await dialog(page).innerText())

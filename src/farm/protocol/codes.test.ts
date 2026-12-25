@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CROPS, DECOR_IDS, ITEM_NAMES, OBJECTS, RARITIES, SPECIES_IDS, TREE_IDS, UPGRADE_LINES } from '../engine/index.ts'
+import { CROPS, DECOR_IDS, FISH_IDS, ITEM_NAMES, MACHINE_IDS, OBJECTS, RARITIES, SPECIES_IDS, TREE_IDS, UPGRADE_LINES } from '../engine/index.ts'
 import type { ObjectKind } from '../engine/index.ts'
 import {
   COMPOST_CODES,
@@ -7,6 +7,7 @@ import {
   DECOR_CODES,
   FACING_CODES,
   ITEM_CODES,
+  MACHINE_CODES,
   OBJECT_CODES,
   PACK_SIZES,
   SEASON_CODES,
@@ -37,7 +38,7 @@ describe('code tables (rule 5)', () => {
       expect(decodeItem(code)).toBe(item)
     })
     expect(new Set(ITEM_CODES).size).toBe(ITEM_CODES.length)
-    expect(ITEM_CODES).toHaveLength(61)
+    expect(ITEM_CODES).toHaveLength(127)
     expect(encodeItem(null)).toBe(0)
     expect(encodeItem('brindlehuskSeed')).toBe(6)
     expect(encodeItem('brindlehusk')).toBe(12)
@@ -64,7 +65,7 @@ describe('code tables (rule 5)', () => {
   })
 
   it('SK-AC-28 the stock codes sit at 42 to 60 in the order of ITEM_NAMES, and the fixture codes in table order (stock.md rules 12.2 and 12.3)', () => {
-    expect(ITEM_CODES.slice(42)).toEqual(Object.keys(ITEM_NAMES).slice(-19))
+    expect(ITEM_CODES.slice(42, 61)).toEqual(Object.keys(ITEM_NAMES).slice(-85, -66))
     expect([ITEM_CODES[42], ITEM_CODES[60]]).toEqual(['pen', 'frostmedlar'])
     expect(SPECIES_CODES).toEqual([null, ...SPECIES_IDS])
     expect(TREE_CODES).toEqual([null, ...TREE_IDS])
@@ -74,6 +75,16 @@ describe('code tables (rule 5)', () => {
     expect([null, ...RARITIES].map(encodeProduct)).toEqual([0, 1, 2, 3, 4, 5])
     expect([0, 1, 2, 3, 4, 5].map(decodeProduct)).toEqual([null, ...RARITIES])
     for (const code of [...BAD_CODES, 6]) expect(decodeProduct(code)).toBeNull()
+  })
+
+  it('PP-AC-23 the pantry codes sit at 61 to 126 in the order of ITEM_NAMES (pantry.md rule 10.2)', () => {
+    expect(ITEM_CODES.slice(61)).toEqual(Object.keys(ITEM_NAMES).slice(-66))
+    // The first and the last code of each group.
+    const places = { 61: 'withyRod', 62: 'siltwink', 71: 'moonladle', 72: 'pulpPress', 75: 'emberBox', 76: 'dewbulbCordial', 94: 'frostmedlarCordial', 95: 'dewbulbDried', 113: 'frostmedlarDried', 114: 'quibbinEggChurned', 116: 'lumbrelCreamChurned', 117: 'siltwinkSmoked', 126: 'moonladleSmoked' }
+    for (const [code, item] of Object.entries(places)) expect(decodeItem(Number(code)), code).toBe(item)
+    expect(ITEM_CODES.slice(62, 72)).toEqual(FISH_IDS)
+    expect(MACHINE_CODES).toEqual([null, ...MACHINE_IDS])
+    expect(MACHINE_CODES).toEqual([null, 'pulpPress', 'sunRack', 'paddleChurn', 'emberBox'])
   })
 
   it('CL-AC-41 object codes are kind * 16 + hits left; any code no object has reads as cleared', () => {

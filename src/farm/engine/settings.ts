@@ -1,7 +1,8 @@
 // World settings: the shape check, the copy and the numbers that follow from them (specs/farm/almanac.md rule 14).
-// Depends on: constants.
-import { DAY_LENGTH_MINUTES, MOVE_SPEED_UNITS, RUN_SPEED_UNITS, SETTING_VALUES } from './constants.ts'
-import type { WorldSettings } from './types.ts'
+// Depends on: constants, skills (perkCount).
+import { DAY_LENGTH_MINUTES, MOVE_SPEED_UNITS, RUN_SPEED_UNITS, SETTING_VALUES, SKILL_SPEED } from './constants.ts'
+import { perkCount } from './skills.ts'
+import type { FarmState, WorldSettings } from './types.ts'
 
 const MS_PER_REAL_MINUTE = 60000
 
@@ -30,7 +31,11 @@ export function msPerGameMinute(settings: Readonly<WorldSettings>): number {
   return msPerDay(settings) / DAY_LENGTH_MINUTES
 }
 
-/** Rule 14.13: units per tick, walking or running. Pure. */
-export function moveSpeedUnits(settings: Readonly<WorldSettings>, run = false): number {
-  return (run ? RUN_SPEED_UNITS : MOVE_SPEED_UNITS)[settings.moveSpeed]
+/**
+ * Rule 14.13: units per tick, walking or running. ledger.md rule 2.4: with the speed perks of `skills`, never above `fast`. Leave `skills` out only
+ * for a farm that does not exist yet. Pure.
+ */
+export function moveSpeedUnits(settings: Readonly<WorldSettings>, run = false, skills?: FarmState['skills']): number {
+  const base = (run ? RUN_SPEED_UNITS : MOVE_SPEED_UNITS)[settings.moveSpeed]
+  return skills === undefined ? base : Math.min(base + SKILL_SPEED * perkCount({ skills }, 'speed'), MOVE_SPEED_UNITS.fast)
 }

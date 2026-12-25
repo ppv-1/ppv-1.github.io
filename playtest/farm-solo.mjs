@@ -83,7 +83,7 @@ async function newFarm(page) {
 }
 
 const slotCount = (state, player, item) => player.inventory.reduce((n, s) => n + (s && s.item === item ? s.count : 0), 0)
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 
 /** Raise the time scale until `pred(clock)` holds, then put it back to 1. */
 async function runClockUntil(page, pred, what) {
@@ -303,7 +303,7 @@ async function corePass(browser, base) {
   await page.keyboard.up('ArrowRight')
   await page.keyboard.up('Space')
   await standStill(page)
-  const rowPlots = Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 40) === 8).map((k) => k % 40).sort((m, n) => m - n)
+  const rowPlots = Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 96) === 8).map((k) => k % 96).sort((m, n) => m - n)
   let run = 0
   for (let i = 0, cur = 0; i < rowPlots.length; i += 1) {
     cur = i > 0 && rowPlots[i] === rowPlots[i - 1] + 1 ? cur + 1 : 1

@@ -81,7 +81,7 @@ describe('the Stock tab (rule 15.1)', () => {
 
 describe('board, summary and the hoe', () => {
   it('a sixth order is a card like the others', () => {
-    const card: OrderCard = { index: 5, goal: 'Tend animals 15 times', progressText: '6 of 15', percent: 40, reward: 75, done: false, icon: 'mark.tend', deliverable: null, deliverNote: '' }
+    const card: OrderCard = { index: 5, goal: 'Tend animals 15 times', progressText: '6 of 15', percent: 40, reward: 75, done: false, icon: 'mark.tend', deliverable: null, deliverNote: '', countText: '6/15', facts: [{ word: 'Pays', text: '75 gold' }], button: null }
     const cards = [0, 1, 2, 3, 4].map((index) => ({ ...card, index: index as OrderCard['index'] }))
     const html = renderToStaticMarkup(createElement(BoardPanel, { cards: [...cards, card], daysLeft: '4 days left', ribbons: farm().ribbons, result: null, onDeliver: noop, onClose: noop }))
     expect(html.match(/<li [^>]*pnl-order"/g)).toHaveLength(6)
@@ -90,7 +90,7 @@ describe('board, summary and the hoe', () => {
 
   it('the hungry line is the first line of the summary', () => {
     const summary: DaySummary = {
-      hungryText: '2 animals went hungry. Fill the trough.', lines: [], total: 0, orderLines: [], recap: null, seasonRecap: null, paidBack: 0, forced: true, passedOut: [],
+      hungryText: '2 animals went hungry. Fill the trough.', lines: [], total: 0, machinesText: null, orderLines: [], recap: null, seasonRecap: null, paidBack: 0, forced: true, passedOut: [],
       dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3',
     }
     const html = renderToStaticMarkup(createElement(SummaryPanel, { summary, ripeNote: null, onStart: noop }))

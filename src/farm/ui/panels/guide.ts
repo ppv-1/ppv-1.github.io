@@ -14,6 +14,8 @@ import {
   COMPOST_ON,
   COMPOST_PRICE,
   DECOR_ON,
+  DUSK_MINUTE,
+  ENERGY_CAST,
   ENERGY_COMPOST,
   ENERGY_FEED,
   ENERGY_PLACE,
@@ -21,6 +23,9 @@ import {
   FEED_PER_CROP,
   FENCE_PRICE,
   FENCE_WOOD,
+  FISH,
+  FISH_IDS,
+  FISHING_ON,
   GATE_PRICE,
   GATE_WOOD,
   HAPPY_HUNGRY,
@@ -29,9 +34,16 @@ import {
   HAPPY_MAX,
   HAPPY_PRODUCES,
   HAPPY_TENDED,
+  HIT_LUCK,
+  MACHINE_IDS,
+  MACHINES,
+  MACHINES_ON,
+  MAX_MACHINES,
   MAX_PENS,
   MAX_TREES,
   ORCHARD_ON,
+  ORDER_MAKE_MACHINES,
+  PANTRY_ORDERS_ON,
   PAVER_PRICE,
   PAVER_STONE,
   PEN_ANIMALS,
@@ -39,7 +51,9 @@ import {
   PEN_SIZE,
   PEN_STONE,
   PEN_WOOD,
+  productOf,
   PENS_ON,
+  ROD_PRICE,
   SPECIES,
   STOCK_ORDERS_ON,
   TREE_FRUIT_DAYS,
@@ -79,9 +93,11 @@ import {
   settingsLuck,
 } from '../../engine/index.ts'
 import type { CropId, ItemId, MaterialCost, WorldSettings } from '../../engine/index.ts'
+import { RIPPLES } from '../session/fishing.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { happyWord, likesText } from '../hud/stock-card.ts'
 import { costText } from './materials.ts'
+import { fishWhen, gainText, hoursText, takesText } from './pantry-text.ts'
 import { hhmm, seasonsText } from './rows.ts'
 import { PACK_BAG_SIZE, PACK_SIZES } from './packs.ts'
 import { rarityTable } from './rarity-text.ts'
@@ -278,6 +294,40 @@ function decorSection(settings: WorldSettings): GuideSection[] {
   ]
 }
 
+/** Pantry.md rule 7.8. The tables of the fish and of the hits stand under this text. */
+function fishingSection(): GuideSection[] {
+  if (!FISHING_ON) return []
+  return [
+    {
+      title: 'Fishing',
+      text: [
+        `The shop sells a ${ITEM_NAMES.withyRod.toLowerCase()} for ${ROD_PRICE} gold. Select it, face a pond and press ${USE_KEY} to cast, for ${ENERGY_CAST} energy. You need an empty slot in your bag.`,
+        `Wait for a tug. Then ${RIPPLES} rings close in, one after the other: press ${USE_KEY} as each ring meets its float. With reduced motion a lamp says Now instead, and you have twice as long.`,
+        'One good press lands a fish, and more give a better chance of a rare one. Walk away to pull in the line.',
+        `Which fish bites depends on the season, the weather, the time and the pond. The far pond lies in the new land, and night starts at ${hhmm(DUSK_MINUTE)}. Of the fish that fit, one with 40 under Often bites twice as often as one with 20.`,
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Pantry.md rule 7.8. The table of the machines stands under this text. */
+function machineSection(): GuideSection[] {
+  if (!MACHINES_ON) return []
+  return [
+    {
+      title: 'Machines',
+      text: [
+        `A machine turns one item into one that sells for more, and keeps its rarity. Place it on free soil with ${USE_KEY}, for ${ENERGY_PLACE} energy. It blocks the way.`,
+        `Select an item and press ${USE_KEY} at the machine to load it. Take the product out with ${INTERACT_KEY}. Both cost no energy, and machines work through the night.`,
+        `What is done waits in its machine for as long as you like. The ${ITEM_NAMES.hoe} lifts a machine; a busy one gives its item back too.`,
+        `A farm can place ${MAX_MACHINES} of each kind, and 1 more of each for every extra player the farm has had at the same time.`,
+      ],
+      steps: [],
+    },
+  ]
+}
+
 function storageSection(settings: WorldSettings): GuideSection[] {
   if (!STORAGE_ON) return []
   return [
@@ -366,6 +416,7 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
               `The board beside the shop holds ${ORDERS_PER_SEASON} orders each season. Read it with ${INTERACT_KEY}. Deliver crops there, all at once or in parts; harvests and your best shipping day count by themselves.`,
               `A finished order pays at once. Deliveries pay ${REWARD_SMALL_PERCENT} to ${REWARD_LARGE_PERCENT} percent of what the crops sell for. Finish all ${ORDERS_PER_SEASON} to earn the season's ribbon.`,
               ...(STOCK_ORDERS_ON ? ['With animals in pens on the first morning of a season, the board holds one more order, about them. The ribbon needs it too.'] : []),
+              ...(PANTRY_ORDERS_ON ? [`A farm that caught fish last season gets an order for fish, and one with ${ORDER_MAKE_MACHINES} placed machines an order for goods from them. The ribbon needs these too.`] : []),
               'When the season ends, crops in unfinished orders are paid back at their normal price.',
             ],
             steps: [],
@@ -397,6 +448,8 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
     ...orchardSection(),
     ...compostSection(settings),
     ...decorSection(settings),
+    ...fishingSection(),
+    ...machineSection(),
     MAP_SECTION,
     ...raritySection(settings),
     mysterySection(settings),
@@ -510,4 +563,68 @@ export interface GuideTreeRow {
 /** The table under "Orchard". */
 export function guideTreeRows(): GuideTreeRow[] {
   return Object.values(TREES).map(({ id, name, seasons, saplingPrice, sellPrice }) => ({ item: id, name, seasons: seasonsText(seasons), price: saplingPrice, sellPrice }))
+}
+
+export interface GuideFishRow {
+  item: ItemId
+  name: string
+  /** "Spring and summer". */ seasons: string
+  /** "Any weather", "Rain and storm". */ weather: string
+  /** "Day and night". */ time: string
+  /** "Both ponds". */ pond: string
+  /** Its weight among the fish that fit. */ often: number
+  sellPrice: number
+}
+
+const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
+
+/** The first table under "Fishing" (pantry.md rule 4.3). */
+export function guideFishRows(): GuideFishRow[] {
+  return FISH_IDS.map((id) => {
+    const { name, weight, sellPrice } = FISH[id]
+    const { seasons, weather, time, pond } = fishWhen(id)
+    return { item: id, name, seasons: capital(seasons), weather: capital(weather), time: capital(time), pond: capital(pond), often: weight, sellPrice }
+  })
+}
+
+export interface GuideHitRow {
+  /** 0 to 3 good presses. */ hits: number
+  result: string
+}
+
+/** The second table under "Fishing" (pantry.md rules 3.3 and 4.6). */
+export function guideHitRows(settings: WorldSettings): GuideHitRow[] {
+  const rare = settingsLuck(settings) > 0
+  return HIT_LUCK.map((luck, hits) => ({
+    hits,
+    result: hits === 0 ? 'It gets away' : !rare ? 'A fish' : luck === 0 ? 'A common fish' : luck === 1 ? "A fish with the farm's normal rare chances" : `A fish with ${luck} times the rare chances`,
+  }))
+}
+
+export interface GuideMachineRow {
+  item: ItemId
+  name: string
+  takes: string
+  gives: string
+  /** "6 h". */ time: string
+  /** "+40 %". */ value: string
+  /** "1200 gold, 30 wood and 10 stone". */ price: string
+}
+
+/** The table under "Machines" (pantry.md rule 6.1). */
+export function guideMachineRows(settings: WorldSettings): GuideMachineRow[] {
+  const gives = { plant: ['dewbulb'], animal: Object.values(SPECIES).map((species) => species.product), fish: ['siltwink'] } as const
+  return MACHINE_IDS.map((kind) => {
+    const { name, takes, price, materials } = MACHINES[kind]
+    const products = gives[takes].flatMap((raw) => productOf(kind, raw) ?? [])
+    return {
+      item: kind,
+      name,
+      takes: takesText(kind, 'long'),
+      gives: products.map((product) => ITEM_NAMES[product]).join(', '),
+      time: hoursText(kind),
+      value: gainText(kind),
+      price: priceText(settings, price, materials),
+    }
+  })
 }

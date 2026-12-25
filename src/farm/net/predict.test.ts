@@ -16,7 +16,7 @@ const TY = 30
 const TILE = TY * MAP_W + TX
 const SEEDED = 4242
 
-vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true }))
+vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true, MACHINES_ON: true }))
 // Stands in for the seed's draw, so the test sees whether the prediction passes the farm's seed on.
 vi.mock('../engine/caches.ts', async (original) => ({
   ...(await original<object>()),
@@ -32,6 +32,8 @@ function player(over: Partial<Player> = {}): Player {
     energy: 100,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    casts: 0,
+    line: null,
     x: 4500,
     y: 5500,
     facing: 'right',
@@ -110,6 +112,14 @@ describe('predictLocal (N-AC-24)', () => {
     const out = predictLocal(base, [{ seq: 1, dx: 1, dy: 0, run: false, ct: 1000 }], 1000, 1100)
     expect(out).toEqual(base)
     expect(out).not.toBe(base)
+  })
+
+  it('PP-AC-3 an own move with a direction brings the line in at once, a stop does not, and the base keeps its line', () => {
+    const line = { tx: 5, ty: 5, biteAt: 9000 }
+    const base = player({ line })
+    expect(predictLocal(base, [{ seq: 1, dx: 1, dy: 0, run: false, ct: 1000 }], 1000, 1100).line).toBeNull()
+    expect(predictLocal(base, [{ seq: 1, dx: 0, dy: 0, run: false, ct: 1000 }], 1000, 1100).line).toEqual(line)
+    expect(base.line).toEqual(line)
   })
 
   it('returns the base position when there is nothing to run', () => {
@@ -216,12 +226,14 @@ describe('objects and chests in the prediction (clearing.md rule 12.6)', () => {
     expect(walk(farm).x).toBeGreaterThan(start)
   })
 
-  it('SK-AC-3 a pen, a tree and a rail fence stop a step, a gate and a slab do not, as in the engine, walking and running', () => {
+  it('SK-AC-3, PP-AC-11 a pen, a tree, a rail fence and a machine stop a step, a gate and a slab do not, as in the engine, walking and running', () => {
     const fixtures: [string, boolean, (farm: FarmState) => void][] = [
       ['a corner tile of a pen', true, (farm) => { farm.pens[TILE - 2 * MAP_W] = { species: null, trough: 0, animals: [] } }],
       ['a pen beside the way', false, (farm) => { farm.pens[TILE + MAP_W] = { species: null, trough: 0, animals: [] } }],
       ['a tree', true, (farm) => { farm.trees[TILE] = { kind: 'veilpear', days: 0 } }],
       ['a rail fence', true, (farm) => { farm.decor[TILE] = 'railFence' }],
+      ['an empty machine', true, (farm) => { farm.machines[TILE] = { kind: 'sunRack', load: null } }],
+      ['a busy machine', true, (farm) => { farm.machines[TILE] = { kind: 'emberBox', load: { item: 'siltwink', readyAt: 480 } } }],
       ['a gate', false, (farm) => { farm.decor[TILE] = 'fieldGate' }],
       ['a slab', false, (farm) => { farm.decor[TILE] = 'paver' }],
     ]
@@ -246,6 +258,7 @@ describe('objects and chests in the prediction (clearing.md rule 12.6)', () => {
     const farm = createFarm(SEEDED)
     farm.objects[TILE + 1] = rock
     farm.trees[TILE] = { kind: 'veilpear', days: 0 }
+    farm.machines[TILE + 2] = { kind: 'pulpPress', load: null }
     const before = structuredClone(farm)
     walk(farm)
     expect(farm).toEqual(before)

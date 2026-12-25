@@ -543,6 +543,8 @@ No open questions are left.
 
 ## Risks
 
+- **A cast straight up hides the float.** The rod, line and float are drawn under the farmer (rule 12.6), so a farmer facing up covers the float and its dip. Left as it is (user, 2026-12-25): the ticket above the hotbar shows the bite. To be looked at in the design critique of the first build.
+
 - **All numbers are paper numbers.** The first ones to watch are `ENERGY_CAST`, the factors and the prices of machines. PR 4 plays a week.
 - Every list, table and text that names each produce item grows by 61. `isProduceId` of stock.md must cover fish and products, or they cannot be shipped; a test that lists every item covers it.
 - Five tools leave three hotbar slots, and fish and products add many stacks. A chest by the pond and by the machines helps, but watch it in play.

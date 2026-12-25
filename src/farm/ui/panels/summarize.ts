@@ -1,10 +1,13 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, SEASONS, rarityOf } from '../../engine/index.ts'
+import { CROPS, machineState, MACHINES_ON, SEASONS, rarityOf } from '../../engine/index.ts'
 import { shownRecap, type Recap } from './recap.ts'
 import { weatherNote } from '../hud/weather-text.ts'
 import type { CropState, FarmState, GameEvent, ProduceId, Rarity, Season } from '../../engine/index.ts'
 import { stackName } from './rarity-text.ts'
+
+/** On the left of `machinesText`. */
+export const MACHINES_LABEL = 'In the machines'
 
 export type DateLabel = (season: Season, day: number, year: number) => string
 
@@ -22,6 +25,7 @@ export interface DaySummary {
   /** "2 animals went hungry. Fill the trough." Goes first: the one line that asks for something (stock.md rule 15.7). Null when all ate. */ hungryText: string | null
   /** The bin payout, in bin order. Empty: nothing was shipped. */ lines: SummaryLine[]
   /** Earnings total (gold the bin paid). */ total: number
+  /** "3 machines are done.", under the total; null when none is (pantry.md rule 7.7a). */ machinesText: string | null
   /** The order finished that night, then the ribbon (almanac.md rule 9.5a). */ orderLines: { text: string; gold: number | null }[]
   /** Who earned and did what today; null in solo, with one row or when the farm's setting is off. */ recap: Recap | null
   /** "Spring recap" after a season's last day, else null. */ seasonRecap: { heading: string; recap: Recap } | null
@@ -104,6 +108,8 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     if (id !== me) passedOut.push(`${nameOf(state, id)} passed out.`)
   }
 
+  const doneMachines = MACHINES_ON ? Object.values(state.machines).filter((machine) => machineState(state, machine) === 'done').length : 0
+
   let seasonNote: string | null = null
   if (seasonChanged) {
     const begins = `${seasonName(ended.season)} begins.`
@@ -126,6 +132,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
       return { item: line.item, rarity, name: stackName(line.item, rarity), count: line.count, gold: line.gold }
     }),
     total: ended.earnings,
+    machinesText: doneMachines === 0 ? null : doneMachines === 1 ? '1 machine is done.' : `${doneMachines} machines are done.`,
     orderLines,
     recap: shownRecap(ended.tallies, setting),
     seasonRecap: season === null ? null : { heading: `${endedSeason} recap`, recap: season },

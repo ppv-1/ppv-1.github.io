@@ -12,7 +12,7 @@ export const WHEEL_STEP_MS = 80
 export type ClickOutcome = InteractResult | { kind: 'outOfReach' }
 
 /** `MouseEvent.button` values the canvas acts on. */
-const LEFT_BUTTON = 0
+export const LEFT_BUTTON = 0
 const RIGHT_BUTTON = 2
 
 /**

@@ -12,6 +12,8 @@ export interface LiftPrompt {
 export function liftWords(fixture: Fixture): { act: string; loses: string | null } {
   if (fixture.kind === 'decor') return { act: `Lift ${ITEM_NAMES[fixture.decor].toLowerCase()}`, loses: null }
   if (fixture.kind === 'tree') return { act: `Dig up ${ITEM_NAMES[fixture.tree.kind]}`, loses: fixture.tree.days > 0 ? 'starts again as a sapling' : null }
+  // A busy machine loses only time, and its own card asks (pantry.md rule 7.2e).
+  if (fixture.kind === 'machine') return { act: `Lift ${ITEM_NAMES[fixture.machine.kind].toLowerCase()}`, loses: null }
   const { species, trough } = fixture.pen
   if (species !== null) return { act: `Crate the ${SPECIES[species].name}`, loses: 'happiness is lost' }
   return { act: 'Lift pen', loses: trough > 0 ? 'feed in the trough is lost' : null }

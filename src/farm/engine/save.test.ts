@@ -6,6 +6,7 @@ import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
 import { countBigDay, countHarvest } from './orders.ts'
 import { fromSave, fromSaveWith, isPlayerRecord, playerRecord, toSave, validateSave } from './save.ts'
+import { emptyLedger } from './ledger.ts'
 import { tileIndex } from './map.ts'
 import {
   addAbsent,
@@ -28,7 +29,12 @@ const SAVE_KEYS = [
   'clockMs',
   'day',
   'decor',
+  'goals',
   'gold',
+  'house',
+  'log',
+  'machines',
+  'mostPlayers',
   'objects',
   'orders',
   'packBought',
@@ -41,13 +47,15 @@ const SAVE_KEYS = [
   'season',
   'seed',
   'settings',
+  'skills',
+  'stamps',
   'time',
   'trees',
   'upgrades',
   'version',
   'year',
 ]
-const RECORD_KEYS = ['energy', 'id', 'inventory', 'name', 'selectedSlot', 'thisSeason', 'today']
+const RECORD_KEYS = ['casts', 'coat', 'energy', 'id', 'inventory', 'name', 'selectedSlot', 'thisSeason', 'thisYear', 'today']
 
 /** Soil tiles (row 10 is soil except x 0, 20, 39) and one path tile. */
 const SOIL_A = { x: 5, y: 10 }
@@ -82,7 +90,7 @@ function sampleSave(): Record<string, unknown> {
 }
 
 function sampleRecord(): Record<string, unknown> {
-  return { id: 'p1', name: 'Pat', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally() }
+  return { id: 'p1', name: 'Pat', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' }
 }
 
 /** Runs `edit` on a fresh save and expects fromSave to give null without throwing. */
@@ -112,7 +120,7 @@ describe('toSave (rule 17.1)', () => {
     expect(save.version).toBe(SAVE_VERSION)
     expect(save.players.map((p) => p.id)).toEqual(['amy', 'mo', 'zed'])
     for (const p of save.players) expect(Object.keys(p).sort()).toEqual(RECORD_KEYS)
-    expect(save.players[2]).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40, today: zeroTally(), thisSeason: zeroTally() })
+    expect(save.players[2]).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' })
     expect(JSON.parse(JSON.stringify(save))).toEqual(save)
     expect(save).toMatchObject({ seed: 77, time: 123450, clockMs: 72000, year: 2, season: 'spring', day: 4, gold: 321 })
     expect(save.rng).toBe(4000000000)
@@ -138,7 +146,7 @@ describe('playerRecord (rule 19)', () => {
     const state = sampleState()
     const amy = playerRecord(state, 'amy')
     expect(amy && Object.keys(amy).sort()).toEqual(RECORD_KEYS)
-    expect(playerRecord(state, 'mo')).toEqual({ id: 'mo', name: 'Mo', inventory: starterSlots(), selectedSlot: 0, energy: 7, today: zeroTally(), thisSeason: zeroTally() })
+    expect(playerRecord(state, 'mo')).toEqual({ id: 'mo', name: 'Mo', inventory: starterSlots(), selectedSlot: 0, energy: 7, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' })
     expect(playerRecord(state, 'nobody')).toBeNull()
     expect(playerRecord(state, 'constructor')).toBeNull()
     const slot = amy?.inventory[0]
@@ -161,7 +169,7 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
     const loaded = fromSave(toSave(sampleState()))
     expect(loaded?.players).toEqual({})
     expect(Object.keys(loaded?.absent ?? {}).sort()).toEqual(['amy', 'mo', 'zed'])
-    expect(loaded?.absent.zed).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40, today: zeroTally(), thisSeason: zeroTally() })
+    expect(loaded?.absent.zed).toEqual({ id: 'zed', name: 'zed', inventory: starterSlots(), selectedSlot: 2, energy: 40, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' })
   })
 
   it("ids '__proto__' and 'constructor' keep their records through a save, a migration and a rejoin", () => {
@@ -510,7 +518,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
       packDraws: 41,
       packBought: true,
     })
-    state.orders = { size: 3, progress: boardOf(state.seed, state.year, state.season, 3, state.settings).map((o) => o.amount), animals: 0 }
+    state.orders = { size: 3, progress: boardOf(state.seed, state.year, state.season, 3, state.settings).map((o) => o.amount), animals: 0, extras: { catch: false, make: false } }
     setCrop(state, SOIL_B.x, SOIL_B.y, { kind: 'sunpod', days: 4, rarity: 'mythic' })
     state.bin = [
       { item: 'sunpod', count: 3 },
@@ -559,7 +567,8 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     expect(toSave(state)).toEqual({
       ...V1,
       ...fresh,
-      version: 4,
+      version: SAVE_VERSION,
+      ...emptyLedger(),
       plots: { [String(tileIndex(4, 6))]: V1.plots['244'] },
       objects: {},
       chests: {},
@@ -567,7 +576,9 @@ describe('version 2 fields (almanac.md rule 10)', () => {
       pens: {},
       trees: {},
       decor: {},
-      players: V1.players.map((p) => ({ ...p, today: zeroTally(), thisSeason: zeroTally() })),
+      machines: {},
+      mostPlayers: 1,
+      players: V1.players.map((p) => ({ ...p, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' })),
     })
     expect(JSON.stringify(state.plots) + JSON.stringify(state.bin) + JSON.stringify(state.absent)).not.toContain('rarity')
     expect(JSON.stringify(V1)).toBe(before)
@@ -626,16 +637,16 @@ describe('version 2 fields (almanac.md rule 10)', () => {
 
   it('AL-AC-18 orders: size 1..4, five entries, each an integer from 0', () => {
     const full = almanacState().orders.progress
-    for (const size of [0, 5, 1.5, '3', null]) rejects((s) => (s.orders = { size, progress: [0, 0, 0, 0, 0], animals: 0 }))
+    for (const size of [0, 5, 1.5, '3', null]) rejects((s) => (s.orders = { size, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } }))
     for (const progress of [null, {}, [0, 0, 0, 0], [0, 0, 0, 0, 0, 0], [0, 0, 0, 0, '0'], [0, 0, 0.5, 0, 0], [-1, 0, 0, 0, 0]]) {
-      rejects((s) => (s.orders = { size: 3, progress, animals: 0 }))
+      rejects((s) => (s.orders = { size: 3, progress, animals: 0, extras: { catch: false, make: false } }))
     }
-    rejects((s) => (s.orders = { size: 3, progress: [...full.slice(0, 4), MAX_TALLY + 1], animals: 0 }))
+    rejects((s) => (s.orders = { size: 3, progress: [...full.slice(0, 4), MAX_TALLY + 1], animals: 0, extras: { catch: false, make: false } }))
   })
 
   it('LG-AC-23 order progress above its amount is cut to it on load, and stays done without paying again', () => {
     const load = (progress: number[], size = 3) => {
-      const state = fromSave({ ...almanacSave(), orders: { size, progress, animals: 0 } })
+      const state = fromSave({ ...almanacSave(), orders: { size, progress, animals: 0, extras: { catch: false, make: false } } })
       if (state === null) throw new Error('the save was refused')
       return state
     }
@@ -659,7 +670,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
     expect(events).toEqual([])
     expect(toSave(cut)).toEqual(saved)
 
-    const off = fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress: [0, 0, 0, 1, 0], animals: 0 } })
+    const off = fromSave({ ...sampleSave(), settings: { ...DEFAULT_SETTINGS, orders: 'off' }, orders: { size: 1, progress: [0, 0, 0, 1, 0], animals: 0, extras: { catch: false, make: false } } })
     expect(off?.orders.progress).toEqual([0, 0, 0, 0, 0])
   })
 

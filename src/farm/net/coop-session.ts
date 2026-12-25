@@ -134,6 +134,8 @@ class CoopSession implements FarmSession {
   private localPresent = false
   private readonly buffers = new Map<string, InterpBuffer>()
   private offset: Offset = { x: 0, y: 0 }
+  /** Real ms of the last frame, the one that showed `displayed`. */
+  private frameAt = 0
   private patchAt = 0
   private displayed: Offset | null = null
   private current: FarmState
@@ -468,7 +470,9 @@ class CoopSession implements FarmSession {
       } else {
         this.offset = { x: 0, y: 0 }
       }
-      this.patchAt = nowReal
+      // Decay from the frame the offset was measured against: timed from the patch, a patch landing just before
+      // each frame restarts it over and over and it hardly ever shrinks (about 19 fps).
+      this.patchAt = this.frameAt
     }
   }
 
@@ -508,6 +512,7 @@ class CoopSession implements FarmSession {
       const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base)
       const shown = withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt))
       this.displayed = shown
+      this.frameAt = nowMs
       players[this.playerId] = { ...predicted, x: shown.x, y: shown.y }
     }
     this.current = { ...base, players }

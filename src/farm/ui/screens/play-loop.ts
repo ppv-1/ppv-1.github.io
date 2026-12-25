@@ -10,6 +10,7 @@ import { hhmm } from '../panels/rows.ts'
 import type { FarmRenderer, RenderFrame } from '../../render/index.ts'
 import { artPos, computeCamera, type CameraView } from '../camera.ts'
 import type { ClockWriter } from '../hud/clock-writer.ts'
+import { cardAnchor } from '../hud/machine-card.ts'
 import { hudSnapshot, type HudSnapshot, type SnapshotGate } from '../hud/snapshot.ts'
 import { probe } from '../session/probe.ts'
 import { dateLabel } from '../storage.ts'
@@ -54,6 +55,8 @@ export interface PlayLoopOptions {
   /** True when the last save write failed (solo `saveFailed()`, or the co-op host's own write). */
   saveFailed(): boolean
   /** An overlay covers the farm, so the stock card is not shown. Default never. */ overlayOpen?(): boolean
+  /** The machine that overlay `liftMachine` asks about, else null. */ askedMachine?(): TileXY | null
+  /** Canvas px in one CSS px; default the window's. */ perCssPx?(): number
   /** A snapshot the gate let through; the screen puts it in React state. */
   onSnapshot(snapshot: HudSnapshot): void
   /** After each rendered frame. */
@@ -74,6 +77,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
   const requestFrame = options.requestFrame ?? ((cb: (time: number) => void) => window.requestAnimationFrame(cb))
   const cancelFrame = options.cancelFrame ?? ((h: number) => window.cancelAnimationFrame(h))
   const now = options.now ?? (() => performance.now())
+  const perCssPx = options.perCssPx ?? (() => window.devicePixelRatio || 1)
   const me = session.playerId
   let stopped = false
   let handle = 0
@@ -126,7 +130,10 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
       clock.write(clockText(state), dateLabel(state.season, state.day, state.year), shortDateLabel(state.season, state.day, state.year))
     }
 
-    const snapshot = hudSnapshot(state, me, target, contextAction(state, me, target), messages, options.saveFailed(), options.overlayOpen?.())
+    const asked = options.askedMachine?.() ?? null
+    const snapshot = hudSnapshot(state, me, target, contextAction(state, me, target), messages, options.saveFailed(), options.overlayOpen?.(), asked)
+    const faced = asked ?? target
+    if (snapshot.machine !== null && faced !== null && player !== undefined) snapshot.machine.anchor = cardAnchor(camera, perCssPx(), faced, player)
     const published = gate.offer(snapshot, nowMs)
     if (published !== null) options.onSnapshot(published)
 
@@ -152,6 +159,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
       probe.renderer = null
       probe.camera = null
       probe.target = null
+      probe.fishing = null
     },
   }
 }

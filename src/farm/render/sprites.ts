@@ -1,7 +1,7 @@
 // Sprite ids the renderer needs (specs/farm/ui.md rule 5.3, art.md rule 5) and the names of their frames.
 // Pure data: no Pixi. Frame names follow art.md rule 7: a one-frame sprite is `<id>`, a sprite with n > 1 frames
 // has `<id>.0` .. `<id>.<n-1>`.
-import { CROPS, DECOR_IDS, OBJECTS, RARITIES, SPECIES_IDS, STOCK_PRODUCT_IDS, TREE_IDS } from '../engine/index.ts'
+import { CROPS, DECOR_IDS, FISH_IDS, MACHINE_IDS, OBJECTS, PRODUCTS, RARITIES, SPECIES_IDS, STOCK_PRODUCT_IDS, TREE_IDS } from '../engine/index.ts'
 import type { CropId, Facing, ItemId, ObjectKind, Season } from '../engine/index.ts'
 
 /** Art px per tile (art.md rule 1). ui/camera.ts keeps its own copy; FU-AC-24 checks they match. */
@@ -35,6 +35,9 @@ export const CHANNEL_PARTS = ['hub', 'n', 'e', 's', 'w'] as const
 export const TREE_STAGE_COUNT = 4
 /** Idle frames of each animal (stock.md rule 14). */
 export const ANIMAL_FRAMES = 2
+export const MACHINE_BUSY_FRAMES = 2
+/** Resting and dipped. */
+export const FLOAT_FRAMES = 2
 export const COMPOST_KINDS = ['rich', 'quick'] as const
 export const GATE_AXES = ['h', 'v'] as const
 export const GATE_STATES = ['closed', 'open'] as const
@@ -51,6 +54,9 @@ const STOCK_ITEMS: readonly ItemId[] = [
   ...TREE_IDS,
 ]
 
+/** The rod, the fish, the machines and what they make (pantry.md rule 12). */
+const PANTRY_ITEMS: readonly ItemId[] = ['withyRod', ...FISH_IDS, ...MACHINE_IDS, ...(Object.keys(PRODUCTS) as ItemId[])]
+
 /** Items that have an `item.*` sprite (hotbar icons, harvest pop): tools, seeds, produce and materials. */
 export const ITEM_LIST: readonly ItemId[] = [
   'hoe',
@@ -62,6 +68,7 @@ export const ITEM_LIST: readonly ItemId[] = [
   'stone',
   'fibre',
   ...STOCK_ITEMS,
+  ...PANTRY_ITEMS,
 ]
 
 function frames(id: string, count: number): string[] {
@@ -88,6 +95,8 @@ function build(): string[] {
   const objectIds = new Set(SEASON_LIST.flatMap((s) => OBJECT_KINDS.map((k) => objectSpriteId(k, s))))
   for (const id of objectIds) out.push(...frames(id, OBJECT_VARIANTS))
   out.push('chest')
+  for (const m of MACHINE_IDS) out.push(`machine.${m}`, ...frames(`machine.${m}.busy`, MACHINE_BUSY_FRAMES))
+  out.push('machine.done', ...frames('fish.float', FLOAT_FRAMES))
   out.push('pen.back', 'pen.front', 'trough.empty', 'trough.full', 'mark.hungry', 'mark.tend')
   for (const s of SPECIES_IDS) out.push(...frames(`animal.${s}`, ANIMAL_FRAMES))
   for (const t of TREE_IDS) for (let n = 0; n < TREE_STAGE_COUNT; n++) for (const s of SEASON_LIST) out.push(`orchard.${t}.${n}.${s}`)

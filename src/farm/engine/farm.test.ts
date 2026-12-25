@@ -230,7 +230,7 @@ describe('dispatcher (rule 15.3)', () => {
 })
 
 describe('isIntent (rule 15.1)', () => {
-  const record = { id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally() }
+  const record = { id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' }
   const valid: Intent[] = [
     { type: 'join', t: 0, playerId: 'p1', name: 'Ann', record: null },
     { type: 'leave', t: 5, playerId: 'p1' },

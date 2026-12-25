@@ -1,7 +1,7 @@
 // Typed lookup tables over the texture book, built once so frames never build name strings.
 import type { Texture } from 'pixi.js'
-import { RARITIES, SPECIES_IDS, TREE_IDS } from '../engine/index.ts'
-import type { CropId, Facing, ObjectKind, Season, SpeciesId, TreeId } from '../engine/index.ts'
+import { MACHINE_IDS, RARITIES, SPECIES_IDS, TREE_IDS } from '../engine/index.ts'
+import type { CropId, Facing, MachineId, ObjectKind, Season, SpeciesId, TreeId } from '../engine/index.ts'
 import type { TextureBook } from './atlas.ts'
 import type { ShoreDir } from './shore.ts'
 import {
@@ -12,6 +12,8 @@ import {
   CROP_LIST,
   CROP_STAGE_COUNT,
   FACINGS,
+  FLOAT_FRAMES,
+  MACHINE_BUSY_FRAMES,
   FENCE_RAILS,
   GATE_AXES,
   GATE_STATES,
@@ -57,6 +59,9 @@ export interface Tables {
   channelGrate: Texture
   /** [season][kind][variant] */ object: Record<Season, Record<ObjectKind, Texture[]>>
   chest: Texture
+  machine: Record<MachineId, { idle: Texture; busy: Texture[] }>
+  machineDone: Texture
+  /** Resting, dipped. */ float: Texture[]
   item: (name: string) => Texture
   penBack: Texture
   penFront: Texture
@@ -118,6 +123,11 @@ export function buildTables(book: TextureBook): Tables {
       Object.fromEntries(OBJECT_KINDS.map((k) => [k, each(OBJECT_VARIANTS, (v) => get(`${objectSpriteId(k, s)}.${v}`))])),
     ) as Tables['object'],
     chest: get('chest'),
+    machine: Object.fromEntries(
+      MACHINE_IDS.map((m) => [m, { idle: get(`machine.${m}`), busy: each(MACHINE_BUSY_FRAMES, (n) => get(`machine.${m}.busy.${n}`)) }]),
+    ) as Tables['machine'],
+    machineDone: get('machine.done'),
+    float: each(FLOAT_FRAMES, (n) => get(`fish.float.${n}`)),
     item: get,
     penBack: get('pen.back'),
     penFront: get('pen.front'),

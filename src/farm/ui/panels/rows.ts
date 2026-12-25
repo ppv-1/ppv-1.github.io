@@ -21,6 +21,7 @@ import {
 import type { BoughtEvent, FarmState, ItemId, ProduceId, Rarity, RejectReason, ShopItemId } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { counterText, REJECT_MESSAGES } from '../messages.ts'
+import { isPantryItem, pantryFacts } from './pantry-text.ts'
 import { materialLines } from './materials.ts'
 import type { MaterialLine } from './materials.ts'
 import { stackName } from './rarity-text.ts'
@@ -92,14 +93,14 @@ function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partia
       materials: materialLines(state, playerId, shopMaterials(state, item, quantity)),
       disabledReason: reason,
       disabledText: reason === null ? null : counterText(reason),
-      facts: cropFacts(item) ?? (item === 'chest' ? CHEST_FACTS : CHANNEL_FACTS),
+      facts: cropFacts(item) ?? (isPantryItem(item) ? pantryFacts(item) : item === 'chest' ? CHEST_FACTS : CHANNEL_FACTS),
     }
   })
 }
 
 /** Today's seeds in shop order. `quantities` holds the panel's typed values per item (missing gives 1). */
 export function shopRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
-  return rowsFor(state, playerId, quantities, (item) => item !== 'channel' && item !== 'chest' && !isStockItemId(item))
+  return rowsFor(state, playerId, quantities, (item) => item !== 'channel' && item !== 'chest' && !isStockItemId(item) && !isPantryItem(item))
 }
 
 /** The channel row, under its own heading; null when the shop does not stock it. */
@@ -115,6 +116,11 @@ export function chestRow(state: FarmState, playerId: string, quantities: Readonl
 /** What the Stock update sells, in shop order; [] while its features are off. */
 export function stockRows(state: FarmState, playerId: string, quantities: Readonly<Partial<Record<ShopItemId, number>>>): ShopRow[] {
   return rowsFor(state, playerId, quantities, isStockItemId)
+}
+
+/** The rod and the machines, in shop order and one at a time; [] while their features are off. */
+export function pantryRows(state: FarmState, playerId: string): ShopRow[] {
+  return rowsFor(state, playerId, {}, isPantryItem)
 }
 
 export function hhmm(dayMinute: number): string {

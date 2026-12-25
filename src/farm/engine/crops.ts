@@ -1,9 +1,10 @@
 // Crop table access, growth stages, ripeness, season fit and sell prices (specs/farm/game.md rule 9), and the growth
 // step with its rarity roll (almanac.md rule 15).
-// Owner: Group A, task FE4. Depends on: constants, common, rarity, weather (dayIndexOf).
-import { isCropId, isTreeId, sortedPlotIndices, SPECIES_IDS } from './common.ts'
-import { COMPOST_DAYS, COMPOST_LUCK, COMPOST_ON, CROPS, GROWTH_STAGES, RARITIES, RARITY_PRICE_PERCENT, SPECIES, TREES } from './constants.ts'
+// Owner: Group A, task FE4. Depends on: constants, common, rarity, skills (rareExtra), weather (dayIndexOf).
+import { isCropId, isFishId, isProductId, isTreeId, sortedPlotIndices, SPECIES_IDS } from './common.ts'
+import { COMPOST_DAYS, COMPOST_LUCK, COMPOST_ON, CROPS, FISH, GROWTH_STAGES, MACHINES, PRODUCTS, RARITIES, RARITY_PRICE_PERCENT, SPECIES, TREES } from './constants.ts'
 import { rollRarity, settingsLuck } from './rarity.ts'
+import { rareExtra } from './skills.ts'
 import type { CropDef, CropId, CropStage, CropState, FarmState, ItemId, Rarity, Season } from './types.ts'
 import { dayIndexOf } from './weather.ts'
 
@@ -41,10 +42,15 @@ export function growsIn(crop: CropId, season: Season): boolean {
   return CROPS[crop].seasons.includes(season)
 }
 
-/** Bin price at common rarity: a crop, a fruit or an animal product, else null. */
+/** Bin price at common rarity: a crop, a fruit, a fish, an animal product or what a machine makes (pantry.md rule 6.9), else null. */
 function basePrice(item: ItemId): number | null {
   if (isCropId(item)) return CROPS[item].sellPrice
   if (isTreeId(item)) return TREES[item].sellPrice
+  if (isFishId(item)) return FISH[item].sellPrice
+  if (isProductId(item)) {
+    const { machine, raw } = PRODUCTS[item]
+    return Math.floor(((basePrice(raw) ?? 0) * MACHINES[machine].percent) / PERCENT)
+  }
   const species = SPECIES_IDS.find((id) => SPECIES[id].product === item)
   return species === undefined ? null : SPECIES[species].sellPrice
 }
@@ -73,7 +79,7 @@ export function growCrop(state: FarmState, tile: number, crop: CropState, days: 
   if (crop.days < growthDays) return
   const rich = plot?.compost === 'rich'
   if (rich) delete plot.compost
-  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings) * luck * (rich ? COMPOST_LUCK : 1))
+  const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), tile, settingsLuck(state.settings) * luck * (rich ? COMPOST_LUCK : 1), rareExtra(state, 'field'))
   if (rarity !== 'common') crop.rarity = rarity
 }
 

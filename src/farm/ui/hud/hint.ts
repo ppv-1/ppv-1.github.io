@@ -1,4 +1,4 @@
-// The HUD context hint lines (specs/farm/ui.md rule 9, clearing.md rule 10.1, stock.md rule 15.3). Reads the state only. `context` and `messages` are passed in.
+// The HUD context hint lines (specs/farm/ui.md rule 9, clearing.md rule 10.1, stock.md rule 15.3, pantry.md rule 7.1). Reads the state only. `context` and `messages` are passed in.
 import {
   COMPOST_ON,
   ITEM_NAMES,
@@ -15,6 +15,7 @@ import {
   fixtureAt,
   hasChannel,
   isDecorId,
+  isMachineId,
   isRipe,
   isShopOpen,
   plotAt,
@@ -29,10 +30,13 @@ import { rejectText } from '../messages.ts'
 import { liftWords } from '../panels/lift-prompt.ts'
 import { objectTarget, useReason } from '../target.ts'
 import type { ContextAction, ObjectTarget } from '../target.ts'
+import { machineCard } from './machine-card.ts'
 import { weatherOf } from './weather-text.ts'
 
 const USE_KEY = 'Space'
 const INTERACT_KEY = 'E'
+/** Pantry.md rule 3.5: from the cast to the bite. */
+export const LINE_OUT_TEXT = 'Wait for a tug. Walk away to pull in the line.'
 
 /** "Crate the Quibbin (happiness is lost)". */
 function liftText(fixture: Fixture): string {
@@ -52,7 +56,8 @@ function useVerb(state: FarmState, item: ItemId, target: TileXY): string {
   if (item === 'channel') return 'Lay channel'
   if (item === 'chest') return 'Place chest'
   if (item === 'wateringCan') return 'Water'
-  if (item === 'pen' || isDecorId(item)) return `Place ${ITEM_NAMES[item].toLowerCase()}`
+  if (item === 'withyRod') return 'Cast'
+  if (item === 'pen' || isDecorId(item) || isMachineId(item)) return `Place ${ITEM_NAMES[item].toLowerCase()}`
   if (compostOf(item) !== null) return `Add ${ITEM_NAMES[item].toLowerCase()}`
   return `Plant ${ITEM_NAMES[item]}`
 }
@@ -123,6 +128,7 @@ export function hintFor(
   const player = state.players[me]
   if (player === undefined) return ''
   if (player.asleep) return `${INTERACT_KEY}: Get up`
+  if (player.line !== null) return LINE_OUT_TEXT
   const plot = target === null ? undefined : plotAt(state, target.x, target.y)
   const crop = plot?.crop
   if (crop !== null && crop !== undefined && isRipe(crop)) return contextText(state, 'harvest', target, messages)
@@ -190,8 +196,11 @@ function fixtureLines(state: FarmState, me: string, target: TileXY, fixture: Fix
 
 /** Everything the action line shows for the target. */
 export function hintLines(state: FarmState, me: string, target: TileXY | null, context: ContextAction, messages: Readonly<Record<RejectReason, string>>): HintLines {
-  const awake = state.players[me]?.asleep === false
+  // With a line out the player looks at the float, not at what is under the pointer.
+  const awake = state.players[me]?.asleep === false && state.players[me].line === null
   const fixture = target === null || !awake ? null : fixtureAt(state, tileIndex(target.x, target.y))
+  // The machine card has the words; they are here for the live region.
+  if (fixture?.kind === 'machine') return { hint: machineCard(state, me, target, false, messages)?.live ?? '', second: '', note: '' }
   if (target !== null && fixture !== null && fixture.kind !== 'decor') return fixtureLines(state, me, target, fixture, context)
   const compost = COMPOST_ON && target !== null && awake ? plotAt(state, target.x, target.y)?.compost : undefined
   return { hint: hintFor(state, me, target, context, messages), second: '', note: compost === undefined ? '' : ITEM_NAMES[`${compost}Compost`] }

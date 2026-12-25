@@ -1,5 +1,5 @@
-// "Farm supplies" (specs/farm/clearing.md rule 10.6, stock.md rule 15.1): the shelf with tabs and tiles, or with an index and rows on the
-// Stock tab, and the ticket with what is picked and the one button. The goods come from `shopTabs`. It replaces `ShopPanel` once `HAS_SUPPLIES`.
+// "Farm supplies" (specs/farm/clearing.md rule 10.6, stock.md rule 15.1, pantry.md rule 7.5): the shelf with tabs and tiles, or with an index and
+// rows on the Stock tab, or with one index on the Pond and pantry tab, and the ticket with what is picked and the one button. The goods come from `shopTabs`. It replaces `ShopPanel` once `HAS_SUPPLIES`.
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { ShopItemId } from '../../engine/index.ts'
@@ -64,7 +64,9 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
   const picked = pickGood(tabs, at.tab, at.good)
   if (picked === null) return null
   const { tab } = picked
-  const inSection = pickSection(tab, at.section, at.good)
+  // One index holds all of this tab's goods, under a heading for each section.
+  const pantry = tab.id === 'pantry'
+  const inSection = pantry ? null : pickSection(tab, at.section, at.good)
   const section = inSection?.section ?? null
   const good = inSection?.good ?? picked.good
   const goods = section?.goods ?? tab.goods
@@ -95,7 +97,7 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
   const onTileKey = (event: KeyboardEvent): void => {
     stopHeldEnter(event)
     const direction = ARROWS[event.key]
-    const next = section !== null ? stepRow(goods.length, index, event.key) : direction === undefined ? null : stepTile(goods.length, index, direction)
+    const next = section !== null || pantry ? stepRow(goods.length, index, event.key) : direction === undefined ? null : stepTile(goods.length, index, direction)
     if (next === null) return
     event.preventDefault()
     choose({ tab: tab.id, section: section?.id ?? null, good: goods[next]?.id ?? null })
@@ -135,6 +137,34 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
     </div>
   )
 
+  const pantryRow = (g: ShopGood): ReactNode => {
+    // The shelf says once above the rows that the shop is closed.
+    const refused = closed ? null : g.disabledText
+    return (
+      <button
+        key={g.id}
+        ref={(el) => {
+          tiles.current[goods.indexOf(g)] = el
+        }}
+        type="button"
+        className={g === good ? 'pnl-index-row tw-selected' : 'pnl-index-row'}
+        aria-pressed={g === good}
+        tabIndex={g === good ? 0 : -1}
+        onClick={() => {
+          toTicket.current = true
+          choose({ tab: tab.id, section: null, good: g.id })
+        }}
+      >
+        <ItemIcon frame={g.frame} size={32} />
+        <span className="pnl-name">
+          <span>{g.name}</span>
+          {refused !== null ? <span className="tw-label tw-warn">{refused}</span> : g.placed === null ? null : <span className="tw-label tw-num">{g.placed}</span>}
+        </span>
+        <span className="tw-num">{g.priceText}</span>
+      </button>
+    )
+  }
+
   const soldOut = tab.id === 'packs' && good.disabledReason === 'packSoldOut' ? good.disabledText : null
 
   const shelf = (
@@ -162,7 +192,16 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
       <div id={`${id}-goods`} className="pnl-goods" role="tabpanel" aria-labelledby={`${id}-${tab.id}`}>
         {closed ? <p className="tw-warn pnl-hours">{props.hoursText}</p> : null}
         {tab.id === 'packs' ? <PackNotes leftText={props.packLeft} soldOutText={soldOut} /> : null}
-        {section === null ? (
+        {pantry ? (
+          <div role="group" aria-label={tab.label} onKeyDown={onTileKey}>
+            {tab.sections.map((s) => (
+              <Fragment key={s.id}>
+                <h3 className="pnl-sub pnl-pantry-head">{s.label}</h3>
+                {s.goods.map(pantryRow)}
+              </Fragment>
+            ))}
+          </div>
+        ) : section === null ? (
           goodsGroup('pnl-tiles', tab.label)
         ) : (
           <div className="pnl-sections">
@@ -210,10 +249,26 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
   // The shelf already says once that the shop is closed or that today's pack is gone, and the button that nothing is better.
   const reason = closed || soldOut !== null || action === null ? null : good.disabledText
 
+  const points = good.points.length === 0 ? (
+    <p className="pnl-ticket-facts">{good.facts}</p>
+  ) : (
+    <dl className="pnl-points">
+      {good.points.map((point) => (
+        <Fragment key={point.word}>
+          <dt>{point.word}</dt>
+          <dd className={good.boxes == null || point.word !== PLACED ? undefined : 'pnl-placed tw-num'}>
+            {good.boxes == null || point.word !== PLACED ? null : <Boxes {...good.boxes} />}
+            {point.text}
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
+  )
+
   return (
     <CardPair
       title={SHOP_TITLE}
-      className="pnl-supplies"
+      className={pantry ? 'pnl-supplies pnl-pantry' : 'pnl-supplies'}
       shelf={shelf}
       ticket={
         <div ref={ticket} className="pnl-ticket-parts">
@@ -229,23 +284,20 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
             <ItemIcon frame={good.frame} size={48} />
             <div className="pnl-name">
               <h3 className="pnl-ticket-name">{good.name}</h3>
-              <span className="tw-label">{good.line}</span>
+              {pantry ? null : <span className="tw-label">{good.line}</span>}
             </div>
           </div>
           {good.widths === null ? null : <Widths widths={good.widths} />}
-          {good.points.length === 0 ? (
-            <p className="pnl-ticket-facts">{good.facts}</p>
+          {pantry ? (
+            <div className="pnl-ticket-scroll">
+              {points}
+              {good.example == null ? null : <Example example={good.example} />}
+            </div>
           ) : (
-            <dl className="pnl-points">
-              {good.points.map((point) => (
-                <Fragment key={point.word}>
-                  <dt>{point.word}</dt>
-                  <dd>{point.text}</dd>
-                </Fragment>
-              ))}
-            </dl>
+            points
           )}
-          {good.total === null && good.materials.length === 0 ? null : (
+          {/* On the Pond and pantry tab the point "Costs" says it. */}
+          {pantry || (good.total === null && good.materials.length === 0) ? null : (
             <div className="pnl-ticket-cost">
               {good.total === null ? null : (
                 <span className="pnl-mat">
@@ -276,6 +328,36 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
         </div>
       }
     />
+  )
+}
+
+/** The point of a machine that has a box for each one the farm may place. */
+const PLACED = 'Placed'
+
+function Boxes({ filled, total }: NonNullable<ShopGood['boxes']>) {
+  return (
+    <span className="pnl-boxes" aria-hidden="true">
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={i < filled ? 'pnl-box-on' : undefined} />
+      ))}
+    </span>
+  )
+}
+
+/** What one load is worth. */
+function Example({ example }: { example: NonNullable<ShopGood['example']> }) {
+  return (
+    <p className="pnl-example">
+      <span>
+        <ItemIcon frame={example.from.frame} size={32} />
+        <span>{example.fromText}</span>
+      </span>
+      <span>
+        <span className="pnl-becomes">becomes</span>
+        <ItemIcon frame={example.to.frame} size={32} />
+        <span>{example.toText}</span>
+      </span>
+    </p>
   )
 }
 

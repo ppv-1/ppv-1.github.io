@@ -5,9 +5,11 @@ import {
   createFarm,
   currentBoard,
   DEFAULT_SETTINGS,
+  farmMinute,
   fromSave,
   HAPPY_START,
   objectAt,
+  PANTRY_ORDERS_ON,
   penCover,
   STARTING_GOLD,
   STOCK_ORDERS_ON,
@@ -15,7 +17,7 @@ import {
   tileIndex,
   toSave,
 } from '../engine/index.ts'
-import type { Animal, CompostKind, CropId, DecorId, FarmSave, FarmState, ItemStack, OrchardTree, Season, SpeciesId, TileXY, WorldSettings } from '../engine/index.ts'
+import type { Animal, CompostKind, CropId, DecorId, FarmSave, FarmState, ItemStack, MachineId, MachineLoad, OrchardTree, OrdersState, Season, SpeciesId, TileXY, WorldSettings } from '../engine/index.ts'
 
 const MAX_SEED = 0xffffffff
 
@@ -46,12 +48,19 @@ export interface DevFarm {
   plots?: readonly (TileXY & { crop?: CropId; days?: number; watered?: boolean; compost?: CompostKind })[]
   /** Animals counted for this season's board. */
   orderAnimals?: number
+  /** An empty machine without `load`; `minutesLeft` 0 is done. */
+  machines?: readonly (TileXY & { kind: MachineId; load?: Omit<MachineLoad, 'readyAt'> & { minutesLeft?: number } })[]
+  mostPlayers?: number
+  /** Fish the player landed this season. */
+  fished?: number
+  /** The extra orders on this season's board. */
+  orderExtras?: Partial<OrdersState['extras']>
   /** Nights that pass with nobody working. */
   nights?: number
 }
 
 /** Puts the fixtures and plots on the farm; what stands there of the overgrowth is cleared. The load after it refuses what cannot be. */
-function furnish(state: FarmState, { pens = [], trees = [], decor = [], plots = [] }: DevFarm): void {
+function furnish(state: FarmState, { pens = [], trees = [], decor = [], plots = [], machines = [] }: DevFarm): void {
   const claim = (tile: number): string => {
     if (objectAt(state, tile) !== null) state.objects[String(tile)] = null
     return String(tile)
@@ -67,6 +76,10 @@ function furnish(state: FarmState, { pens = [], trees = [], decor = [], plots = 
   }
   for (const { x, y, kind, days = 0, rarity } of trees) state.trees[claim(tileIndex(x, y))] = { kind, days, ...(rarity === undefined || rarity === 'common' ? {} : { rarity }) }
   for (const { x, y, item } of decor) state.decor[claim(tileIndex(x, y))] = item
+  for (const { x, y, kind, load } of machines) {
+    const { minutesLeft = 0, ...held } = load ?? {}
+    state.machines[claim(tileIndex(x, y))] = { kind, load: load === undefined ? null : { item: load.item, ...held, readyAt: farmMinute(state) + minutesLeft } }
+  }
   for (const { x, y, crop, days = 0, watered = false, compost } of plots) {
     state.plots[claim(tileIndex(x, y))] = { watered, crop: crop === undefined ? null : { kind: crop, days, withered: false }, ...(compost === undefined ? {} : { compost }) }
   }
@@ -75,12 +88,12 @@ function furnish(state: FarmState, { pens = [], trees = [], decor = [], plots = 
 /** A new farm that already knows the player, or null when the options make no farm that loads. */
 export function devFarm(options: DevFarm, playerId: string, name: string): FarmSave | null {
   try {
-    const { seed = 1, overgrowth = DEFAULT_SETTINGS.overgrowth, gold = STARTING_GOLD, season = 'spring', day = 1, upgrades, bag = [], orderAnimals = 0, nights = 0 } = options
+    const { seed = 1, overgrowth = DEFAULT_SETTINGS.overgrowth, gold = STARTING_GOLD, season = 'spring', day = 1, upgrades, bag = [], orderAnimals = 0, mostPlayers = 1, fished = 0, orderExtras, nights = 0 } = options
     const { rarity = DEFAULT_SETTINGS.rarity, recap = DEFAULT_SETTINGS.recap } = options
     const state = createFarm(seed, { ...DEFAULT_SETTINGS, overgrowth, rarity, recap }, gold)
     // Joining gives the starter kit of this build, with the clearing tools once they are on.
     advance(state, [{ type: 'join', t: 0, playerId, name, record: null }], TICK_MS)
-    Object.assign(state, { season, day, upgrades: { ...state.upgrades, ...upgrades } })
+    Object.assign(state, { season, day, mostPlayers, upgrades: { ...state.upgrades, ...upgrades } })
     const slots = state.players[playerId]?.inventory ?? []
     for (const stack of bag) {
       const free = slots.indexOf(null)
@@ -88,8 +101,11 @@ export function devFarm(options: DevFarm, playerId: string, name: string): FarmS
       slots[free] = { ...stack }
     }
     furnish(state, options)
+    const player = state.players[playerId]
+    if (player !== undefined) player.thisSeason.fished = fished
+    state.orders.extras = { ...state.orders.extras, ...orderExtras }
     state.orders.animals = orderAnimals
-    if (STOCK_ORDERS_ON && orderAnimals > 0) state.orders.progress = Array.from({ length: currentBoard(state).length }, () => 0)
+    if ((STOCK_ORDERS_ON && orderAnimals > 0) || (PANTRY_ORDERS_ON && orderExtras !== undefined)) state.orders.progress = Array.from({ length: currentBoard(state).length }, () => 0)
     for (let night = 0; night < nights; night++) {
       for (const player of Object.values(state.players)) player.asleep = true
       advance(state, [], state.time + TICK_MS)

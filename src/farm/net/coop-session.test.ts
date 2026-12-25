@@ -167,6 +167,34 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(session.frame(1)).toEqual(events)
   })
 
+  it('sends cast and reel without predicting them, shows both lines, and passes the pantry events on (pantry.md rules 2 and 10)', async () => {
+    const { session, handle } = await running()
+    session.send({ type: 'cast', tx: 10, ty: 11 })
+    expect(session.state().players[HOST]?.line).toBeNull()
+    const s = farmWith([HOST, GUEST])
+    const line = { tx: 10, ty: 11, biteAt: 5000 }
+    for (const id of [HOST, GUEST]) Object.assign(s.players[id] ?? {}, { line })
+    handle.setState(s)
+    session.frame(1)
+    session.send({ type: 'reel', hits: 3 })
+    session.frame(2)
+    // The own line stays until the server takes it in.
+    expect([HOST, GUEST].map((id) => session.state().players[id]?.line)).toEqual([line, line])
+    expect(handle.acts()).toEqual([{ seq: 1, action: { type: 'cast', tx: 10, ty: 11 } }, { seq: 2, action: { type: 'reel', hits: 3 } }])
+    const at = { t: 100, playerId: HOST, tx: 10, ty: 11 }
+    const events: GameEvent[] = [
+      { type: 'lineCast', ...at },
+      { type: 'reeled', ...at, fish: 'wickfin', rarity: 'epic' },
+      { type: 'reeled', ...at, fish: null },
+      { type: 'placed', ...at, item: 'emberBox' },
+      { type: 'machineLoaded', ...at, kind: 'emberBox', item: 'wickfin', rarity: 'epic' },
+      { type: 'collected', ...at, item: 'wickfinSmoked', count: 1, rarity: 'epic' },
+      { type: 'rejected', t: 100, playerId: HOST, intent: 'reel', reason: 'noBite' },
+    ]
+    handle.emit('events', { t: 100, events })
+    expect(session.frame(3)).toEqual(events)
+  })
+
   it('drops send outside running and a repeated stop, sends a repeated direction, and numbers seq from 1', async () => {
     const { session, connector } = make({ kind: 'host', save: null })
     session.send({ type: 'selectSlot', slot: 1 })
@@ -365,6 +393,51 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
     expect(first.players[HOST]?.moveX).toBe(1)
     session.frame(110)
     expect(session.state()).not.toBe(first)
+  })
+
+  // Rule 13.4: an offset decays over CORRECTION_MS (150) and each 50 ms patch restarts it from what is shown, so two
+  // thirds remain per patch: the largest one (SNAP_UNITS) is gone in under 20 patches, at any frame rate.
+  // [frames per second, real ms of the first frame]; 20 fps from 1 puts every frame just after a patch.
+  it.each([[60, 0], [19, 0], [20, 1]] as const)('settles on the tile centre after a walk at %i fps from %i ms', async (fps, first) => {
+    const { session, handle, clock } = await running()
+    const server = farmWith([HOST])
+    const x0 = server.players[HOST]?.x ?? 0
+    const sent: { seq: number; dx: -1 | 0 | 1; at: number }[] = []
+    let lastSeq = 0
+    const press = (dx: -1 | 0 | 1) => {
+      session.send({ type: 'move', run: false, dx, dy: 0 })
+      // 60 ms of latency to the server.
+      sent.push({ seq: handle.acts().length, dx, at: clock.now + 60 })
+    }
+    let frameAt: number = first
+    let settledAt = 0
+    let shownAt = 0
+    let previous = x0
+    for (let t = 0; t <= 6000; t += 1) {
+      clock.now = t
+      if (t === 0) { press(1); press(1) } // turns, then walks
+      if (t === 600) press(0)
+      if (t % 50 === 0) {
+        const due = sent.filter((m) => m.at <= t && m.seq > lastSeq)
+        const moves = due.map((m) => ({ type: 'move' as const, t: server.time, playerId: HOST, dx: m.dx, dy: 0 as const, run: false }))
+        lastSeq = due.at(-1)?.seq ?? lastSeq
+        advance(server, moves, 100 + t)
+        handle.setState(server, { [HOST]: { connected: true, lastSeq } })
+        const x = server.players[HOST]?.x ?? 0
+        if (x !== previous) settledAt = t
+        previous = x
+      }
+      if (t >= frameAt) {
+        frameAt += 1000 / fps
+        session.frame(t)
+        if (session.state().players[HOST]?.x !== previous) shownAt = 0
+        else if (shownAt === 0) shownAt = t
+      }
+    }
+    expect(previous).toBeGreaterThan(x0)
+    expect((previous - 500) % 1000).toBe(0)
+    expect(session.state().players[HOST]?.x).toBe(previous)
+    expect(shownAt - settledAt).toBeLessThanOrEqual(1000)
   })
 
   it('interpolates a remote player between patches', async () => {

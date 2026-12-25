@@ -1,9 +1,15 @@
-// The co-op recap (specs/farm/almanac.md rules 6.5, 9.5 and 14.7): tally rows in, ready text out. Pure.
+// The co-op recap (specs/farm/almanac.md rules 6.5, 9.5 and 14.7, pantry.md rule 8.7): tally rows in, ready text out. Pure.
+import { PANTRY_ORDERS_ON } from '../../engine/index.ts'
 import type { TallyRow, WorldSettings } from '../../engine/index.ts'
 
-const WORK_FIELDS = ['tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected'] as const
+type WorkField = Exclude<keyof TallyRow, 'playerId' | 'name' | 'earned'>
+/** The last two are counted before their lines are released. */
+const WORK_FIELDS: readonly WorkField[] = ['tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected', ...(PANTRY_ORDERS_ON ? (['fished', 'made'] as const) : [])]
 
-const BEST_AT: Readonly<Record<(typeof WORK_FIELDS)[number], (percent: number) => string>> = {
+/** Head of the first column of the day's recap; the season's has the heading of its section. */
+export const RECAP_HEADING = "Today's recap"
+
+const BEST_AT: Readonly<Record<WorkField, (percent: number) => string>> = {
   tilled: (p) => `Tilled ${p} % of the soil`,
   planted: (p) => `Planted ${p} % of the seeds`,
   watered: (p) => `Watered ${p} % of the crops`,
@@ -11,6 +17,8 @@ const BEST_AT: Readonly<Record<(typeof WORK_FIELDS)[number], (percent: number) =
   cleared: (p) => `Cleared ${p} % of the overgrowth`,
   tended: (p) => `Tended ${p} % of the animals`,
   collected: (p) => `Collected ${p} % of the stock and fruit`,
+  fished: (p) => `Caught ${p} % of the fish`,
+  made: (p) => `Made ${p} % of the goods`,
 }
 
 export interface RecapLine {

@@ -53,3 +53,9 @@ describe('boardOf', () => {
     expect(fnv1a(parts.join(''))).toBe('5fa30064')
   })
 })
+
+it('PANTRY_ORDERS_ON off: the extras of pantry.md rule 8.3 add no order', () => {
+  for (const season of SEASONS) {
+    expect(boardOf(1, 1, season, 1, DEFAULT_SETTINGS, 0, { catch: true, make: true })).toEqual(boardOf(1, 1, season, 1, DEFAULT_SETTINGS))
+  }
+})

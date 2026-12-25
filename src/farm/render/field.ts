@@ -2,7 +2,7 @@
 // tiles that show something and only in chunks near the camera (clearing.md rules 2.3 and 14.4: one tile high, so no depth sort).
 import { Container } from 'pixi.js'
 import type { Sprite, Texture } from 'pixi.js'
-import { chestAt, DECOR_ON, decorAt, MAP_W, objectAt } from '../engine/index.ts'
+import { chestAt, DECOR_ON, decorAt, machineAt, MAP_W, objectAt } from '../engine/index.ts'
 import type { FarmState } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
 import { CHUNK_COUNT, CHUNK_KEEP_TILES, chunkBounds, chunkInView, chunkOf } from './chunks.ts'
@@ -15,19 +15,20 @@ import {
   createThingCodes,
   encodeField,
   encodeThings,
+  machineLook,
 } from './encode.ts'
 import { EFFECT_MS, shakeOffset, twinkleAlpha } from './effects.ts'
 import type { Effects } from './effects.ts'
 import { makeSprite, setTexture, tileCentreX, tileCentreY, tileFootX, tileFootY } from './pool.ts'
-import { CROP_STAGE_COUNT, OBJECT_VARIANTS } from './sprites.ts'
+import { CROP_STAGE_COUNT, OBJECT_VARIANTS, TILE_PX } from './sprites.ts'
 import { fenceArms, gateAxis, playerTiles } from './stock.ts'
 import type { Tables } from './textures.ts'
 
 export interface FieldLayers {
   readonly plots: Container
   readonly crops: Container
-  /** Draws the tiles whose plot, crop, rarity, compost, object, chest or fixture changed, the gates that opened or closed, and the chunks that came near the camera or left it. */
-  update(state: Readonly<FarmState>, camera: Camera): void
+  /** Draws the tiles whose plot, crop, rarity, compost, object, chest, fixture or machine picture changed (busy machines rest on their first frame when `reduced`), the gates that opened or closed, and the chunks that came near the camera or left it. */
+  update(state: Readonly<FarmState>, camera: Camera, reduced?: boolean): void
   /** Slow glimmer of the rarity markers (almanac.md rule 15.11); still when `reduced`. */
   twinkle(nowMs: number, reduced: boolean): void
   /** Moves the objects that were hit (clearing.md rule 10.3); they rest when `reduced`. */
@@ -63,13 +64,16 @@ export function createField(tables: Tables): FieldLayers {
   const armLayers = Array.from({ length: 4 }, () => chunkLayer(crops.addChild(new Container())))
   // Markers are their own layer above every crop sprite, so no crop is drawn over one.
   const markerLayer = chunkLayer(crops.addChild(new Container()))
-  const layers = [paverLayer, plotLayer, compostLayer, cropLayer, thingLayer, ...armLayers, markerLayer]
+  // The done tag of a machine, over the markers (pantry.md rule 12.5).
+  const tagLayer = chunkLayer(crops.addChild(new Container()))
+  const layers = [paverLayer, plotLayer, compostLayer, cropLayer, thingLayer, ...armLayers, markerLayer, tagLayer]
   const free: Sprite[] = []
   const live = new Uint8Array(CHUNK_COUNT)
   const codes = createFieldCodes()
   const things = createThingCodes()
   // What decides every generated object and the weed art; a change redraws the live chunks.
   let seen = ''
+  let still = false
   let made = 0
   // Tiles a player claims or stands on: a gate there is drawn open.
   let trodden = new Set<number>()
@@ -126,8 +130,15 @@ export function createField(tables: Tables): FieldLayers {
     armLayers.forEach((layer, k) => put(layer, i, chunk, arms & (1 << k) ? tables.railArm[k] : undefined, tileFootX(tx), tileFootY(ty)))
     put(plotLayer, i, chunk, pc === PLOT_NONE ? undefined : pc === PLOT_WET ? tables.soilWet : tables.soilDry, tileFootX(tx), tileFootY(ty))
     put(cropLayer, i, chunk, on ? cropTexture(codes.crops[i]) : undefined, tileFootX(tx), tileFootY(ty))
-    put(thingLayer, i, chunk, on ? thingTexture(state, i, tx, ty) : undefined, tileFootX(tx), tileFootY(ty))
-    put(markerLayer, i, chunk, on ? tables.marker[codes.rarities[i] - 1] : undefined, tileCentreX(tx), tileCentreY(ty))
+    const machine = on ? machineAt(state, i) : null
+    const look = machine ? machineLook(state, machine, still) : null
+    let thing = on && !machine ? thingTexture(state, i, tx, ty) : undefined
+    if (machine && look) thing = look.busy < 0 ? tables.machine[machine.kind].idle : tables.machine[machine.kind].busy[look.busy]
+    put(thingLayer, i, chunk, thing, tileFootX(tx), tileFootY(ty))
+    // A done product wears its rarity where a crop would.
+    put(markerLayer, i, chunk, on ? tables.marker[(look ? look.rarity : codes.rarities[i]) - 1] : undefined, tileCentreX(tx), tileCentreY(ty))
+    // Upper right corner of the tile: the centre of the 8 x 8 tag.
+    put(tagLayer, i, chunk, look?.done ? tables.machineDone : undefined, tileCentreX(tx) + TILE_PX / 4, tileCentreY(ty) - TILE_PX / 4)
   }
 
   return {
@@ -147,9 +158,10 @@ export function createField(tables: Tables): FieldLayers {
     },
     isLive: (chunk) => live[chunk] === 1,
     counts: () => ({ liveChunks: live.reduce((a, b) => a + b, 0), fieldSprites: made }),
-    update(state, camera) {
+    update(state, camera, reduced = false) {
+      still = reduced
       const n = encodeField(state, codes)
-      const dirty = encodeThings(state, things)
+      const dirty = encodeThings(state, things, reduced)
       const world = `${state.seed},${state.settings.overgrowth},${state.clearHome},${state.season}`
       const redraw = world !== seen
       seen = world

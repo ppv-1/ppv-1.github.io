@@ -112,7 +112,7 @@ describe('the Stock tab (SK-AC-45)', () => {
 describe('the sixth order (rules 10 and 15.8)', () => {
   it('has a card like the others', () => {
     const state = makeState()
-    state.orders = { size: 1, animals: 3, progress: [0, 0, 0, 0, 0, 4] }
+    state.orders = { size: 1, animals: 3, extras: { catch: false, make: false }, progress: [0, 0, 0, 0, 0, 4] }
     const cards = orderCards(state, ME)
     expect(cards).toHaveLength(6)
     // Rule 10.5: seed 1 draws tend in spring and collect in winter.
@@ -120,14 +120,14 @@ describe('the sixth order (rules 10 and 15.8)', () => {
     expect(orderDoneText(currentBoard(state), { order: 5, reward: 75, ribbon: false })).toBe('Order done: animals tended 15 times. 75 gold.')
     state.season = 'winter'
     expect(orderCards(state, ME)[5]).toMatchObject({ goal: 'Collect 15 animal products', reward: 150, icon: 'item.quibbinEgg' })
-    state.orders = { size: 1, animals: 0, progress: [0, 0, 0, 0, 0] }
+    state.orders = { size: 1, animals: 0, extras: { catch: false, make: false }, progress: [0, 0, 0, 0, 0] }
     expect(orderCards(state, ME)).toHaveLength(5)
   })
 })
 
 describe('recap, bin and bag', () => {
   it('credits tending and collecting (rule 10.6)', () => {
-    const row = (playerId: string, over: Partial<TallyRow>): TallyRow => ({ playerId, name: playerId, earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0, ...over })
+    const row = (playerId: string, over: Partial<TallyRow>): TallyRow => ({ playerId, name: playerId, earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0, fished: 0, made: 0, ...over })
     const notes = recap([row('a', { earned: 5, tended: 4, collected: 9 }), row('b', { earned: 1, tended: 1, collected: 11 })]).lines.map((l) => l.note)
     expect(notes).toEqual(['Tended 80 % of the animals', 'Collected 55 % of the stock and fruit'])
   })

@@ -28,7 +28,7 @@ const ROW = [8, 9, 10] // tiles of row 6, below the path
 const GOLD = 9000
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 
 async function openPage(browser, base, label, storage = {}) {

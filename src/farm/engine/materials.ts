@@ -1,6 +1,6 @@
 // Materials at the shop counter (specs/farm/clearing.md rule 5). economy.ts and upgrades.ts call these.
-import { copyStack } from './common.ts'
-import { CHEST_MATERIALS, UPGRADE_MATERIALS } from './constants.ts'
+import { copyStack, isMachineId } from './common.ts'
+import { CHEST_MATERIALS, MACHINES, UPGRADE_MATERIALS } from './constants.ts'
 import type { MaterialCost } from './constants.ts'
 import { removeFromSlot } from './inventory.ts'
 import { stockMaterials } from './stock-shop.ts'
@@ -12,10 +12,11 @@ export function upgradeMaterials(state: Pick<FarmState, 'settings' | 'upgrades'>
   return UPGRADE_MATERIALS[line][state.upgrades[line] - 1] ?? {}
 }
 
-/** Rules 5.4 and 6.1, stock.md rule 1.1: materials for `count` of a shop item; {} for what costs gold only and with `overgrowth` off. Reads only. */
+/** Rules 5.4 and 6.1, stock.md rule 1.1, pantry.md rule 6.2: materials for `count` of a shop item; {} for what costs gold only and with `overgrowth` off. Reads only. */
 export function shopMaterials(state: Pick<FarmState, 'settings'>, item: ShopItemId, count: number): MaterialCost {
   if (state.settings.overgrowth === 'off') return {}
-  return Object.fromEntries(entriesOf(item === 'chest' ? CHEST_MATERIALS : stockMaterials(item)).map(([material, each]) => [material, each * count]))
+  const each = item === 'chest' ? CHEST_MATERIALS : isMachineId(item) ? MACHINES[item].materials : stockMaterials(item)
+  return Object.fromEntries(entriesOf(each).map(([material, amount]) => [material, amount * count]))
 }
 
 function entriesOf(cost: MaterialCost): [MaterialId, number][] {

@@ -34,6 +34,7 @@ describe('summarize (FU-AC-35)', () => {
     ]
     expect(summarize(events, state, 'p1', label)).toEqual({
       hungryText: null,
+      machinesText: null,
       lines: [
         { item: 'dewbulb', rarity: 'common', name: 'Dewbulb', count: 2, gold: 100 },
         { item: 'brindlehusk', rarity: 'common', name: 'Brindlehusk', count: 1, gold: 70 },
@@ -136,8 +137,8 @@ describe('weatherNote (almanac.md rule 9.5d)', () => {
 
 describe('lastDayNote (FU-AC-60)', () => {
   it('AL-AC-25 has the day and season recaps in co-op only, as the setting allows', () => {
-    const row = (playerId: string, earned: number) => ({ playerId, name: playerId, earned, tilled: 0, planted: 0, watered: 1, harvested: 0, cleared: 0, tended: 0, collected: 0 })
-    const idle = { playerId: 'c', name: 'c', earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
+    const row = (playerId: string, earned: number) => ({ playerId, name: playerId, earned, tilled: 0, planted: 0, watered: 1, harvested: 0, cleared: 0, tended: 0, collected: 0, fished: 0, made: 0 })
+    const idle = { playerId: 'c', name: 'c', earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0, fished: 0, made: 0 }
     const events = [dayEnded({ season: 'summer', day: 1, paidBack: 40, tallies: [row('a', 10), row('b', 30)], seasonTallies: [row('a', 90), row('b', 30), idle] }), { type: 'seasonChanged', t: T, season: 'summer', year: 1 }] satisfies GameEvent[]
     const full = summarize(events, makeState({ season: 'summer' }), 'a', label, true)
     expect(full?.recap?.lines.map((l) => [l.name, l.title])).toEqual([['b', 'top'], ['a', 'lightest']])

@@ -50,7 +50,7 @@ describe('the shape of the new intents and state', () => {
 
   it('a new farm round-trips, and a version 2 save gains the new fields', () => {
     const save = toSave(createFarm(7))
-    expect(save).toMatchObject({ version: 4, objects: {}, chests: {}, clearHome: false })
+    expect(save).toMatchObject({ version: constants.SAVE_VERSION, objects: {}, chests: {}, clearHome: false })
     expect(toSave(fromSave(save) as NonNullable<ReturnType<typeof fromSave>>)).toEqual(save)
     const v2 = { ...save, version: 2 }
     expect(fromSave(v2)).toMatchObject({ clearHome: true, settings: { overgrowth: 'light' } })

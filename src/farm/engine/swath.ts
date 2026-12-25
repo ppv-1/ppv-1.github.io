@@ -8,7 +8,7 @@ import { copyBag } from './materials.ts'
 import type { FarmState, TileXY } from './types.ts'
 
 /**
- * The tiles a `harvest` of (tx, ty) would change, the target first (only the target on a pen or tree, stock.md rule 4.3); empty when it is refused. A co-op client has no
+ * The tiles a `harvest` of (tx, ty) would change, the target first (only the target on a pen, tree or machine, stock.md rule 4.3); empty when it is refused. A co-op client has no
  * `rng`, so a bonus that fills the bag can make it differ by a tile.
  */
 export function harvestTiles(state: FarmState, playerId: string, tx: number, ty: number): TileXY[] {

@@ -1,9 +1,11 @@
 // Plot and crop diffing (ui.md rule 5.7). Pure: reads the state, writes only the caller's arrays.
-import { MAP_H, MAP_W, RARITIES, cropStage, rarityOf } from '../engine/index.ts'
+import { MAP_H, MAP_W, RARITIES, cropStage, farmMinute, machineAt, machineState, rarityOf } from '../engine/index.ts'
 import { fixtureTiles } from '../engine/fixtures.ts'
-import type { FarmState, ObjectKind } from '../engine/index.ts'
-import { COMPOST_KINDS, CROP_LIST, CROP_STAGE_COUNT } from './sprites.ts'
+import type { FarmState, Machine, ObjectKind } from '../engine/index.ts'
+import { COMPOST_KINDS, CROP_LIST, CROP_STAGE_COUNT, MACHINE_BUSY_FRAMES } from './sprites.ts'
 
+/** Game minutes each busy picture stands: two slow frames (pantry.md rule 7.3). */
+export const BUSY_FRAME_MINUTES = 2
 export const FIELD_TILES = MAP_W * MAP_H
 export const PLOT_NONE = 0
 export const PLOT_DRY = 1
@@ -86,24 +88,34 @@ export function encodeField(state: Readonly<FarmState>, codes: FieldCodes): numb
   return n
 }
 
+/** How a machine looks now. The busy frame follows the farm minute, so no machine has a timer; -1 is not busy. */
+export function machineLook(state: Readonly<FarmState>, machine: Machine, reduced: boolean): { busy: number; done: boolean; rarity: number } {
+  const is = machineState(state, machine)
+  const busy = is !== 'busy' ? -1 : reduced ? 0 : Math.floor(farmMinute(state) / BUSY_FRAME_MINUTES) % MACHINE_BUSY_FRAMES
+  const done = is === 'done'
+  return { busy, done, rarity: done ? RARITIES.indexOf(machine.load?.rarity ?? 'common') : 0 }
+}
+
 export interface ThingCodes {
   /** Object marks seen at the last call: null is a cleared tile. */
   marks: Map<string, ObjectKind | null>
   chests: Set<string>
   /** Tiles with a fixture, with the decor id, or '' for a pen or tree. */
   fixtures: Map<number, string>
+  /** The look of each machine at the last call. */
+  machines: Map<number, string>
 }
 
 export function createThingCodes(): ThingCodes {
-  return { marks: new Map(), chests: new Set(), fixtures: new Map() }
+  return { marks: new Map(), chests: new Set(), fixtures: new Map(), machines: new Map() }
 }
 
 /**
- * The tiles whose object mark, chest or fixture differs from the last call (clearing.md rule 2.4): walks only
+ * The tiles whose object mark, chest, fixture or machine picture differs from the last call (clearing.md rule 2.4): walks only
  * `state.objects`, `state.chests`, the fixtures and what they held before. A mark that vanished (a refused prediction)
  * counts. A changed fixture reports its four neighbours too: fences and gates are drawn by what stands beside them.
  */
-export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes): number[] {
+export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes, reduced = false): number[] {
   const { marks, chests, fixtures } = codes
   const changed: number[] = []
   for (const key in state.objects) {
@@ -144,6 +156,17 @@ export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes): num
     if (standing.has(i)) continue
     fixtures.delete(i)
     touch(i)
+  }
+  // A lifted machine is reported above, as a fixture that is gone.
+  for (const key in state.machines) {
+    const i = Number(key)
+    const machine = machineAt(state, i)
+    if (!machine) continue
+    const { busy, done, rarity } = machineLook(state, machine, reduced)
+    const look = `${machine.kind},${busy},${done},${rarity}`
+    if (codes.machines.get(i) === look) continue
+    codes.machines.set(i, look)
+    changed.push(i)
   }
   return changed
 }

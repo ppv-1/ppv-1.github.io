@@ -4,6 +4,8 @@ import type { FarmState, ItemId, ItemStack, Rarity, RejectReason, TileXY } from 
 import { stackName } from '../panels/rarity-text.ts'
 import { itemFrame } from '../panels/upgrades.ts'
 import { hintLines } from './hint.ts'
+import { machineCard, machineQuestion } from './machine-card.ts'
+import type { MachineCard } from './machine-card.ts'
 import { stockCard } from './stock-card.ts'
 import type { StockCard } from './stock-card.ts'
 import type { ContextAction } from '../target.ts'
@@ -49,6 +51,7 @@ export interface HudSnapshot {
   /** The second key on a pen or tree, "" for none. */ hintSecond: string
   /** A line without a key under them, "" for none. */ hintNote: string
   /** The pen the player faces, or null (stock.md rule 15.4). */ stock: StockCard | null
+  /** The machine the player faces, or the question about one; null for none (pantry.md rule 7.2). */ machine: MachineCard | null
   /** Today's weather and the forecast; null with weather off. */ weather: FarmWeather | null
   /** Show "Not saved: storage is full or blocked". */ saveFailed: boolean
 }
@@ -78,6 +81,7 @@ export function hudSnapshot(
   messages: Readonly<Record<RejectReason, string>>,
   saveFailed: boolean,
   overlayOpen = false,
+  /** The machine that overlay `liftMachine` asks about. */ asked: TileXY | null = null,
 ): HudSnapshot {
   const player = state.players[playerId]
   const hotbar: HotbarSlotView[] = []
@@ -101,6 +105,7 @@ export function hudSnapshot(
     hintSecond: lines.second,
     hintNote: lines.note,
     stock: stockCard(state, playerId, target, overlayOpen),
+    machine: asked === null ? machineCard(state, playerId, target, overlayOpen, messages) : machineQuestion(state, playerId, asked),
     weather: weatherOf(state),
     saveFailed,
   }
@@ -123,6 +128,7 @@ export function sameSnapshot(a: HudSnapshot, b: HudSnapshot): boolean {
     a.hintSecond !== b.hintSecond ||
     a.hintNote !== b.hintNote ||
     JSON.stringify(a.stock) !== JSON.stringify(b.stock) ||
+    JSON.stringify(a.machine) !== JSON.stringify(b.machine) ||
     a.weather?.today.word !== b.weather?.today.word ||
     a.weather?.tomorrow.word !== b.weather?.tomorrow.word ||
     a.saveFailed !== b.saveFailed ||

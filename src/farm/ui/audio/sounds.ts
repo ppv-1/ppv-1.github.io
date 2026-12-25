@@ -7,6 +7,7 @@ import { pausesSolo, type NavState } from '../nav.ts'
 /** Every sound but the rain loop. */
 export type EffectId =
   | 'soil' | 'pour' | 'seed' | 'pick' | 'shine' | 'cut' | 'chop' | 'knock' | 'break' | 'coin' | 'thud' | 'done' | 'refuse' | 'night'
+  /** A fish bites: no event, so the play screen asks for it (pantry.md rule 7.9). */ | 'tug'
 export type SoundId = EffectId | 'rain'
 
 const NONE: readonly EffectId[] = []
@@ -25,16 +26,19 @@ function soundsOf(event: GameEvent): readonly EffectId[] {
     case 'channelLifted':
     case 'chestPlaced':
     case 'chestLifted':
-    // Stock update (stock.md rule 15.11).
-    case 'placed':
+    case 'placed': // from here: the Stock update, stock.md rule 15.11
     case 'lifted':
     case 'composted':
       return ['soil']
     case 'watered':
+    case 'lineCast':
       return ['pour']
     case 'planted':
     case 'tended':
       return ['seed']
+    case 'reeled':
+      if (event.fish === null) return NONE
+      return RARITIES.indexOf(rarityOf(event)) >= RARITIES.indexOf('epic') ? ['shine'] : ['pick']
     case 'harvested':
     case 'collected':
       return RARITIES.indexOf(rarityOf(event)) >= RARITIES.indexOf('epic') ? ['shine'] : ['pick']
@@ -46,6 +50,7 @@ function soundsOf(event: GameEvent): readonly EffectId[] {
       return ['coin']
     case 'stored':
     case 'fed':
+    case 'machineLoaded':
       return ['thud']
     case 'orderDone':
       return ['done']

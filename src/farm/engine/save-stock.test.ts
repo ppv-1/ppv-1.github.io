@@ -1,33 +1,39 @@
 // The version 3 to 4 migration and the checks of fixtures, compost, products and the sixth order (specs/farm/stock.md rules 11.3 and 11.4),
-// with every Clearing and Stock switch on. Whole old saves are in save-compat.test.ts.
+// with every Clearing and Stock switch on, and the size of the biggest farm of all updates. Whole old saves are in save-compat.test.ts.
 import { describe, expect, it, vi } from 'vitest'
-import { boardOf } from './board.ts'
-import { CROP_IDS, DECOR_IDS, SPECIES_IDS, STOCK_PRODUCT_IDS, TREE_IDS } from './common.ts'
+import { boardOf, progressLength } from './board.ts'
+import { farmMinute } from './clock.ts'
+import { CROP_IDS, DECOR_IDS, FISH_IDS, isProduceId, MACHINE_IDS, SPECIES_IDS, STOCK_PRODUCT_IDS, TREE_IDS } from './common.ts'
 import {
   CHEST_SLOTS,
   CROPS,
+  ITEM_NAMES,
+  MACHINES,
   MAP_H,
   MAP_W,
   MAX_BIN_COUNT,
+  MAX_CASTS,
   MAX_CHESTS,
   MAX_GOLD,
   MAX_PENS,
+  MAX_PLAYERS,
   MAX_STACK,
   MAX_TALLY,
   MAX_TIME,
   MAX_TREES,
   MAX_YEAR,
+  PRODUCTS,
   RARITIES,
   TICK_MS,
 } from './constants.ts'
 import { advance, createFarm } from './farm.ts'
-import { penCover } from './fixtures.ts'
+import { machineLimit, penCover } from './fixtures.ts'
 import { tileAt, tileIndex } from './map.ts'
 import { withRarity } from './rarity.ts'
 import { addStockFields } from './save-stock.ts'
 import { fromSave, toSave } from './save.ts'
 import { addAbsent, joinIntent, makeState, playerOf, setCrop, setPlot, setSlot, slotsWith } from './test-helpers.ts'
-import type { FarmState, Intent } from './types.ts'
+import type { FarmState, Intent, ItemId } from './types.ts'
 
 vi.mock('./constants.ts', async (original) => ({
   ...(await original<object>()),
@@ -40,6 +46,7 @@ vi.mock('./constants.ts', async (original) => ({
   COMPOST_ON: true,
   DECOR_ON: true,
   STOCK_ORDERS_ON: true,
+  PANTRY_ORDERS_ON: true,
 }))
 
 /** `MAX_SAVE_CHARS` of the protocol (clearing.md rule 11.5), which the engine may not import. */
@@ -85,7 +92,7 @@ function stockState(): FarmState {
     { item: 'veilpear', count: 9, rarity: 'mythic' },
   ]
   const amounts = boardOf(state.seed, state.year, state.season, 1, state.settings, 3).map((o) => o.amount)
-  state.orders = { size: 1, progress: amounts, animals: 3 }
+  state.orders = { size: 1, progress: amounts, animals: 3, extras: { catch: false, make: false } }
   const bag = slotsWith({ 0: { item: 'frostmedlar', count: 9, rarity: 'legendary' }, 1: { item: 'lumbrelCrate', count: 99 }, 2: { item: 'richCompost', count: 1 }, 3: { item: 'lumbrelCream', count: 1 } })
   const player = addAbsent(state, 'p1', { inventory: bag })
   Object.assign(player.today, { tended: 2, collected: 5 })
@@ -253,12 +260,12 @@ describe('Stock fields in a save (rule 11.4)', () => {
     const orders = (edit: object) => load((s) => Object.assign(s.orders!, edit))
     const six = [0, 0, 0, 0, 0, 0]
     for (const animals of [undefined, null, -1, 13, 0.5, '3']) expect(orders({ animals, progress: six })).toBeNull()
-    for (const animals of [1, 12]) expect(orders({ animals, progress: six })?.orders).toEqual({ size: 1, animals, progress: six })
+    for (const animals of [1, 12]) expect(orders({ animals, progress: six })?.orders).toEqual({ size: 1, animals, extras: { catch: false, make: false }, progress: six })
     expect(orders({ animals: 1, progress: six.slice(1) })).toBeNull()
     expect(orders({ animals: 0, progress: six })).toBeNull()
     expect(orders({ animals: 0, progress: six.slice(1) })).not.toBeNull()
     expect(orders({ progress: [0, 0, 0, 0, 0, MAX_TALLY] })?.orders.progress[5]).toBe(stockState().orders.progress[5])
-    const off = (progress: number[]) => load((s) => Object.assign(s, { settings: { ...s.settings, orders: 'off' }, orders: { size: 1, progress, animals: 3 } }))
+    const off = (progress: number[]) => load((s) => Object.assign(s, { settings: { ...s.settings, orders: 'off' }, orders: { size: 1, progress, animals: 3, extras: { catch: false, make: false } } }))
     expect(off(six)).toBeNull()
     expect(off(six.slice(1))?.orders.animals).toBe(3)
   })
@@ -279,11 +286,11 @@ describe('Stock fields in a save (rule 11.4)', () => {
   })
 })
 
-describe('the biggest legal Stock farm (engine part of SK-AC-29)', () => {
-  /** Longest text everywhere: 8 full chests, a crop with compost on the rest of the soil, 16 records as a saved world holds. `fixtures` puts 4 pens and 24 trees first. */
-  function biggest(fixtures: boolean): FarmState {
+describe('the biggest legal farm (engine part of SK-AC-29 and PP-AC-24)', () => {
+  /** Longest text everywhere: 8 full chests, a crop with compost on the rest of the soil, 16 records as a saved world holds. `fixtures` puts 4 pens and 24 trees first, `machines` 28 busy ones. */
+  function biggest(fixtures: boolean, machines: boolean): FarmState {
     const state = makeState({ year: MAX_YEAR, season: 'autumn', gold: MAX_GOLD, time: MAX_TIME, settings: { dayMinutes: 16, seasonDays: 14, weather: 'gentle', energy: 200, recap: 'topOnly', overgrowth: 'light' } })
-    const longest = Array.from({ length: CHEST_SLOTS }, () => ({ item: 'lumbrelCream', count: MAX_STACK, rarity: 'legendary' }) as const)
+    const longest = Array.from({ length: CHEST_SLOTS }, () => ({ item: 'lumbrelCreamChurned', count: MAX_STACK, rarity: 'legendary' }) as const)
     const covered = new Set<string>()
     if (fixtures) {
       for (const x of [23, 26, 29, 32].slice(0, MAX_PENS)) {
@@ -292,6 +299,13 @@ describe('the biggest legal Stock farm (engine part of SK-AC-29)', () => {
       }
       for (let i = 0; i < MAX_TREES; i++) state.trees[at(40 + i, 46)] = { kind: 'frostmedlar', days: 10, rarity: 'legendary' }
     }
+    if (machines) {
+      state.mostPlayers = MAX_PLAYERS
+      for (const [row, kind] of MACHINE_IDS.entries()) {
+        const item = (Object.values(PRODUCTS).filter(({ machine }) => machine === kind).map(({ raw }) => raw)).reduce((a, b) => (b.length > a.length ? b : a))
+        for (let i = 0; i < machineLimit(state); i++) state.machines[at(40 + i, 48 + row)] = { kind, load: { item, rarity: 'legendary', readyAt: farmMinute(state) + MACHINES[kind].minutes } }
+      }
+    }
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
         const key = at(x, y)
@@ -299,28 +313,31 @@ describe('the biggest legal Stock farm (engine part of SK-AC-29)', () => {
         if (tileAt(x, y) !== 'soil') continue
         state.objects[key] = null
         if (y === MAP_H - 2 && x > MAP_W - 2 - MAX_CHESTS) state.chests[key] = [...longest]
-        else if (!covered.has(key) && !Object.hasOwn(state.trees, key)) {
+        else if (!covered.has(key) && !Object.hasOwn(state.trees, key) && !Object.hasOwn(state.machines, key)) {
           state.plots[key] = { watered: false, compost: 'quick', crop: { kind: 'brindlehusk', days: CROPS.brindlehusk.growthDays, withered: false, rarity: 'legendary' } }
         }
       }
     }
-    state.bin = [...CROP_IDS, ...STOCK_PRODUCT_IDS, ...TREE_IDS].flatMap((item) => RARITIES.map((rarity) => withRarity({ item, count: MAX_BIN_COUNT }, rarity)))
-    state.orders = { size: 4, animals: 12, progress: boardOf(state.seed, state.year, state.season, 4, state.settings, 12).map((o) => o.amount) }
+    state.bin = (Object.keys(ITEM_NAMES) as ItemId[]).filter(isProduceId).flatMap((item) => RARITIES.map((rarity) => withRarity({ item, count: MAX_BIN_COUNT }, rarity)))
+    const extras = { catch: true, make: true }
+    state.orders = { size: 4, extras, animals: 12, progress: Array.from({ length: progressLength({ animals: 12, extras }, state.settings) }, (_, i) => boardOf(state.seed, state.year, state.season, 4, state.settings, 12, extras)[i]?.amount ?? 0)}
     for (let i = 0; i < 16; i++) {
-      const tally = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY, cleared: MAX_TALLY, tended: MAX_TALLY, collected: MAX_TALLY }
-      addAbsent(state, i.toString(16).repeat(32), { name: 'N'.repeat(16), inventory: [...longest], today: tally, thisSeason: { ...tally } })
+      const tally = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY, cleared: MAX_TALLY, tended: MAX_TALLY, collected: MAX_TALLY, fished: MAX_TALLY, made: MAX_TALLY }
+      addAbsent(state, i.toString(16).repeat(32), { name: 'N'.repeat(16), inventory: [...longest], today: tally, thisSeason: { ...tally }, casts: MAX_CASTS })
     }
     return state
   }
 
-  it('loads and is under the limit, with all pens and trees and with crops in their place', () => {
-    const sizes = [true, false].map((fixtures) => {
-      const save = toSave(biggest(fixtures))
-      expect(Object.keys(save.plots).length).toBe(5086 - MAX_CHESTS - (fixtures ? 9 * MAX_PENS + MAX_TREES : 0))
+  it('loads and is under the limit, with all pens, trees and machines and with crops in their place', () => {
+    const sizes = [[true, true], [true, false], [false, true], [false, false]].map(([fixtures = false, machines = false]) => {
+      const save = toSave(biggest(fixtures, machines))
+      expect(save.bin).toHaveLength(RARITIES.length * (CROP_IDS.length + STOCK_PRODUCT_IDS.length + TREE_IDS.length + FISH_IDS.length + Object.keys(PRODUCTS).length))
+      expect(Object.keys(save.machines)).toHaveLength(machines ? 28 : 0)
+      expect(Object.keys(save.plots).length).toBe(5086 - MAX_CHESTS - (fixtures ? 9 * MAX_PENS + MAX_TREES : 0) - (machines ? 28 : 0))
       expect(toSave(fromSave(save) as FarmState)).toEqual(save)
       return JSON.stringify(save).length
     })
-    console.info(`SK-AC-29: ${sizes[0]} characters with 4 pens and 24 trees, ${sizes[1]} with crops in their place, of ${SAVE_LIMIT}`)
+    console.info(`PP-AC-24: ${sizes.join(', ')} characters (pens, trees and machines; without machines; machines only; crops only) of ${SAVE_LIMIT}`)
     expect(Math.max(...sizes)).toBeLessThan(SAVE_LIMIT)
   }, 60_000)
 })

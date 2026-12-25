@@ -1,4 +1,4 @@
-// The farm map as pixels, with its legend and facts (specs/farm/clearing.md rules 9 and 16.8). Reads the engine only. This is the one place that
+// The farm map as pixels, with its legend and facts (specs/farm/clearing.md rules 9 and 16.8, pantry.md rule 7.10). Reads the engine only. This is the one place that
 // loops over the whole map: call it when the panel opens and then at most once per MAP_REFRESH_MS.
 import {
   cachesOf,
@@ -8,6 +8,7 @@ import {
   HOME_H,
   HOME_W,
   isRipe,
+  MACHINES_ON,
   MAP_H,
   MAP_W,
   objectAt,
@@ -37,7 +38,7 @@ export const MAP_PX_H = MAP_H * TILE_PX
 type Role = keyof typeof PALETTE
 /** The colours of the map; a pixel is an index into this list. The first is the ground. */
 export const MAP_ROLES = [
-  'ink', 'straw', 'water-mid', 'leaf-mid', 'bark-light', 'paper', 'leaf-light', 'stone-mid', 'sprout', 'sun', 'water-light', 'berry-light', 'foam', 'stone-light',
+  'ink', 'straw', 'water-mid', 'leaf-mid', 'bark-light', 'paper', 'leaf-light', 'stone-mid', 'sprout', 'sun', 'water-light', 'berry-light', 'foam', 'stone-light', 'pumpkin',
 ] as const satisfies readonly Role[]
 type MapRole = (typeof MAP_ROLES)[number]
 
@@ -66,6 +67,7 @@ export const MAP_ELEMENTS = {
   railFence: { label: 'Rail fence', role: 'bark-light', pattern: '0100' },
   fieldGate: { label: 'Field gate', role: 'straw', pattern: '0001' },
   paver: { label: 'Paving slab', role: 'stone-light', pattern: '1111' },
+  machine: { label: 'Machine', role: 'pumpkin', pattern: '1111' },
   found: { label: 'Found seeds', role: 'foam', pattern: '1111' },
 } as const satisfies Record<string, { label: string; role: MapRole; pattern: string }>
 export type MapElement = keyof typeof MAP_ELEMENTS
@@ -147,6 +149,7 @@ export function mapPixels(state: FarmState, me: string): Uint8Array {
   if (PENS_ON) for (const key of Object.keys(state.pens)) for (const i of penCover(Number(key))) tile(tileOfIndex(i), 'pen')
   if (ORCHARD_ON) for (const [key, tree] of Object.entries(state.trees)) tile(tileOfIndex(Number(key)), treeStage(tree) === 3 ? 'ripeTree' : 'orchardTree')
   if (DECOR_ON) for (const [key, decor] of Object.entries(state.decor)) tile(tileOfIndex(Number(key)), decor)
+  if (MACHINES_ON) for (const key of Object.keys(state.machines)) tile(tileOfIndex(Number(key)), 'machine')
   for (const i of found) tile(tileOfIndex(i), 'found')
   const overhang = (PLAYER_PX - TILE_PX) / 2
   for (const player of Object.values(state.players).sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
@@ -188,6 +191,8 @@ function released(id: MapElement): boolean {
     case 'fieldGate':
     case 'paver':
       return DECOR_ON
+    case 'machine':
+      return MACHINES_ON
     default:
       return true
   }

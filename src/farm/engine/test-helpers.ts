@@ -72,7 +72,7 @@ export function makeState(options: StateOptions = {}): FarmState {
     settings: { ...DEFAULT_SETTINGS, ...options.settings },
     upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
-    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0), animals: 0 },
+    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0), animals: 0, extras: { catch: false, make: false } },
     ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
     packDraws: 0,
     packBought: false,
@@ -82,6 +82,13 @@ export function makeState(options: StateOptions = {}): FarmState {
     pens: {},
     trees: {},
     decor: {},
+    machines: {},
+    mostPlayers: 1,
+    skills: { field: 0, stock: 0, water: 0, workshop: 0 },
+    log: [],
+    goals: { size: 1, progress: [0, 0, 0, 0, 0] },
+    stamps: 0,
+    house: 'plain',
   }
 }
 
@@ -132,6 +139,7 @@ export interface PlayerOptions {
   /** Default false. */ asleep?: boolean
   /** Merged over zeros. */ today?: Partial<Tally>
   /** Merged over zeros. */ thisSeason?: Partial<Tally>
+  /** Merged over zeros. */ thisYear?: Partial<Tally>
 }
 
 /**
@@ -151,6 +159,9 @@ export function addPlayer(state: FarmState, playerId: string, options: PlayerOpt
     energy: options.energy ?? state.settings.energy,
     today: { ...zeroTally(), ...options.today },
     thisSeason: { ...zeroTally(), ...options.thisSeason },
+    casts: 0,
+    thisYear: { ...zeroTally(), ...options.thisYear },
+    coat: 'own',
     x: at.x,
     y: at.y,
     facing: options.facing ?? 'down',
@@ -159,6 +170,7 @@ export function addPlayer(state: FarmState, playerId: string, options: PlayerOpt
     run: false,
     asleep: options.asleep ?? false,
     spawnIndex,
+    line: null,
   }
   setOwn(state.players, playerId, player)
   return player
@@ -174,6 +186,9 @@ export function addAbsent(state: FarmState, playerId: string, overrides: Partial
     energy: overrides.energy ?? state.settings.energy,
     today: overrides.today ?? zeroTally(),
     thisSeason: overrides.thisSeason ?? zeroTally(),
+    casts: overrides.casts ?? 0,
+    thisYear: overrides.thisYear ?? zeroTally(),
+    coat: overrides.coat ?? 'own',
   }
   setOwn(state.absent, playerId, record)
   return record

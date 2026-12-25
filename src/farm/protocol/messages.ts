@@ -3,8 +3,11 @@
 import {
   CHEST_SLOTS,
   CROPS,
+  FISH_IDS,
+  HIT_LUCK,
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
+  MACHINE_IDS,
   MAP_H,
   MAP_W,
   MAX_STACK,
@@ -17,7 +20,9 @@ import {
   WEATHERS,
   copySettings,
   fromSave,
+  isFishId,
   isProduceId,
+  isRawId,
   isStockItemId,
   isWorldSettings,
   toSave,
@@ -105,6 +110,8 @@ export const LOCAL_ACTION_TYPES = [
   'store',
   'sortBag',
   'tend',
+  'cast',
+  'reel',
 ] as const satisfies readonly LocalAction['type'][]
 
 /** An intent the server builds from a client action: every intent except join and leave. */
@@ -163,8 +170,11 @@ const PING_KINDS: readonly string[] = ['look', 'cheer']
 const STORE_TO: readonly string[] = ['chest', 'bag']
 const ITEM_IDS: readonly unknown[] = ITEM_CODES.slice(1)
 const STOCK_ITEMS = ITEM_IDS.filter(isStockItemId)
-const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel', 'chest', ...STOCK_ITEMS]
+const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel', 'chest', ...STOCK_ITEMS, 'withyRod', ...MACHINE_IDS]
 const PRODUCE_IDS = ITEM_IDS.filter(isProduceId)
+
+/** Orders that count by themselves and are never a delivery: the animal, the catch and the make order. */
+const SELF_COUNTING_ORDERS = 3
 
 /** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
 function parseCommon(v: unknown): JoinOptions | ErrCode {
@@ -264,6 +274,7 @@ function parseAction(a: unknown): LocalAction | null {
     case 'useItem':
     case 'harvest':
     case 'tend':
+    case 'cast':
       return isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1) ? { type: a.type, tx: a.tx, ty: a.ty } : null
     case 'buy':
       return typeof a.item === 'string' && SHOP_ITEMS.includes(a.item) && isIntIn(a.count, 1, MAX_STACK)
@@ -287,6 +298,8 @@ function parseAction(a: unknown): LocalAction | null {
       return PING_KINDS.includes(a.kind as string) && isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1)
         ? ({ type: 'ping', kind: a.kind, tx: a.tx, ty: a.ty } as LocalAction)
         : null
+    case 'reel':
+      return isIntIn(a.hits, 0, HIT_LUCK.length - 1) ? ({ type: 'reel', hits: a.hits } as LocalAction) : null
     case 'sleep':
     case 'wake':
     case 'sortBag':
@@ -331,15 +344,18 @@ const ENUMS = {
   weather: WEATHERS,
   /** Above common only: 'common' is never written. */ rarity: RARITIES.slice(1),
   order: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => i),
-  /** With the animal order, which is never a delivery (stock.md rule 10.1). */ anyOrder: Array.from({ length: ORDERS_PER_SEASON + 1 }, (_, i) => i),
+  anyOrder: Array.from({ length: ORDERS_PER_SEASON + SELF_COUNTING_ORDERS }, (_, i) => i),
   level: [1, 2, 3],
   line: UPGRADE_LINES,
   pingKind: PING_KINDS,
   packSize: PACK_SIZES,
   item: ITEM_IDS,
   produce: PRODUCE_IDS,
-  /** What a pen or a tree gives. */ gathered: PRODUCE_IDS.filter((id) => !CROP_IDS.includes(id)),
-  stockItem: STOCK_ITEMS,
+  /** What a pen, a tree or a machine gives. */ gathered: PRODUCE_IDS.filter((id) => !CROP_IDS.includes(id) && !isFishId(id)),
+  fixture: [...STOCK_ITEMS, ...MACHINE_IDS],
+  machine: MACHINE_IDS,
+  raw: ITEM_IDS.filter(isRawId),
+  /** Null: it got away, or did not fit. */ fishOrNull: [null, ...FISH_IDS],
   species: SPECIES_CODES.slice(1),
   compost: COMPOST_CODES.slice(1),
   objectKind: OBJECT_CODES.slice(1),
@@ -388,12 +404,15 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   chestPlaced: TILE_FIELDS,
   chestLifted: TILE_FIELDS,
   stored: { ...TILE_FIELDS, to: 'storeTo', item: 'item', count: 'int' },
-  placed: { ...TILE_FIELDS, item: 'stockItem' },
-  lifted: { ...TILE_FIELDS, item: 'stockItem' },
+  placed: { ...TILE_FIELDS, item: 'fixture' },
+  lifted: { ...TILE_FIELDS, item: 'fixture' },
   fed: { ...TILE_FIELDS, item: 'item', count: 'int', servings: 'int' },
   tended: { ...TILE_FIELDS, species: 'species', happiness: 'int' },
   collected: { ...TILE_FIELDS, item: 'gathered', count: 'int', rarity: 'rarity' },
   composted: { ...TILE_FIELDS, kind: 'compost' },
+  lineCast: TILE_FIELDS,
+  reeled: { ...TILE_FIELDS, fish: 'fishOrNull', rarity: 'rarity' },
+  machineLoaded: { ...TILE_FIELDS, kind: 'machine', item: 'raw', rarity: 'rarity' },
   pinged: { ...TILE_FIELDS, kind: 'pingKind' },
   packOpened: { playerId: 'string', size: 'packSize', seeds: 'seeds', cost: 'int' },
   rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
@@ -418,6 +437,8 @@ const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
   store: true,
   sortBag: true,
   tend: true,
+  cast: true,
+  reel: true,
 }
 
 const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
@@ -469,13 +490,20 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   troughFull: true,
   nothingToTend: true,
   alreadyComposted: true,
+  alreadyOwned: true,
+  notWater: true,
+  lineOut: true,
+  noLine: true,
+  noBite: true,
+  machineBusy: true,
+  notReady: true,
 }
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v)
 }
 
-const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected'] as const satisfies readonly (keyof Tally)[]
+const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected', 'fished', 'made'] as const satisfies readonly (keyof Tally)[]
 
 /** The rows of a TallyRow list copied with known fields only, or undefined for a bad row. */
 /** A saved world holds at most its members and MAX_KNOWN_KEYS more records, and each can have a row. */

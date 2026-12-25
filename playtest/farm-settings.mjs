@@ -166,7 +166,7 @@ async function fastPass(browser, base) {
   await page.keyboard.up('ArrowRight')
   await page.keyboard.up('Space')
   await sleep(300)
-  const xs = Object.keys((await farm(page, 'state')).plots).map(Number).filter((i) => Math.floor(i / 40) === 8).map((i) => i % 40).sort((a, b) => a - b)
+  const xs = Object.keys((await farm(page, 'state')).plots).map(Number).filter((i) => Math.floor(i / 96) === 8).map((i) => i % 96).sort((a, b) => a - b)
   const gaps = xs.filter((x, i) => i > 0 && x !== xs[i - 1] + 1)
   check('AL-AC-45 fast: holding Space along a row tills every tile', xs.length >= 9 && gaps.length === 0, xs.join(','))
   await snap(page, 'fast-row')

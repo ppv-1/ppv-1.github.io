@@ -1,7 +1,8 @@
-// Player-facing text for every engine reject reason (specs/farm/ui.md rule 10, stock.md rule 15.13) and the notices of clearing.md rules 4.3b, 10.11
+// Player-facing text for every engine reject reason (specs/farm/ui.md rule 10, stock.md rule 15.13, pantry.md rule 7.11) and the notices of clearing.md rules 4.3b, 10.11
 // and 16.9.
-import { cacheAt, CLEARING_TOOLS_ON, DECOR_ON, fixtureAt, isClearingTool, isDecorId, ITEM_NAMES, OBJECTS, selectedItem, speciesOfCrate, tileIndex, treeOfSapling } from '../engine/index.ts'
+import { cacheAt, CLEARING_TOOLS_ON, DECOR_ON, fixtureAt, isClearingTool, isDecorId, isMachineId, ITEM_NAMES, OBJECTS, productOf, selectedItem, speciesOfCrate, tileIndex, treeOfSapling } from '../engine/index.ts'
 import type { ChestLiftedEvent, ChestPlacedEvent, FarmState, ItemId, ObjectHitEvent, RejectedEvent, RejectReason, StoredEvent, TileXY } from '../engine/index.ts'
+import { staysText } from './panels/pantry-text.ts'
 
 export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.freeze({
   unknownPlayer: 'You are not on the farm right now.',
@@ -52,6 +53,13 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   troughFull: 'The trough is full.',
   nothingToTend: 'Nothing to tend here now.',
   alreadyComposted: 'This soil has compost already.',
+  alreadyOwned: 'You already have one.',
+  notWater: 'Cast into a pond.',
+  lineOut: 'Your line is already in the water.',
+  noLine: 'Your line is not in the water.',
+  noBite: 'Nothing is biting yet.',
+  machineBusy: 'This machine is already full.',
+  notReady: 'Not done yet.',
 })
 
 /** `cannotPlace` for the item in hand (clearing.md rule 10.9); null for a channel, which has the plain message. */
@@ -59,6 +67,7 @@ function placeText(item: ItemId | null): string | null {
   if (item === 'chest') return 'A chest needs free soil.'
   if (item === 'pen') return 'A pen needs 3 by 3 tiles of free soil.'
   if (speciesOfCrate(item) !== null) return 'An animal needs a pen to move into.'
+  if (isMachineId(item)) return 'A machine needs free soil.'
   if (treeOfSapling(item) !== null) return 'A sapling needs free soil.'
   return isDecorId(item) ? `A ${ITEM_NAMES[item].toLowerCase()} needs free soil.` : null
 }
@@ -69,13 +78,23 @@ export function rejectText(reason: RejectReason, item: ItemId | null = null): st
   return (reason === 'cannotPlace' ? placeText(item) : null) ?? REJECT_MESSAGES[reason]
 }
 
-/** The message for the local player's refused intent. A pen or tree on the target gives some reasons another meaning (stock.md rule 15.13). */
+/** The message for the local player's refused intent. What stands on the target gives some reasons another meaning (stock.md rule 15.13, pantry.md rule 7.11). */
 export function refusalText({ intent, reason }: Pick<RejectedEvent, 'intent' | 'reason'>, state: FarmState, me: string, target: TileXY | null): string {
   const item = selectedItem(state, me)?.item ?? null
-  if (intent !== 'useItem') return rejectText(reason, item)
-  // Only a pen refuses the item in hand as the wrong one.
-  if (reason === 'wrongItem') return 'That does not belong in this pen.'
   const fixture = target === null ? null : fixtureAt(state, tileIndex(target.x, target.y))
+  if (fixture?.kind === 'machine') {
+    const { kind, load } = fixture.machine
+    if (intent === 'harvest' && reason === 'nothingToHarvest') return 'There is nothing to take out.'
+    if (intent === 'harvest' && reason === 'inventoryFull') {
+      const product = load === null ? null : productOf(kind, load.item)
+      if (product !== null) return staysText(kind, product)
+    }
+    if (intent === 'useItem' && reason === 'wrongItem') return 'This machine cannot use that.'
+    if (intent === 'useItem' && reason === 'occupied' && item === 'hoe') return 'Take out what is done first.'
+  }
+  if (intent !== 'useItem') return rejectText(reason, item)
+  // But for a machine only a pen refuses the item in hand as the wrong one.
+  if (reason === 'wrongItem') return 'That does not belong in this pen.'
   if (reason === 'occupied' && item === 'hoe' && fixture !== null) return fixture.kind === 'tree' ? 'Pick the fruit first.' : 'Collect what is waiting first.'
   return rejectText(reason, item)
 }

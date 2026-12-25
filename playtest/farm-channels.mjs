@@ -34,7 +34,7 @@ const NEAR = { x: 31, y: 7 } // beside the run
 const FAR = { x: 25, y: 7 }
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 
 async function menuReady(page) {

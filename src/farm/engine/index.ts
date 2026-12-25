@@ -40,6 +40,16 @@
 //   decor.ts      | SK4   fences, gates, slabs (stock.md rule 8)
 //   stock-orders.ts | SK5 the sixth order (stock.md rule 10)
 //   save-stock.ts | SK6   save migration 3 to 4 (stock.md rule 11.3)
+//   fishing.ts    | PP1   cast, reel, the catch (pantry.md rules 1, 2 and 4)
+//   machines.ts   | PP2   place, load, take out, lift (pantry.md rules 5 and 6)
+//   pantry-orders.ts | PP3 the `catch` and `make` orders (pantry.md rule 8)
+//   save-pantry.ts | PP4  save migration 4 to 5 (pantry.md rule 9.2)
+//   ledger.ts     | LG-C1 bookItem, the night step, starting values (ledger.md rules 3.1 and 5)
+//   skills.ts     | LG1   levels, perks, XP (ledger.md rules 1 and 2)
+//   log.ts        | LG2   the collection log (ledger.md rule 3)
+//   year-goals.ts | LG3   year goals and stamps (ledger.md rule 4)
+//   colours.ts    | LG3   paintHouse, wearCoat (ledger.md rule 6)
+//   save-ledger.ts | LG4  save migration 5 to 6 (ledger.md rule 9.2)
 //   day-end.ts    | D | FE10  sleep, wake, endDay
 export { sealTallies } from './tallies.ts'
 export { createFarm, advance, validateIntent, canUseItem, playerIds } from './farm.ts'
@@ -51,13 +61,20 @@ export {
   claimedTile,
   compostOf,
   DECOR_IDS,
+  FISH_IDS,
   isDecorId,
+  isFishId,
+  isMachineId,
   isMaterialId,
   isProduceId,
+  isProductId,
+  isRawId,
   isStepping,
   isStockItemId,
   isToolId,
+  MACHINE_IDS,
   MATERIAL_IDS,
+  productOf,
   SHOP_CROP_IDS,
   SPECIES_IDS,
   speciesOfCrate,
@@ -85,14 +102,14 @@ export {
 } from './map.ts'
 export { bestRipe, cropDef, cropStage, isRipe, sellPrice } from './crops.ts'
 export { auraTiles } from './crop-effects.ts'
-export { clockOf, isShopOpen } from './clock.ts'
+export { clockOf, farmMinute, isShopOpen } from './clock.ts'
 export { shopStock, binValue } from './economy.ts'
 export { maxStackOf, selectedItem } from './inventory.ts'
 export { isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits } from './settings.ts'
 export { weatherOn, weatherToday, weatherTomorrow, isWet, dayIndexOf } from './weather.ts'
 export { boardOf } from './board.ts'
 export { currentBoard, deliverStacks } from './orders.ts'
-export { rarityOf, settingsLuck } from './rarity.ts'
+export { rarityAt, rarityOf, settingsLuck } from './rarity.ts'
 export { bagLeft } from './packs.ts'
 export { fedChannels, hasChannel } from './channels.ts'
 export { generatedObject, objectAt, plainObject } from './objects.ts'
@@ -100,11 +117,16 @@ export { isClearingTool } from './clearing.ts'
 export { shopMaterials, takeMaterials, upgradeMaterials } from './materials.ts'
 export { cacheAt, cachesOf, foundCaches } from './caches.ts'
 export { chestAt, cutsOff } from './chest.ts'
-export { blocks, decorAt, fixtureAt, penAt, penCover, treeAt } from './fixtures.ts'
+export { blocks, decorAt, fixtureAt, machineAt, machineLimit, penAt, penCover, placedMachines, treeAt } from './fixtures.ts'
 export { feedCount, penTiles } from './stock.ts'
 export { treeStage } from './orchard.ts'
+export { machineState } from './machines.ts'
+export { machineMinutes, maxEnergy, perkCount, rareExtra, skillLevel } from './skills.ts'
+export { logItems, logProgress, logRarities } from './log.ts'
+export { currentGoals, yearGoalsOf } from './year-goals.ts'
 export type { Fixture, FixtureSource } from './fixtures.ts'
 export type { ClearingTool } from './clearing.ts'
 export type { SeedCache } from './caches.ts'
+export type { LogProgress } from './log.ts'
 export type * from './types.ts'
 export * from './constants.ts'

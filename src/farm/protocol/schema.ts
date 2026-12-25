@@ -28,6 +28,9 @@ export const BinEntrySchema = schema(
   'FarmBinEntry',
 )
 
+/** `lineX` of a player without a line in the water (pantry.md rule 10.3); no column of the map has this number. */
+export const NO_LINE = 255
+
 export const PlayerSchema = schema(
   {
     name: t.string().default(''),
@@ -48,6 +51,11 @@ export const PlayerSchema = schema(
     invCount: t.array('uint8'),
     /** Exactly INVENTORY_SLOTS entries, RARITIES positions, 0 for none. */
     invRarity: t.array('uint8'),
+    /** Tile of the cast in the water; NO_LINE = none. */
+    lineX: t.uint8().default(NO_LINE),
+    lineY: t.uint8().default(0),
+    /** clockMs of the bite; 0 without a line. */
+    biteAt: t.uint32().default(0),
     connected: t.boolean().default(true),
     /** Ack: the highest seq the server has processed for this player's connection. */
     lastSeq: t.uint32().default(0),
@@ -94,6 +102,21 @@ export const TreeSchema = schema(
   'FarmTree',
 )
 
+/** One placed machine and its load (pantry.md rule 10.4). */
+export const MachineSchema = schema(
+  {
+    /** MACHINE_CODES. */
+    kind: t.uint8().default(0),
+    /** ITEM_CODES of the raw item; 0 = empty. */
+    item: t.uint8().default(0),
+    /** RARITIES position; 0 = absent (common). */
+    rarity: t.uint8().default(0),
+    /** Farm minute the load is done; 0 when empty. */
+    readyAt: t.uint32().default(0),
+  },
+  'FarmMachine',
+)
+
 export const FarmRoomState = schema(
   {
     seed: t.uint32().default(0),
@@ -109,9 +132,11 @@ export const FarmRoomState = schema(
     /** 6 levels in UPGRADE_LINES order. */
     upgrades: t.array('uint8'),
     orderSize: t.uint8().default(1),
-    /** 5 entries, or 6 with an animal order. */
+    /** One entry for each order of the board, 5 to 8. */
     orderProgress: t.array('uint32'),
     orderAnimals: t.uint8().default(0),
+    /** Bit 0 = the catch order, bit 1 = the make order. */
+    orderExtras: t.uint8().default(0),
     /** 4 counts in SEASON_CODES order. */
     ribbons: t.array('uint16'),
     /** Key String(tile index), value 1; a lifted channel removes its key. */
@@ -135,6 +160,9 @@ export const FarmRoomState = schema(
     trees: t.map(TreeSchema),
     /** Key String(tile index); DECOR_CODES. */
     decor: t.map('uint8'),
+    /** Key String(tile index). */
+    machines: t.map(MachineSchema),
+    mostPlayers: t.uint8().default(1),
     /** Key = player key; present players only (a dropped one stays with connected false). */
     players: t.map(PlayerSchema),
   },
@@ -146,5 +174,6 @@ export type BinEntrySchemaType = SchemaType<typeof BinEntrySchema>
 export type ChestSchemaType = SchemaType<typeof ChestSchema>
 export type PenSchemaType = SchemaType<typeof PenSchema>
 export type TreeSchemaType = SchemaType<typeof TreeSchema>
+export type MachineSchemaType = SchemaType<typeof MachineSchema>
 export type PlayerSchemaType = SchemaType<typeof PlayerSchema>
 export type FarmRoomStateType = SchemaType<typeof FarmRoomState>

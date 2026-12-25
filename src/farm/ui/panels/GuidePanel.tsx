@@ -1,9 +1,9 @@
 // The "How to play" sheet (specs/farm/ui.md rule 17.1). Text and numbers come from `guide.ts`.
 import { DEFAULT_SETTINGS } from '../../engine/index.ts'
-import type { WorldSettings } from '../../engine/index.ts'
+import type { ItemId, WorldSettings } from '../../engine/index.ts'
 import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
-import { guideAnimalRows, guideClearingRows, guideCropRows, guideHappinessRows, guideSections, guideTreeRows, guideWildRows } from './guide.ts'
+import { guideAnimalRows, guideClearingRows, guideCropRows, guideFishRows, guideHappinessRows, guideHitRows, guideMachineRows, guideSections, guideTreeRows, guideWildRows } from './guide.ts'
 import { ItemIcon } from './ItemIcon.tsx'
 import { packCropRows } from './packs.ts'
 import { rarityFrame, rarityTable } from './rarity-text.ts'
@@ -153,6 +153,27 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
               </tbody>
             </table>
           ) : null}
+          {section.title === 'Fishing' ? (
+            <>
+              <GuideTable
+                label="Good presses"
+                heads={['Good presses', 'What you catch']}
+                rows={guideHitRows(settings ?? DEFAULT_SETTINGS).map((row) => [String(row.hits), row.result])}
+              />
+              <GuideTable
+                label="Fish"
+                heads={['Fish', 'Seasons', 'Weather', 'Time', 'Pond', 'Often', 'Sells for']}
+                rows={guideFishRows().map((row) => [{ item: row.item, name: row.name }, row.seasons, row.weather, row.time, row.pond, row.often, row.sellPrice])}
+              />
+            </>
+          ) : null}
+          {section.title === 'Machines' ? (
+            <GuideTable
+              label="Machines"
+              heads={['Machine', 'Takes', 'Gives', 'Time', 'Value', 'Price']}
+              rows={guideMachineRows(settings ?? DEFAULT_SETTINGS).map((row) => [{ item: row.item, name: row.name }, row.takes, row.gives, row.time, row.value.replace(' ', '\u00a0'), row.price])}
+            />
+          ) : null}
           {section.title === 'Rare crops' ? (
             <table className="pnl-table pnl-rarity-table" aria-label="Chances by rarity">
               <thead>
@@ -186,6 +207,38 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
         </button>
       </div>
     </Sheet>
+  )
+}
+
+/** A cell: text, a number, or an item with its picture. */
+type GuideCell = string | number | { item: ItemId; name: string }
+
+/** The first cell of a row is its head. */
+function GuideTable({ label, heads, rows }: { label: string; heads: readonly string[]; rows: readonly (readonly GuideCell[])[] }) {
+  return (
+    <table className="pnl-table" aria-label={label}>
+      <thead>
+        <tr>
+          {heads.map((head) => (
+            <th key={head} scope="col" className="tw-label">{head}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((cells, r) => (
+          <tr key={r}>
+            {cells.map((cell, i) => {
+              const content = typeof cell !== 'object' ? cell : (
+                <span className="pnl-guide-item">
+                  <ItemIcon frame={`item.${cell.item}`} size={32} /> {cell.name}
+                </span>
+              )
+              return i === 0 ? <th key={i} scope="row">{content}</th> : <td key={i} className={typeof cell === 'number' ? 'tw-num' : undefined}>{content}</td>
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   )
 }
 

@@ -7,6 +7,7 @@ import { tileIndex } from './map.ts'
 import { countCollected } from './orders.ts'
 import { checkLift, checkPlace, payLifted, payPlaced } from './place-fixture.ts'
 import { rarityOf, rollRarity, settingsLuck, withRarity } from './rarity.ts'
+import { rareExtra } from './skills.ts'
 import type { CropStage, FarmState, GameEvent, HarvestIntent, OrchardTree, Player, RejectReason, TreeId, UseItemIntent } from './types.ts'
 import { dayIndexOf } from './weather.ts'
 
@@ -73,7 +74,7 @@ export function growTrees(state: FarmState): void {
     if (tree.days >= TREE_GROWTH_DAYS && !fruits) continue
     tree.days += 1
     if (tree.days < RIPE_DAYS) continue
-    const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), Number(key), settingsLuck(state.settings))
+    const rarity = rollRarity(state.seed, dayIndexOf(state, state.settings), Number(key), settingsLuck(state.settings), rareExtra(state, 'stock'))
     if (rarity !== 'common') tree.rarity = rarity
   }
 }

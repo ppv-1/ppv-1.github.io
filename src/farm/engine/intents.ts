@@ -3,7 +3,10 @@
 import { isIntIn, isItemId, isShopItemId, UPGRADE_LINES } from './common.ts'
 import {
   CHEST_SLOTS,
+  COAT_COLOURS,
+  HIT_LUCK,
   HOTBAR_SLOTS,
+  HOUSE_COLOURS,
   INVENTORY_SLOTS,
   MAP_H,
   MAP_W,
@@ -26,15 +29,15 @@ function isAxis(value: unknown): boolean {
 }
 
 /**
- * Rule 15.1, the exact runtime shape check. A non-null, non-array object with a known `type` (the 18 IntentType
+ * Rule 15.1, the exact runtime shape check. A non-null, non-array object with a known `type` (the 22 IntentType
  * values), `t` a safe integer >= 0, `playerId` a string of 1..MAX_PLAYER_ID_LENGTH code units, and per type:
  * `join` name string 1..MAX_NAME_LENGTH and `record` (key present) null or `isPlayerRecord` with
  * `record.id === playerId`; `move` dx, dy each -1, 0 or 1, run a boolean; `selectSlot` slot integer 0..HOTBAR_SLOTS-1;
- * `moveItem` from, to integers 0..INVENTORY_SLOTS-1; `useItem`, `harvest` and `tend` tx 0..MAP_W-1, ty 0..MAP_H-1
- * integers; `buy` item a ShopItemId, count integer 1..MAX_STACK; `ship` slot 0..INVENTORY_SLOTS-1,
+ * `moveItem` from, to integers 0..INVENTORY_SLOTS-1; `useItem`, `harvest`, `tend` and `cast` tx 0..MAP_W-1, ty 0..MAP_H-1
+ * integers; `reel` hits integer 0..3; `buy` item a ShopItemId, count integer 1..MAX_STACK; `ship` slot 0..INVENTORY_SLOTS-1,
  * count 1..MAX_STACK integers; `deliver` order 0..ORDERS_PER_SEASON-1, slot and count as `ship`; `upgrade` line an UpgradeLine;
  * `buyPack` size a PackSize number; `ping` kind 'look' or 'cheer', tx, ty in the map; `store` to 'chest' or 'bag',
- * tx, ty in the map, slot of the side the items leave, item an ItemId, count 1..MAX_STACK; `leave`, `sleep`, `wake`, `sortBag` nothing more. Extra fields are ignored. Never throws.
+ * tx, ty in the map, slot of the side the items leave, item an ItemId, count 1..MAX_STACK; `paintHouse` and `wearCoat` a listed colour; `leave`, `sleep`, `wake`, `sortBag` nothing more. Extra fields are ignored. Never throws.
  */
 export function isIntent(value: unknown): value is Intent {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
@@ -61,7 +64,10 @@ export function isIntent(value: unknown): value is Intent {
     case 'useItem':
     case 'harvest':
     case 'tend':
+    case 'cast':
       return isIntIn(v.tx, 0, MAP_W - 1) && isIntIn(v.ty, 0, MAP_H - 1)
+    case 'reel':
+      return isIntIn(v.hits, 0, HIT_LUCK.length - 1)
     case 'buy':
       return isShopItemId(v.item) && isIntIn(v.count, 1, MAX_STACK)
     case 'ship':
@@ -83,6 +89,10 @@ export function isIntent(value: unknown): value is Intent {
         isItemId(v.item) &&
         isIntIn(v.count, 1, MAX_STACK)
       )
+    case 'paintHouse':
+      return (HOUSE_COLOURS as readonly unknown[]).includes(v.colour)
+    case 'wearCoat':
+      return (COAT_COLOURS as readonly unknown[]).includes(v.colour)
     default:
       return false
   }

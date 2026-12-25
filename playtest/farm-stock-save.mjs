@@ -1,7 +1,7 @@
-// Browser playtest of save version 4 (specs/farm/stock.md rule 11.3; SK-AC-33). PR 0 has no switch.
+// Browser playtest of the version 3 save migration (specs/farm/stock.md rule 11.3; SK-AC-33). PR 0 has no switch.
 // Run: node playtest/farm-stock-save.mjs [--headed]. Exit 0 = pass. Screenshots: playtest/out/farm-stock-save/.
 import { launchEdge } from './farm-helpers.mjs'
-import { act, bag, check, hold, openMenu, place, putSave, readSave, reload, continueFarm, runStock, shots, sleepNight, state, tileKey, writeFarm } from './farm-stock-helpers.mjs'
+import { act, bag, check, hold, openMenu, place, putSave, readSave, reload, continueFarm, constants, runStock, shots, sleepNight, state, tileKey, writeFarm } from './farm-stock-helpers.mjs'
 
 const SEED = 2097 // no rain in spring
 const PLOT = tileKey(10, 8)
@@ -54,7 +54,9 @@ async function run(browser, base) {
   await reload(page)
   const save = await readSave(page)
   const after = { gold: (await state(page)).gold, plots: (await state(page)).plots, bag: await bag(page) }
-  check('the save is version 4', save.version === 4, String(save.version))
+  // stock.md says 4; a later update raises it again, so follow the engine.
+  const { SAVE_VERSION } = await constants(page, ['SAVE_VERSION'])
+  check('the save is written in the current version, 4 or later', save.version === SAVE_VERSION && save.version >= 4, String(save.version))
   check('after the reload: the same gold, plots and bag', JSON.stringify(after) === JSON.stringify(before), JSON.stringify([before, after]))
   await shots(page, 'reloaded')
 }

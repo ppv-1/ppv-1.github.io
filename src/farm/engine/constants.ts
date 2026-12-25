@@ -1,22 +1,34 @@
 // Every rule number of the farm engine (specs/farm/game.md rule 2), with the names the spec gives them.
 // index.ts re-exports this whole file, so only spec-named constants and the feature switches belong here.
 import { addClearingFields } from './save-clearing.ts'
+import { addLedgerFields } from './save-ledger.ts'
+import { addPantryFields } from './save-pantry.ts'
 import { addStockFields } from './save-stock.ts'
 import type {
+  CoatColour,
   CropDef,
   CropId,
+  FishId,
+  HouseColour,
   ItemId,
+  LogCategoryId,
+  MachineId,
   MaterialId,
   ObjectKind,
   PackCropId,
   PackSize,
+  ProductId,
   Rarity,
+  RawId,
   SaveMigration,
   Season,
   SeedId,
   ShopCropId,
+  SkillLine,
   SpeciesDef,
   SpeciesId,
+  StockProductId,
+  Tally,
   ToolId,
   TreeDef,
   TreeId,
@@ -450,10 +462,171 @@ export const STOCK_ORDER_PERCENT: Readonly<Record<Exclude<WorldSettings['orders'
 export const REWARD_PER_TEND = 5
 export const REWARD_PER_COLLECT = 10
 
+// Pond and pantry update (specs/farm/pantry.md rule 11)
+/** One switch per pull request 1 to 3 of pantry.md, all off until it is released; as the clearing switches above. PR 0 and PR 4 have nothing to switch. */
+export const FISHING_ON: boolean = false
+export const MACHINES_ON: boolean = false
+export const PANTRY_ORDERS_ON: boolean = false
+
+export const ROD_PRICE = 400
+export const ENERGY_CAST = 6
+export const BITE_MIN_MS = 3000
+/** Steps of TICK_MS. */
+export const BITE_STEPS = 601
+/** After the bite. */
+export const REEL_MIN_MS = 2500
+/** After the bite. */
+export const REEL_MAX_MS = 8000
+export const FISH_SALT = 0x46495348
+export const CAST_STRIDE = 1000
+/** Below CAST_STRIDE, so no two days share a stream. */
+export const MAX_CASTS = 999
+/** 18:00: a bite from here on is at night (rule 4.4). */
+export const DUSK_MINUTE = 1080
+/** Luck factor by hits 0..3 (rule 4.6). */
+export const HIT_LUCK: readonly number[] = [0, 0, 1, 2]
+/** Rule 4.3, in table order. `sellPrice` is at common rarity. */
+export const FISH: Readonly<
+  Record<
+    FishId,
+    {
+      name: string
+      seasons: readonly Season[]
+      weather: readonly Weather[] | 'any'
+      time: 'any' | 'day' | 'night'
+      pond: 'both' | 'home' | 'far'
+      weight: number
+      sellPrice: number
+    }
+  >
+> = {
+  siltwink: { name: 'Siltwink', seasons: SEASONS, weather: 'any', time: 'any', pond: 'both', weight: 40, sellPrice: 12 },
+  reedmump: { name: 'Reedmump', seasons: ['spring', 'summer'], weather: 'any', time: 'any', pond: 'home', weight: 30, sellPrice: 18 },
+  dapplegill: { name: 'Dapplegill', seasons: ['summer', 'autumn'], weather: 'any', time: 'day', pond: 'both', weight: 30, sellPrice: 20 },
+  rainskit: { name: 'Rainskit', seasons: ['spring', 'summer', 'autumn'], weather: ['rain', 'storm'], time: 'any', pond: 'both', weight: 25, sellPrice: 35 },
+  sunflick: { name: 'Sunflick', seasons: SEASONS, weather: ['bright'], time: 'day', pond: 'both', weight: 20, sellPrice: 40 },
+  murkwhisk: { name: 'Murkwhisk', seasons: ['autumn', 'winter'], weather: 'any', time: 'night', pond: 'both', weight: 25, sellPrice: 30 },
+  frostnib: { name: 'Frostnib', seasons: ['winter'], weather: 'any', time: 'any', pond: 'both', weight: 30, sellPrice: 26 },
+  wickfin: { name: 'Wickfin', seasons: SEASONS, weather: 'any', time: 'night', pond: 'far', weight: 15, sellPrice: 45 },
+  stormlug: { name: 'Stormlug', seasons: ['spring', 'summer', 'autumn'], weather: ['storm'], time: 'any', pond: 'far', weight: 10, sellPrice: 90 },
+  moonladle: { name: 'Moonladle', seasons: ['autumn', 'winter'], weather: ['clear', 'frost'], time: 'night', pond: 'far', weight: 4, sellPrice: 160 },
+}
+
+/**
+ * Rule 6.1, in table order. `takes` is a crop or fruit, an animal product or a fish. A product's id is the raw id plus `suffix`, its name
+ * `pattern` with the raw name in it (null: names of their own), its common price `percent` of the raw one.
+ */
+export const MACHINES: Readonly<
+  Record<
+    MachineId,
+    {
+      name: string
+      takes: 'plant' | 'animal' | 'fish'
+      suffix: 'Cordial' | 'Dried' | 'Churned' | 'Smoked'
+      pattern: string | null
+      minutes: number
+      percent: number
+      price: number
+      materials: MaterialCost
+    }
+  >
+> = {
+  pulpPress: { name: 'Pulp press', takes: 'plant', suffix: 'Cordial', pattern: '{raw} cordial', minutes: 360, percent: 140, price: 1200, materials: { wood: 30, stone: 10 } },
+  sunRack: { name: 'Sun rack', takes: 'plant', suffix: 'Dried', pattern: 'Dried {raw}', minutes: 720, percent: 170, price: 1500, materials: { wood: 40 } },
+  paddleChurn: { name: 'Paddle churn', takes: 'animal', suffix: 'Churned', pattern: null, minutes: 360, percent: 160, price: 1000, materials: { wood: 30, stone: 5 } },
+  emberBox: { name: 'Ember box', takes: 'fish', suffix: 'Smoked', pattern: 'Smoked {raw}', minutes: 480, percent: 200, price: 800, materials: { wood: 10, stone: 40 } },
+}
+/** Of each kind, for one player; 1 more of each for every further one of `mostPlayers` (`machineLimit`). */
+export const MAX_MACHINES = 4
+
+export const ORDER_CATCH = 8
+export const ORDER_CATCH_SPREAD = 4
+export const REWARD_PER_CATCH = 15
+export const ORDER_MAKE = 6
+export const ORDER_MAKE_SPREAD = 3
+export const REWARD_PER_MADE = 40
+/** Placed machines from which a farm gets a `make` order. */
+export const ORDER_MAKE_MACHINES = 4
+
+// Ledger update (specs/farm/ledger.md rule 11)
+/**
+ * One switch per pull request 1 to 3 of ledger.md, all off until it is released; as the clearing switches above. PR 0 and PR 4 have nothing to
+ * switch. YEAR_GOALS_ON also covers stamps, house colours and coats.
+ */
+export const SKILLS_ON: boolean = false
+export const LOG_ON: boolean = false
+export const YEAR_GOALS_ON: boolean = false
+
+export const SKILL_LINES: readonly SkillLine[] = ['field', 'stock', 'water', 'workshop']
+/** XP needed for level 1, 2 and so on; XP stops at the last entry. */
+export const SKILL_LEVELS: readonly number[] = [100, 300, 700, 1500, 3000]
+/**
+ * Rule 1.2, in `Tally` order: the line that one count feeds and with how much XP. `repeats`: goal 3 may ask for it. `scales`: goal 3 asks for more
+ * with more players (rule 4.4).
+ */
+export const WORK: Readonly<Record<keyof Tally, { line: SkillLine | null; xp: number; repeats: boolean; scales: boolean }>> = {
+  earned: { line: null, xp: 0, repeats: false, scales: true },
+  tilled: { line: 'field', xp: 2, repeats: false, scales: true },
+  planted: { line: 'field', xp: 1, repeats: true, scales: true },
+  watered: { line: 'water', xp: 1, repeats: true, scales: true },
+  harvested: { line: 'field', xp: 2, repeats: true, scales: true },
+  cleared: { line: 'workshop', xp: 2, repeats: false, scales: true },
+  tended: { line: 'stock', xp: 5, repeats: true, scales: false },
+  collected: { line: 'stock', xp: 3, repeats: true, scales: false },
+  fished: { line: 'water', xp: 6, repeats: true, scales: true },
+  made: { line: 'workshop', xp: 3, repeats: true, scales: false },
+}
+export type SkillPerk = 'energy' | 'rare' | 'speed' | 'machines'
+/** Rule 2.1, indexed by level - 1. */
+export const SKILL_PERKS: Readonly<Record<SkillLine, readonly SkillPerk[]>> = {
+  field: ['energy', 'rare', 'speed', 'energy', 'rare'],
+  stock: ['energy', 'rare', 'speed', 'energy', 'rare'],
+  water: ['energy', 'rare', 'speed', 'energy', 'rare'],
+  workshop: ['energy', 'machines', 'machines', 'energy', 'machines'],
+}
+export const SKILL_ENERGY = 4
+/** Units per tick. */
+export const SKILL_SPEED = 3
+/** Added to the chance of `rare`. */
+export const SKILL_RARE_PER_MILLE = 10
+export const SKILL_MACHINE_PERCENT = 5
+/** A saved energy may be this far above `settings.energy` before it is cut. Never lower it, or a save could be refused after a balance change. */
+export const ENERGY_SLACK = 40
+
+/** Rule 3.2, in chapter order; `line` is that of the category's rare perk. `logItems` reads each one's products from the item tables. */
+export const LOG_CATEGORIES: readonly { readonly id: LogCategoryId; readonly title: string; readonly line: SkillLine | null }[] = [
+  { id: 'crops', title: 'Crops', line: 'field' },
+  { id: 'animals', title: 'Animals', line: 'stock' },
+  { id: 'orchard', title: 'Orchard', line: 'stock' },
+  { id: 'fish', title: 'Fish', line: 'water' },
+  { id: 'pantry', title: 'Pantry', line: null },
+]
+export const MAX_LOG_COUNT = 999999999
+
+export const GOALS_PER_YEAR = 5
+export const YEAR_SALT = 0x59454152
+export const YEAR_SHIP_VALUE = 1500
+export const YEAR_SECOND_VALUE = 1000
+export const YEAR_VALUE_STEP = 100
+export const YEAR_VALUE_SPREAD = 5
+export const YEAR_FINE = 15
+export const YEAR_FINE_SPREAD = 10
+export const YEAR_FINE_OFF_FACTOR = 5
+export const YEAR_WORK_XP = 200
+export const YEAR_EARN = 4000
+
+export const MAX_STAMPS = 9999
+/** Rule 6.1. The wire format uses the positions here and in COAT_COLOURS. */
+export const HOUSE_COLOURS: readonly HouseColour[] = ['plain', 'meadow', 'pond', 'honey', 'slate', 'peach']
+/** Stamps that open each colour; they are never spent. */
+export const HOUSE_STAMPS: Readonly<Record<HouseColour, number>> = { plain: 0, meadow: 2, pond: 5, honey: 9, slate: 14, peach: 20 }
+export const COAT_COLOURS: readonly CoatColour[] = ['own', 'rust', 'spruce', 'rain', 'chalk', 'dusk']
+export const COAT_STAMPS: Readonly<Record<CoatColour, number>> = { own: 0, rust: 3, spruce: 7, rain: 11, chalk: 16, dusk: 18 }
+
 // Save (rule 17)
-export const SAVE_VERSION = 4
+export const SAVE_VERSION = 6
 /** SAVE_MIGRATIONS[i] turns a version i + 1 save into version i + 2. Append only. */
-export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields, addStockFields]
+export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields, addStockFields, addPantryFields, addLedgerFields]
 /** Rules 17.2 and 17.6: 134386560000 ms, MAX_YEAR years of full-length days; `advance` runs no tick at or past it. */
 export const MAX_TIME = MAX_YEAR * SEASONS.length * DAYS_PER_SEASON * MS_PER_DAY
 
@@ -621,7 +794,30 @@ export const CROPS: Readonly<Record<CropId, CropDef>> = {
   },
 }
 
-/** Rule 12.1: tools, `<Crop> seeds`, and the crop name for produce. */
+const CHURNED_NAMES: Readonly<Record<StockProductId, string>> = { quibbinEgg: 'Quibbin custard', fennockFloss: 'Fennock felt', lumbrelCream: 'Lumbrel butter' }
+
+const RAW_NAMES = { ...namesOf(CROPS), ...namesOf(TREES), ...CHURNED_NAMES, ...namesOf(FISH) }
+
+/** What each machine takes, in table order; the wild crops are the last crops, then the fruit. */
+const RAW_IDS: Readonly<Record<(typeof MACHINES)[MachineId]['takes'], readonly RawId[]>> = {
+  plant: [...(Object.keys(CROPS) as CropId[]), ...(Object.keys(TREES) as TreeId[])],
+  animal: Object.values(SPECIES).map((species) => species.product),
+  fish: Object.keys(FISH) as FishId[],
+}
+
+/** pantry.md rule 6.8: the 51 products, machine by machine. */
+export const PRODUCTS = Object.fromEntries(
+  (Object.keys(MACHINES) as MachineId[]).flatMap((machine) => {
+    const { takes, suffix, pattern } = MACHINES[machine]
+    return RAW_IDS[takes].map((raw) => [`${raw}${suffix}`, { name: (pattern ?? '{raw}').replace('{raw}', RAW_NAMES[raw]), machine, raw }])
+  }),
+) as Readonly<Record<ProductId, { name: string; machine: MachineId; raw: RawId }>>
+
+function namesOf<K extends string>(table: Readonly<Record<K, { name: string }>>): Record<K, string> {
+  return Object.fromEntries(Object.entries<{ name: string }>(table).map(([id, { name }]) => [id, name])) as Record<K, string>
+}
+
+/** Rule 12.1: tools, `<Crop> seeds`, and the crop name for produce. The last 66 are in the order of the item codes 61 to 126 (pantry.md rule 10.2). */
 export const ITEM_NAMES: Readonly<Record<ItemId, string>> = {
   hoe: 'Hoe',
   wateringCan: 'Watering can',
@@ -683,4 +879,8 @@ export const ITEM_NAMES: Readonly<Record<ItemId, string>> = {
   veilpear: 'Veilpear',
   rustquince: 'Rustquince',
   frostmedlar: 'Frostmedlar',
+  withyRod: 'Withy rod',
+  ...namesOf(FISH),
+  ...namesOf(MACHINES),
+  ...namesOf(PRODUCTS),
 }

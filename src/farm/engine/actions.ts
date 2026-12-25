@@ -14,8 +14,10 @@ import {
   cropOfSeed,
   getPlayer,
   isDecorId,
+  isMachineId,
   isProduceId,
   isSeedId,
+  isToolId,
   playerInReach,
   speciesOfCrate,
   treeOfSapling,
@@ -32,6 +34,7 @@ import {
   ENERGY_WATER,
   BRIGHT_BONUS_PERCENT,
   HARVEST_BONUS_PERCENT,
+  MACHINES_ON,
   ORCHARD_ON,
   PENS_ON,
   RARITY_YIELD,
@@ -42,13 +45,24 @@ import {
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { growTiles } from './crop-effects.ts'
 import { applyLiftDecor, applyPlaceDecor, checkLiftDecor, checkPlaceDecor } from './decor.ts'
-import { fixtureAt, penAt } from './fixtures.ts'
+import { fixtureAt, machineAt, penAt } from './fixtures.ts'
 import { addItems, canAdd, removeFromSlot } from './inventory.ts'
+import {
+  applyLiftMachine,
+  applyLoad,
+  applyPlaceMachine,
+  applyTakeOut,
+  checkLiftMachine,
+  checkLoad,
+  checkPlaceMachine,
+  checkTakeOut,
+} from './machines.ts'
 import { isTillable, plotAt, tileAt, tileIndex, tilesAround } from './map.ts'
 import { objectAt } from './objects.ts'
 import { applyLiftTree, applyPick, applyPlaceTree, checkLiftTree, checkPick, checkPlaceTree } from './orchard.ts'
 import { countHarvest } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
+import { maxEnergy } from './skills.ts'
 import { nextInt } from './rng.ts'
 import {
   applyCollect,
@@ -101,7 +115,7 @@ function lifts(state: FarmState, item: ItemId, tx: number, ty: number): boolean 
   return item === 'hoe' && hasChannel(state, tileIndex(tx, ty))
 }
 
-/** One `useItem` of the stock update: its checks after `noItem`, its effect, and the tiles it changes. */
+/** One `useItem` of the stock or the pantry update: its checks after `noItem`, its effect, and the tiles it changes. */
 interface StockUse {
   check: () => RejectReason | null
   apply: (intent: UseItemIntent, events: GameEvent[]) => void
@@ -110,7 +124,8 @@ interface StockUse {
 
 /**
  * stock.md rule 11.1: what the selected stack does on this tile when that is a row of the stock update, else null: the hoe on a fixture, feed mix or
- * produce on a pen, and the fixtures, crates and composts whose switch is on. Reads only.
+ * produce on a pen, and the fixtures, crates and composts whose switch is on. pantry.md rules 6.3 and 6.5: a machine in hand is placed, and on a
+ * machine every item without a placing row of its own is a load (`checkLoad` refuses the wrong ones). Reads only.
  */
 function stockUse(state: FarmState, player: Player, tx: number, ty: number): StockUse | null {
   const stack = player.inventory[player.selectedSlot] ?? null
@@ -123,6 +138,7 @@ function stockUse(state: FarmState, player: Player, tx: number, ty: number): Sto
     if (fixture === null) return null
     if (fixture.kind === 'pen') return { check: () => checkLiftPen(player, fixture.pen), apply: (i, e) => applyLiftPen(state, player, fixture.tile, i, e), tiles }
     if (fixture.kind === 'tree') return { check: () => checkLiftTree(player, fixture.tree), apply: (i, e) => applyLiftTree(state, player, i, e), tiles }
+    if (fixture.kind === 'machine') return { check: () => checkLiftMachine(state, player, fixture.machine), apply: (i, e) => applyLiftMachine(state, player, fixture.machine, i, e), tiles }
     return { check: () => checkLiftDecor(player, fixture.decor), apply: (i, e) => applyLiftDecor(state, player, fixture.decor, i, e), tiles }
   }
   if (PENS_ON) {
@@ -142,6 +158,13 @@ function stockUse(state: FarmState, player: Player, tx: number, ty: number): Sto
   if (tree !== null) return { check: () => checkPlaceTree(state, player, tree, tx, ty), apply: (i, e) => applyPlaceTree(state, player, tree, i, e), tiles }
   if (DECOR_ON && isDecorId(item)) {
     return { check: () => checkPlaceDecor(state, player, item, tx, ty), apply: (i, e) => applyPlaceDecor(state, player, item, i, e), tiles }
+  }
+  if (MACHINES_ON && isMachineId(item)) {
+    return { check: () => checkPlaceMachine(state, player, item, tx, ty), apply: (i, e) => applyPlaceMachine(state, player, item, i, e), tiles }
+  }
+  const machine = machineAt(state, tile)
+  if (machine !== null && !isToolId(item) && item !== 'channel') {
+    return { check: () => checkLoad(machine, stack), apply: (i, e) => applyLoad(state, player, machine, i, e), tiles }
   }
   const compost = COMPOST_ON ? compostOf(item) : null
   if (compost !== null) return { check: () => checkCompost(state, player, tx, ty), apply: (i, e) => applyCompost(state, player, compost, i, e), tiles }
@@ -179,8 +202,8 @@ function tileReason(state: FarmState, item: ItemId, tx: number, ty: number): Rej
 
 /**
  * Rule 15.2 `useItem` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `noItem` (selected slot empty),
- * `notUsable` (produce, materials); a clearing tool, a chest and the hoe on a chest: the rows of clearing.ts and chest.ts;
- * the items of stock.md, and the hoe on a fixture: `stockUse`;
+ * `notUsable` (produce, materials, the rod; any tool but the hoe on a machine, pantry.md rule 6.5); a clearing tool, a chest and the hoe on a chest: the rows of clearing.ts and chest.ts;
+ * the items of stock.md and pantry.md, and the hoe on a fixture: `stockUse`;
  * hoe and channel: `overgrown` first; hoe: `notTillable` (not soil with no plot, and not a plot with a withered crop);
  * can: `notTilled` (no plot), `alreadyWatered`; seed: `notTilled` (no plot), `occupied` (crop not null),
  * `outOfSeason`; channel: `cannotPlace`, `occupied` (any crop); then `noEnergy` (cost > energy). The hoe on a channel:
@@ -196,6 +219,7 @@ export function checkUseItem(state: FarmState, intent: UseItemIntent): RejectRea
   const stack = player.inventory[player.selectedSlot] ?? null
   if (stack === null) return 'noItem'
   const { item } = stack
+  if (item !== 'hoe' && isToolId(item) && machineAt(state, tileIndex(tx, ty)) !== null) return 'notUsable'
   if (CLEARING_TOOLS_ON && isClearingTool(item)) return checkClear(state, player, item, tx, ty)
   if (STORAGE_ON && item === 'chest') return checkPlaceChest(state, player, tx, ty)
   if (item === 'hoe' && chestAt(state, tileIndex(tx, ty)) !== null) return checkLiftChest(state, player, tx, ty)
@@ -302,7 +326,7 @@ export function applyUseItem(state: FarmState, intent: UseItemIntent, events: Ga
  * Rule 15.2 `harvest` row, in order: `unknownPlayer`, `asleep`, `outOfReach`, `nothingToHarvest` (no plot, no
  * crop, or not ripe), `noEnergy` (ENERGY_HARVEST > energy), `inventoryFull` (the RARITY_YIELD of
  * the crop's rarity does not fit).
- * On a pen or tree the rows of stock.md rule 11.1. Answers for the target only. Reads only; never draws the RNG.
+ * On a pen or tree the rows of stock.md rule 11.1, on a machine that of pantry.md rule 6.6. Answers for the target only. Reads only; never draws the RNG.
  */
 export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
@@ -313,6 +337,7 @@ export function checkHarvest(state: FarmState, intent: HarvestIntent): RejectRea
   const fixture = fixtureAt(state, tileIndex(intent.tx, intent.ty))
   if (fixture?.kind === 'pen') return checkCollect(player, fixture.pen)
   if (fixture?.kind === 'tree') return checkPick(player, fixture.tree)
+  if (fixture?.kind === 'machine') return checkTakeOut(state, player, fixture.machine)
   const plot = plotAt(state, intent.tx, intent.ty)
   if (plot === null || plot.crop === null || !isRipe(plot.crop)) return 'nothingToHarvest'
   if (ENERGY_HARVEST > player.energy) return 'noEnergy'
@@ -362,7 +387,7 @@ export function takeHarvest(state: FarmState, player: Player, tx: number, ty: nu
 }
 
 /**
- * On a pen or tree: `applyCollect` or `applyPick`. Else harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
+ * On a pen, tree or machine: `applyCollect`, `applyPick` or `applyTakeOut`. Else harvests every tile of `takeHarvest`; energy -= its cost. A crop with regrowDays starts again, common, at
  * `growthDays - regrowDays` (almanac.md rule 15.4), any other crop becomes null; `watered` untouched. Once all are picked
  * and paid for, each zestroot gives energy and each hastebloom grows the crops around it (rules 17.6b, 17.6c). Appends one
  * `harvested { t: state.time, playerId, tx, ty, crop, count, rarity (above common only), bonus, seedBack, regrows }` per tile, then `orderDone` if the harvest order is finished (almanac.md rule 3.6).
@@ -374,6 +399,7 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   const fixture = fixtureAt(state, tileIndex(intent.tx, intent.ty))
   if (fixture?.kind === 'pen') return applyCollect(state, player, fixture.pen, intent, events)
   if (fixture?.kind === 'tree') return applyPick(state, player, fixture.tree, intent, events)
+  if (fixture?.kind === 'machine') return applyTakeOut(state, player, fixture.machine, intent, events)
   const picked = takeHarvest(state, player, intent.tx, intent.ty, player.inventory, state)
   for (const { tile, ...harvest } of picked) {
     const plot = plotAt(state, tile.x, tile.y)
@@ -385,7 +411,7 @@ export function applyHarvest(state: FarmState, intent: HarvestIntent, events: Ga
   player.energy -= swathCost(state, 'basket', picked.length)
   for (const { crop, tile } of picked) {
     const { effect } = cropDef(crop)
-    if (effect === 'refreshes') player.energy = Math.min(state.settings.energy, player.energy + ZESTROOT_ENERGY)
+    if (effect === 'refreshes') player.energy = Math.min(maxEnergy(state), player.energy + ZESTROOT_ENERGY)
     if (effect === 'hurries') growTiles(state, tilesAround(tileIndex(tile.x, tile.y)), 1)
   }
   const count = picked.reduce((sum, p) => sum + p.count, 0)

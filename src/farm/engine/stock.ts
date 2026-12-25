@@ -29,6 +29,7 @@ import { tileIndex } from './map.ts'
 import { countCollected, countTend } from './orders.ts'
 import { checkLift, checkPlace, payLifted, payPlaced } from './place-fixture.ts'
 import { rarityOf, rollRarity, settingsLuck, withRarity } from './rarity.ts'
+import { rareExtra } from './skills.ts'
 import type { FarmState, Facing, GameEvent, HarvestIntent, ItemStack, Pen, Player, RejectReason, SpeciesId, StockItemId, TendIntent, TileXY, UseItemIntent } from './types.ts'
 import { dayIndexOf } from './weather.ts'
 
@@ -197,7 +198,7 @@ export function endPensDay(state: FarmState): number {
       animal.tended = false
       if (!ate || animal.product !== null || animal.happiness < HAPPY_PRODUCES) return
       const mood = HAPPY_LUCK.filter(({ from }) => animal.happiness >= from).at(-1)?.luck ?? 0
-      animal.product = rollRarity(state.seed, dayIndex, Number(penTile) + i, luck * mood)
+      animal.product = rollRarity(state.seed, dayIndex, Number(penTile) + i, luck * mood, rareExtra(state, 'stock'))
     })
   }
   return unfed

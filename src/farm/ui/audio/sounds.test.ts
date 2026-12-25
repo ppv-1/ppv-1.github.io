@@ -9,7 +9,7 @@ const ME = 'me'
 const tile = { t: 0, playerId: ME, tx: 1, ty: 1 }
 const own = { t: 0, playerId: ME }
 const harvested = { ...tile, type: 'harvested', crop: 'dewbulb', count: 1, bonus: false, regrows: false, seedBack: false } as const
-const none: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
+const none: Tally = { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0, fished: 0, made: 0 }
 
 /** One row per event type; the Record makes a new type a compile error until rule 8.2 says what it sounds like. */
 const ROWS: Record<GameEventType, [GameEvent, SoundId[]][]> = {
@@ -56,7 +56,17 @@ const ROWS: Record<GameEventType, [GameEvent, SoundId[]][]> = {
   collected: [
     [{ ...tile, type: 'collected', item: 'quibbinEgg', count: 1 }, ['pick']],
     [{ ...tile, type: 'collected', item: 'veilpear', count: 1, rarity: 'epic' }, ['shine']],
+    [{ ...tile, type: 'collected', item: 'dewbulbCordial', count: 1 }, ['pick']],
   ],
+  // Pond and pantry update (pantry.md rule 7.9); `tug` is no event.
+  lineCast: [[{ ...tile, type: 'lineCast' }, ['pour']]],
+  reeled: [
+    [{ ...tile, type: 'reeled', fish: null }, []],
+    [{ ...tile, type: 'reeled', fish: 'siltwink' }, ['pick']],
+    [{ ...tile, type: 'reeled', fish: 'siltwink', rarity: 'rare' }, ['pick']],
+    [{ ...tile, type: 'reeled', fish: 'wickfin', rarity: 'epic' }, ['shine']],
+  ],
+  machineLoaded: [[{ ...tile, type: 'machineLoaded', kind: 'pulpPress', item: 'dewbulb' }, ['thud']]],
   orderDone: [[{ t: 0, type: 'orderDone', order: 0, reward: 1, ribbon: false }, ['done']]],
   rejected: [[{ ...own, type: 'rejected', intent: 'useItem', reason: 'noEnergy' }, ['refuse']]],
   dayEnded: [

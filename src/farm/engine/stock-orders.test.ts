@@ -33,7 +33,7 @@ function penFarm(products: (Rarity | null)[], options: StateOptions = {}): FarmS
   const state = makeState(options)
   addPlayer(state, 'p1', { tile: HOME })
   setPen(state, products)
-  state.orders = { size: 1, progress: [0, 0, 0, 0, 0, 0], animals: products.length }
+  state.orders = { size: 1, progress: [0, 0, 0, 0, 0, 0], animals: products.length, extras: { catch: false, make: false } }
   return state
 }
 
@@ -187,7 +187,7 @@ describe('the season change (rule 9.6)', () => {
     night(state)
     expect(currentBoard(state)).toEqual(five)
     night(state)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0, 0], animals: 2 })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0, 0], animals: 2, extras: { catch: false, make: false } })
     expect(currentBoard(state)[5]).toEqual({ kind: 'tend', amount: 10, reward: 50 })
   })
 
@@ -196,7 +196,7 @@ describe('the season change (rule 9.6)', () => {
     state.orders.animals = 3
     expect(currentBoard(state)).toHaveLength(6)
     night(state)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0 })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
     expect(currentBoard(state)).toHaveLength(5)
   })
 
@@ -214,7 +214,7 @@ describe('the season change (rule 9.6)', () => {
     run(state, tend())
     expect([state.orders.progress, playerOf(state, 'p1').today.tended]).toEqual([[0, 0, 0, 0, 0], 1])
     night(state)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 1 })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 1, extras: { catch: false, make: false } })
   })
 })
 

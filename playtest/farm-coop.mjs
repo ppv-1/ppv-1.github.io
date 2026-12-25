@@ -32,7 +32,7 @@ const expectedNoise = []
 const netFailures = []
 const screenshots = []
 const bodyText = (page) => page.locator('body').innerText()
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 
 async function openPlayer(browser, base, label) {
   // One context per player: each has its own localStorage and so its own player key.
@@ -218,7 +218,7 @@ try {
   await A.keyboard.up('ArrowRight')
   await A.keyboard.up('Space')
   await standStill(A)
-  const rowOf = async (page) => Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 40) === 10).sort((m, n) => m - n)
+  const rowOf = async (page) => Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 96) === 10).sort((m, n) => m - n)
   await waitUntil(async () => (await rowOf(B)).length === (await rowOf(A)).length, { timeoutMs: 6000, what: 'B sees the held row' })
   const rowA = await rowOf(A)
   const consecutive = rowA.filter((k, i) => i > 0 && k === rowA[i - 1] + 1).length + 1

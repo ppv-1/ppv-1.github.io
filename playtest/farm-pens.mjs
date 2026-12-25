@@ -110,7 +110,7 @@ async function loop(browser, base, switches) {
   check('the quibbin moves in at happiness 50', moved?.species === 'quibbin' && moved.animals.length === 1 && moved.animals[0].happiness === 50 && !moved.animals[0].tended, JSON.stringify(moved))
 
   await hold(page, 'feedMix')
-  check('the action line shows E then Space', /E: Tend the Quibbin.*Add 1 feed mix/i.test(await bodyText(page)), await bodyText(page))
+  check('the action line shows E then Space', /E:? Tend the Quibbin.*Space:? Add 1 feed mix/.test(await bodyText(page)), await bodyText(page))
   const e0 = await energy(page)
   await act(page, 'Space')
   check('one serving goes into the trough for 1 energy', (await pen(page)).trough === 1 && (await total(page, 'feedMix')) === 0 && (await energy(page)) === e0 - 1, JSON.stringify(await pen(page)))
@@ -148,7 +148,7 @@ async function loop(browser, base, switches) {
   check('no hungry line on a fed night', !/went hungry/.test(first), first)
 
   await place(page, STAND.x, STAND.y, 'down')
-  check('the card shows the product ready', /Ready/.test((await card(page))?.text ?? '') && /feeds 0 of 1 tonight/.test((await card(page))?.text ?? ''), (await card(page))?.text)
+  check('the card shows the rare product waiting', /Rare|Ready/.test((await card(page))?.text ?? '') && /feeds 0 of 1 tonight/.test((await card(page))?.text ?? ''), (await card(page))?.text)
   await shots(page, 'product-waiting')
   await act(page, 'KeyE')
   const eggs = (await bag(page)).find((s) => s?.item === 'quibbinEgg')

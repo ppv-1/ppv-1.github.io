@@ -24,7 +24,7 @@ import {
 const FOLDER = 'farm-orders'
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 const ripe = { watered: false, crop: { kind: 'dewbulb', days: 3, withered: false } }
 const oneLine = (text) => text.replace(/\s+/g, ' ')

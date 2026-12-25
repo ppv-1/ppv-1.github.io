@@ -37,7 +37,7 @@ describe('inventory (rule 12)', () => {
 
   it('rule 12.2 starterRecord is the starter kit', () => {
     const r = starterRecord('p1', 'Ann', 150)
-    expect(r).toEqual({ id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 150, today: zeroTally(), thisSeason: zeroTally() })
+    expect(r).toEqual({ id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 150, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' })
     expect(r.inventory[2]).toEqual({ item: STARTER_SEED, count: STARTER_SEED_COUNT })
     expect(starterRecord('p2', 'B', 100).inventory).not.toBe(r.inventory)
   })

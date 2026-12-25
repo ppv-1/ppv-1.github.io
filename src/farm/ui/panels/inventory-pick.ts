@@ -4,6 +4,7 @@ import { CROPS, HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf, STORAGE_ON, validateInt
 import type { FarmState, InventorySlot, ItemId, Rarity } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { packCropText } from './packs.ts'
+import { pantryFacts } from './pantry-text.ts'
 import { stackName } from './rarity-text.ts'
 import { cropFacts } from './rows.ts'
 import { itemFrame } from './upgrades.ts'
@@ -45,9 +46,9 @@ export interface InventorySlotView {
   /** `factsOf` for seeds and produce; null for tools and empty slots (rule 17.2). */ facts: string | null
 }
 
-/** `cropFacts`, and for a seed or crop with an effect what it does (almanac.md rule 17.6). */
+/** `cropFacts`, and for a seed or crop with an effect what it does (almanac.md rule 17.6); for the rest what machines, rod and fish are about (pantry.md rule 7.6). */
 function factsOf(state: FarmState, item: ItemId, rarity: Rarity): string | null {
-  const facts = cropFacts(item, rarity)
+  const facts = [cropFacts(item, rarity), pantryFacts(item, rarity)].filter(Boolean).join(' ') || null
   const crop = Object.values(CROPS).find((c) => c.effect !== null && (item === c.id || item === `${c.id}Seed`))
   return crop === undefined ? facts : `${facts} ${packCropText(crop.id, state.settings)?.short}`
 }

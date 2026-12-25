@@ -21,6 +21,8 @@ describe('RECIPES', () => {
     expect(shape('done')).toEqual([523, 659, 784].map((f, i) => ['triangle', undefined, f, f, i * 110, 110]))
     expect(shape('refuse')).toEqual([['sine', undefined, 200, 170, 0, 70]])
     expect(shape('night')).toEqual([392, 330, 262].map((f, i) => ['sine', undefined, f, f, i * 220, 220]))
+    // Pantry.md rule 7.9.
+    expect(shape('tug')).toEqual([['sine', undefined, 160, 120, 0, 90]])
     expect(RAIN).toMatchObject({ lowpassHz: 1200, fadeMs: 500 })
   })
 })

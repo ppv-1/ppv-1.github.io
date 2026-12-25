@@ -1115,6 +1115,10 @@
   line-height: 1.25;
 }
 
+.pnl-map-legend:has(> :nth-child(27)) {
+  line-height: 1.2;
+}
+
 .pnl-map-legend li {
   display: flex;
   align-items: center;
@@ -1408,6 +1412,13 @@
   margin-bottom: 8px;
 }
 
+.pnl-guide-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
 /* The order board (almanac.md rule 9.1): notes in two columns, the last one across both. */
 .pnl-board {
   width: min(760px, calc(100vw - 32px));
@@ -1569,5 +1580,194 @@
 @media (prefers-reduced-motion: reduce) {
   .pnl-packet-open {
     animation: none;
+  }
+}
+
+/* The order board with an index and one open order (pantry.md rule 7.13), and the index of the shop's Pond and pantry tab (rule 7.5). */
+.pnl-board-index {
+  width: min(800px, calc(100vw - 32px));
+}
+
+.pnl-order-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.pnl-index-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 12px 4px 8px;
+  border: 2px solid transparent;
+  border-bottom-color: var(--tw-ink);
+  background: none;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.pnl-index-row:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+.pnl-index-row > .pnl-name {
+  flex: 1;
+}
+
+.pnl-index-row > :last-child {
+  white-space: nowrap;
+}
+
+/* The filled square stands clear of the number. */
+.pnl-index-row.tw-selected {
+  border-color: var(--tw-ink);
+  background: var(--tw-straw);
+  padding-right: 18px;
+}
+
+.pnl-order-done {
+  color: var(--tw-field);
+  font-weight: 800;
+}
+
+.pnl-order-open {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  border: var(--tw-border);
+}
+
+.pnl-order-open .pnl-ticket-name {
+  font-size: 20px;
+}
+
+.pnl-order-deliver {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.pnl-pantry-head {
+  padding: 4px 0;
+}
+
+/* Only the facts scroll when the open item is taller than the ticket, so its button stays in view (rule 7.5e). */
+.pnl-pantry .pnl-ticket {
+  display: flex;
+  flex-direction: column;
+}
+
+.pnl-pantry .pnl-ticket > .tw-packet-crimp {
+  flex: none;
+}
+
+.pnl-pantry :is(.pnl-ticket-body, .pnl-ticket-parts) {
+  min-height: 0;
+}
+
+.pnl-ticket-parts > * {
+  flex: none;
+}
+
+.pnl-ticket-parts > .pnl-ticket-scroll {
+  flex: 0 1 auto;
+  min-height: 48px;
+  overflow-y: auto;
+  scrollbar-color: var(--tw-bark-mid) var(--tw-paper);
+}
+
+.pnl-placed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.pnl-boxes {
+  display: flex;
+  gap: 4px;
+}
+
+.pnl-boxes > span {
+  width: 14px;
+  height: 14px;
+  border: var(--tw-border);
+}
+
+.pnl-boxes > .pnl-box-on {
+  background: var(--tw-ink);
+}
+
+.pnl-example,
+.pnl-example > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pnl-body .pnl-example {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 2px solid var(--tw-ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pnl-becomes {
+  font-weight: 400;
+}
+
+/* The day summary (rule 7.7) */
+.pnl-ready {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Fixed, so the columns of the day's and the season's table stand in line. */
+.pnl-recap-table {
+  table-layout: fixed;
+}
+
+.pnl-recap-table :is(th, td):first-child {
+  width: 41%;
+}
+
+.pnl-recap-table :is(th, td):last-child {
+  width: 20%;
+  padding-right: 0;
+  text-align: right;
+}
+
+@media (max-width: 899.98px) {
+  .pnl-order-split {
+    gap: 14px;
+  }
+
+  .pnl-order-open {
+    padding: 12px;
+  }
+
+  .pnl-index-row {
+    gap: 8px;
+  }
+
+  /* One line each for the raw item and the product. */
+  .pnl-body .pnl-example {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 600px) {
+  .pnl-order-split {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

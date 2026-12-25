@@ -49,6 +49,9 @@ export function starterRecord(playerId: string, name: string, energy: number): P
     energy,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    casts: 0,
+    thisYear: zeroTally(),
+    coat: 'own',
   }
 }
 

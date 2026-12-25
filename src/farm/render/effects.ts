@@ -138,7 +138,7 @@ function pop(fx: Effects, nowMs: number, tx: number, ty: number, item: string, d
 }
 
 /**
- * Reads the events since the last render. Only `harvested`, a removing `objectHit` and a local `rejected`
+ * Reads the events since the last render. Only `harvested`, `collected`, a `reeled` with a fish, a removing `objectHit` and a local `rejected`
  * useItem/harvest create effect records; an `objectHit` that leaves the object shakes it. Tool events start the
  * use animation of their player.
  */
@@ -158,6 +158,8 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
       case 'fed':
       case 'tended':
       case 'composted':
+      case 'lineCast':
+      case 'machineLoaded':
         fx.useStarts.set(e.playerId, ctx.nowMs)
         break
       case 'objectHit': {
@@ -181,6 +183,9 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
       case 'collected':
         fx.useStarts.set(e.playerId, ctx.nowMs)
         pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.item}`)
+        break
+      case 'reeled':
+        if (e.fish) pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.fish}`)
         break
       case 'rejected':
         if (e.playerId === ctx.localPlayerId && (e.intent === 'useItem' || e.intent === 'harvest') && ctx.target) {

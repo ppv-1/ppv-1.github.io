@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS } from './constants.ts'
-import { clockOf, dayMinuteOf, isShopOpen, nextDate } from './clock.ts'
+import { DEFAULT_SETTINGS, SETTING_VALUES, TICK_MS } from './constants.ts'
+import { clockOf, dayMinuteOf, farmMinute, isShopOpen, nextDate } from './clock.ts'
 import type { FarmDate } from './clock.ts'
-import { clockMsAt, makeState } from './test-helpers.ts'
+import { advance } from './farm.ts'
+import { msPerDay, msPerGameMinute } from './settings.ts'
+import { addPlayer, clockMsAt, makeState } from './test-helpers.ts'
 
 describe('clock and calendar (rules 3 and 11.2)', () => {
   it('G-AC-3 clockOf gives 06:00, 06:01, 12:00, 00:00 and 01:59', () => {
@@ -60,5 +62,32 @@ describe('clock and calendar (rules 3 and 11.2)', () => {
     const long = { ...DEFAULT_SETTINGS, seasonDays: 14 } as const
     expect(nextDate({ year: 1, season: 'spring', day: 7 }, long)).toEqual({ year: 1, season: 'spring', day: 8 })
     expect(nextDate({ year: 1, season: 'winter', day: 14 }, long)).toEqual({ year: 2, season: 'spring', day: 1 })
+  })
+})
+
+describe('farmMinute (pantry.md rules 5.1 and 5.6, PP-AC-10)', () => {
+  it.each(SETTING_VALUES.dayMinutes)('a day of %i minutes: 0 at the start, 1 a game minute, and 1440 a morning after an early sleep and a forced end', (dayMinutes) => {
+    const state = makeState({ settings: { dayMinutes } })
+    const player = addPlayer(state, 'p1')
+    expect(farmMinute(state)).toBe(0)
+    advance(state, [], msPerGameMinute(state.settings) - TICK_MS)
+    expect(farmMinute(state)).toBe(0)
+    advance(state, [], state.time + TICK_MS)
+    expect(farmMinute(state)).toBe(1)
+    player.asleep = true
+    advance(state, [], state.time + TICK_MS)
+    expect([state.day, state.clockMs, farmMinute(state)]).toEqual([2, 0, 1440])
+    state.clockMs = msPerDay(state.settings) - TICK_MS
+    expect(farmMinute(state)).toBe(1440 + 1199)
+    advance(state, [], state.time + TICK_MS)
+    expect([state.day, state.clockMs, farmMinute(state)]).toEqual([3, 0, 2880])
+  })
+
+  it('counts seasons and years by the season length, and holds the example', () => {
+    expect(farmMinute(makeState({ day: 4, clockMs: clockMsAt(20, 0) }))).toBe(5160)
+    for (const seasonDays of [7, 14] as const) {
+      expect(farmMinute(makeState({ season: 'summer', settings: { seasonDays } }))).toBe(seasonDays * 1440)
+      expect(farmMinute(makeState({ year: 2, settings: { seasonDays } }))).toBe(4 * seasonDays * 1440)
+    }
   })
 })

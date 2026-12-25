@@ -1,14 +1,20 @@
 // The shop "Farm supplies": tabs, goods and keys (specs/farm/clearing.md rule 10.6). Pure. A later update adds an entry to
-// SHOP_TABS before Upgrades; the cards stay as they are. The Stock tab has sections (specs/farm/stock.md rule 15.1).
+// SHOP_TABS before Upgrades; the cards stay as they are. The Stock tab has sections (specs/farm/stock.md rule 15.1), and so
+// has Pond and pantry, but there one index holds them all (specs/farm/pantry.md rule 7.5).
 import {
   COMPOST_ON,
   DECOR_ON,
+  FISHING_ON,
+  isMachineId,
   isStockItemId,
   ITEM_NAMES,
+  machineLimit,
+  MACHINES_ON,
   MAX_PENS,
   MAX_TREES,
   ORCHARD_ON,
   PENS_ON,
+  placedMachines,
   SPECIES,
   speciesOfCrate,
   STORAGE_ON,
@@ -20,9 +26,11 @@ import type { LocalAction } from '../../protocol/session.ts'
 import { counterText } from '../messages.ts'
 import type { FocusDirection } from './inventory-pick.ts'
 import type { MaterialLine } from './materials.ts'
+import { isPantryItem, machineExample, pantryPoints } from './pantry-text.ts'
+import type { PantryExample } from './pantry-text.ts'
 import { PACK_WARNING, packRows } from './packs.ts'
 import type { PackRow } from './packs.ts'
-import { channelRow, chestRow, shopRows, stockRows } from './rows.ts'
+import { channelRow, chestRow, pantryRows, shopRows, stockRows } from './rows.ts'
 import type { ShopRow } from './rows.ts'
 import { stockPoints } from './stock-points.ts'
 import type { StockPoint } from './stock-points.ts'
@@ -33,13 +41,13 @@ export const SHOP_TITLE = 'Farm supplies'
 /** Tiles in a row of the shelf. */
 export const SHOP_COLUMNS = 3
 
-/** True when the shop sells more than the old sheet has room for: chests or anything of the Stock update. */
+/** True when the shop sells more than the old sheet has room for: chests or anything of the updates after it. */
 export function hasSupplies(): boolean {
-  return STORAGE_ON || PENS_ON || ORCHARD_ON || COMPOST_ON || DECOR_ON
+  return STORAGE_ON || PENS_ON || ORCHARD_ON || COMPOST_ON || DECOR_ON || FISHING_ON || MACHINES_ON
 }
 
-export type ShopTabId = 'seeds' | 'packs' | 'storage' | 'stock' | 'upgrades'
-export type StockSectionId = 'animals' | 'orchard' | 'yard'
+export type ShopTabId = 'seeds' | 'packs' | 'storage' | 'stock' | 'pantry' | 'upgrades'
+export type StockSectionId = 'animals' | 'orchard' | 'yard' | 'fishing' | 'machines'
 /** The typed quantities; missing gives 1. */
 export type Quantities = Readonly<Partial<Record<ShopItemId, number>>>
 
@@ -55,6 +63,8 @@ export interface ShopGood {
   facts: string
   /** In place of `facts` when not empty. */ points: StockPoint[]
   /** "3 of 4 placed", or null. */ placed: string | null
+  /** One box for each the farm may place, beside the point "Placed"; only for machines. */ boxes?: { filled: number; total: number } | null
+  /** What one load is worth; only for machines. */ example?: PantryExample | null
   /** The two strips of five squares, for a tool that gets wider. */
   widths: { now: number; next: number | null; /** "level 2". */ nextLabel: string } | null
   /** The key of the quantity map; null for packs and upgrades. */ item: ShopItemId | null
@@ -148,7 +158,7 @@ function upgradeGood(row: UpgradeRow, gold: number): ShopGood {
   }
 }
 
-/** One part of the Stock tab. */
+/** One part of the Stock or the Pond and pantry tab. */
 export interface ShopSectionView {
   id: StockSectionId
   label: string
@@ -199,6 +209,35 @@ function stockSections(state: FarmState, me: string, quantities: Quantities): Sh
   })).filter((section) => section.goods.length > 0)
 }
 
+/** Pantry.md rule 7.5. The engine sells past the farm's limit, the page does not. */
+const FARM_FULL_TEXT = 'The farm has all it can use.'
+
+function pantryGood(state: FarmState, row: ShopRow): ShopGood {
+  const good = itemGood(row, row, state.gold)
+  const { item, price } = row
+  if (!isPantryItem(item)) return good
+  const costs = { word: 'Costs', text: [`${price} gold`, ...row.materials.map(({ text }) => text)].join(', ') }
+  const one = { ...good, quantity: null, button: `Buy for ${price}` }
+  if (!isMachineId(item)) return { ...one, points: [...pantryPoints(item), costs] }
+  const [filled, total] = [placedMachines(state, item), machineLimit(state)]
+  // Being at the counter in opening hours comes first, as for every other good.
+  const limited = filled >= total && good.disabledReason !== 'shopClosed' && good.disabledReason !== 'notAtShop'
+  return {
+    ...one,
+    points: [...pantryPoints(item), costs, { word: 'Placed', text: `${filled} of ${total}` }],
+    placed: `${filled} of ${total} placed`,
+    boxes: { filled, total },
+    example: machineExample(item),
+    ...(limited ? { disabledReason: 'limitReached' as const, disabledText: FARM_FULL_TEXT } : {}),
+  }
+}
+
+function pantrySections(state: FarmState, me: string): ShopSectionView[] {
+  const goods = pantryRows(state, me).map((row) => pantryGood(state, row))
+  const section = (id: StockSectionId, label: string, keep: (good: ShopGood) => boolean): ShopSectionView => ({ id, label, placed: null, limitText: null, goods: goods.filter(keep) })
+  return [section('fishing', 'Fishing', ({ item }) => item === 'withyRod'), section('machines', 'Machines', ({ item }) => isMachineId(item))].filter((s) => s.goods.length > 0)
+}
+
 export interface ShopTab {
   id: ShopTabId
   /** At most 16 characters (rule 10.6c). */ label: string
@@ -211,6 +250,7 @@ export const SHOP_TABS: readonly ShopTab[] = [
   { id: 'packs', label: 'Packs', rows: (state, me) => packRows(state, me).map((row) => packGood(row, state.gold)) },
   { id: 'storage', label: 'Storage', rows: (state, me, quantities) => itemGoods(state, quantities, (q) => [chestRow(state, me, q)]) },
   { id: 'stock', label: 'Stock', rows: () => [], sections: stockSections },
+  { id: 'pantry', label: 'Pond and pantry', rows: () => [], sections: pantrySections },
   { id: 'upgrades', label: 'Upgrades', rows: (state, me) => upgradeRows(state, me).map((row) => upgradeGood(row, state.gold)) },
 ]
 

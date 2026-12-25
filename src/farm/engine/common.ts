@@ -1,6 +1,6 @@
 // Small primitives shared by every module: id and range guards, player lookup, own-key writes, reach test, record copy.
 // Depends on: constants, rarity (rarityOf, withRarity).
-import { CROPS, MAP_H, MAP_W, MAX_TALLY, REACH, SPECIES, TREES, UNITS_PER_TILE, UPGRADE_PRICES } from './constants.ts'
+import { CROPS, FISH, MACHINES, MAP_H, MAP_W, MAX_TALLY, PRODUCTS, REACH, SPECIES, TREES, UNITS_PER_TILE, UPGRADE_PRICES } from './constants.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import type {
   CompostKind,
@@ -9,12 +9,16 @@ import type {
   DecorId,
   Facing,
   FarmState,
+  FishId,
   ItemId,
   ItemStack,
+  MachineId,
   MaterialId,
   Player,
   PlayerRecord,
   ProduceId,
+  ProductId,
+  RawId,
   SaplingId,
   SeedId,
   ShopCropId,
@@ -39,7 +43,7 @@ export const SHOP_CROP_IDS: readonly ShopCropId[] = CROP_IDS.filter((c): c is Sh
 export const UPGRADE_LINES: readonly UpgradeLine[] = Object.keys(UPGRADE_PRICES) as UpgradeLine[]
 
 /** Every tool. */
-export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan', 'tanglehook', 'rubblemaul']
+export const TOOL_IDS: readonly ToolId[] = ['hoe', 'wateringCan', 'tanglehook', 'rubblemaul', 'withyRod']
 
 /** Every material (clearing.md rule 5). */
 export const MATERIAL_IDS: readonly MaterialId[] = ['wood', 'stone', 'fibre']
@@ -58,6 +62,12 @@ export const STOCK_PRODUCT_IDS: readonly StockProductId[] = SPECIES_IDS.map((s) 
 
 /** Every fence, gate and slab, in the order of stock.md rule 1.1. */
 export const DECOR_IDS: readonly DecorId[] = ['railFence', 'fieldGate', 'paver']
+
+/** Every fish, in the order of pantry.md rule 4.3. */
+export const FISH_IDS: readonly FishId[] = Object.keys(FISH) as FishId[]
+
+/** Every machine, in the order of pantry.md rule 6.1. */
+export const MACHINE_IDS: readonly MachineId[] = Object.keys(MACHINES) as MachineId[]
 
 /** Largest u32, the range of `seed` and `rng`. */
 export const U32_MAX = 0xffffffff
@@ -162,23 +172,26 @@ export function copyRecord(record: PlayerRecord): PlayerRecord {
     energy: record.energy,
     today: copyTally(record.today),
     thisSeason: copyTally(record.thisSeason),
+    casts: record.casts,
+    thisYear: copyTally(record.thisYear),
+    coat: record.coat,
   }
 }
 
 /** A new tally of zeros. */
 export function zeroTally(): Tally {
-  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0 }
+  return { earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0, cleared: 0, tended: 0, collected: 0, fished: 0, made: 0 }
 }
 
 /** A new object with the tally fields only. Pure. */
 function copyTally(tally: Tally): Tally {
-  const { earned, tilled, planted, watered, harvested, cleared, tended, collected } = tally
-  return { earned, tilled, planted, watered, harvested, cleared, tended, collected }
+  const { earned, tilled, planted, watered, harvested, cleared, tended, collected, fished, made } = tally
+  return { earned, tilled, planted, watered, harvested, cleared, tended, collected, fished, made }
 }
 
-/** almanac.md rule 6.1: adds `amount` to one field of both tallies, capped at MAX_TALLY. MUTATES `record`. */
+/** almanac.md rule 6.1: adds `amount` to one field of all three tallies, capped at MAX_TALLY. MUTATES `record`. */
 export function addTally(record: PlayerRecord, field: keyof Tally, amount: number): void {
-  for (const tally of [record.today, record.thisSeason]) tally[field] = Math.min(MAX_TALLY, tally[field] + amount)
+  for (const tally of [record.today, record.thisSeason, record.thisYear]) tally[field] = Math.min(MAX_TALLY, tally[field] + amount)
 }
 
 /** Seed item of a crop: 'dewbulb' gives 'dewbulbSeed'. */
@@ -206,9 +219,35 @@ export function isStockProductId(value: unknown): value is StockProductId {
   return typeof value === 'string' && (STOCK_PRODUCT_IDS as readonly string[]).includes(value)
 }
 
+/** Runtime guard: a fish. */
+export function isFishId(value: unknown): value is FishId {
+  return typeof value === 'string' && Object.hasOwn(FISH, value)
+}
+
+/** Runtime guard: a machine, as an item or as a placed thing. */
+export function isMachineId(value: unknown): value is MachineId {
+  return typeof value === 'string' && Object.hasOwn(MACHINES, value)
+}
+
+/** Runtime guard: something a machine makes. */
+export function isProductId(value: unknown): value is ProductId {
+  return typeof value === 'string' && Object.hasOwn(PRODUCTS, value)
+}
+
+/** Runtime guard: something a machine can take. Which machine: `productOf`. */
+export function isRawId(value: unknown): value is RawId {
+  return isCropId(value) || isStockProductId(value) || isTreeId(value) || isFishId(value)
+}
+
 /** Runtime guard: what ships, sells and may have a rarity (stock.md rule 5.2). */
 export function isProduceId(value: unknown): value is ProduceId {
-  return isCropId(value) || isStockProductId(value) || isTreeId(value)
+  return isRawId(value) || isProductId(value)
+}
+
+/** pantry.md rules 6.1 and 6.8: what this machine makes of one `item`, or null when it does not take it. Pure. */
+export function productOf(machine: MachineId, item: ItemId): ProductId | null {
+  const id = `${item}${MACHINES[machine].suffix}`
+  return isProductId(id) ? id : null
 }
 
 /** The species in a crate, or null for any other item. */
@@ -248,7 +287,7 @@ export function isSeedId(value: unknown): value is SeedId {
 
 /** Runtime guard: what `buy` may name. What the shop does not sell today passes too; it refuses that as `notInStock`. */
 export function isShopItemId(value: unknown): value is ShopItemId {
-  return value === 'channel' || value === 'chest' || isSeedId(value) || isStockItemId(value)
+  return value === 'channel' || value === 'chest' || isSeedId(value) || isStockItemId(value) || value === 'withyRod' || isMachineId(value)
 }
 
 /** Runtime guard: a material id. */

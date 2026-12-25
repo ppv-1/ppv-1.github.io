@@ -8,14 +8,22 @@ import {
   clockOf,
   COMPOST_ON,
   DECOR_ON,
+  farmMinute,
+  FISHING_ON,
   fixtureAt,
   foundCaches,
+  HOME_W,
   isWalkable,
+  MACHINES_ON,
+  machineState,
   MAP_H,
   MAP_W,
+  msPerDay,
+  msPerGameMinute,
   objectAt,
   ORCHARD_ON,
   OVERGROWTH_ON,
+  PANTRY_ORDERS_ON,
   penCover,
   PENS_ON,
   STOCK_ORDERS_ON,
@@ -27,13 +35,14 @@ import {
   UNITS_PER_TILE,
   WILD_SEEDS_ON,
 } from '../engine/index.ts'
-import type { Clock, CropStage, Facing, FarmState, FieldObject, ObjectKind, OrchardTree, Pen, Player, Season, TileXY, WildCropId } from '../engine/index.ts'
+import type { Clock, CropStage, Facing, FarmState, FieldObject, FishId, Machine, ObjectKind, OrchardTree, Pen, Player, Rarity, Season, TileXY, WildCropId } from '../engine/index.ts'
 import type { SessionStatus } from '../protocol/session.ts'
 import { farmAudio } from './audio/index.ts'
 import type { SoundId } from './audio/index.ts'
 import { devFarm } from './dev-seed.ts'
 import type { DevFarm } from './dev-seed.ts'
 import type { OverlayId, ScreenId } from './nav.ts'
+import type { FishingGame } from './session/fishing.ts'
 import type { Probe, ProbeCamera } from './session/probe.ts'
 import { hudCommitCount, isSoloSession, probe } from './session/probe.ts'
 import { MAX_TIME_SCALE, MIN_TIME_SCALE } from './session/solo.ts'
@@ -75,6 +84,9 @@ export interface DevSwitches {
   compost: boolean
   decor: boolean
   stockOrders: boolean
+  fishing: boolean
+  machines: boolean
+  pantryOrders: boolean
 }
 
 /** x and y are the top-left tile. */
@@ -85,6 +97,23 @@ export interface DevPen extends TileXY, Pen {
 export interface DevTree extends TileXY, OrchardTree {
   stage: CropStage
   /** Null when all four sides are blocked. */ stand: Stand | null
+}
+
+export interface DevMachine extends TileXY, Machine {
+  status: ReturnType<typeof machineState>
+  /** Farm minutes; 0 unless busy. */ minutesLeft: number
+  /** Null when all four sides are blocked. */ stand: Stand | null
+}
+
+/** Where to stand to face the water. */
+export interface DevPonds {
+  home: Stand | null
+  far: Stand | null
+}
+
+export interface DevFishing extends Omit<FishingGame, 'caught'> {
+  fish: FishId | null
+  rarity: Rarity | null
 }
 
 /** The handle a playtest reads through `window`. Every getter returns a copy; the methods set a scene up. */
@@ -110,6 +139,10 @@ export interface DevHandle {
   /** Ascending tile; null without a session. */
   readonly pens: DevPen[] | null
   readonly trees: DevTree[] | null
+  readonly machines: DevMachine[] | null
+  readonly ponds: DevPonds | null
+  /** Null when no line is out and no result shows. */
+  readonly fishing: DevFishing | null
   /** RangeError unless an integer 1..1000; true when a solo session took it. */
   setTimeScale(n: number): boolean
   /** Nearest to the local player by steps, one that can be stood beside first; any kind when left out. */
@@ -118,11 +151,15 @@ export interface DevHandle {
   place(x: number, y: number, facing?: Facing): boolean
   /** Solo only: puts the local player to sleep on the spot, so the next frame ends the day. False while asleep or paused. */
   skipNight(): boolean
+  /** Solo only: the line that is out bites in the next frame. */
+  biteNow(): boolean
+  /** Solo only: the clock jumps this many farm minutes, inside the day. */
+  skipMinutes(n: number): boolean
   /** Menu only: replaces this browser's save with a new farm. Reload the page to see it in the menu. */
   writeFarm(options?: DevFarm): boolean
 }
 
-type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'skipNight' | 'writeFarm'
+type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'skipNight' | 'biteNow' | 'skipMinutes' | 'writeFarm'
 
 const SIDES: readonly { dx: number; dy: number; facing: Facing }[] = [
   { dx: 0, dy: 1, facing: 'up' },
@@ -170,6 +207,30 @@ function treesOf(state: FarmState): DevTree[] {
     const at = tileOfIndex(Number(key))
     return { ...at, ...tree, stage: treeStage(tree), stand: standBeside(state, at) }
   })
+}
+
+function machinesOf(state: FarmState): DevMachine[] {
+  if (!MACHINES_ON) return []
+  return Object.entries(state.machines).map(([key, machine]) => {
+    const at = tileOfIndex(Number(key))
+    const status = machineState(state, machine)
+    const minutesLeft = status === 'busy' && machine.load !== null ? machine.load.readyAt - farmMinute(state) : 0
+    return { ...at, ...copy(machine), status, minutesLeft, stand: standBeside(state, at) }
+  })
+}
+
+/** The first water tile of each pond, row by row, that has open ground beside it. */
+function pondsOf(state: FarmState): DevPonds {
+  const ponds: DevPonds = { home: null, far: null }
+  for (let tile = 0; tile < MAP_W * MAP_H; tile++) {
+    const at = tileOfIndex(tile)
+    if (tileAt(at.x, at.y) === 'water') ponds[at.x < HOME_W ? 'home' : 'far'] ??= standBeside(state, at)
+  }
+  return ponds
+}
+
+function fishingOf({ caught, ...game }: FishingGame): DevFishing {
+  return { ...copy(game), fish: caught?.fish ?? null, rarity: caught?.fish == null ? null : caught.rarity }
 }
 
 function nearestObject(state: FarmState, player: Player, kind?: ObjectKind): DevObject | null {
@@ -230,10 +291,16 @@ export function createDevHandle(
       compost: COMPOST_ON,
       decor: DECOR_ON,
       stockOrders: STOCK_ORDERS_ON,
+      fishing: FISHING_ON,
+      machines: MACHINES_ON,
+      pantryOrders: PANTRY_ORDERS_ON,
     }),
     mounds: () => (source.session === null ? null : moundsOf(source.session.state())),
     pens: () => (source.session === null ? null : pensOf(source.session.state())),
     trees: () => (source.session === null ? null : treesOf(source.session.state())),
+    machines: () => (source.session === null ? null : machinesOf(source.session.state())),
+    ponds: () => (source.session === null ? null : pondsOf(source.session.state())),
+    fishing: () => (source.fishing == null ? null : fishingOf(source.fishing)),
   }
   const methods: Pick<DevHandle, DevMethod> = {
     setTimeScale(n) {
@@ -256,7 +323,7 @@ export function createDevHandle(
       const state = session.state()
       const player = state.players[session.playerId]
       if (player === undefined || player.asleep || !isOpen(state, x, y)) return false
-      // With `skipNight` the only write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
+      // With `skipNight`, `biteNow` and `skipMinutes` the only write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
       const half = UNITS_PER_TILE / 2
       Object.assign(player, { x: x * UNITS_PER_TILE + half, y: y * UNITS_PER_TILE + half, facing, moveX: 0, moveY: 0 })
       return true
@@ -267,6 +334,25 @@ export function createDevHandle(
       const player = session.state().players[session.playerId]
       if (player === undefined || player.asleep) return false
       Object.assign(player, { asleep: true, moveX: 0, moveY: 0, run: false })
+      return true
+    },
+    biteNow() {
+      const session = source.session
+      if (session === null || !isSoloSession(session)) return false
+      const state = session.state()
+      const line = state.players[session.playerId]?.line ?? null
+      if (line === null || line.biteAt <= state.clockMs) return false
+      line.biteAt = state.clockMs
+      return true
+    },
+    skipMinutes(n) {
+      const session = source.session
+      if (session === null || !isSoloSession(session) || session.isPaused() || !Number.isInteger(n) || n < 1) return false
+      const state = session.state()
+      const clockMs = state.clockMs + n * msPerGameMinute(state.settings)
+      if (clockMs >= msPerDay(state.settings)) return false
+      // Only the clock of the day: `time` stamps the intents that already wait.
+      Object.assign(state, { clockMs })
       return true
     },
     writeFarm(options = {}) {

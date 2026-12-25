@@ -3,6 +3,7 @@
 import type { TileXY } from '../../engine/index.ts'
 import type { FarmSession } from '../../protocol/session.ts'
 import type { OverlayId, ScreenId } from '../nav.ts'
+import type { FishingGame } from './fishing.ts'
 import type { SoloSession } from './solo.ts'
 
 /** The renderer surface the probe needs, typed structurally because this folder may not import the renderer. */
@@ -27,9 +28,10 @@ export interface Probe {
   renderer: ProbeRenderer | null
   camera: ProbeCamera | null
   target: TileXY | null
+  /** The fishing game of the last frame. */ fishing?: FishingGame | null
 }
 
-export const probe: Probe = { screen: null, overlay: null, session: null, renderer: null, camera: null, target: null }
+export const probe: Probe = { screen: null, overlay: null, session: null, renderer: null, camera: null, target: null, fishing: null }
 
 let hudCommits = 0
 

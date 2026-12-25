@@ -1,6 +1,6 @@
 // Wire code tables (specs/farm/sync.md rule 5). Index = code; index 0 of items and crops is null.
-import { OBJECTS, PACK_PRICES, RARITIES } from '../engine/index.ts'
-import type { CompostKind, CropId, DecorId, Facing, FieldObject, ItemId, ObjectKind, PackSize, Rarity, Season, SpeciesId, TreeId } from '../engine/index.ts'
+import { FISH_IDS, MACHINE_IDS, OBJECTS, PACK_PRICES, PRODUCTS, RARITIES } from '../engine/index.ts'
+import type { CompostKind, CropId, DecorId, Facing, FieldObject, ItemId, MachineId, ObjectKind, PackSize, ProductId, Rarity, Season, SpeciesId, TreeId } from '../engine/index.ts'
 
 /** Code -> item; code 0 is the empty slot. */
 export const ITEM_CODES: readonly (ItemId | null)[] = [
@@ -65,6 +65,11 @@ export const ITEM_CODES: readonly (ItemId | null)[] = [
   'veilpear',
   'rustquince',
   'frostmedlar',
+  // Codes 61 to 126, in the order of the engine's tables (pantry.md rule 10.2).
+  'withyRod',
+  ...FISH_IDS,
+  ...MACHINE_IDS,
+  ...(Object.keys(PRODUCTS) as ProductId[]),
 ]
 
 /** Code -> crop; code 0 is no crop. */
@@ -96,6 +101,9 @@ export const SPECIES_CODES: readonly (SpeciesId | null)[] = [null, 'quibbin', 'f
 export const TREE_CODES: readonly (TreeId | null)[] = [null, 'veilpear', 'rustquince', 'frostmedlar']
 export const DECOR_CODES: readonly (DecorId | null)[] = [null, 'railFence', 'fieldGate', 'paver']
 export const COMPOST_CODES: readonly (CompostKind | null)[] = [null, 'rich', 'quick']
+
+/** Codes of placed machines (pantry.md rule 10.4); code 0 is no machine. */
+export const MACHINE_CODES: readonly (MachineId | null)[] = [null, ...MACHINE_IDS]
 
 /** Code -> season, in SEASONS order. */
 export const SEASON_CODES: readonly Season[] = ['spring', 'summer', 'autumn', 'winter']

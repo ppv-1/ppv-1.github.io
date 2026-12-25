@@ -12,8 +12,8 @@ export interface PendingMove {
   ct: number
 }
 
-/** What of the synced farm decides where a step can go (clearing.md rule 12.6, stock.md rule 12.5). Read only. */
-export type PredictFarm = Pick<FarmState, 'seed' | 'settings' | 'objects' | 'chests' | 'plots' | 'channels' | 'clearHome' | 'pens' | 'trees' | 'decor'>
+/** What of the synced farm decides where a step can go (clearing.md rule 12.6, stock.md rule 12.5, pantry.md rule 10.7). Read only. */
+export type PredictFarm = Pick<FarmState, 'seed' | 'settings' | 'objects' | 'chests' | 'plots' | 'channels' | 'clearHome' | 'pens' | 'trees' | 'decor' | 'machines'>
 
 export interface Offset {
   x: number
@@ -40,8 +40,8 @@ export function predictLocal(
   const scratch = createFarm(0, farm?.settings)
   if (farm !== undefined) {
     // By reference: moves never write any of these.
-    const { seed, objects, chests, plots, channels, clearHome, pens, trees, decor } = farm
-    Object.assign(scratch, { seed, objects, chests, plots, channels, clearHome, pens, trees, decor })
+    const { seed, objects, chests, plots, channels, clearHome, pens, trees, decor, machines } = farm
+    Object.assign(scratch, { seed, objects, chests, plots, channels, clearHome, pens, trees, decor, machines })
   }
   scratch.time = fromTime
   // Moves never touch an inventory, so a shallow copy of the others is enough.

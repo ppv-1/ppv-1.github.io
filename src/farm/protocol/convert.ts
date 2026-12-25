@@ -1,11 +1,12 @@
 // Engine state <-> synced schema (specs/farm/sync.md rule 7).
-import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
+import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, isRawId, zeroTally } from '../engine/index.ts'
 import type {
   Axis,
   CropState,
   FarmState,
   InventorySlot,
   ItemStack,
+  Machine,
   OrchardTree,
   Pen,
   Player,
@@ -18,6 +19,7 @@ import type {
 import {
   COMPOST_CODES,
   DECOR_CODES,
+  MACHINE_CODES,
   SPECIES_CODES,
   TREE_CODES,
   codeOf,
@@ -37,8 +39,8 @@ import {
   encodeSeason,
   entryAt,
 } from './codes.ts'
-import { BinEntrySchema, ChestSchema, PenSchema, PlayerSchema, PlotSchema, TreeSchema } from './schema.ts'
-import type { FarmRoomStateType, PenSchemaType, PlayerSchemaType, PlotSchemaType, TreeSchemaType } from './schema.ts'
+import { BinEntrySchema, ChestSchema, MachineSchema, NO_LINE, PenSchema, PlayerSchema, PlotSchema, TreeSchema } from './schema.ts'
+import type { FarmRoomStateType, MachineSchemaType, PenSchemaType, PlayerSchemaType, PlotSchemaType, TreeSchemaType } from './schema.ts'
 
 /** Per-member connection data the engine does not hold. */
 export interface MemberMeta {
@@ -91,6 +93,10 @@ function syncArray(target: SchemaArray, values: readonly number[]): void {
 
 const SETTING_KEYS = Object.keys(SETTING_VALUES) as (keyof WorldSettings)[]
 
+/** Bits of `orderExtras` (pantry.md rule 10.4). */
+const EXTRA_CATCH = 1
+const EXTRA_MAKE = 2
+
 /** Writes one plot. A plot without a crop syncs crop 0, days 0, withered false, rarity 0. */
 function writePlot(plot: Plot, target: PlotSchemaType): void {
   put(target, 'watered', plot.watered)
@@ -115,6 +121,13 @@ function writeTree(tree: OrchardTree, target: TreeSchemaType): void {
   put(target, 'rarity', encodeRarity(tree.rarity))
 }
 
+function writeMachine({ kind, load }: Machine, target: MachineSchemaType): void {
+  put(target, 'kind', codeOf(MACHINE_CODES, kind))
+  put(target, 'item', encodeItem(load?.item ?? null))
+  put(target, 'rarity', encodeRarity(load?.rarity))
+  put(target, 'readyAt', load?.readyAt ?? 0)
+}
+
 /** Writes a bag or a chest into its three arrays, each exactly `size` long. */
 function writeSlots(source: readonly InventorySlot[], size: number, item: SchemaArray, count: SchemaArray, rarity: SchemaArray): void {
   const slots = Array.from({ length: size }, (_, i) => source[i] ?? null)
@@ -137,6 +150,9 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
   put(target, 'selectedSlot', player.selectedSlot)
   put(target, 'spawnIndex', player.spawnIndex)
   writeSlots(player.inventory, INVENTORY_SLOTS, target.invItem, target.invCount, target.invRarity)
+  put(target, 'lineX', player.line?.tx ?? NO_LINE)
+  put(target, 'lineY', player.line?.ty ?? 0)
+  put(target, 'biteAt', player.line?.biteAt ?? 0)
   put(target, 'connected', member.connected)
   put(target, 'lastSeq', member.lastSeq)
 }
@@ -158,6 +174,8 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   put(target, 'hostId', meta.hostId)
   put(target, 'orderSize', state.orders.size)
   put(target, 'orderAnimals', state.orders.animals)
+  put(target, 'orderExtras', (state.orders.extras.catch ? EXTRA_CATCH : 0) | (state.orders.extras.make ? EXTRA_MAKE : 0))
+  put(target, 'mostPlayers', state.mostPlayers)
   put(target, 'packDraws', state.packDraws)
   put(target, 'packBought', state.packBought)
   put(target, 'clearHome', state.clearHome)
@@ -185,6 +203,7 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   syncMap(target.pens, state.pens, () => new PenSchema(), writePen)
   syncMap(target.trees, state.trees, () => new TreeSchema(), writeTree)
   syncCodes(target.decor, state.decor, (decor) => codeOf(DECOR_CODES, decor))
+  syncMap(target.machines, state.machines, () => new MachineSchema(), writeMachine)
   syncMap(
     target.players,
     state.players,
@@ -243,6 +262,11 @@ function syncMap<S, V>(
 /** An integer from a decoded field; anything else (undefined from a missing default, NaN) is 0. */
 function int(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : 0
+}
+
+/** A number of players, 1..MAX_PLAYERS. */
+function clampPlayers(v: unknown): number {
+  return Math.min(MAX_PLAYERS, Math.max(1, int(v)))
 }
 
 /** An upgrade level 1..3; a wire value outside it reads as level 1. */
@@ -334,6 +358,9 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
     run: entry.run === true,
     asleep: entry.asleep === true,
     spawnIndex: int(entry.spawnIndex),
+    line: int(entry.lineX) === NO_LINE ? null : { tx: int(entry.lineX), ty: int(entry.lineY), biteAt: int(entry.biteAt) },
+    // Not synced, so a page cannot show a catch before it is made (pantry.md rule 10.5).
+    casts: 0,
     today: zeroTally(),
     thisSeason: zeroTally(),
   }
@@ -341,7 +368,7 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
 
 /**
  * Rule 7.2. A new plain FarmState from the synced state: rng 0, absent {}, unknown codes decoded
- * defensively (slot null, crop null, object cleared, pen empty, tree and decor left out, facing 'down', season 'spring').
+ * defensively (slot null, crop null, object cleared, pen and machine empty, tree, decor and machine kind left out, facing 'down', season 'spring').
  */
 export function buildFarmState(source: FarmRoomStateType): FarmState {
   const plots: Record<string, Plot> = {}
@@ -369,6 +396,12 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
   source.decor.forEach((code, key) => {
     const kind = entryAt(DECOR_CODES, int(code))
     if (kind) decor[key] = kind
+  })
+  const machines: FarmState['machines'] = {}
+  source.machines.forEach((entry, key) => {
+    const kind = entryAt(MACHINE_CODES, int(entry.kind))
+    const item = decodeItem(int(entry.item))
+    if (kind) machines[key] = { kind, load: isRawId(item) ? { item, ...rarityKey(entry.rarity), readyAt: int(entry.readyAt) } : null }
   })
   const players: Record<string, Player> = {}
   source.players.forEach((entry, key) => {
@@ -399,9 +432,10 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     ) as Record<UpgradeLine, UpgradeLevel>,
     channels: readChannels(source),
     orders: {
-      size: Math.min(MAX_PLAYERS, Math.max(1, int(source.orderSize))),
+      size: clampPlayers(source.orderSize),
       progress: Array.from({ length: Math.max(ORDERS_PER_SEASON, source.orderProgress.length) }, (_, i) => int(source.orderProgress.at(i))),
       animals: int(source.orderAnimals),
+      extras: { catch: (int(source.orderExtras) & EXTRA_CATCH) !== 0, make: (int(source.orderExtras) & EXTRA_MAKE) !== 0 },
     },
     ribbons: Object.fromEntries(SEASONS.map((season, i) => [season, int(source.ribbons.at(i))])) as FarmState['ribbons'],
     packDraws: int(source.packDraws),
@@ -412,6 +446,8 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     pens,
     trees,
     decor,
+    machines,
+    mostPlayers: clampPlayers(source.mostPlayers),
   }
 }
 

@@ -1,10 +1,11 @@
 // Save, load, validation and migration (specs/farm/game.md rule 17). Owner: Group B, task FE11.
 // Depends on: constants, common (id and range guards, U32_MAX, copyRecord, getPlayer, getAbsent, setOwn), map
 // (tileAt for plot keys), crops (cropDef, growsIn, isRipe), inventory (maxStackOf), settings,
-// board (boardOf), channels (canHoldChannel), caches (cacheAt), fixtures (penCover), rarity.
-import { boardOf } from './board.ts'
+// board (boardOf, progressLength), channels (canHoldChannel), caches (cacheAt), clock (farmMinute), fixtures (penCover, machineLimit), rarity.
+import { boardOf, progressLength } from './board.ts'
 import { cacheAt } from './caches.ts'
 import { canHoldChannel } from './channels.ts'
+import { farmMinute } from './clock.ts'
 import {
   copyRecord,
   copyStack,
@@ -14,9 +15,13 @@ import {
   isDecorId,
   isIntIn,
   isItemId,
+  isMachineId,
   isProduceId,
+  isRawId,
   isToolId,
   isTreeId,
+  MACHINE_IDS,
+  productOf,
   setOwn,
   SPECIES_IDS,
   U32_MAX,
@@ -25,13 +30,16 @@ import {
 } from './common.ts'
 import {
   CHEST_SLOTS,
+  COAT_COLOURS,
   FIRST_YEAR,
   HAPPY_MAX,
   HOTBAR_SLOTS,
   INVENTORY_SLOTS,
+  MACHINES,
   MAP_H,
   MAP_W,
   MAX_BIN_COUNT,
+  MAX_CASTS,
   MAX_CHESTS,
   MAX_GOLD,
   MAX_NAME_LENGTH,
@@ -46,7 +54,6 @@ import {
   MAX_UPGRADE_LEVEL,
   MAX_YEAR,
   OBJECTS,
-  ORDERS_PER_SEASON,
   PEN_ANIMALS,
   RARITIES,
   SAVE_MIGRATIONS,
@@ -59,8 +66,10 @@ import {
   TROUGH_MAX,
 } from './constants.ts'
 import { cropDef, growsIn, isRipe } from './crops.ts'
-import { penCover } from './fixtures.ts'
+import { machineLimit, penCover, placedMachines } from './fixtures.ts'
+import { canonicalJson } from './hash.ts'
 import { maxStackOf } from './inventory.ts'
+import { emptyLedger } from './ledger.ts'
 import { tileAt } from './map.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { copySettings, isWorldSettings, msPerDay } from './settings.ts'
@@ -74,6 +83,9 @@ import type {
   FieldObject,
   InventorySlot,
   ItemStack,
+  Machine,
+  MachineId,
+  MachineLoad,
   ObjectKind,
   OrchardTree,
   OrdersState,
@@ -141,11 +153,12 @@ function isRecordUnsafe(value: unknown, maxEnergy: number): value is PlayerRecor
   // An index loop, not `every`, so holes in a sparse array are read as undefined and rejected.
   for (let i = 0; i < inventory.length; i++) if (!isSlot(inventory[i])) return false
   if (!isIntIn(field(value, 'selectedSlot'), 0, HOTBAR_SLOTS - 1)) return false
-  if (!isTally(field(value, 'today')) || !isTally(field(value, 'thisSeason'))) return false
-  return isIntIn(field(value, 'energy'), 0, maxEnergy)
+  if (!isTally(field(value, 'today')) || !isTally(field(value, 'thisSeason')) || !isTally(field(value, 'thisYear'))) return false
+  if (!(COAT_COLOURS as readonly unknown[]).includes(field(value, 'coat'))) return false
+  return isIntIn(field(value, 'energy'), 0, maxEnergy) && isIntIn(field(value, 'casts'), 0, MAX_CASTS)
 }
 
-/** The most energy any farm allows. */
+/** The most energy any farm allows. TODO(LG4): plus ENERGY_SLACK (ledger.md rule 9.6). */
 const MAX_RECORD_ENERGY = Math.max(...SETTING_VALUES.energy)
 
 /**
@@ -153,7 +166,7 @@ const MAX_RECORD_ENERGY = Math.max(...SETTING_VALUES.energy)
  * MAX_NAME_LENGTH, `inventory` an array of exactly INVENTORY_SLOTS entries each null or `{ item: ItemId,
  * count: integer 1..maxStackOf(item) }` (plus `rarity` above common on produce),
  * `selectedSlot` integer 0..HOTBAR_SLOTS-1, `energy` integer 0..MAX_RECORD_ENERGY (a join cuts it to the farm's own),
- * `today` and `thisSeason` tallies. Extra fields are allowed (ignored). Never throws. Also used by intents.isIntent for
+ * `today`, `thisSeason` and `thisYear` tallies, `casts` integer 0..MAX_CASTS, `coat` a listed coat. Extra fields are allowed (ignored). Never throws. Also used by intents.isIntent for
  * `join.record`.
  */
 export function isPlayerRecord(value: unknown): value is PlayerRecord {
@@ -183,7 +196,7 @@ function copyPlot(plot: Plot): Plot {
 
 /**
  * Rule 17.1: `{ version: SAVE_VERSION, seed, time, clockMs, year, season, day, gold, rng, plots, bin, players }`
- * and the almanac.md rule-10, clearing.md rule-11 and stock.md rule-11 fields, with deep copies, and `players` = the record fields of
+ * and the almanac.md rule-10, clearing.md rule-11, stock.md rule-11, pantry.md rule-9 and ledger.md rule-9 fields, with deep copies, and `players` = the record fields of
  * every present player and every absent record, ascending by id. Exactly these keys; plain JSON. Reads only.
  */
 export function toSave(state: FarmState): FarmSave {
@@ -214,7 +227,7 @@ export function toSave(state: FarmState): FarmSave {
     settings: copySettings(state.settings),
     upgrades: { ...state.upgrades },
     channels: [...state.channels],
-    orders: { size: state.orders.size, progress: [...state.orders.progress], animals: state.orders.animals },
+    orders: { size: state.orders.size, progress: [...state.orders.progress], animals: state.orders.animals, extras: { ...state.orders.extras } },
     ribbons: { ...state.ribbons },
     packDraws: state.packDraws,
     packBought: state.packBought,
@@ -229,6 +242,18 @@ export function toSave(state: FarmState): FarmSave {
     ),
     trees: Object.fromEntries(Object.entries(state.trees).map(([tile, tree]) => [tile, withRarity({ kind: tree.kind, days: tree.days }, rarityOf(tree))])),
     decor: { ...state.decor },
+    machines: Object.fromEntries(
+      Object.entries(state.machines).map(([tile, { kind, load }]) => [
+        tile,
+        { kind, load: load === null ? null : withRarity({ item: load.item, readyAt: load.readyAt }, rarityOf(load)) },
+      ]),
+    ),
+    mostPlayers: state.mostPlayers,
+    skills: { ...state.skills },
+    log: state.log.map(copyStack),
+    goals: { size: state.goals.size, progress: [...state.goals.progress] },
+    stamps: state.stamps,
+    house: state.house,
   }
 }
 
@@ -492,7 +517,38 @@ function parseDecor(value: unknown, taken: Set<string>): Record<string, DecorId>
 }
 
 /**
- * almanac.md rule 10.3: size 1..MAX_PLAYERS. stock.md rule 11.4: `animals` 0..12, and a sixth entry when there are some. ledger.md rule 9.4: progress above its order's amount (0 without orders) is
+ * pantry.md rule 9.3a: machines on free soil, no more of a kind than the farm's own limit. A load is an item that the machine takes, done at most one
+ * full run after the save's farm minute.
+ */
+function parseMachines(value: unknown, farm: Parameters<typeof farmMinute>[0] & Pick<FarmState, 'mostPlayers'>, taken: Set<string>): Record<string, Machine> | null {
+  if (!isPlainObject(value)) return null
+  const machines: Record<string, Machine> = {}
+  for (const key of Object.keys(value)) {
+    const machine = value[key]
+    if (!isPlainObject(machine) || !claimTiles([key], taken)) return null
+    const kind = field(machine, 'kind')
+    if (!isMachineId(kind)) return null
+    const load = parseLoad(field(machine, 'load'), kind, farmMinute(farm) + MACHINES[kind].minutes)
+    if (load === undefined) return null
+    machines[key] = { kind, load }
+  }
+  return MACHINE_IDS.every((kind) => placedMachines({ machines }, kind) <= machineLimit(farm)) ? machines : null
+}
+
+/** One load, or null for an empty machine; undefined when it is not valid. */
+function parseLoad(value: unknown, kind: MachineId, latest: number): MachineLoad | null | undefined {
+  if (value === null) return null
+  if (!isPlainObject(value)) return undefined
+  const item = field(value, 'item')
+  const readyAt = field(value, 'readyAt')
+  const rarity = field(value, 'rarity')
+  if (!isRawId(item) || productOf(kind, item) === null) return undefined
+  if (!isIntIn(readyAt, 0, latest) || !isRarityField(rarity, true)) return undefined
+  return withRarity({ item, readyAt }, rarity ?? 'common')
+}
+
+/**
+ * almanac.md rule 10.3: size 1..MAX_PLAYERS. stock.md rule 11.4: `animals` 0..12. pantry.md rule 9.3b: `extras` two booleans, and one entry per order of the board. ledger.md rule 9.4: progress above its order's amount (0 without orders) is
  * cut to it, so a balance change that lowers an amount cannot make a farm unreadable. A cut order counts as done, unpaid:
  * the save does not say whether it was paid before.
  */
@@ -501,17 +557,33 @@ function parseOrders(value: unknown, date: Pick<FarmState, 'seed' | 'year' | 'se
   const size = field(value, 'size')
   const raw = field(value, 'progress')
   const animals = field(value, 'animals')
+  const extrasField = field(value, 'extras')
   if (!isIntIn(size, 1, MAX_PLAYERS) || !isIntIn(animals, 0, MAX_PENS * PEN_ANIMALS)) return null
-  const length = ORDERS_PER_SEASON + (animals > 0 && date.settings.orders !== 'off' ? 1 : 0)
-  if (!Array.isArray(raw) || raw.length !== length) return null
-  const board = boardOf(date.seed, date.year, date.season, size, date.settings, animals)
+  if (!isPlainObject(extrasField)) return null
+  const extras = { catch: field(extrasField, 'catch'), make: field(extrasField, 'make') }
+  if (!isExtras(extras)) return null
+  if (!Array.isArray(raw) || raw.length !== progressLength({ animals, extras }, date.settings)) return null
+  const board = boardOf(date.seed, date.year, date.season, size, date.settings, animals, extras)
   const progress: number[] = []
   for (let i = 0; i < raw.length; i++) {
     const done: unknown = raw[i]
     if (!isIntIn(done, 0, MAX_TALLY)) return null
     progress.push(Math.min(done, board[i]?.amount ?? 0))
   }
-  return { size, progress, animals }
+  return { size, progress, animals, extras }
+}
+
+function isExtras(value: { catch: unknown; make: unknown }): value is OrdersState['extras'] {
+  return typeof value.catch === 'boolean' && typeof value.make === 'boolean'
+}
+
+/**
+ * TODO(LG4). ledger.md rules 9.3a to 9.3d: XP, log, goals (cut to the amounts of `yearGoalsOf`), stamps, house. Until then only the values of a new farm
+ * are read and anything else is REFUSED, so no Ledger switch may go on before this is done.
+ */
+function parseLedger(raw: Record<string, unknown>): ReturnType<typeof emptyLedger> | null {
+  const start = emptyLedger()
+  return Object.entries(start).every(([key, value]) => canonicalJson(field(raw, key)) === canonicalJson(value)) ? start : null
 }
 
 function parsePlayers(value: unknown, maxEnergy: number): Record<string, PlayerRecord> | null {
@@ -559,6 +631,7 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (plots === null) return null
     const bin = parseBin(field(raw, 'bin'))
     if (bin === null) return null
+    // TODO(LG4): energy up to `settings.energy + ENERGY_SLACK`, then cut to `maxEnergy` (ledger.md rule 9.3f).
     const absent = parsePlayers(field(raw, 'players'), settings.energy)
     if (absent === null) return null
     const upgrades = field(raw, 'upgrades')
@@ -586,6 +659,12 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (trees === null) return null
     const decor = parseDecor(field(raw, 'decor'), taken)
     if (decor === null) return null
+    const mostPlayers = field(raw, 'mostPlayers')
+    if (!isIntIn(mostPlayers, 1, MAX_PLAYERS)) return null
+    const machines = parseMachines(field(raw, 'machines'), { year, season, day, clockMs, settings, mostPlayers }, taken)
+    if (machines === null) return null
+    const ledger = parseLedger(raw)
+    if (ledger === null) return null
     const objects = parseObjects(field(raw, 'objects'), seed, taken)
     if (objects === null) return null
     return {
@@ -614,6 +693,9 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
       pens,
       trees,
       decor,
+      machines,
+      mostPlayers,
+      ...ledger,
     }
   } catch {
     // A hostile getter or proxy: not a save.

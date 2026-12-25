@@ -1,6 +1,7 @@
 // Farm engine data types. Types only: no runtime values. Spec: specs/farm/game.md.
 // Frozen after sign-off; changes need the user's approval. Almanac update (specs/farm/almanac.md): approved 2026-12-19.
-// Clearing update (specs/farm/clearing.md rule 11.1) and Stock update (specs/farm/stock.md rule 11): approved 2026-12-25.
+// Clearing update (specs/farm/clearing.md rule 11.1), Stock update (specs/farm/stock.md rule 11), Pond and pantry update
+// (specs/farm/pantry.md rule 9.1) and Ledger update (specs/farm/ledger.md rule 9.1): approved 2026-12-25.
 // All state is plain JSON (structuredClone-safe): no classes, Map, Set, typed arrays or undefined.
 // Every number in state is an integer.
 
@@ -40,6 +41,18 @@ export type CompostKind = 'rich' | 'quick'
 
 /** Every item of the Stock update that the counter sells. */
 export type StockItemId = 'pen' | CrateId | SaplingId | 'feedMix' | `${CompostKind}Compost` | DecorId
+
+/** The ten fish (pantry.md rule 4.3). */
+export type FishId = 'siltwink' | 'reedmump' | 'dapplegill' | 'rainskit' | 'sunflick' | 'murkwhisk' | 'frostnib' | 'wickfin' | 'stormlug' | 'moonladle'
+
+/** The four machines, as items and as placed things (pantry.md rule 6). */
+export type MachineId = 'pulpPress' | 'sunRack' | 'paddleChurn' | 'emberBox'
+
+/** What a machine can take. */
+export type RawId = CropId | TreeId | StockProductId | FishId
+
+/** What a machine makes. */
+export type ProductId = `${CropId | TreeId}Cordial` | `${CropId | TreeId}Dried` | `${StockProductId}Churned` | `${FishId}Smoked`
 
 /** What a pack crop does besides selling (almanac.md rule 17.6). */
 export type CropEffect = 'waters' | 'refreshes' | 'hurries' | 'luck' | 'copies'
@@ -82,6 +95,8 @@ export interface Tally {
   /** Objects removed. */ cleared: number
   /** Animals. */ tended: number
   /** Items from pens and trees. */ collected: number
+  /** Fish landed. */ fished: number
+  /** Products taken out of machines. */ made: number
 }
 
 /** One player's tally in a `dayEnded` event. */
@@ -90,39 +105,81 @@ export interface TallyRow extends Tally {
   name: string
 }
 
+/** The four farm-wide skill lines (ledger.md rule 1). */
+export type SkillLine = 'field' | 'stock' | 'water' | 'workshop'
+
+export type SkillLevel = 0 | 1 | 2 | 3 | 4 | 5
+
+export interface SkillUp {
+  line: SkillLine
+  /** The level reached. */ level: SkillLevel
+}
+
+/** The pages of the log (ledger.md rule 3.2). */
+export type LogCategoryId = 'crops' | 'animals' | 'orchard' | 'fish' | 'pantry'
+
+/** Progress on the goals of the running year. */
+export interface GoalsState {
+  /** Players present on the year's first morning, 1..MAX_PLAYERS. */ size: number
+  /** Exactly GOALS_PER_YEAR entries. */ progress: number[]
+}
+
+/** Colour of the farmhouse walls (ledger.md rule 6). No effect on any rule. */
+export type HouseColour = 'plain' | 'meadow' | 'pond' | 'honey' | 'slate' | 'peach'
+
+/** Colour of one farmer's coat; `own` is the shirt of the spawn slot (ledger.md rule 6.4). No effect on any rule. */
+export type CoatColour = 'own' | 'rust' | 'spruce' | 'rain' | 'chalk' | 'dusk'
+
+/** One goal of a year. Computed by `yearGoalsOf`, never in state (ledger.md rule 4). */
+export type YearGoal =
+  | { kind: 'ship'; item: ShopCropId; amount: number }
+  | { kind: 'category'; category: LogCategoryId; amount: number }
+  | { kind: 'work'; field: keyof Tally; amount: number }
+  | { kind: 'fine' | 'earn'; amount: number }
+
+/** The ended year in a `dayEnded` event. */
+export interface YearEnd {
+  year: number
+  size: number
+  progress: number[]
+  tallies: TallyRow[]
+}
+
 /** Position of an order on the board. */
-export type OrderIndex = 0 | 1 | 2 | 3 | 4 | 5
+export type OrderIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7
 
 /** One order of a season's board. Computed by `boardOf`, never in state (almanac.md rule 3). */
 export type Order =
   | { kind: 'deliver'; crop: ShopCropId; amount: number; reward: number }
   | { kind: 'harvest' | 'bigDay'; amount: number; reward: number }
   | { kind: 'tend' | 'collect'; amount: number; reward: number }
+  | { kind: 'catch' | 'make'; amount: number; reward: number }
 
 /** Progress on the current board. */
 export interface OrdersState {
   /** Players present on the season's first morning, 1..MAX_PLAYERS. */ size: number
-  /** ORDERS_PER_SEASON entries, one more when `animals` is above 0 and orders are on; each 0..the order's amount. */ progress: number[]
+  /** One entry per order of the board, ORDERS_PER_SEASON with orders off; each 0..the order's amount. */ progress: number[]
   /** Animals in pens on the season's first morning, 0..12 (stock.md rule 10). */ animals: number
+  /** Which extra orders this season's board has (pantry.md rule 8.2). */ extras: { catch: boolean; make: boolean }
 }
 
 /** Tools never stack, never ship and are never used up. */
-export type ToolId = 'hoe' | 'wateringCan' | 'tanglehook' | 'rubblemaul'
+export type ToolId = 'hoe' | 'wateringCan' | 'tanglehook' | 'rubblemaul' | 'withyRod'
 
 /** Seed packet item of a crop, for example 'dewbulbSeed'. */
 export type SeedId = `${CropId}Seed`
 
-/** What the bin takes: crops, animal products and fruit. A crop's produce has the id of the crop. */
-export type ProduceId = CropId | StockProductId | TreeId
+/** What the bin takes: crops, animal products, fruit, fish and what machines make. A crop's produce has the id of the crop. */
+export type ProduceId = RawId | ProductId
 
 /** Cleared from the field, spent at the counter (clearing.md rule 5). */
 export type MaterialId = 'wood' | 'stone' | 'fibre'
 
-/** What `buy` sells: a seed, the clay channel, the storage chest or an item of the Stock update. */
-export type ShopItemId = SeedId | 'channel' | 'chest' | StockItemId
+/** What `buy` sells: a seed, the clay channel, the storage chest, an item of the Stock update, the rod or a machine. */
+export type ShopItemId = SeedId | 'channel' | 'chest' | StockItemId | 'withyRod' | MachineId
 
 /** Every item that can sit in an inventory slot. */
-export type ItemId = ToolId | SeedId | ProduceId | 'channel' | 'chest' | MaterialId | StockItemId
+export type ItemId = ToolId | SeedId | ProduceId | 'channel' | 'chest' | MaterialId | StockItemId | MachineId
 
 /** What can stand on soil (clearing.md rule 3). */
 export type ObjectKind = 'weed' | 'log' | 'rock' | 'stump' | 'boulder' | 'cache'
@@ -236,6 +293,26 @@ export interface OrchardTree {
   /** Ripe trees only. Absent means common; 'common' itself is never written. */ rarity?: Rarity
 }
 
+/** A cast that is still in the water. Transient, never saved. */
+export interface FishingLine {
+  tx: number
+  ty: number
+  /** clockMs of the bite. */ biteAt: number
+}
+
+/** One item at work. */
+export interface MachineLoad {
+  item: RawId
+  /** Absent means common; 'common' itself is never written. */ rarity?: Rarity
+  /** Farm minute it is done. */ readyAt: number
+}
+
+/** A placed machine. */
+export interface Machine {
+  kind: MachineId
+  load: MachineLoad | null
+}
+
 /**
  * The persistent part of a player: what a save and a rejoin keep.
  * The engine copies it in on join and out on leave and save.
@@ -248,6 +325,9 @@ export interface PlayerRecord {
   /** Energy, 0..the farm's `settings.energy`. */ energy: number
   /** Done today. */ today: Tally
   /** Done this season. */ thisSeason: Tally
+  /** Casts today, 0..MAX_CASTS. */ casts: number
+  /** Done this year. */ thisYear: Tally
+  /** Worn by this player. */ coat: CoatColour
 }
 
 /** A player who is present on the farm. Fields beyond PlayerRecord are transient (rule 17.3). */
@@ -260,6 +340,7 @@ export interface Player extends PlayerRecord {
   /** Runs instead of walks (rule 6.11). */ run: boolean
   /** True after a `sleep` intent until `wake` or the day end. */ asleep: boolean
   /** Spawn point used at join and every morning, 0..MAX_PLAYERS-1. */ spawnIndex: number
+  /** The cast in the water, or null. */ line: FishingLine | null
 }
 
 /** The whole farm. Plain JSON, mutated in place only by the engine. */
@@ -293,6 +374,13 @@ export interface FarmState {
   /** Pens by the index of their top-left tile. */ pens: Record<string, Pen>
   /** Orchard trees by tile index. */ trees: Record<string, OrchardTree>
   /** Fences, gates and slabs by tile index. */ decor: Record<string, DecorId>
+  /** Machines by tile index. */ machines: Record<string, Machine>
+  /** Most players ever present at once, 1..MAX_PLAYERS. */ mostPlayers: number
+  /** XP, 0..the last entry of SKILL_LEVELS. */ skills: Record<SkillLine, number>
+  /** One entry per product and rarity ever booked, in first-booked order. */ log: ItemStack[]
+  /** Progress on this year's goals. */ goals: GoalsState
+  /** Year goals finished, 0..MAX_STAMPS. */ stamps: number
+  /** Colour of the house. */ house: HouseColour
 }
 
 /** Fields every intent has. */
@@ -342,7 +430,7 @@ export interface UseItemIntent extends IntentBase {
   /** Target row. */ ty: number
 }
 
-/** Takes a ripe crop, the waiting products of a pen or ripe fruit from a target tile. Needs no tool. */
+/** Takes a ripe crop, the waiting products of a pen, ripe fruit or a machine's product from a target tile. Needs no tool. */
 export interface HarvestIntent extends IntentBase {
   /** Discriminator. */ type: 'harvest'
   /** Target column. */ tx: number
@@ -425,6 +513,31 @@ export interface TendIntent extends IntentBase {
   ty: number
 }
 
+/** Throws the line onto a water tile (pantry.md rule 1.2). */
+export interface CastIntent extends IntentBase {
+  type: 'cast'
+  tx: number
+  ty: number
+}
+
+/** Ends the line (pantry.md rule 2). */
+export interface ReelIntent extends IntentBase {
+  type: 'reel'
+  /** Ripples met. */ hits: 0 | 1 | 2 | 3
+}
+
+/** Paints the house (ledger.md rule 6.2). */
+export interface PaintHouseIntent extends IntentBase {
+  type: 'paintHouse'
+  colour: HouseColour
+}
+
+/** Puts a coat on the acting player (ledger.md rule 6.4). */
+export interface WearCoatIntent extends IntentBase {
+  type: 'wearCoat'
+  colour: CoatColour
+}
+
 /** One entry of the farm's intent log. Intents with equal apply time run in log order. */
 export type Intent =
   | JoinIntent
@@ -445,6 +558,10 @@ export type Intent =
   | StoreIntent
   | SortBagIntent
   | TendIntent
+  | CastIntent
+  | ReelIntent
+  | PaintHouseIntent
+  | WearCoatIntent
 
 /** The discriminator values of Intent. */
 export type IntentType = Intent['type']
@@ -499,6 +616,14 @@ export type RejectReason =
   | 'troughFull'
   | 'nothingToTend'
   | 'alreadyComposted'
+  | 'alreadyOwned'
+  | 'notWater'
+  | 'lineOut'
+  | 'noLine'
+  | 'noBite'
+  | 'machineBusy'
+  | 'notReady'
+  | 'colourLocked'
 
 /** Fields every GameEvent has. */
 export interface EventBase {
@@ -615,6 +740,8 @@ export interface DayEndedEvent extends EventBase {
   /** Today's tallies, ascending id (almanac.md rule 6.3). */ tallies: TallyRow[]
   /** The ended season's tallies on a season change, else null. */ seasonTallies: TallyRow[] | null
   /** Animals that did not eat (stock.md rule 9). */ unfed: number
+  /** Skill levels gained tonight, line order, then rising (ledger.md rule 1.7). */ skillUps: SkillUp[]
+  /** The ended year when winter became spring, else null (ledger.md rule 5). */ yearEnd: YearEnd | null
 }
 
 /** The season changed at a day end. */
@@ -696,13 +823,13 @@ export interface StoredEvent extends TileEventBase {
 /** A fixture was placed, or an animal moved in from its crate. */
 export interface PlacedEvent extends TileEventBase {
   type: 'placed'
-  item: StockItemId
+  item: StockItemId | MachineId
 }
 
 /** A fixture went back into the bag, or an animal into its crate. */
 export interface LiftedEvent extends TileEventBase {
   type: 'lifted'
-  item: StockItemId
+  item: StockItemId | MachineId
 }
 
 /** Feed went into a trough. */
@@ -720,11 +847,31 @@ export interface TendedEvent extends TileEventBase {
   happiness: number
 }
 
-/** A product or fruit went into the bag; one event for each product or tree. */
+/** A product or fruit went into the bag; one event for each product, tree or machine. */
 export interface CollectedEvent extends TileEventBase {
   type: 'collected'
-  item: StockProductId | TreeId
+  item: StockProductId | TreeId | ProductId
   count: number
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
+}
+
+/** A line went into the water. */
+export interface LineCastEvent extends TileEventBase {
+  type: 'lineCast'
+}
+
+/** A line came in by `reel`. */
+export interface ReeledEvent extends TileEventBase {
+  type: 'reeled'
+  /** Null: it got away, or did not fit. */ fish: FishId | null
+  /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
+}
+
+/** A raw item went into a machine. */
+export interface MachineLoadedEvent extends TileEventBase {
+  type: 'machineLoaded'
+  kind: MachineId
+  item: RawId
   /** Absent means common; 'common' itself is never written. Read it with `rarityOf`. */ rarity?: Rarity
 }
 
@@ -747,6 +894,20 @@ export interface PackOpenedEvent extends EventBase {
   size: PackSize
   /** In draw order. */ seeds: SeedId[]
   cost: number
+}
+
+/** A year goal reached its amount and gave a stamp (ledger.md rule 4.7). */
+export interface GoalDoneEvent extends EventBase {
+  type: 'goalDone'
+  /** 0..GOALS_PER_YEAR-1. */ goal: number
+  /** The farm's new total. */ stamps: number
+}
+
+/** A player painted the house. */
+export interface HousePaintedEvent extends EventBase {
+  type: 'housePainted'
+  playerId: string
+  colour: HouseColour
 }
 
 /** A well-formed intent was refused; nothing changed. */
@@ -790,14 +951,19 @@ export type GameEvent =
   | TendedEvent
   | CollectedEvent
   | CompostedEvent
+  | LineCastEvent
+  | ReeledEvent
+  | MachineLoadedEvent
+  | GoalDoneEvent
+  | HousePaintedEvent
   | RejectedEvent
 
 /** The discriminator values of GameEvent. */
 export type GameEventType = GameEvent['type']
 
-/** Version 4 save (rule 17, almanac.md rule 10, clearing.md rule 11, stock.md rule 11). Holds the farm and every player record; no transient fields. */
+/** Version 6 save (rule 17, almanac.md rule 10, clearing.md rule 11, stock.md rule 11, pantry.md rule 9, ledger.md rule 9). Holds the farm and every player record; no transient fields. */
 export interface FarmSave {
-  /** Save format version, SAVE_VERSION. */ version: 4
+  /** Save format version, SAVE_VERSION. */ version: 6
   /** FarmState.seed. */ seed: number
   /** FarmState.time. */ time: number
   /** FarmState.clockMs. */ clockMs: number
@@ -822,6 +988,13 @@ export interface FarmSave {
   pens: Record<string, Pen>
   trees: Record<string, OrchardTree>
   decor: Record<string, DecorId>
+  machines: Record<string, Machine>
+  mostPlayers: number
+  skills: Record<SkillLine, number>
+  log: ItemStack[]
+  goals: GoalsState
+  stamps: number
+  house: HouseColour
 }
 
 /**

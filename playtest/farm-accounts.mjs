@@ -25,7 +25,7 @@ const { check, failed } = createChecks()
 const errors = []
 const shots = []
 const shot = async (page, name) => shots.push(await shotTo(page, FOLDER, name))
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const creds = (label) => ({ email: `${label}-${randomBytes(4).toString('hex')}@example.test`, password: randomBytes(10).toString('hex') })
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const PROVIDER_REQUEST = /firebase|identitytoolkit|securetoken|firestore|googleapis|gstatic\.com\/firebasejs/i
