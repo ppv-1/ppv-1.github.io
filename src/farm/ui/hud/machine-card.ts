@@ -10,6 +10,7 @@ import {
   ITEM_NAMES,
   MACHINES,
   machineAt,
+  machineMinutes,
   machineState,
   MINUTES_PER_HOUR,
   productOf,
@@ -77,7 +78,8 @@ function runOf(raw: RawId, product: ProductId, rarity: Rarity, percent: number):
 
 /** Whole per cent of the kind's minutes that have passed. */
 function percentOf(state: FarmState, kind: MachineId, readyAt: number): number {
-  const { minutes } = MACHINES[kind]
+  // shortcut: a load put in before tonight's level counts with the new time, so its bar may jump a few percent; `readyAt` stays right.
+  const minutes = machineMinutes(state, kind)
   return Math.min(PERCENT, Math.max(0, Math.floor(((minutes - (readyAt - farmMinute(state))) * PERCENT) / minutes)))
 }
 
@@ -98,7 +100,7 @@ function describe(state: FarmState, me: string, tile: TileXY, { kind, load }: Ma
   if (load !== null) return card(name, null, `Ready ${readyText(state, load.readyAt)}`, { run })
   const makes = stack === null ? null : productOf(kind, stack.item)
   if (stack === null || makes === null) return card(name, null, `Takes ${takesText(kind)}`)
-  const ready = readyText(state, farmMinute(state) + MACHINES[kind].minutes)
+  const ready = readyText(state, farmMinute(state) + machineMinutes(state, kind))
   // `productOf` answers for raw items only.
   return card(name, USE_KEY, `${MACHINE_WORDS[kind].verb} 1, ready ${ready}`, { run: runOf(stack.item as RawId, makes, rarityOf(stack), 0) })
 }

@@ -1771,3 +1771,614 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* The open book (specs/farm/ledger.md rule 8.1): two pages, the edges of more paper under them, and chapter tabs. */
+.pnl-book {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 10px;
+}
+
+.pnl-pages {
+  position: relative;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
+  border: var(--tw-border);
+  background: var(--tw-paper);
+  box-shadow:
+    0 4px 0 var(--tw-paper),
+    0 6px 0 var(--tw-ink),
+    0 10px 0 var(--tw-paper),
+    0 12px 0 var(--tw-ink);
+}
+
+/* The stitching along the spine. */
+.pnl-pages::after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 5px);
+  top: 20px;
+  bottom: 20px;
+  width: 10px;
+  background:
+    linear-gradient(var(--tw-bark-mid) 0 14px, transparent 14px) left / 2px 34px no-repeat round,
+    linear-gradient(var(--tw-bark-mid) 0 14px, transparent 14px) right / 2px 34px no-repeat round;
+  pointer-events: none;
+}
+
+/* Scrolls only in a window lower than the two design sizes. */
+.pnl-page,
+.pnl-page-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+  min-width: 0;
+  min-height: 0;
+}
+
+.pnl-page {
+  padding: var(--page-pad);
+  overflow-y: auto;
+  scrollbar-color: var(--tw-bark-mid) var(--tw-paper);
+}
+
+.pnl-page + .pnl-page {
+  border-left: 2px solid var(--tw-ink);
+}
+
+.pnl-page-live {
+  flex: 1 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* The rule under the title is also the first rule of a list. */
+.pnl-page-head + .pnl-list,
+.pnl-page-scroll > .pnl-list:first-child {
+  border-top: 0;
+}
+
+.pnl-page-head + .pnl-list {
+  margin-top: calc(-1 * var(--page-gap));
+}
+
+.pnl-page .pnl-recap-table :is(th, td):first-child {
+  width: 38%;
+}
+
+.pnl-page .pnl-recap-table :is(th, td):last-child {
+  width: 26%;
+  white-space: nowrap;
+}
+
+.pnl-page-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 42px;
+  padding-bottom: 6px;
+  border-bottom: 2px solid var(--tw-ink);
+}
+
+.pnl-page-head .pnl-close {
+  min-height: 34px;
+  margin-left: auto;
+  padding: 4px 12px;
+}
+
+.pnl-page-count {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+/* The bottom lines of a page. */
+.pnl-page-foot {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 2px solid var(--tw-ink);
+}
+
+div.pnl-page-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+/* The negative margin and the padding leave room for the focus ring, which the scrolling box would cut off. */
+.pnl-page-scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: -6px;
+  padding: 6px;
+  overflow-y: auto;
+  scrollbar-color: var(--tw-bark-mid) var(--tw-paper);
+}
+
+/* It fills its page, so its ring stands inside. */
+.pnl-page-scroll:focus-visible {
+  outline-offset: -4px;
+  box-shadow: inset 0 0 0 2px var(--tw-ink);
+}
+
+/* Chapter tabs: the open one is paper, longer, underlined and joined to its page. */
+.pnl-edge {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding-top: 20px;
+}
+
+.pnl-edge-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border: var(--tw-border);
+  border-left: 0;
+  background: var(--tw-straw);
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.pnl-edge-open {
+  margin-left: -2px;
+  padding-left: 8px;
+  background: var(--tw-paper);
+}
+
+.pnl-edge-tab:focus-visible,
+.pnl-log-row:focus-visible,
+.pnl-skill:focus-visible {
+  z-index: 1;
+}
+
+.pnl-edge-name {
+  font-weight: 700;
+}
+
+.pnl-edge-open .pnl-edge-name {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.pnl-edge-count {
+  display: block;
+  font-weight: 600;
+}
+
+/* Skills (rule 8.2) */
+.pnl-skills {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--page-gap);
+}
+
+.pnl-skill {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 4px 12px;
+  border: var(--tw-border);
+  background: var(--tw-paper);
+  text-align: left;
+}
+
+.pnl-skill.tw-selected,
+.pnl-log-row.tw-selected,
+.pnl-colour.tw-selected {
+  background: var(--tw-straw);
+}
+
+.pnl-skill-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding-right: 12px;
+}
+
+.pnl-skill-name {
+  flex: 1;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.pnl-beds {
+  display: inline-flex;
+  border: var(--tw-border);
+}
+
+.pnl-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.pnl-perk {
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  min-height: 48px;
+  color: var(--tw-bark);
+  line-height: 1.25;
+}
+
+.pnl-perk-owned {
+  color: var(--tw-ink);
+  font-weight: 700;
+}
+
+.pnl-perk-level {
+  display: grid;
+  place-items: center;
+  height: 28px;
+  border: 2px dashed var(--tw-bark-mid);
+  font-weight: 700;
+}
+
+.pnl-perk-owned .pnl-perk-level {
+  border: 0;
+  background: var(--tw-ink);
+  color: var(--tw-paper);
+}
+
+/* The log (rule 8.3) */
+.pnl-log {
+  flex: 1 0 auto;
+}
+
+.pnl-log-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0 20px 0 8px;
+  border: 0;
+  border-bottom: 1px solid var(--tw-bark-mid);
+  background: none;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: left;
+}
+
+.pnl-log-row.tw-selected {
+  border: 0;
+  outline: 2px solid var(--tw-ink);
+  outline-offset: -2px;
+}
+
+.pnl-log-row.tw-selected::after {
+  top: calc(50% - 4px);
+  right: 6px;
+}
+
+.pnl-log-row.tw-selected:focus-visible {
+  outline: 2px solid var(--tw-sun);
+  outline-offset: 2px;
+}
+
+.pnl-log-blank {
+  color: var(--tw-bark);
+  font-weight: 400;
+}
+
+.pnl-pips {
+  display: flex;
+  gap: 4px;
+}
+
+.pnl-turn {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.pnl-mount {
+  align-self: center;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 176px;
+  height: 144px;
+  border: var(--tw-border);
+  outline: 2px solid var(--tw-ink);
+  outline-offset: -8px;
+}
+
+.pnl-mount-blank {
+  border: 2px dashed var(--tw-bark-mid);
+  outline: 0;
+}
+
+.pnl-log-title {
+  text-align: center;
+}
+
+.pnl-rarity-row {
+  grid-template-columns: 48px minmax(0, 1fr) auto 104px;
+  padding: 2px 0;
+}
+
+.pnl-rarity-row > :last-child {
+  text-align: right;
+}
+
+.pnl-ring,
+.pnl-ring-empty {
+  position: relative;
+  display: block;
+  width: 48px;
+  height: 48px;
+}
+
+.pnl-ring > :last-child {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+}
+
+.pnl-ring-empty {
+  border: 2px dashed var(--tw-bark-mid);
+}
+
+/* The year (rule 8.4) */
+.pnl-goal {
+  grid-template-columns: 32px minmax(0, 1fr) 88px;
+  line-height: 1.3;
+}
+
+.pnl-goal-done {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  font-weight: 700;
+}
+
+.pnl-stamps {
+  flex: none;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pnl-stamps li {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 40px;
+}
+
+.pnl-stamp-opens {
+  border: var(--tw-border);
+  background: var(--tw-straw);
+}
+
+.pnl-stamp-text {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.05;
+  text-align: center;
+}
+
+.pnl-stamp-text b {
+  display: block;
+  font-size: 14px;
+}
+
+.pnl-preview {
+  position: relative;
+  align-self: center;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  box-sizing: content-box;
+  border: var(--tw-border);
+}
+
+.pnl-preview-top {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+
+.pnl-colours {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.pnl-colour {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  padding: 4px 6px;
+  border: var(--tw-border);
+  background: var(--tw-paper);
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+/* A strip of the wall. */
+.pnl-wall {
+  box-sizing: content-box;
+  width: calc(100% - 4px);
+  margin-bottom: 2px;
+  border: var(--tw-border);
+}
+
+.pnl-colour-locked {
+  border: 2px dashed var(--tw-bark-mid);
+  cursor: not-allowed;
+}
+
+.pnl-colour.tw-selected::after {
+  top: auto;
+  right: 6px;
+  bottom: 6px;
+}
+
+/* The radio itself is hidden, so its tile wears the focus ring of ui.md rule 15.5. */
+.pnl-colour:has(:focus-visible) {
+  z-index: 1;
+  outline: 2px solid var(--tw-sun);
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px var(--tw-ink);
+}
+
+.pnl-paint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* What the night wrote down, and the stamps of a year (rules 8.6 and 8.7) */
+.pnl-written {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.pnl-written .pnl-beds {
+  margin-top: 6px;
+}
+
+.pnl-recap-house {
+  align-self: center;
+}
+
+.pnl-numbers {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.pnl-numbers > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+}
+
+.pnl-numbers dt {
+  color: var(--tw-bark);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.pnl-numbers dd {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pnl-recap-skills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.2;
+}
+
+.pnl-recap-skills li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 899.98px) {
+  .pnl-edge-tab {
+    gap: 2px;
+    padding: 0 2px;
+    font-size: 12px;
+  }
+
+  .pnl-edge-open {
+    padding-left: 4px;
+  }
+
+  .pnl-log-row {
+    gap: 8px;
+    padding: 0 18px 0 2px;
+  }
+
+  .pnl-pips {
+    gap: 2px;
+  }
+
+  .pnl-perk {
+    gap: 8px;
+  }
+
+  /* The count stands over the price: the longest of both do not fit beside each other. */
+  .pnl-rarity-row {
+    grid-template-columns: 48px minmax(0, 1fr) auto;
+    gap: 0 12px;
+    line-height: 1.3;
+  }
+
+  .pnl-rarity-row > :first-child,
+  .pnl-rarity-row > :nth-child(2),
+  .pnl-rarity-row > :nth-child(3):has(+ :empty) {
+    grid-row: 1 / 3;
+  }
+
+  .pnl-rarity-row > :nth-child(n + 3) {
+    grid-column: 3;
+    text-align: right;
+  }
+
+  .pnl-rarity-row > :empty:last-child {
+    display: none;
+  }
+
+  .pnl-goal {
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 0 8px;
+    padding: 6px 0;
+  }
+
+  .pnl-goal-done {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+
+  .pnl-stamps li {
+    height: 36px;
+  }
+
+  .pnl-colours {
+    gap: 6px;
+  }
+
+  .pnl-colour .tw-label {
+    font-size: 12px;
+  }
+}

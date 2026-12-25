@@ -91,11 +91,12 @@ describe('board, summary and the hoe', () => {
   it('the hungry line is the first line of the summary', () => {
     const summary: DaySummary = {
       hungryText: '2 animals went hungry. Fill the trough.', lines: [], total: 0, machinesText: null, orderLines: [], recap: null, seasonRecap: null, paidBack: 0, forced: true, passedOut: [],
-      dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3',
+      dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3', skillUps: [], yearEnd: null,
     }
-    const html = renderToStaticMarkup(createElement(SummaryPanel, { summary, ripeNote: null, onStart: noop }))
+    const state = farm()
+    const html = renderToStaticMarkup(createElement(SummaryPanel, { summary, ripeNote: null, state, onStart: noop }))
     expect(text(html)).toMatch(/^\|The day is over\|2 animals went hungry\. Fill the trough\.\|It got too late/)
-    expect(renderToStaticMarkup(createElement(SummaryPanel, { summary: { ...summary, hungryText: null }, ripeNote: null, onStart: noop }))).not.toContain('hungry')
+    expect(renderToStaticMarkup(createElement(SummaryPanel, { summary: { ...summary, hungryText: null }, ripeNote: null, state, onStart: noop }))).not.toContain('hungry')
   })
 
   it('the hoe asks with the loss, the act and a way out', () => {

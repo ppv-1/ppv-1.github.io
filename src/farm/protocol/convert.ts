@@ -1,5 +1,5 @@
 // Engine state <-> synced schema (specs/farm/sync.md rule 7).
-import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, isRawId, zeroTally } from '../engine/index.ts'
+import { CHEST_SLOTS, COAT_COLOURS, DEFAULT_SETTINGS, GOALS_PER_YEAR, HOUSE_COLOURS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, SKILL_LINES, isRawId, zeroTally } from '../engine/index.ts'
 import type {
   Axis,
   CropState,
@@ -91,6 +91,19 @@ function syncArray(target: SchemaArray, values: readonly number[]): void {
   if (target.length > values.length) target.splice(values.length)
 }
 
+/** Makes `target` hold exactly `stacks` (the bin or the log), replacing only the entries that differ. */
+function syncStacks(target: FarmRoomStateType['bin'], stacks: readonly ItemStack[]): void {
+  stacks.forEach((stack, i) => {
+    const fields = { item: encodeItem(stack.item), count: stack.count, rarity: encodeRarity(stack.rarity) }
+    const entry = i < target.length ? target[i] : undefined
+    if (entry === undefined) target.push(new BinEntrySchema(fields))
+    else if (entry.item !== fields.item || entry.count !== fields.count || entry.rarity !== fields.rarity) {
+      target[i] = new BinEntrySchema(fields)
+    }
+  })
+  if (target.length > stacks.length) target.splice(stacks.length)
+}
+
 const SETTING_KEYS = Object.keys(SETTING_VALUES) as (keyof WorldSettings)[]
 
 /** Bits of `orderExtras` (pantry.md rule 10.4). */
@@ -153,13 +166,14 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
   put(target, 'lineX', player.line?.tx ?? NO_LINE)
   put(target, 'lineY', player.line?.ty ?? 0)
   put(target, 'biteAt', player.line?.biteAt ?? 0)
+  put(target, 'coat', codeOf(COAT_COLOURS, player.coat))
   put(target, 'connected', member.connected)
   put(target, 'lastSeq', member.lastSeq)
 }
 
 /**
  * Rule 7.1. Writes `state` and `meta` into `target`, assigning a field only when it differs; adds
- * and deletes plot, object, chest, fixture and player entries to match; replaces differing bin entries, then trims or extends.
+ * and deletes plot, object, chest, fixture and player entries to match; replaces differing bin and log entries, then trims or extends.
  * A player missing from meta.members gets connected true, lastSeq 0.
  */
 export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoomStateType): void {
@@ -185,15 +199,13 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   syncArray(target.settings, SETTING_KEYS.map((key) => (SETTING_VALUES[key] as readonly unknown[]).indexOf(state.settings[key])))
   syncMap(target.channels, Object.fromEntries(state.channels.map((tile) => [String(tile), 1])), () => 1, () => {})
 
-  state.bin.forEach((stack, i) => {
-    const fields = { item: encodeItem(stack.item), count: stack.count, rarity: encodeRarity(stack.rarity) }
-    const entry = i < target.bin.length ? target.bin[i] : undefined
-    if (entry === undefined) target.bin.push(new BinEntrySchema(fields))
-    else if (entry.item !== fields.item || entry.count !== fields.count || entry.rarity !== fields.rarity) {
-      target.bin[i] = new BinEntrySchema(fields)
-    }
-  })
-  if (target.bin.length > state.bin.length) target.bin.splice(state.bin.length)
+  syncArray(target.skills, SKILL_LINES.map((line) => state.skills[line]))
+  put(target, 'goalSize', state.goals.size)
+  syncArray(target.goalProgress, state.goals.progress)
+  put(target, 'stamps', state.stamps)
+  put(target, 'house', codeOf(HOUSE_COLOURS, state.house))
+  syncStacks(target.bin, state.bin)
+  syncStacks(target.log, state.log)
 
   syncMap(target.plots, state.plots, () => new PlotSchema(), writePlot)
   syncCodes(target.objects, state.objects, encodeObject)
@@ -363,12 +375,24 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
     casts: 0,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    thisYear: zeroTally(),
+    coat: entryAt(COAT_COLOURS, int(entry.coat)) ?? 'own',
   }
+}
+
+/** An entry with an unknown or empty item has nothing to show; dropping it keeps the bin and the log well-formed. */
+function readStacks(source: FarmRoomStateType['bin']): ItemStack[] {
+  const stacks: ItemStack[] = []
+  source.forEach((entry) => {
+    const item = decodeItem(int(entry.item))
+    if (item !== null && item !== undefined) stacks.push({ item, count: int(entry.count), ...rarityKey(entry.rarity) })
+  })
+  return stacks
 }
 
 /**
  * Rule 7.2. A new plain FarmState from the synced state: rng 0, absent {}, unknown codes decoded
- * defensively (slot null, crop null, object cleared, pen and machine empty, tree, decor and machine kind left out, facing 'down', season 'spring').
+ * defensively (slot null, crop null, object cleared, pen and machine empty, tree, decor and machine kind left out, facing 'down', season 'spring', coat 'own', house 'plain').
  */
 export function buildFarmState(source: FarmRoomStateType): FarmState {
   const plots: Record<string, Plot> = {}
@@ -407,12 +431,6 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
   source.players.forEach((entry, key) => {
     players[key] = readPlayer(key, entry)
   })
-  const bin: ItemStack[] = []
-  source.bin.forEach((entry) => {
-    const item = decodeItem(int(entry.item))
-    // An entry with an unknown or empty item has nothing to show; dropping it keeps the bin well-formed.
-    if (item !== null && item !== undefined) bin.push({ item, count: int(entry.count), ...rarityKey(entry.rarity) })
-  })
   return {
     seed: int(source.seed),
     time: int(source.time),
@@ -423,7 +441,7 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     gold: int(source.gold),
     rng: 0,
     plots,
-    bin,
+    bin: readStacks(source.bin),
     players,
     absent: {},
     settings: readSettings(source),
@@ -448,6 +466,11 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     decor,
     machines,
     mostPlayers: clampPlayers(source.mostPlayers),
+    skills: Object.fromEntries(SKILL_LINES.map((line, i) => [line, int(source.skills.at(i))])) as FarmState['skills'],
+    log: readStacks(source.log),
+    goals: { size: clampPlayers(source.goalSize), progress: Array.from({ length: GOALS_PER_YEAR }, (_, i) => int(source.goalProgress.at(i))) },
+    stamps: int(source.stamps),
+    house: entryAt(HOUSE_COLOURS, int(source.house)) ?? 'plain',
   }
 }
 

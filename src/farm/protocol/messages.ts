@@ -2,19 +2,25 @@
 // The validators, toIntent and pruneSave land in FP3.
 import {
   CHEST_SLOTS,
+  COAT_COLOURS,
   CROPS,
   FISH_IDS,
+  GOALS_PER_YEAR,
   HIT_LUCK,
   HOTBAR_SLOTS,
+  HOUSE_COLOURS,
   INVENTORY_SLOTS,
   MACHINE_IDS,
   MAP_H,
   MAP_W,
+  MAX_PLAYERS,
   MAX_STACK,
   MAX_TALLY,
   ORDERS_PER_SEASON,
   RARITIES,
   SEASONS,
+  SKILL_LEVELS,
+  SKILL_LINES,
   STARTING_GOLD_CHOICES,
   UPGRADE_LINES,
   WEATHERS,
@@ -112,6 +118,8 @@ export const LOCAL_ACTION_TYPES = [
   'tend',
   'cast',
   'reel',
+  'paintHouse',
+  'wearCoat',
 ] as const satisfies readonly LocalAction['type'][]
 
 /** An intent the server builds from a client action: every intent except join and leave. */
@@ -300,6 +308,10 @@ function parseAction(a: unknown): LocalAction | null {
         : null
     case 'reel':
       return isIntIn(a.hits, 0, HIT_LUCK.length - 1) ? ({ type: 'reel', hits: a.hits } as LocalAction) : null
+    case 'paintHouse':
+      return (HOUSE_COLOURS as readonly unknown[]).includes(a.colour) ? ({ type: 'paintHouse', colour: a.colour } as LocalAction) : null
+    case 'wearCoat':
+      return (COAT_COLOURS as readonly unknown[]).includes(a.colour) ? ({ type: 'wearCoat', colour: a.colour } as LocalAction) : null
     case 'sleep':
     case 'wake':
     case 'sortBag':
@@ -360,9 +372,13 @@ const ENUMS = {
   compost: COMPOST_CODES.slice(1),
   objectKind: OBJECT_CODES.slice(1),
   storeTo: STORE_TO,
+  goal: Array.from({ length: GOALS_PER_YEAR }, (_, i) => i),
+  house: HOUSE_COLOURS,
+  skillLine: SKILL_LINES,
+  skillLevel: SKILL_LEVELS.map((_, i) => i + 1),
 } as const satisfies Record<string, readonly unknown[]>
 
-type FieldKind = keyof typeof ENUMS | 'string' | 'int' | 'bool' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines' | 'seeds' | 'rows' | 'rowsOrNull'
+type FieldKind = keyof typeof ENUMS | 'string' | 'int' | 'bool' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines' | 'seeds' | 'rows' | 'rowsOrNull' | 'skillUps' | 'yearEnd'
 
 const TILE_FIELDS = { playerId: 'string', tx: 'int', ty: 'int' } as const
 
@@ -392,6 +408,8 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
     tallies: 'rows',
     seasonTallies: 'rowsOrNull',
     unfed: 'int',
+    skillUps: 'skillUps',
+    yearEnd: 'yearEnd',
   },
   seasonChanged: { season: 'season', year: 'int' },
   withered: { tiles: 'ints' },
@@ -414,6 +432,8 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   reeled: { ...TILE_FIELDS, fish: 'fishOrNull', rarity: 'rarity' },
   machineLoaded: { ...TILE_FIELDS, kind: 'machine', item: 'raw', rarity: 'rarity' },
   pinged: { ...TILE_FIELDS, kind: 'pingKind' },
+  goalDone: { goal: 'goal', stamps: 'int' },
+  housePainted: { playerId: 'string', colour: 'house' },
   packOpened: { playerId: 'string', size: 'packSize', seeds: 'seeds', cost: 'int' },
   rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
 }
@@ -439,6 +459,8 @@ const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
   tend: true,
   cast: true,
   reel: true,
+  paintHouse: true,
+  wearCoat: true,
 }
 
 const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
@@ -497,6 +519,7 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   noBite: true,
   machineBusy: true,
   notReady: true,
+  colourLocked: true,
 }
 
 function isInt(v: unknown): v is number {
@@ -545,6 +568,26 @@ function copyField(v: unknown, kind: FieldKind): unknown {
       return copyRows(v)
     case 'rowsOrNull':
       return v === null ? null : copyRows(v)
+    case 'skillUps': {
+      if (!Array.isArray(v) || v.length > SKILL_LINES.length * SKILL_LEVELS.length) return undefined
+      const ups: Obj[] = []
+      for (const up of v) {
+        if (!isObj(up)) return undefined
+        const line = copyField(up.line, 'skillLine')
+        const level = copyField(up.level, 'skillLevel')
+        if (line === undefined || level === undefined) return undefined
+        ups.push({ line, level })
+      }
+      return ups
+    }
+    case 'yearEnd': {
+      if (v === null) return null
+      if (!isObj(v) || !isInt(v.year) || !isIntIn(v.size, 1, MAX_PLAYERS)) return undefined
+      const { year, size, progress } = v
+      if (!Array.isArray(progress) || progress.length !== GOALS_PER_YEAR || !progress.every((n) => isIntIn(n, 0, MAX_TALLY))) return undefined
+      const tallies = copyRows(v.tallies)
+      return tallies === undefined ? undefined : { year, size, progress: [...progress], tallies }
+    }
     case 'lines': {
       if (!Array.isArray(v)) return undefined
       const out: Obj[] = []

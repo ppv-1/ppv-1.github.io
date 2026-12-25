@@ -30,6 +30,7 @@ export interface HudProps {
   /** The current toast (rule 10), or null. It replaces the action line while set; the caller clears it after TOAST_MS. */
   toast: string | null
   /** Good news: the toast carries no warning mark. */ toastGood?: boolean
+  /** Atlas frame drawn before the toast, e.g. the ink seal of a year goal (ledger.md rule 8.5). */ toastIcon?: string | null
   /** A hotbar slot was clicked (the caller sends `selectSlot`). */
   onSelectSlot(slot: number): void
   /** Co-op only: room code and player count for the strip. Null or absent in solo. */
@@ -80,7 +81,7 @@ function Hint({ hint }: { hint: string }) {
   )
 }
 
-export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips, ticket = null, rings, onMachineAnswer }: HudProps) {
+export function Hud({ snapshot, clock, toast, toastGood = false, toastIcon = null, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips, ticket = null, rings, onMachineAnswer }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
   const shortRef = useRef<HTMLSpanElement>(null)
@@ -175,7 +176,10 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
         {banner != null || overlayOpen || shownTicket !== null ? null : (tips ?? null)}
         <div className={`tw-card hud-action${lineClass}`} aria-live="polite">
           {toast !== null ? (
-            <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
+            <>
+              {toastIcon === null ? null : <ItemIcon frame={toastIcon} size={16} />}
+              <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
+            </>
           ) : (
             <>
               <Hint hint={spoken} />

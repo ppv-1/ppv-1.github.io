@@ -73,11 +73,21 @@ const ROWS: Record<GameEventType, [GameEvent, SoundId[]][]> = {
     [
       {
         t: 0, type: 'dayEnded', earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2,
-        weather: 'rain', paidBack: 0, tallies: [{ ...none, playerId: ME, name: 'Me' }], seasonTallies: null, unfed: 0,
+        weather: 'rain', paidBack: 0, tallies: [{ ...none, playerId: ME, name: 'Me' }], seasonTallies: null, unfed: 0, skillUps: [], yearEnd: null,
       },
       ['night'],
     ],
+    [
+      {
+        t: 0, type: 'dayEnded', earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2,
+        weather: 'rain', paidBack: 0, tallies: [], seasonTallies: null, unfed: 0, skillUps: [{ line: 'field', level: 1 }], yearEnd: null,
+      },
+      ['night', 'shine'],
+    ],
   ],
+  // Ledger update.
+  goalDone: [[{ t: 0, type: 'goalDone', goal: 0, stamps: 1 }, ['done']]],
+  housePainted: [[{ ...own, type: 'housePainted', colour: 'pond' }, ['pour']]],
   playerJoined: [[{ ...own, type: 'playerJoined', name: 'Me', restored: false }, []]],
   playerLeft: [[{ ...own, type: 'playerLeft' }, []]],
   slept: [[{ ...own, type: 'slept' }, []]],
@@ -86,7 +96,7 @@ const ROWS: Record<GameEventType, [GameEvent, SoundId[]][]> = {
   withered: [[{ t: 0, type: 'withered', tiles: [1] }, []]],
   pinged: [[{ ...tile, type: 'pinged', kind: 'look' }, []]],
 }
-const FARM_WIDE: readonly GameEventType[] = ['upgraded', 'orderDone', 'dayEnded']
+const FARM_WIDE: readonly GameEventType[] = ['upgraded', 'orderDone', 'goalDone', 'dayEnded']
 
 describe('soundsFor (CL-AC-35)', () => {
   for (const [type, rows] of Object.entries(ROWS)) {
@@ -127,7 +137,9 @@ describe('rainFalls', () => {
     expect(rainFalls(wet, NAV_START)).toBe(false)
     expect(rainFalls(wet, pause)).toBe(false)
     expect(rainFalls(wet, navReduce(pause, { type: 'open', overlay: 'guide' }))).toBe(false)
-    expect(rainFalls(wet, navReduce(play, { type: 'open', overlay: 'summary' }))).toBe(false)
+    const summary = navReduce(play, { type: 'open', overlay: 'summary' })
+    expect(rainFalls(wet, summary)).toBe(false)
+    expect(rainFalls(wet, navReduce(summary, { type: 'open', overlay: 'yearEnd' }))).toBe(false)
     expect(rainFalls(wet, navReduce(play, { type: 'open', overlay: 'ended' }))).toBe(false)
   })
 })

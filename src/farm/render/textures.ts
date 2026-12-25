@@ -1,13 +1,14 @@
 // Typed lookup tables over the texture book, built once so frames never build name strings.
 import type { Texture } from 'pixi.js'
 import { MACHINE_IDS, RARITIES, SPECIES_IDS, TREE_IDS } from '../engine/index.ts'
-import type { CropId, Facing, MachineId, ObjectKind, Season, SpeciesId, TreeId } from '../engine/index.ts'
+import type { CoatColour, CropId, Facing, HouseColour, MachineId, ObjectKind, Season, SpeciesId, TreeId } from '../engine/index.ts'
 import type { TextureBook } from './atlas.ts'
 import type { ShoreDir } from './shore.ts'
 import {
   ANIMAL_FRAMES,
   CHANNEL_PARTS,
   CHANNEL_STATES,
+  COATS,
   COMPOST_KINDS,
   CROP_LIST,
   CROP_STAGE_COUNT,
@@ -20,6 +21,7 @@ import {
   GROUND_VARIANTS,
   OBJECT_KINDS,
   OBJECT_VARIANTS,
+  PAINTS,
   PLAYER_COUNT,
   SEASON_LIST,
   SHORE_CORNERS,
@@ -45,7 +47,7 @@ export interface Tables {
   tree: Record<Season, Texture>
   fencePost: Texture
   fenceRail: Record<(typeof FENCE_RAILS)[number], Texture>
-  house: Texture
+  /** `plain` is the house of id `house`. */ house: Record<HouseColour, Texture>
   shop: Texture
   bin: Texture
   board: Texture
@@ -77,6 +79,8 @@ export interface Tables {
   paver: Texture
   /** rich, quick. */ compost: Texture[]
   /** [spawnIndex][facing] */ player: Record<Facing, PlayerFrames>[]
+  /** Shirts laid over the player frame of the same facing, pose and index (ledger.md rule 12.6). */
+  coat: Record<Exclude<CoatColour, 'own'>, Record<Facing, PlayerFrames>>
   shadowSmall: Texture
   shadowLarge: Texture
   reach: Texture
@@ -98,6 +102,17 @@ export function buildTables(book: TextureBook): Tables {
   const each = <T>(n: number, f: (i: number) => T): T[] => Array.from({ length: n }, (_, i) => f(i))
   const bySeason = <T>(f: (s: Season) => T): Record<Season, T> =>
     Object.fromEntries(SEASON_LIST.map((s) => [s, f(s)])) as Record<Season, T>
+  const farmer = (id: string): Record<Facing, PlayerFrames> =>
+    Object.fromEntries(
+      FACINGS.map((f) => [
+        f,
+        {
+          idle: get(`${id}.${f}.idle`),
+          walk: each(WALK_FRAMES, (n) => get(`${id}.${f}.walk.${n}`)),
+          use: each(USE_FRAMES, (n) => get(`${id}.${f}.use.${n}`)),
+        },
+      ]),
+    ) as Record<Facing, PlayerFrames>
   return {
     ground: SEASON_LIST.map((s) => each(GROUND_VARIANTS, (v) => get(`ground.${s}.${v}`))),
     path: get('path'),
@@ -108,7 +123,7 @@ export function buildTables(book: TextureBook): Tables {
     tree: bySeason((s) => get(`tree.${s}`)),
     fencePost: get('fence.post'),
     fenceRail: Object.fromEntries(FENCE_RAILS.map((d) => [d, get(`fence.rail.${d}`)])) as Tables['fenceRail'],
-    house: get('house'),
+    house: Object.fromEntries([['plain', get('house')], ...PAINTS.map((c) => [c, get(`house.${c}`)])]) as Tables['house'],
     shop: get('shop'),
     bin: get('bin'),
     board: get('board'),
@@ -146,18 +161,8 @@ export function buildTables(book: TextureBook): Tables {
     ) as Tables['gate'],
     paver: get('paver'),
     compost: COMPOST_KINDS.map((k) => get(`soil.compost.${k}`)),
-    player: each(PLAYER_COUNT, (p) =>
-      Object.fromEntries(
-        FACINGS.map((f) => [
-          f,
-          {
-            idle: get(`player.${p}.${f}.idle`),
-            walk: each(WALK_FRAMES, (n) => get(`player.${p}.${f}.walk.${n}`)),
-            use: each(USE_FRAMES, (n) => get(`player.${p}.${f}.use.${n}`)),
-          },
-        ]),
-      ),
-    ) as Record<Facing, PlayerFrames>[],
+    player: each(PLAYER_COUNT, (p) => farmer(`player.${p}`)),
+    coat: Object.fromEntries(COATS.map((c) => [c, farmer(`coat.${c}`)])) as Tables['coat'],
     shadowSmall: get('shadow.small'),
     shadowLarge: get('shadow.large'),
     reach: get('highlight.reach'),

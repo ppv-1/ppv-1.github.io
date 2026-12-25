@@ -15,15 +15,18 @@ import {
   MAX_CASTS,
   MAX_CHESTS,
   MAX_GOLD,
+  MAX_LOG_COUNT,
   MAX_PENS,
   MAX_PLAYERS,
   MAX_STACK,
+  MAX_STAMPS,
   MAX_TALLY,
   MAX_TIME,
   MAX_TREES,
   MAX_YEAR,
   PRODUCTS,
   RARITIES,
+  SKILL_LEVELS,
   TICK_MS,
 } from './constants.ts'
 import { advance, createFarm } from './farm.ts'
@@ -34,6 +37,7 @@ import { addStockFields } from './save-stock.ts'
 import { fromSave, toSave } from './save.ts'
 import { addAbsent, joinIntent, makeState, playerOf, setCrop, setPlot, setSlot, slotsWith } from './test-helpers.ts'
 import type { FarmState, Intent, ItemId } from './types.ts'
+import { currentGoals } from './year-goals.ts'
 
 vi.mock('./constants.ts', async (original) => ({
   ...(await original<object>()),
@@ -286,7 +290,7 @@ describe('Stock fields in a save (rule 11.4)', () => {
   })
 })
 
-describe('the biggest legal farm (engine part of SK-AC-29 and PP-AC-24)', () => {
+describe('the biggest legal farm (LG-AC-24, and the engine part of SK-AC-29 and PP-AC-24)', () => {
   /** Longest text everywhere: 8 full chests, a crop with compost on the rest of the soil, 16 records as a saved world holds. `fixtures` puts 4 pens and 24 trees first, `machines` 28 busy ones. */
   function biggest(fixtures: boolean, machines: boolean): FarmState {
     const state = makeState({ year: MAX_YEAR, season: 'autumn', gold: MAX_GOLD, time: MAX_TIME, settings: { dayMinutes: 16, seasonDays: 14, weather: 'gentle', energy: 200, recap: 'topOnly', overgrowth: 'light' } })
@@ -323,8 +327,14 @@ describe('the biggest legal farm (engine part of SK-AC-29 and PP-AC-24)', () => 
     state.orders = { size: 4, extras, animals: 12, progress: Array.from({ length: progressLength({ animals: 12, extras }, state.settings) }, (_, i) => boardOf(state.seed, state.year, state.season, 4, state.settings, 12, extras)[i]?.amount ?? 0)}
     for (let i = 0; i < 16; i++) {
       const tally = { earned: MAX_TALLY, tilled: MAX_TALLY, planted: MAX_TALLY, watered: MAX_TALLY, harvested: MAX_TALLY, cleared: MAX_TALLY, tended: MAX_TALLY, collected: MAX_TALLY, fished: MAX_TALLY, made: MAX_TALLY }
-      addAbsent(state, i.toString(16).repeat(32), { name: 'N'.repeat(16), inventory: [...longest], today: tally, thisSeason: { ...tally }, casts: MAX_CASTS })
+      addAbsent(state, i.toString(16).repeat(32), { name: 'N'.repeat(16), inventory: [...longest], today: tally, thisSeason: { ...tally }, casts: MAX_CASTS, thisYear: { ...tally }, coat: 'spruce' })
     }
+    const xp = Math.max(...SKILL_LEVELS)
+    state.skills = { field: xp, stock: xp, water: xp, workshop: xp }
+    state.log = state.bin.map((stack) => ({ ...stack, count: MAX_LOG_COUNT }))
+    state.goals.size = MAX_PLAYERS
+    state.goals.progress = currentGoals(state).map((goal) => goal.amount)
+    Object.assign(state, { stamps: MAX_STAMPS, house: 'meadow' })
     return state
   }
 
@@ -332,12 +342,13 @@ describe('the biggest legal farm (engine part of SK-AC-29 and PP-AC-24)', () => 
     const sizes = [[true, true], [true, false], [false, true], [false, false]].map(([fixtures = false, machines = false]) => {
       const save = toSave(biggest(fixtures, machines))
       expect(save.bin).toHaveLength(RARITIES.length * (CROP_IDS.length + STOCK_PRODUCT_IDS.length + TREE_IDS.length + FISH_IDS.length + Object.keys(PRODUCTS).length))
+      expect(save.log).toHaveLength(save.bin.length)
       expect(Object.keys(save.machines)).toHaveLength(machines ? 28 : 0)
       expect(Object.keys(save.plots).length).toBe(5086 - MAX_CHESTS - (fixtures ? 9 * MAX_PENS + MAX_TREES : 0) - (machines ? 28 : 0))
       expect(toSave(fromSave(save) as FarmState)).toEqual(save)
       return JSON.stringify(save).length
     })
-    console.info(`PP-AC-24: ${sizes.join(', ')} characters (pens, trees and machines; without machines; machines only; crops only) of ${SAVE_LIMIT}`)
+    console.info(`LG-AC-24: ${sizes.join(', ')} characters (pens, trees and machines; without machines; machines only; crops only) of ${SAVE_LIMIT}`)
     expect(Math.max(...sizes)).toBeLessThan(SAVE_LIMIT)
   }, 60_000)
 })

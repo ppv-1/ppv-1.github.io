@@ -48,7 +48,7 @@ export interface InventorySlotView {
 
 /** `cropFacts`, and for a seed or crop with an effect what it does (almanac.md rule 17.6); for the rest what machines, rod and fish are about (pantry.md rule 7.6). */
 function factsOf(state: FarmState, item: ItemId, rarity: Rarity): string | null {
-  const facts = [cropFacts(item, rarity), pantryFacts(item, rarity)].filter(Boolean).join(' ') || null
+  const facts = [cropFacts(item, rarity), pantryFacts(state, item, rarity)].filter(Boolean).join(' ') || null
   const crop = Object.values(CROPS).find((c) => c.effect !== null && (item === c.id || item === `${c.id}Seed`))
   return crop === undefined ? facts : `${facts} ${packCropText(crop.id, state.settings)?.short}`
 }

@@ -56,6 +56,8 @@ export const PlayerSchema = schema(
     lineY: t.uint8().default(0),
     /** clockMs of the bite; 0 without a line. */
     biteAt: t.uint32().default(0),
+    /** Position in COAT_COLOURS; 0 = own. */
+    coat: t.uint8().default(0),
     connected: t.boolean().default(true),
     /** Ack: the highest seq the server has processed for this player's connection. */
     lastSeq: t.uint32().default(0),
@@ -163,6 +165,16 @@ export const FarmRoomState = schema(
     /** Key String(tile index). */
     machines: t.map(MachineSchema),
     mostPlayers: t.uint8().default(1),
+    /** XP of the 4 lines in SKILL_LINES order. */
+    skills: t.array('uint16'),
+    /** Engine log order, coded like `bin`. */
+    log: t.array(BinEntrySchema),
+    goalSize: t.uint8().default(1),
+    /** GOALS_PER_YEAR entries. */
+    goalProgress: t.array('uint32'),
+    stamps: t.uint16().default(0),
+    /** Position in HOUSE_COLOURS. */
+    house: t.uint8().default(0),
     /** Key = player key; present players only (a dropped one stays with connected false). */
     players: t.map(PlayerSchema),
   },

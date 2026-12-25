@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as Constants from '../../engine/constants.ts'
 import { CHEST_SLOTS, createFarm, DEFAULT_SETTINGS, tileIndex, toSave } from '../../engine/index.ts'
 import type { OverlayId } from '../nav.ts'
+import { LEDGER_START } from '../panels/book.ts'
 import { createSoloSession } from '../session/solo.ts'
 import { memoryStore } from '../session/test-store.ts'
 import { loadTips } from '../storage.ts'
@@ -16,6 +17,9 @@ vi.mock('../../engine/constants.ts', async (original) => ({
   get STORAGE_ON() {
     return flags.storage
   },
+  // Read once when the book is loaded, so it is on for the whole file.
+  LOG_ON: true,
+  YEAR_GOALS_ON: true,
   get ORCHARD_ON() {
     return flags.orchard
   },
@@ -41,6 +45,9 @@ function markup(overlay: OverlayId, chestTile: { x: number; y: number } | null =
       dispatch: noop,
       saveFailed: () => false,
       summary: null,
+      ledger: LEDGER_START,
+      onLedger: noop,
+      yearEnd: { year: 1, size: 1, progress: [0, 0, 0, 0, 0], tallies: [] },
       shopResult: null,
       pack: null,
       reducedMotion: true,
@@ -99,5 +106,12 @@ describe('PlayOverlays', () => {
     flags.storage = true
     expect(markup('chest', TILE)).toContain('1 of 24 slots used')
     expect(markup('chest')).toBe('')
+  })
+
+  it('opens the book, and its button in the pause sheet, and the year recap (ledger.md rules 8.1 and 8.7)', () => {
+    expect(markup('ledger')).toContain('Farm ledger')
+    expect(markup('pause')).toContain('>Farm ledger<')
+    expect(markup('yearEnd')).toContain('Year 1 is over')
+    expect(markup('yearEnd')).toContain('Start Spring 1')
   })
 })

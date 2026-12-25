@@ -1,6 +1,6 @@
 // The choices of the World settings sheet and their texts (specs/farm/almanac.md rule 14). Pure. Numbers come from the
 // engine, so a text cannot drift from the rule it describes.
-import { DEFAULT_SETTINGS, moveSpeedUnits, OVERGROWTH_ON, SEASONS, SETTING_VALUES, STARTING_GOLD, STARTING_GOLD_CHOICES, TICK_MS, UNITS_PER_TILE } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, moveSpeedUnits, OVERGROWTH_ON, SEASONS, SETTING_VALUES, STARTING_GOLD, STARTING_GOLD_CHOICES, TICK_MS, UNITS_PER_TILE, YEAR_GOALS_ON } from '../../engine/index.ts'
 import type { WorldSettings } from '../../engine/index.ts'
 
 const MS_PER_SECOND = 1000
@@ -85,7 +85,7 @@ const WEATHER_HELP: Readonly<Record<WorldSettings['weather'], string>> = {
   full: 'Rain, storms, bright days and frost.',
 }
 const ORDERS_HELP: Readonly<Record<WorldSettings['orders'], string>> = {
-  off: 'The quest board stays empty.',
+  off: `The quest board stays empty.${YEAR_GOALS_ON ? ' No year goals either, so this farm never earns a house colour or a farmer coat.' : ''}`,
   easy: 'Half the usual amounts, for smaller rewards.',
   normal: 'Five goals each season, sized for your farm.',
   hard: 'Bigger orders. One player may not finish the first spring.',

@@ -16,8 +16,8 @@ import { BinEntrySchema, ChestSchema, FarmRoomState, PlayerSchema, PlotSchema } 
 
 describe('protocol constants (sync.md rule 2)', () => {
   it('pins the rule-2 values', () => {
-    expect(PROTOCOL_VERSION).toBe(49)
-    expect(ACCOUNT_PROTOCOL_VERSION).toBe(50)
+    expect(PROTOCOL_VERSION).toBe(51)
+    expect(ACCOUNT_PROTOCOL_VERSION).toBe(52)
     expect(ROOM_NAME).toBe('farm')
     expect(ROOM_CODE_ALPHABET).toHaveLength(32)
     expect(ROOM_CODE_ALPHABET).not.toMatch(/[IO01]/)
@@ -45,7 +45,8 @@ describe('FarmRoomState (sync.md rule 6)', () => {
     expect([s.seed, s.time, s.clockMs, s.year, s.season, s.day, s.gold, s.timeScale]).toEqual([0, 0, 0, 1, 0, 1, 0, 1])
     expect(s.hostId).toBe('')
     expect([s.orderSize, s.packDraws, s.packBought]).toEqual([1, 0, false])
-    expect(s.upgrades.length + s.orderProgress.length + s.ribbons.length + s.settings.length + s.channels.size + s.objects.size + s.chests.size + s.pens.size + s.trees.size + s.decor.size + s.orderAnimals).toBe(0)
+    expect(s.upgrades.length + s.orderProgress.length + s.ribbons.length + s.settings.length + s.channels.size + s.objects.size + s.chests.size + s.pens.size + s.trees.size + s.decor.size + s.orderAnimals + s.skills.length + s.log.length + s.goalProgress.length + s.stamps + s.house).toBe(0)
+    expect(s.goalSize).toBe(1)
     expect(s.clearHome).toBe(false)
   })
 
@@ -60,6 +61,7 @@ describe('FarmRoomState (sync.md rule 6)', () => {
     const got = s.players.get('a'.repeat(32))
     expect(got?.facing).toBe(1)
     expect(got?.lastSeq).toBe(0)
+    expect(got?.coat).toBe(0)
     expect(got?.connected).toBe(true)
     expect(got?.invItem.length).toBe(1)
     expect(s.plots.get('244')?.crop).toBe(0)

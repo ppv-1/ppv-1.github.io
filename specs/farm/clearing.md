@@ -1,6 +1,6 @@
 # Clearing update spec (Tillwick): larger map, overgrowth, clearing tools, wild seeds, storage, sound
 
-Status: **the change to the frozen [`types.ts`](../../src/farm/engine/types.ts) in rule 11 is approved by the user (2026-12-25), with `cutsOff`; the build may start.** The rules are final as written; the looks that nobody has drawn yet (Risks) are confirmed in a design critique of the first build. Built by the parallel plan in [PLAN.md](PLAN.md) ("Phase 10 parallel plan"): the PR table below is the release order, not the work order. Roadmap: [roadmap.md](roadmap.md). Tasks: [PLAN.md](PLAN.md) phase 10.
+Status: **the change to the frozen [`types.ts`](../../src/farm/engine/types.ts) in rule 11 is approved by the user (2026-12-25), with `cutsOff`; the build may start.** The rules are final as written; the looks that nobody has drawn yet (Risks) are confirmed in a design critique of the first build. Built by the parallel plan in [PLAN.md](PLAN.md) ("Phase 10 parallel plan"): the PR table below is the release order, not the work order. Roadmap: [roadmap.md](roadmap.md). Tasks: [PLAN.md](PLAN.md) phase 10. **Released together with the other three updates in one release (user, 2026-12-25): every switch goes on at once, at the protocol numbers the code has then; the per-PR version numbers below are void (see PLAN.md).**
 
 Design choices of 2026-12-25 applied.
 

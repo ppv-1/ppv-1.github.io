@@ -1,27 +1,30 @@
 // The "How to play" sheet (specs/farm/ui.md rule 17.1). Text and numbers come from `guide.ts`.
-import { DEFAULT_SETTINGS } from '../../engine/index.ts'
-import type { ItemId, WorldSettings } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, SKILL_LINES } from '../../engine/index.ts'
+import type { FarmState, ItemId, WorldSettings } from '../../engine/index.ts'
 import { tipsToggleLabel, toggleTips } from '../hud/tips.ts'
 import type { TipsMemory } from '../storage.ts'
-import { guideAnimalRows, guideClearingRows, guideCropRows, guideFishRows, guideHappinessRows, guideHitRows, guideMachineRows, guideSections, guideTreeRows, guideWildRows } from './guide.ts'
+import { guideAnimalRows, guideClearingRows, guideColourRows, guideCropRows, guideFishRows, guideHappinessRows, guideHitRows, guideMachineRows, guidePerkRows, guideSections, guideTreeRows, guideWildRows, guideWorkRows } from './guide.ts'
 import { ItemIcon } from './ItemIcon.tsx'
 import { packCropRows } from './packs.ts'
 import { rarityFrame, rarityTable } from './rarity-text.ts'
 import { Sheet } from './Sheet.tsx'
+import { SKILL_NAMES } from './skills-model.ts'
 
 export interface GuidePanelProps {
   /** The farm's own settings; omit on the menu, where no farm runs. */ settings?: WorldSettings
+  /** The farm's skills: they change the energy, the chances and the machine times; omit on the menu. */ skills?: FarmState['skills']
   /** A co-op farm; by default only the menu shows the co-op section. */ coop?: boolean
   tips: TipsMemory
   onTips(next: TipsMemory): void
   onClose(): void
 }
 
-export function GuidePanel({ settings, coop = settings === undefined, tips, onTips, onClose }: GuidePanelProps) {
+export function GuidePanel({ settings, skills, coop = settings === undefined, tips, onTips, onClose }: GuidePanelProps) {
+  const colours = guideColourRows(settings ?? DEFAULT_SETTINGS)
   return (
     <Sheet title="How to play" onClose={onClose} className="pnl-guide">
       {settings === undefined ? <p className="pnl-line">These are the numbers of a Standard farm.</p> : null}
-      {guideSections(settings ?? DEFAULT_SETTINGS, coop).map((section) => (
+      {guideSections(settings ?? DEFAULT_SETTINGS, coop, skills).map((section) => (
         <section key={section.title}>
           <h3 className="pnl-sub">{section.title}</h3>
           {section.steps.length === 0 ? null : (
@@ -171,9 +174,20 @@ export function GuidePanel({ settings, coop = settings === undefined, tips, onTi
             <GuideTable
               label="Machines"
               heads={['Machine', 'Takes', 'Gives', 'Time', 'Value', 'Price']}
-              rows={guideMachineRows(settings ?? DEFAULT_SETTINGS).map((row) => [{ item: row.item, name: row.name }, row.takes, row.gives, row.time, row.value.replace(' ', '\u00a0'), row.price])}
+              rows={guideMachineRows(settings ?? DEFAULT_SETTINGS, skills).map((row) => [{ item: row.item, name: row.name }, row.takes, row.gives, row.time, row.value.replace(' ', '\u00a0'), row.price])}
             />
           ) : null}
+          {section.title === 'Skills' ? (
+            <>
+              <GuideTable label="Work" heads={['Work', 'Skill', 'XP']} rows={guideWorkRows().map((row) => [row.work, row.line, row.xp])} />
+              <GuideTable
+                label="Perks"
+                heads={['Level', 'XP', ...SKILL_LINES.map((line) => SKILL_NAMES[line])]}
+                rows={guidePerkRows(settings ?? DEFAULT_SETTINGS).map((row) => [row.level, row.xp, ...row.perks])}
+              />
+            </>
+          ) : null}
+          {section.title === 'The farm ledger' && colours.length > 0 ? <GuideTable label="House colours and coats" heads={['Stamps', 'Opens']} rows={colours.map((row) => [row.stamps, row.opens])} /> : null}
           {section.title === 'Rare crops' ? (
             <table className="pnl-table pnl-rarity-table" aria-label="Chances by rarity">
               <thead>

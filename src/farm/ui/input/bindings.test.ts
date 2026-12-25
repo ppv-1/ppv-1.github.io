@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { actionOf, DEFAULT_BINDINGS, FARM_ACTIONS, keyLabel } from './bindings.ts'
+import { actionOf, DEFAULT_BINDINGS, FARM_ACTIONS, keyLabel, LEDGER_ON } from './bindings.ts'
 
 describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
   it('equals the rule 6 table', () => {
@@ -23,11 +23,14 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
       slotNext: ['KeyR'],
       inventory: ['KeyI'],
       map: ['KeyM'],
+      ledger: ['KeyL'],
       pause: ['Escape'],
       ping: ['KeyF'],
       cheer: ['KeyC'],
     })
-    expect([...FARM_ACTIONS].sort()).toEqual(Object.keys(DEFAULT_BINDINGS).sort())
+    // The ledger's key is free until the book is released.
+    expect([...FARM_ACTIONS].sort()).toEqual(Object.keys(DEFAULT_BINDINGS).filter((action) => LEDGER_ON || action !== 'ledger').sort())
+    expect(actionOf('KeyL')).toBe(LEDGER_ON ? 'ledger' : null)
   })
 
   it('puts no code in two actions, and actionOf maps each code back', () => {

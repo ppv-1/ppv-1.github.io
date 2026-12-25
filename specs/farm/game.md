@@ -2,7 +2,7 @@
 
 Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
 
-Status: signed off by the main session on 2026-12-19. Types: [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts) (frozen on 2026-12-19; a change needs the user's approval). Code slug: `farm`. Display name: Tillwick.
+Status: signed off by the main session on 2026-12-19. Types: [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts) (frozen on 2026-12-19; a change needs the user's approval). Code slug: `farm`. Display name: Tillwick. The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -42,7 +42,7 @@ Define the pure, deterministic rules engine of Tillwick, an original top-down co
 
 ### 2. Constants
 
-All rule numbers live in `src/farm/engine/constants.ts` with these names; `index.ts` re-exports them.
+All rule numbers live in `src/farm/engine/constants.ts` with these names; `index.ts` re-exports them. The map rows of this table are replaced by [clearing.md](clearing.md) rule 1, and the later specs add and change constants: `constants.ts` has the current values.
 
 | Name | Value | Unit / note |
 |---|---|---|
@@ -79,8 +79,8 @@ All rule numbers live in `src/farm/engine/constants.ts` with these names; `index
 | `HARVEST_BONUS_PERCENT` | 10 | chance of 1 bonus produce |
 | `RNG_INCREMENT` | `0x6D2B79F5` | u32 |
 | `FNV_OFFSET`, `FNV_PRIME` | `0x811C9DC5`, `0x01000193` | u32 |
-| `SAVE_VERSION` | 1 | - |
-| `SAVE_MIGRATIONS` | `[]` | rule 17.4 |
+| `SAVE_VERSION` | 6 | - |
+| `SAVE_MIGRATIONS` | 5 entries | rule 17.4 |
 | `MAX_TIME` | 134386560000 | ms, `MAX_YEAR * SEASONS.length * DAYS_PER_SEASON * MS_PER_DAY`; time cap (rules 17.2, 17.6) |
 | `CROPS`, `ITEM_NAMES` | rule 9, rule 12.1 | `Record<CropId, CropDef>`, `Record<ItemId, string>` |
 
@@ -102,6 +102,8 @@ All rule numbers live in `src/farm/engine/constants.ts` with these names; `index
 9. **Emit** `dayEnded` (with `passedOut` = present players awake at a forced end, ascending; `[]` when unforced), then `seasonChanged` if the season changed, then `withered` if any crop withered in step 6.
 
 ### 5. Map
+
+The map below is replaced by the 96 x 64 map of [clearing.md](clearing.md) rule 1; its top-left 40 x 28 tiles keep this map, apart from two gaps in the fence.
 
 1. One fixed map, `MAP_ROWS`, row 0 at the top, column 0 at the left:
 
@@ -277,7 +279,7 @@ Every event has `t` (rule 1.1).
 1. `toSave(state)` returns a `FarmSave`: `version: SAVE_VERSION`, `seed`, `time`, `clockMs`, `year`, `season`, `day`, `gold`, `rng`, deep copies of `plots` and `bin`, and `players` = the `PlayerRecord` fields of every present player and every absent record, ascending by id. It is plain JSON.
 2. `fromSave(value: unknown)` never throws and returns null when: `value` is not a plain object; `version` is not an integer in 1..`SAVE_VERSION`; a migration throws; or any field fails validation: `seed`, `rng` integers 0..2^32-1; `time` integer 0..`MAX_TIME` and a multiple of `TICK_MS`; `clockMs` multiple of `TICK_MS` in 0..`MS_PER_DAY - TICK_MS`; `year` integer `FIRST_YEAR`..`MAX_YEAR`; `season` in `SEASONS`; `day` 1..7; `gold` 0..`MAX_GOLD`; each plot key the canonical decimal string of a soil tile index, value `{ watered: boolean, crop: null | { kind: CropId, days: 0..growthDays, withered: boolean } }`, a non-withered crop in season; `bin` entries `{ item: ProduceId, count: 1..MAX_BIN_COUNT }` with unique items; `players` an array of `isPlayerRecord` values with unique ids. `isPlayerRecord`: id 1..32 and name 1..16 code units; `inventory` exactly 24 entries, each null or `{ item: ItemId, count: 1..maxStackOf(item) }`; `selectedSlot` 0..7; `energy` 0..100. Unknown extra fields are dropped. All numbers must be integers.
 3. Transient fields are not saved: player position, `facing`, `moveX`, `moveY`, `run`, `asleep`, `spawnIndex`, and presence. `fromSave` returns a state with `players = {}` and every record in `absent`; players come back with `join` (rule 13.2).
-4. Migration: `SAVE_MIGRATIONS[i]` turns a version `i + 1` save into version `i + 2`. `fromSave` applies entries from the save's version up to `SAVE_VERSION` in order, then validates. Version 1 has no migrations (`SAVE_MIGRATIONS.length == SAVE_VERSION - 1 == 0`). A later version adds one entry and never removes one.
+4. Migration: `SAVE_MIGRATIONS[i]` turns a version `i + 1` save into version `i + 2`. `fromSave` applies entries from the save's version up to `SAVE_VERSION` in order, then validates. `SAVE_MIGRATIONS.length == SAVE_VERSION - 1` (now 5). A later version adds one entry and never removes one.
 5. Round trip: for any state, `toSave(fromSave(toSave(s)))` deep-equals `toSave(s)`; for a state with no present player, `hashState(fromSave(toSave(s))) == hashState(s)`.
 6. Caps. A save comes from storage or another player, so every number is bounded: each fits the schema field that carries it (sync.md rule 6) and all engine arithmetic stays in safe integers (the largest day-end `earnings` is 6 x `MAX_BIN_COUNT` x 170, below 2^31). Every state the engine reaches from an accepted save is itself accepted, because live play saturates at the caps instead of passing them; below the caps nothing changes:
    - a. **Bin.** `ship` into an entry holding `count` sets it to `min(MAX_BIN_COUNT, count + shipped)` (rule 11.3). The items still leave the slot and `shipped` reports the count and value shipped; the excess is lost. A new entry starts at the shipped count (at most `MAX_STACK`).
@@ -401,7 +403,7 @@ Map and save
 - G-AC-48 [unit] `MAP_ROWS` has 28 rows of 40 legend characters, one each of `D`, `S`, `B`, `1`..`4`, a blocked border, 840 soil tiles, all walkable tiles 4-connected; door, counter and bin each have a walkable tile in reach; `tileAt` outside the map is null.
 - G-AC-49 [unit] `toSave` has exactly the rule-17.1 keys, players sorted by id, no transient fields, and survives `JSON.parse(JSON.stringify())`.
 - G-AC-50 [unit] Round trip per rule 17.5; `fromSave` yields `players` {} and all records in `absent`; a rejoin then restores each record.
-- G-AC-51 [unit] `fromSave` returns null without throwing for: non-objects, null, arrays, version 0, 2 and "1", each missing field, each wrong-typed or out-of-range field, a float, a plot key on a path tile or "007", crop days above growth, a live out-of-season crop, 23 inventory slots, count 100, a hoe count 2, duplicate player ids, an unknown item.
+- G-AC-51 [unit] `fromSave` returns null without throwing for: non-objects, null, arrays, version 0, `SAVE_VERSION + 1` and "1", each missing field, each wrong-typed or out-of-range field, a float, a plot key on a path tile or "007", crop days above growth, a live out-of-season crop, 23 inventory slots, count 100, a hoe count 2, duplicate player ids, an unknown item.
 - G-AC-52 [unit] `SAVE_MIGRATIONS.length == SAVE_VERSION - 1`; with a test table injected into the internal migrator, a version-1 save is migrated step by step and a throwing migration gives null.
 - G-AC-53 [unit] `npx eslint src/farm/engine` passes and no file under `src/farm/engine/` imports from outside it or uses a clock, timer, DOM or `Math.random`.
 - G-AC-54 [unit] `fromSave` refuses `time` `MAX_TIME + TICK_MS`, `year` `MAX_YEAR + 1` and a bin count `MAX_BIN_COUNT + 1`, and accepts each at its cap; from a state at each cap the next step that would pass it saturates per rule 17.6 and `fromSave(toSave(state))` still accepts it; a scripted busy farm run from a seed (and from a save at the caps) stays accepted after every day end.
@@ -443,6 +445,8 @@ All files are under `src/farm/engine/`; tests are co-located (`<name>.test.ts`, 
 16. The RNG starts at `seed >>> 0`, the same mulberry32 as tet but a separate implementation inside `src/farm/engine/`.
 
 ## Out of scope
+
+Fishing, animals, crafting (processing) and audio are no longer out of scope: see [roadmap.md](roadmap.md).
 
 Later candidates, not specified here: NPCs, a town, fishing, foraging, combat, crafting, audio, chat, extra modes, weather, tool upgrades, watering-can capacity and refill, animals, fertiliser, soil reverting, giant crops, crop quality, selling seeds, a gift or mail system, buildings, interiors (the house is a door), festivals, multiple save slots (UI), any rendering, input capture or networking.
 

@@ -30,6 +30,14 @@ const SAVED_V3 =
 const SAVED_V4 =
   '{"version":4,"seed":4242,"time":400,"clockMs":40,"year":1,"season":"summer","day":1,"gold":150,"rng":1831570055,"plots":{"1159":{"watered":false,"compost":"rich","crop":null},"1255":{"watered":false,"crop":null}},"bin":[{"item":"quibbinEgg","count":1,"rarity":"rare"}],"players":[{"id":"ana","name":"Ana","inventory":[{"item":"hoe","count":1},{"item":"wateringCan","count":1},{"item":"dewbulbSeed","count":8},{"item":"feedMix","count":25},{"item":"railFence","count":2},{"item":"wood","count":2},{"item":"richCompost","count":1},{"item":"tanglehook","count":1},{"item":"rubblemaul","count":1},{"item":"quibbinEgg","count":2,"rarity":"rare"},{"item":"quibbinEgg","count":9},{"item":"dewbulb","count":1},null,null,null,null,null,null,null,null,null,null,null,null],"selectedSlot":6,"energy":94,"today":{"earned":30,"tilled":1,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":0,"collected":1},"thisSeason":{"earned":30,"tilled":1,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":0,"collected":1}},{"id":"bo","name":"Bo","inventory":[{"item":"hoe","count":1},{"item":"wateringCan","count":1},{"item":"dewbulbSeed","count":9},{"item":"tanglehook","count":1},{"item":"rubblemaul","count":1},null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null],"selectedSlot":0,"energy":100,"today":{"earned":0,"tilled":0,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":0,"collected":0},"thisSeason":{"earned":0,"tilled":0,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":0,"collected":0}}],"settings":{"dayMinutes":8,"seasonDays":7,"weather":"full","orders":"normal","energy":100,"recap":"full","moveSpeed":"normal","rarity":"normal","overgrowth":"light"},"upgrades":{"hoe":1,"wateringCan":1,"basket":1,"sluice":1,"tanglehook":1,"rubblemaul":1},"channels":[],"orders":{"size":2,"progress":[0,0,0,0,0,1],"animals":2},"ribbons":{"spring":0,"summer":0,"autumn":0,"winter":0},"packDraws":0,"packBought":false,"objects":{"343":{"kind":"weed","hp":1},"740":{"kind":"weed","hp":1},"743":{"kind":"weed","hp":1},"873":null,"874":null,"875":null,"969":null,"970":null,"971":null,"1065":null,"1066":null,"1067":null,"1081":{"kind":"weed","hp":1},"1083":{"kind":"weed","hp":1},"1159":null,"1255":null,"1257":null,"1296":{"kind":"weed","hp":1},"1351":null,"1352":null,"1353":null,"1512":{"kind":"weed","hp":1},"1983":{"kind":"weed","hp":1},"2716":{"kind":"weed","hp":1},"2757":{"kind":"weed","hp":1},"2758":{"kind":"weed","hp":1},"3238":{"kind":"weed","hp":1},"3357":{"kind":"weed","hp":1},"3375":{"kind":"weed","hp":1},"3428":{"kind":"weed","hp":1},"3565":{"kind":"weed","hp":1},"3967":{"kind":"weed","hp":1},"4372":{"kind":"weed","hp":1},"4421":{"kind":"weed","hp":1},"4736":{"kind":"weed","hp":1},"4978":{"kind":"weed","hp":1},"5240":{"kind":"weed","hp":1},"5481":{"kind":"weed","hp":1},"5546":{"kind":"weed","hp":1},"5553":{"kind":"weed","hp":1},"5751":{"kind":"weed","hp":1},"5755":{"kind":"weed","hp":1},"5785":{"kind":"weed","hp":1}},"chests":{"1351":[{"item":"wood","count":5},null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null,null]},"clearHome":false,"pens":{"873":{"species":"quibbin","trough":1,"animals":[{"happiness":34,"tended":false,"product":null},{"happiness":22,"tended":false,"product":null}]}},"trees":{"1352":{"kind":"veilpear","days":7}},"decor":{"1257":"railFence","1353":"fieldGate"}}'
 
+/**
+ * A version 5 farm, as before the Ledger update. No commit holds a version 5 engine that is whole, so the version 6 engine played it on 2026-12-25 with
+ * every Clearing, Stock and Pantry switch on and every Ledger switch off, and the version 6 fields were then taken out. Two players, one night: a crop,
+ * a pen, a tree, a busy machine and its first product, a fish, a sale.
+ */
+const SAVED_V5 =
+  '{"version":5,"seed":4242,"time":193790,"clockMs":3000,"year":1,"season":"spring","day":2,"gold":350,"rng":4242,"plots":{"581":{"watered":true,"crop":{"kind":"dewbulb","days":1,"withered":false}}},"bin":[],"players":[{"id":"ana","name":"Ana","inventory":[{"item":"hoe","count":1},{"item":"wateringCan","count":1},{"item":"dewbulbSeed","count":8},{"item":"tanglehook","count":1},{"item":"rubblemaul","count":1},{"item":"veilpearCordial","count":1,"rarity":"rare"},{"item":"veilpear","count":1,"rarity":"rare"},null,null,{"item":"dewbulb","count":2},null,null,null,null,null,null,null,null,null,null,null,null,null,null],"selectedSlot":1,"energy":100,"today":{"earned":0,"tilled":0,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":0,"collected":0,"fished":0,"made":1},"thisSeason":{"earned":200,"tilled":1,"planted":1,"watered":1,"harvested":0,"cleared":0,"tended":0,"collected":0,"fished":0,"made":1},"casts":0},{"id":"bo","name":"Bo","inventory":[{"item":"hoe","count":1},{"item":"wateringCan","count":1},{"item":"dewbulbSeed","count":9},{"item":"tanglehook","count":1},{"item":"rubblemaul","count":1},{"item":"withyRod","count":1},{"item":"feedMix","count":5},{"item":"chest","count":1},{"item":"siltwink","count":1},{"item":"quibbinCrate","count":1},null,null,null,null,null,null,null,null,null,null,null,null,null,null],"selectedSlot":5,"energy":100,"today":{"earned":0,"tilled":0,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":0,"collected":0,"fished":0,"made":0},"thisSeason":{"earned":0,"tilled":0,"planted":0,"watered":0,"harvested":0,"cleared":0,"tended":1,"collected":0,"fished":1,"made":0},"casts":0}],"settings":{"dayMinutes":8,"seasonDays":7,"weather":"full","orders":"normal","energy":100,"recap":"full","moveSpeed":"normal","rarity":"normal","overgrowth":"light"},"upgrades":{"hoe":1,"wateringCan":1,"basket":1,"sluice":1,"tanglehook":1,"rubblemaul":1},"channels":[],"orders":{"size":1,"progress":[0,0,0,0,200],"animals":0,"extras":{"catch":false,"make":false}},"ribbons":{"spring":0,"summer":0,"autumn":0,"winter":0},"packDraws":0,"packBought":false,"objects":{"3375":{"kind":"weed","hp":1},"5546":{"kind":"weed","hp":1}},"chests":{},"clearHome":false,"pens":{"582":{"species":"quibbin","trough":14,"animals":[{"happiness":58,"tended":false,"product":"rare"}]}},"trees":{"579":{"kind":"veilpear","days":1}},"decor":{},"machines":{"580":{"kind":"pulpPress","load":{"item":"veilpear","readyAt":1800,"rarity":"rare"}}},"mostPlayers":2}'
+
 /** The plots of the old save by x and y; its map was 40 wide. */
 function onNewMap(plots: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(plots).map(([key, plot]) => [String(tileIndex(Number(key) % 40, Math.floor(Number(key) / 40))), plot]))
@@ -144,5 +152,34 @@ describe('PP-AC-21 a save from before the Pond and pantry update', () => {
     expect(save).toMatchObject({ version: SAVE_VERSION, machines: {}, mostPlayers: save.orders.size, orders: { extras: { catch: false, make: false } } })
     expect(save.players.map((p) => [p.casts, p.today.fished, p.thisSeason.made])).toEqual(save.players.map(() => [0, 0, 0]))
     expect(toSave(fromSave(JSON.parse(JSON.stringify(save))) as FarmState)).toEqual(save)
+  })
+})
+
+describe('LG-AC-20 a save from before the Ledger update', () => {
+  it('keeps everything it had; no XP, an empty log, no stamps, the plain house, own coats, and the year so far is the season', () => {
+    const old = JSON.parse(SAVED_V5) as { players: { thisSeason: object }[] }
+    const state = fromSave(old)
+    if (state === null) throw new Error('the version 5 save was refused')
+    const save = toSave(state)
+    expect(save).toEqual({
+      ...old,
+      version: SAVE_VERSION,
+      players: old.players.map((p) => ({ ...p, thisYear: p.thisSeason, coat: 'own' })),
+      skills: { field: 0, stock: 0, water: 0, workshop: 0 },
+      log: [],
+      goals: { size: 1, progress: [0, 0, 0, 0, 0] },
+      stamps: 0,
+      house: 'plain',
+    })
+    expect(toSave(fromSave(JSON.parse(JSON.stringify(save))) as FarmState)).toEqual(save)
+    expect(JSON.stringify(old)).toBe(SAVED_V5)
+  })
+
+  it('both players come back with their things and their year so far', () => {
+    const state = fromSave(JSON.parse(SAVED_V5))
+    if (state === null) throw new Error('the version 5 save was refused')
+    advance(state, [joinIntent(state.time, 'ana', 'Ana'), joinIntent(state.time, 'bo', 'Bo')], state.time + 10)
+    expect(playerOf(state, 'ana')).toMatchObject({ coat: 'own', thisYear: { earned: 200, made: 1 } })
+    expect(playerOf(state, 'bo').inventory[8]).toEqual({ item: 'siltwink', count: 1 })
   })
 })

@@ -1,12 +1,12 @@
 // Protocol constants: specs/farm/sync.md rule 2 (the rows not marked "net") and ERR (rule 8).
 
 /**
- * Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 49: Pond and pantry update, PR 0.
- * Its later PRs (pantry.md rule 10.1), this number and the account one: PR 1 51/52, PR 2 53/54, PR 3 55/56, PR 4 57/58.
+ * Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 51: Ledger update, PR 0.
+ * Its later PRs (ledger.md rule 10.1), this number and the account one: PR 1 53/54, PR 2 55/56, PR 3 57/58, PR 4 59/60.
  */
-export const PROTOCOL_VERSION = 49
+export const PROTOCOL_VERSION = 51
 /** Sent instead by a signed-in client, so a server without accounts refuses it (specs/farm/accounts.md rule 4.1). */
-export const ACCOUNT_PROTOCOL_VERSION = 50
+export const ACCOUNT_PROTOCOL_VERSION = 52
 /** The one Colyseus room type. */
 export const ROOM_NAME = 'farm'
 

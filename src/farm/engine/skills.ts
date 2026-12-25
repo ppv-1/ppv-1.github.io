@@ -1,11 +1,13 @@
 // The four skill lines and their perks (specs/farm/ledger.md rules 1 and 2). Owner: LG1.
 // Every perk goes through `perkCount`, which is 0 while SKILLS_ON is off, so energy, speed, rarity and machine times are then as before.
 // Depends on: constants only. settings.ts imports this file, so it must not import settings.ts or anything that does.
-import { MACHINES, SKILL_ENERGY, SKILL_LEVELS, SKILL_LINES, SKILL_MACHINE_PERCENT, SKILL_PERKS, SKILL_RARE_PER_MILLE, SKILLS_ON } from './constants.ts'
+import { MACHINES, SKILL_ENERGY, SKILL_LEVELS, SKILL_LINES, SKILL_MACHINE_PERCENT, SKILL_PERKS, SKILL_RARE_PER_MILLE, SKILLS_ON, WORK } from './constants.ts'
 import type { SkillPerk } from './constants.ts'
-import type { FarmState, MachineId, SkillLevel, SkillLine, SkillUp } from './types.ts'
+import type { FarmState, MachineId, SkillLevel, SkillLine, SkillUp, Tally } from './types.ts'
 
 const PERCENT = 100
+/** Rule 1.1: XP stops here. */
+const MAX_XP = SKILL_LEVELS.at(-1) ?? 0
 
 /** Rule 1.1: the level that this much XP gives. Pure. */
 export function skillLevel(xp: number): SkillLevel {
@@ -35,11 +37,17 @@ export function machineMinutes(state: Pick<FarmState, 'skills'>, kind: MachineId
 }
 
 /**
- * TODO(LG1). Rules 1.2 and 1.7, the last part of `endDayLedger`, called only while SKILLS_ON and before the tallies are reset: for every record,
- * present or absent, each field of `today` gives `count * WORK[field].xp` to its line; a line stops at the last entry of SKILL_LEVELS. Returns the
- * levels gained, in SKILL_LINES order, then rising: a jump over two levels lists both. MUTATES `state.skills`.
+ * Rules 1.2 and 1.7: the work of the day that ends, of every record, present or absent, becomes XP; a line stops at the last entry of SKILL_LEVELS.
+ * Call it once a night, before the tallies are reset. Returns the levels gained: line order, then rising. MUTATES `state.skills`.
  */
 export function addDayXp(state: FarmState): SkillUp[] {
-  void state
-  return []
+  const { skills } = state
+  const records = [...Object.values(state.players), ...Object.values(state.absent)]
+  const fields = Object.keys(WORK) as (keyof Tally)[]
+  return SKILL_LINES.flatMap((line) => {
+    const before = skillLevel(skills[line])
+    const gained = fields.filter((field) => WORK[field].line === line).reduce((sum, field) => sum + WORK[field].xp * records.reduce((n, { today }) => n + today[field], 0), 0)
+    skills[line] = Math.min(MAX_XP, skills[line] + gained)
+    return Array.from({ length: skillLevel(skills[line]) - before }, (_, i) => ({ line, level: (before + i + 1) as SkillLevel }))
+  })
 }

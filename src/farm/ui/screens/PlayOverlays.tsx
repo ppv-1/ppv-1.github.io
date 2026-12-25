@@ -3,8 +3,9 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, UpgradeLevel } from '../../engine/index.ts'
+import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, UpgradeLevel, YearEnd } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
+import { LEDGER_ON } from '../input/bindings.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
 import {
@@ -16,6 +17,7 @@ import {
   GuidePanel,
   InventoryPanel,
   lastSaveText,
+  LedgerBook,
   LiftSheet,
   MapPanel,
   MysterySection,
@@ -26,7 +28,9 @@ import {
   SummaryPanel,
   SuppliesPanel,
   UpgradesSection,
+  YearEndPanel,
 } from '../panels/index.ts'
+import type { LedgerPlace } from '../panels/book.ts'
 import { inventorySlots, sortBag } from '../panels/inventory-pick.ts'
 import { liftPrompt } from '../panels/lift-prompt.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
@@ -52,6 +56,9 @@ export interface PlayOverlaysProps {
   dispatch(action: NavAction): void
   saveFailed(): boolean
   summary: DaySummary | null
+  /** Where the book opens, and its setter. */ ledger: LedgerPlace
+  onLedger(next: LedgerPlace): void
+  /** The year that overlay `yearEnd` recaps. */ yearEnd: YearEnd | null
   shopResult: string | null
   /** The pack the local player opened since the shop sheet opened. */
   pack: OpenedPack | null
@@ -75,7 +82,7 @@ export interface PlayOverlaysProps {
   /** A buy, upgrade or ship was sent: the old result line is cleared. */
   onShopAction(): void
   onQuit(): void
-  onSummaryClosed(): void
+  /** The day summary, or the year recap after it, is done: the farm goes on. */ onSummaryClosed(): void
 }
 
 export function PlayOverlays(props: PlayOverlaysProps) {
@@ -83,7 +90,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   const overlay = nav.overlay
   const [, setTick] = useState(0)
   // The pause sheet is live too: opening it writes a save, and its "last saved" line must show that write.
-  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'chest' || overlay === 'lift' || overlay === 'summary' || overlay === 'pause'
+  const live = overlay === 'inventory' || overlay === 'shop' || overlay === 'shipping' || overlay === 'board' || overlay === 'chest' || overlay === 'lift' || overlay === 'summary' || overlay === 'yearEnd' || overlay === 'ledger' || overlay === 'pause'
 
   useEffect(() => {
     if (!live) return
@@ -219,7 +226,22 @@ export function PlayOverlays(props: PlayOverlaysProps) {
     case 'map':
       return <MapPanel getState={() => session.state()} me={me} onClose={close} />
     case 'summary':
-      return props.summary === null ? null : <SummaryPanel summary={props.summary} ripeNote={ripeNote(state)} onStart={props.onSummaryClosed} />
+      return props.summary === null ? null : (
+        <SummaryPanel
+          summary={props.summary}
+          state={state}
+          ripeNote={ripeNote(state)}
+          onStart={() => {
+            // A solo game stays paused until the recap is closed too (ledger.md rule 8.7).
+            if (props.yearEnd === null) props.onSummaryClosed()
+            else dispatch({ type: 'open', overlay: 'yearEnd' })
+          }}
+        />
+      )
+    case 'yearEnd':
+      return props.yearEnd === null ? null : <YearEndPanel end={props.yearEnd} state={state} coop={session.mode === 'coop'} onStart={props.onSummaryClosed} />
+    case 'ledger':
+      return <LedgerBook state={state} me={me} place={props.ledger} onPlace={props.onLedger} onSend={(action) => session.send(action)} onClose={back} />
     case 'pause': {
       const status = session.status()
       const failed = props.saveFailed()
@@ -238,6 +260,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           maxPlayers={MAX_PLAYERS}
           onResume={close}
           onGuide={() => dispatch({ type: 'open', overlay: 'guide' })}
+          onLedger={LEDGER_ON ? () => dispatch({ type: 'open', overlay: 'ledger' }) : undefined}
           onControls={() => dispatch({ type: 'open', overlay: 'controls' })}
           onQuit={props.onQuit}
           onClose={close}
@@ -247,7 +270,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
     case 'controls':
       return <ControlsPanel onClose={back} />
     case 'guide':
-      return <GuidePanel settings={state.settings} coop={session.mode === 'coop'} tips={props.tips} onTips={props.onTips} onClose={back} />
+      return <GuidePanel settings={state.settings} skills={state.skills} coop={session.mode === 'coop'} tips={props.tips} onTips={props.onTips} onClose={back} />
     case 'sleep':
       return (
         <SleepPrompt

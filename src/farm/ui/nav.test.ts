@@ -115,6 +115,33 @@ describe('the chest and the map (CL-AC-21)', () => {
   })
 })
 
+describe('the farm ledger and the year recap (LG-AC-27)', () => {
+  it('ledger opens on play with no overlay and from pause, and goes back to where it came from', () => {
+    const open = navReduce(play, { type: 'open', overlay: 'ledger' })
+    expect(open).toEqual(withOverlay('ledger'))
+    expect(navReduce(open, { type: 'back' })).toEqual(play)
+    expect(OWN_KEY.ledger).toBe('KeyL')
+    const fromPause = navReduce(withOverlay('pause'), { type: 'open', overlay: 'ledger' })
+    expect(fromPause).toEqual({ screen: 'play', overlay: 'ledger', returnTo: 'pause' })
+    expect(navReduce(fromPause, { type: 'back' })).toEqual(withOverlay('pause'))
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'open', overlay: 'ledger' })).toBe(shop)
+    expect(navReduce(NAV_START, { type: 'open', overlay: 'ledger' })).toBe(NAV_START)
+    expect([pausesSolo(open), pausesSolo(fromPause)]).toEqual([null, 'menu'])
+  })
+
+  it('yearEnd follows summary only, needs its button, and keeps a conflict waiting', () => {
+    const recap = navReduce(withOverlay('summary'), { type: 'open', overlay: 'yearEnd' })
+    expect(recap).toEqual(withOverlay('yearEnd'))
+    expect(navReduce(play, { type: 'open', overlay: 'yearEnd' })).toBe(play)
+    expect(navReduce(recap, { type: 'back' })).toBe(recap)
+    expect(navReduce(recap, { type: 'open', overlay: 'conflict' })).toBe(recap)
+    expect(navReduce(recap, { type: 'close' })).toEqual(play)
+    // The session itself holds the pause of the summary until both are closed.
+    expect(pausesSolo(recap)).toBeNull()
+  })
+})
+
 describe('overlay rules and pausesSolo (FU-AC-2)', () => {
   it('refuses inventory over shop and confirmNew on play', () => {
     const shop = withOverlay('shop')

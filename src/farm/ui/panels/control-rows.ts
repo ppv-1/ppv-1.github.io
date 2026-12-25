@@ -1,6 +1,6 @@
 // Rows of the Controls sheet (specs/farm/ui.md rules 6 and 8), built from DEFAULT_BINDINGS with keyLabel. Pure.
 import { PENS_ON, STORAGE_ON } from '../../engine/index.ts'
-import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
+import { DEFAULT_BINDINGS, keyLabel, LEDGER_ON } from '../input/bindings.ts'
 import type { FarmAction } from '../input/bindings.ts'
 
 export interface ControlRow {
@@ -36,6 +36,7 @@ export function controlRows(): ControlRow[] {
     { label: 'Next slot', keys: keysOf('slotNext'), mouse: 'Wheel down over the field' },
     { label: 'Open the bag', keys: keysOf('inventory'), mouse: '' },
     { label: 'Open the farm map', keys: keysOf('map'), mouse: '' },
+    ...(LEDGER_ON ? [{ label: 'Open the farm ledger', keys: keysOf('ledger'), mouse: '' }] : []),
     { label: 'Pause, or go back', keys: keysOf('pause'), mouse: '' },
     { label: 'Point out a tile to the team (co-op)', keys: keysOf('ping'), mouse: 'The tile under the pointer' },
     { label: 'Cheer (co-op)', keys: keysOf('cheer'), mouse: '' },

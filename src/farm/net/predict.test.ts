@@ -16,7 +16,7 @@ const TY = 30
 const TILE = TY * MAP_W + TX
 const SEEDED = 4242
 
-vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true, MACHINES_ON: true }))
+vi.mock('../engine/constants.ts', async (original) => ({ ...(await original<object>()), OVERGROWTH_ON: true, WILD_SEEDS_ON: true, PENS_ON: true, ORCHARD_ON: true, DECOR_ON: true, MACHINES_ON: true, SKILLS_ON: true }))
 // Stands in for the seed's draw, so the test sees whether the prediction passes the farm's seed on.
 vi.mock('../engine/caches.ts', async (original) => ({
   ...(await original<object>()),
@@ -32,6 +32,8 @@ function player(over: Partial<Player> = {}): Player {
     energy: 100,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    thisYear: zeroTally(),
+    coat: 'own',
     casts: 0,
     line: null,
     x: 4500,
@@ -46,24 +48,40 @@ function player(over: Partial<Player> = {}): Player {
   }
 }
 
+/** Walks and runs a player on `farm` through the engine and expects the prediction to match at every moment. */
+function expectEngineSteps(farm: FarmState, label: string): void {
+  advance(farm, [{ type: 'join', t: 0, playerId: 'p1', name: 'Ada', record: null }], 1000)
+  const base = structuredClone(farm.players['p1'] as Player)
+  const moves = [{ seq: 1, dx: 1 as const, dy: 0 as const, run: false, ct: 1000 }, { seq: 2, dx: 1 as const, dy: 0 as const, run: true, ct: 1100 }, { seq: 3, dx: 0 as const, dy: 1 as const, run: false, ct: 1570 }, { seq: 4, dx: 0 as const, dy: 0 as const, run: false, ct: 1900 }]
+  const positions = new Set<number>()
+  for (let t = 1010; t <= 2500; t += 90) {
+    const truth = structuredClone(farm)
+    const sent = moves.filter((m) => m.ct < t)
+    advance(truth, sent.map((m) => ({ type: 'move' as const, t: m.ct, playerId: 'p1', dx: m.dx, dy: m.dy, run: m.run })), t)
+    expect(predictLocal(base, sent, 1000, t, [], farm), `${label} at ${t}`).toEqual(truth.players['p1'])
+    positions.add(truth.players['p1']?.x ?? 0)
+  }
+  expect(positions.size).toBeGreaterThan(2)
+}
+
 describe('predictLocal (N-AC-24)', () => {
   it('AL-AC-45 equals the engine at every move speed', () => {
     for (const moveSpeed of SETTING_VALUES.moveSpeed) {
-      const settings = { ...DEFAULT_SETTINGS, moveSpeed }
-      const farm = createFarm(0, settings)
-      advance(farm, [{ type: 'join', t: 0, playerId: 'p1', name: 'Ada', record: null }], 1000)
-      const base = structuredClone(farm.players['p1'] as Player)
-      const moves = [{ seq: 1, dx: 1 as const, dy: 0 as const, run: false, ct: 1000 }, { seq: 2, dx: 1 as const, dy: 0 as const, run: true, ct: 1100 }, { seq: 3, dx: 0 as const, dy: 1 as const, run: false, ct: 1570 }, { seq: 4, dx: 0 as const, dy: 0 as const, run: false, ct: 1900 }]
-      const positions = new Set<number>()
-      for (let t = 1010; t <= 2500; t += 90) {
-        const truth = structuredClone(farm)
-        const sent = moves.filter((m) => m.ct < t)
-        advance(truth, sent.map((m) => ({ type: 'move' as const, t: m.ct, playerId: 'p1', dx: m.dx, dy: m.dy, run: m.run })), t)
-        expect(predictLocal(base, sent, 1000, t, [], farm), `${moveSpeed} at ${t}`).toEqual(truth.players['p1'])
-        positions.add(truth.players['p1']?.x ?? 0)
-      }
-      expect(positions.size).toBeGreaterThan(2)
+      expectEngineSteps(createFarm(0, { ...DEFAULT_SETTINGS, moveSpeed }), moveSpeed)
     }
+  })
+
+  it('LG-AC-9 equals the engine with 1, 2 and 3 speed perks, walking and running', () => {
+    const speed = 700 // XP of level 3, the speed perk of these lines
+    const owned = [{ water: speed }, { field: speed, water: speed }, { field: speed, stock: speed, water: speed }]
+    const ends = owned.map((skills) => {
+      const farm = createFarm(0)
+      Object.assign(farm.skills, skills)
+      expectEngineSteps(farm, JSON.stringify(skills))
+      return predictLocal(player({ moveX: 1 }), [], 1000, 1100, [], farm).x
+    })
+    // 10 ticks at 40, and 3 more units a tick for each perk.
+    expect(ends).toEqual([4500 + 10 * 43, 4500 + 10 * 46, 4500 + 10 * 49])
   })
 
   it('applies a pending move at its stamp: ticks 1000 and 1010 idle, then the start and 8 ticks of 40', () => {

@@ -10,7 +10,7 @@ import {
   pruneSave,
   toIntent,
 } from './messages.ts'
-import { CHEST_SLOTS, DEFAULT_SETTINGS, INVENTORY_SLOTS, ITEM_NAMES, isMachineId, isStockItemId, MAP_H, MAP_W, MAX_TALLY, SAVE_VERSION, cropDef, fromSave, isIntent, toSave } from '../engine/index.ts'
+import { CHEST_SLOTS, COAT_COLOURS, DEFAULT_SETTINGS, HOUSE_COLOURS, INVENTORY_SLOTS, ITEM_NAMES, isMachineId, isStockItemId, MAP_H, MAP_W, MAX_TALLY, SAVE_VERSION, cropDef, fromSave, isIntent, toSave } from '../engine/index.ts'
 import type { FarmSave, GameEvent } from '../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop, setPlot, setSlot } from '../engine/test-helpers.ts'
 
@@ -137,6 +137,8 @@ const ACTIONS = [
   { type: 'reel', hits: 3 },
   { type: 'buy', item: 'withyRod', count: 1 },
   { type: 'buy', item: 'emberBox', count: 99 },
+  ...HOUSE_COLOURS.map((colour) => ({ type: 'paintHouse', colour }) as const),
+  ...COAT_COLOURS.map((colour) => ({ type: 'wearCoat', colour }) as const),
 ] as const
 
 describe('parseActMessage (N-AC-5)', () => {
@@ -237,6 +239,13 @@ describe('parseActMessage (N-AC-5)', () => {
       { type: 'reel' },
       { type: 'buy', item: 'siltwink', count: 1 },
       { type: 'buy', item: 'dewbulbCordial', count: 1 },
+      { type: 'paintHouse', colour: 'rust' },
+      { type: 'paintHouse', colour: 1 },
+      { type: 'paintHouse', colour: ['pond'] },
+      { type: 'paintHouse' },
+      { type: 'wearCoat', colour: 'pond' },
+      { type: 'wearCoat', colour: 'toString' },
+      { type: 'wearCoat' },
     ]
     for (const action of bad) expect(parseActMessage({ seq: 1, action }), JSON.stringify(action)).toBeNull()
   })
@@ -287,6 +296,7 @@ describe('parseActMessage (N-AC-5)', () => {
     const store = { type: 'store', to: 'bag', tx: 1, ty: 2, slot: 3, item: 'fibre', count: 4 }
     expect(parseActMessage({ seq: 1, action: { ...store, ...extra } })?.action).toEqual(store)
     expect(parseActMessage({ seq: 1, action: { type: 'sortBag', ...extra } })?.action).toEqual({ type: 'sortBag' })
+    expect(parseActMessage({ seq: 1, action: { type: 'wearCoat', colour: 'dusk', ...extra } })?.action).toEqual({ type: 'wearCoat', colour: 'dusk' })
     // A page may not name its catch (pantry.md rule 2.4c).
     expect(parseActMessage({ seq: 1, action: { type: 'reel', hits: 2, fish: 'moonladle', rarity: 'mythic', ...extra } })?.action).toEqual({ type: 'reel', hits: 2 })
   })
@@ -390,6 +400,8 @@ describe('server message validators (N-AC-9)', () => {
       tallies: [{ playerId: KEY, name: 'Ada', earned: MAX_TALLY, tilled: 0, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8, fished: 9, made: 10 }],
       seasonTallies: null,
       unfed: 2,
+      skillUps: [],
+      yearEnd: null,
     },
     {
       type: 'dayEnded',
@@ -406,7 +418,11 @@ describe('server message validators (N-AC-9)', () => {
       tallies: [],
       seasonTallies: [{ playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8, fished: 9, made: 10 }],
       unfed: 0,
+      skillUps: [{ line: 'field', level: 1 }, { line: 'workshop', level: 4 }, { line: 'workshop', level: 5 }],
+      yearEnd: { year: 3, size: 4, progress: [0, 5, MAX_TALLY, 1, 4000], tallies: [{ playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8, fished: 9, made: 10 }] },
     },
+    { type: 'goalDone', t: 20, goal: 4, stamps: 9999 },
+    { type: 'housePainted', t: 20, playerId: KEY, colour: 'peach' },
     { type: 'withered', t: 20, tiles: [1, 2] },
     { type: 'orderDone', t: 21, order: 5, reward: 75, ribbon: true },
     { type: 'bought', t: 21, playerId: KEY, item: 'pen', count: 1, cost: 400 },
@@ -437,6 +453,7 @@ describe('server message validators (N-AC-9)', () => {
     ...(['limitReached', 'penFull', 'troughFull', 'nothingToTend', 'alreadyComposted'] as const).map(
       (reason) => ({ type: 'rejected', t: 22, playerId: KEY, intent: 'tend', reason }) as const,
     ),
+    ...(['paintHouse', 'wearCoat'] as const).map((intent) => ({ type: 'rejected', t: 22, playerId: KEY, intent, reason: 'colourLocked' }) as const),
     { type: 'rejected', t: 30, playerId: KEY, intent: 'useItem', reason: 'outOfReach' },
   ]
 
@@ -467,6 +484,7 @@ describe('server message validators (N-AC-9)', () => {
       { t: 1, events: [{ type: 'toString', t: 0 }] },
     ]
     const row = { playerId: KEY, name: 'Ada', earned: 1, tilled: 2, planted: 3, watered: 4, harvested: 5, cleared: 6, tended: 7, collected: 8, fished: 9, made: 10 }
+    const year = { year: 3, size: 4, progress: [0, 0, 0, 0, 0], tallies: [row] }
     // A saved world can hold 12 members and 16 more records, and all of them can have a row.
     const rows = (n: number) => ({ t: 1, events: [{ ...day, tallies: Array(n).fill(row) }] })
     expect(parseEventsMessage(rows(28))).not.toBeNull()
@@ -509,6 +527,15 @@ describe('server message validators (N-AC-9)', () => {
       event('machineLoaded', { playerId: KEY, tx: 1, ty: 1, kind: 'pulpPress', item: 'dewbulbDried' }),
       { t: 1, events: [{ ...day, tallies: [{ ...row, made: undefined }] }] },
       { t: 1, events: [{ ...day, unfed: undefined }] },
+      ...[undefined, null, [null], [{ line: 'earned', level: 1 }], [{ line: 'field', level: 0 }], [{ line: 'field', level: 6 }], Array(21).fill({ line: 'field', level: 1 })].map(
+        (skillUps) => ({ t: 1, events: [{ ...day, skillUps }] }),
+      ),
+      ...[undefined, [], { ...year, year: '3' }, { ...year, size: 0 }, { ...year, size: 5 }, { ...year, progress: [0, 0, 0, 0] }, { ...year, progress: [0, 0, 0, 0, -1] }, { ...year, tallies: undefined }].map(
+        (yearEnd) => ({ t: 1, events: [{ ...day, yearEnd }] }),
+      ),
+      event('goalDone', { goal: 5, stamps: 1 }),
+      event('goalDone', { goal: 0 }),
+      event('housePainted', { playerId: KEY, colour: 'rust' }),
       { t: 1, events: [{ ...day, tallies: [{ ...row, tended: undefined }] }] },
       { t: 1, events: [{ ...day, weather: 'hail' }] },
       { t: 1, events: [{ ...day, paidBack: undefined }] },

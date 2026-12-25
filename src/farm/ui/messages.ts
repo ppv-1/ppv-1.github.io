@@ -1,8 +1,10 @@
 // Player-facing text for every engine reject reason (specs/farm/ui.md rule 10, stock.md rule 15.13, pantry.md rule 7.11) and the notices of clearing.md rules 4.3b, 10.11
 // and 16.9.
 import { cacheAt, CLEARING_TOOLS_ON, DECOR_ON, fixtureAt, isClearingTool, isDecorId, isMachineId, ITEM_NAMES, OBJECTS, productOf, selectedItem, speciesOfCrate, tileIndex, treeOfSapling } from '../engine/index.ts'
-import type { ChestLiftedEvent, ChestPlacedEvent, FarmState, ItemId, ObjectHitEvent, RejectedEvent, RejectReason, StoredEvent, TileXY } from '../engine/index.ts'
+import type { ChestLiftedEvent, ChestPlacedEvent, FarmState, GoalDoneEvent, HousePaintedEvent, ItemId, ObjectHitEvent, RejectedEvent, RejectReason, StoredEvent, TileXY, WorldSettings, YearGoal } from '../engine/index.ts'
 import { staysText } from './panels/pantry-text.ts'
+import { capital } from './panels/skills-model.ts'
+import { goalText, openedTexts } from './panels/year-model.ts'
 
 export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.freeze({
   unknownPlayer: 'You are not on the farm right now.',
@@ -60,6 +62,7 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   noBite: 'Nothing is biting yet.',
   machineBusy: 'This machine is already full.',
   notReady: 'Not done yet.',
+  colourLocked: 'Earn more stamps to open this colour.',
 })
 
 /** `cannotPlace` for the item in hand (clearing.md rule 10.9); null for a channel, which has the plain message. */
@@ -120,6 +123,19 @@ export function clearingNotice(event: ObjectHitEvent | ChestPlacedEvent | ChestL
     case 'stored':
       return null
   }
+}
+
+/** Ledger.md rule 8.5: "Year goal done: ship 30 Dewbulbs. 3 stamps now. New farmer coat: Rust." `goals` are those of the year the goal belongs to. */
+export function goalDoneText(goals: readonly YearGoal[], { goal, stamps }: Pick<GoalDoneEvent, 'goal' | 'stamps'>, settings: Pick<WorldSettings, 'rarity'>): string {
+  const done = goals[goal]
+  const text = done === undefined ? '' : goalText(done, settings)
+  const what = text === '' ? '' : `: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
+  return [`Year goal done${what}.`, `${stamps} ${stamps === 1 ? 'stamp' : 'stamps'} now.`, ...openedTexts(stamps - 1, stamps)].join(' ')
+}
+
+/** Ledger.md rule 8.5: "Ada painted the house: Pond."; null for the painter, who sees it. */
+export function paintedText({ playerId, colour }: Pick<HousePaintedEvent, 'playerId' | 'colour'>, state: FarmState, me: string): string | null {
+  return playerId === me ? null : `${state.players[playerId]?.name ?? 'Another farmer'} painted the house: ${capital(colour)}.`
 }
 
 /** Clearing.md rule 4.3b, shown once a session while `toolsWaiting`. */

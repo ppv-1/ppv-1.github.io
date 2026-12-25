@@ -373,7 +373,7 @@ describe('fromSave (rules 17.2 to 17.5)', () => {
       ['selectedSlot', 8],
       ['selectedSlot', 0.5],
       ['energy', -1],
-      ['energy', 201],
+      ['energy', 241],
       ['energy', 50.5],
     ]
     for (const [key, value] of bad) expect(isPlayerRecord({ ...sampleRecord(), [key]: value })).toBe(false)
@@ -700,7 +700,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
   it("AL-AC-32, AL-AC-35 day, clockMs and energy are checked against the farm's own settings", () => {
     rejects((s) => (s.day = 15))
     rejects((s) => (s.clockMs = 16 * 60000))
-    rejects((s) => (players(s)[0]!.energy = 201))
+    rejects((s) => (players(s)[0]!.energy = 241))
     expectRejected((s) => (players(s)[0]!.energy = 150))
     expectRejected((s) => Object.assign(s, { settings: { ...DEFAULT_SETTINGS, dayMinutes: 6 }, clockMs: 6 * 60000 }))
   })

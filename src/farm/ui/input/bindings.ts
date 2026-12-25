@@ -1,5 +1,9 @@
 // Fixed key table of specs/farm/ui.md rule 6. Keys are matched by `event.code`, so the table holds physical
 // positions and stays correct on any keyboard layout. Not rebindable (out of scope).
+import { LOG_ON, SKILLS_ON, YEAR_GOALS_ON } from '../../engine/index.ts'
+
+/** The book exists (specs/farm/ledger.md rule 8.1). Until then its key is not bound. */
+export const LEDGER_ON: boolean = SKILLS_ON || LOG_ON || YEAR_GOALS_ON
 
 export type FarmAction =
   | 'moveUp'
@@ -21,6 +25,7 @@ export type FarmAction =
   | 'slotNext'
   | 'inventory'
   | 'map'
+  | 'ledger'
   | 'pause'
   | 'ping'
   | 'cheer'
@@ -46,6 +51,7 @@ export const FARM_ACTIONS: readonly FarmAction[] = [
   'slotNext',
   'inventory',
   'map',
+  ...(LEDGER_ON ? (['ledger'] as const) : []),
   'pause',
   'ping',
   'cheer',
@@ -71,6 +77,7 @@ export const DEFAULT_BINDINGS: Readonly<Record<FarmAction, readonly string[]>> =
   slotNext: ['KeyR'],
   inventory: ['KeyI'],
   map: ['KeyM'],
+  ledger: ['KeyL'],
   pause: ['Escape'],
   // Co-op signals (almanac.md rule 9.6): F marks a tile, C cheers.
   ping: ['KeyF'],

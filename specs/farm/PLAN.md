@@ -300,7 +300,11 @@ Rules that make it safe: one writer per path set; a lane writes only its own fil
 
 The manifest and index of the art tools, `src/farm/{App,main}.tsx` and root config are the main session's during this wave; lanes send it the lines they need added.
 
-**Wave 3, integration (main session, PR by PR in stack order, 0 to 6):** switch on, bake art, full typecheck, lint, tests, build, that PR's playtest plus `farm-solo`, `farm-coop` and `farm-perf`; cut the branch. A failure goes back to the lane that owns the file.
+**Release plan, final (user, 2026-12-25): ONE release for all four updates**, from the tip of the build branch, at the protocol numbers the code has then (51/52 now). The paragraph below describes the earlier choice of one release per update, which the user replaced the same day because cutting four release branches out of history carried more risk. Integration is still done update by update (Clearing, then Stock, then Pond and pantry, then Ledger), so a failure points at one update, but only the last state is released, with every switch on.
+
+**Earlier plan, replaced: one release per update.** The four updates were all built before any was released, so the PR tables in the specs are a description of the parts, not a release order, and their per-PR protocol numbers are void. Each update is one release with all of its switches on and one protocol step: Clearing 25/26, Stock 37/38, Pond and pantry 49/50, Ledger 51/52. Integration is therefore done update by update: switch on, run every playtest of that update and of the ones before it, review, cut one branch.
+
+**Wave 3, integration (main session; originally planned PR by PR, now update by update, see above):** switch on, bake art, full typecheck, lint, tests, build, that PR's playtest plus `farm-solo`, `farm-coop` and `farm-perf`; cut the branch. A failure goes back to the lane that owns the file.
 
 **Wave 4, all at once after PR 5:** three opus code reviews (engine and protocol; server and net; render and UI), two opus design critiques at both sizes (the five mixes nobody drew come first), then the balance PR.
 

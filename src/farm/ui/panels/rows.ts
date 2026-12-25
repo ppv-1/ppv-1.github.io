@@ -93,7 +93,7 @@ function rowsFor(state: FarmState, playerId: string, quantities: Readonly<Partia
       materials: materialLines(state, playerId, shopMaterials(state, item, quantity)),
       disabledReason: reason,
       disabledText: reason === null ? null : counterText(reason),
-      facts: cropFacts(item) ?? (isPantryItem(item) ? pantryFacts(item) : item === 'chest' ? CHEST_FACTS : CHANNEL_FACTS),
+      facts: cropFacts(item) ?? (isPantryItem(item) ? pantryFacts(state, item) : item === 'chest' ? CHEST_FACTS : CHANNEL_FACTS),
     }
   })
 }

@@ -11,7 +11,7 @@ afterEach(() => h.leaveAll())
 afterAll(() => h.stop(), TEST_TIMEOUT_MS)
 
 /** Field names of the tally numbers and their two holders. `watered` and `tended` are left out: a plot and a pen have fields of those names. */
-const TALLY_KEYS = ['earned', 'tilled', 'planted', 'harvested', 'collected', 'fished', 'made', 'casts', 'today', 'thisSeason', 'tallies']
+const TALLY_KEYS = ['earned', 'tilled', 'planted', 'harvested', 'collected', 'fished', 'made', 'casts', 'today', 'thisSeason', 'thisYear', 'tallies']
 
 describe('live tallies are secret (rule 6.4)', () => {
   it('reach no client in the state, the events or a snapshot before the morning, then arrive in dayEnded', async () => {
@@ -40,6 +40,7 @@ describe('live tallies are secret (rule 6.4)', () => {
       for (const record of snap.save.players) {
         expect(record.today).toEqual(zeroTally())
         expect(record.thisSeason).toEqual(record.today)
+        expect(record.thisYear).toEqual(record.today)
       }
     }
 

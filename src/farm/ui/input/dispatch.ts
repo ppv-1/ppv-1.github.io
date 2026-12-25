@@ -5,8 +5,8 @@ import { chooseTarget, interactResult, useResult, type InteractResult } from '..
 import { cycleSlot } from './mouse.ts'
 import type { InputCommand } from './router.ts'
 
-/** `ui`: open the inventory or the map panel, or `back` (pause) in the nav reducer. */
-export type CommandOutcome = InteractResult | { kind: 'ui'; command: 'inventory' | 'map' | 'pause' }
+/** `ui`: open the inventory, the map panel or the book, or `back` (pause) in the nav reducer. */
+export type CommandOutcome = InteractResult | { kind: 'ui'; command: 'inventory' | 'map' | 'ledger' | 'pause' }
 
 /**
  * `move` is not handled here: the walker turns it into actions. `use` runs `useResult` at the target (`chooseTarget` with `hovered`); `interact` runs
@@ -22,6 +22,7 @@ export function resolveCommand(
   switch (command.kind) {
     case 'inventory':
     case 'map':
+    case 'ledger':
     case 'pause':
       return { kind: 'ui', command: command.kind }
     case 'slot':

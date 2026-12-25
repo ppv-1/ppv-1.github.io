@@ -8,6 +8,7 @@ import {
   isRawId,
   ITEM_NAMES,
   MACHINE_IDS,
+  machineMinutes,
   MACHINES,
   MACHINES_ON,
   MINUTES_PER_HOUR,
@@ -15,7 +16,7 @@ import {
   SEASONS,
   sellPrice,
 } from '../../engine/index.ts'
-import type { FishId, ItemId, MachineId, ProductId, Rarity, ShopItemId } from '../../engine/index.ts'
+import type { FarmState, FishId, ItemId, MachineId, ProductId, Rarity, ShopItemId } from '../../engine/index.ts'
 import { rarityFrame } from './rarity-text.ts'
 import type { StockPoint } from './stock-points.ts'
 
@@ -76,8 +77,14 @@ export function staysText(kind: MachineId, product: ProductId): string {
 
 /** "+40 %". */
 export const gainText = (kind: MachineId): string => `+${MACHINES[kind].percent - 100} %`
-/** "6 h". */
-export const hoursText = (kind: MachineId): string => `${MACHINES[kind].minutes / MINUTES_PER_HOUR} h`
+type Skilled = Pick<FarmState, 'skills'>
+
+/** "6 h", "5 h 42 min": the time of a load put in now on this farm (ledger.md rule 2.5). */
+export function hoursText(farm: Skilled, kind: MachineId): string {
+  const minutes = machineMinutes(farm, kind)
+  const rest = minutes % MINUTES_PER_HOUR
+  return `${Math.floor(minutes / MINUTES_PER_HOUR)} h${rest === 0 ? '' : ` ${rest} min`}`
+}
 
 /** "spring and summer", "spring, summer and autumn". */
 const andList = (words: readonly string[]): string => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
@@ -103,8 +110,8 @@ function made(item: ItemId): { kind: MachineId; product: ProductId }[] {
 }
 
 /** Rule 7.6: what the bag says about an item besides its price; "" for nothing. Prices are those of the stack's rarity. */
-export function pantryFacts(item: ItemId, rarity: Rarity = 'common'): string {
-  if (isPantryItem(item)) return pantryPoints(item).map(({ word, text }) => `${word}: ${text}.`).join(' ')
+export function pantryFacts(farm: Skilled, item: ItemId, rarity: Rarity = 'common'): string {
+  if (isPantryItem(item)) return pantryPoints(farm, item).map(({ word, text }) => `${word}: ${text}.`).join(' ')
   const parts: string[] = []
   if (isFishId(item)) {
     const { seasons, weather, time, pond } = fishWhen(item)
@@ -115,7 +122,7 @@ export function pantryFacts(item: ItemId, rarity: Rarity = 'common'): string {
 }
 
 /** Rule 7.5b: the facts of the open item without its price and its limit. */
-export function pantryPoints(item: PantryItemId): StockPoint[] {
+export function pantryPoints(farm: Skilled, item: PantryItemId): StockPoint[] {
   if (item === 'withyRod') {
     return [
       { word: 'Catches', text: 'Fish in any pond' },
@@ -124,7 +131,7 @@ export function pantryPoints(item: PantryItemId): StockPoint[] {
   }
   return [
     { word: 'Takes', text: takesText(item, 'long') },
-    { word: 'Time', text: `${hoursText(item)} a load, nights too` },
+    { word: 'Time', text: `${hoursText(farm, item)} a load, nights too` },
     { word: 'Value', text: gainText(item) },
   ]
 }

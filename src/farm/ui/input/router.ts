@@ -25,6 +25,7 @@ export type InputCommand =
   | { kind: 'cycle'; dir: -1 | 1 }
   | { kind: 'inventory' }
   | { kind: 'map' }
+  | { kind: 'ledger' }
   | { kind: 'pause' }
   | { kind: 'ping'; ping: PingIntent['kind'] }
 
@@ -70,6 +71,8 @@ function commandOf(action: FarmAction): InputCommand | null {
       return { kind: 'inventory' }
     case 'map':
       return { kind: 'map' }
+    case 'ledger':
+      return { kind: 'ledger' }
     case 'pause':
       return { kind: 'pause' }
     case 'ping':

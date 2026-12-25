@@ -26,6 +26,7 @@ import {
   FISH,
   FISH_IDS,
   FISHING_ON,
+  GOALS_PER_YEAR,
   GATE_PRICE,
   GATE_WOOD,
   HAPPY_HUNGRY,
@@ -38,7 +39,9 @@ import {
   MACHINE_IDS,
   MACHINES,
   MACHINES_ON,
+  LOG_ON,
   MAX_MACHINES,
+  maxEnergy,
   MAX_PENS,
   MAX_TREES,
   ORCHARD_ON,
@@ -91,17 +94,24 @@ import {
   WILD_CROPS,
   WILD_SEEDS_ON,
   settingsLuck,
+  SKILL_LEVELS,
+  SKILL_LINES,
+  SKILL_PERKS,
+  SKILLS_ON,
+  YEAR_GOALS_ON,
 } from '../../engine/index.ts'
-import type { CropId, ItemId, MaterialCost, WorldSettings } from '../../engine/index.ts'
+import type { CropId, FarmState, ItemId, MaterialCost, WorldSettings } from '../../engine/index.ts'
 import { RIPPLES } from '../session/fishing.ts'
-import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
+import { DEFAULT_BINDINGS, keyLabel, LEDGER_ON } from '../input/bindings.ts'
 import { happyWord, likesText } from '../hud/stock-card.ts'
 import { costText } from './materials.ts'
 import { fishWhen, gainText, hoursText, takesText } from './pantry-text.ts'
 import { hhmm, seasonsText } from './rows.ts'
 import { PACK_BAG_SIZE, PACK_SIZES } from './packs.ts'
-import { rarityTable } from './rarity-text.ts'
+import { rarityTable, skillRarityLines } from './rarity-text.ts'
+import { capital, perkReason, perkText, SKILL_NAMES, workFacts } from './skills-model.ts'
 import { effectText, TOOL_LINES, UPGRADE_NAMES } from './upgrades.ts'
+import { COLOUR_STAMPS, colourText } from './year-model.ts'
 
 const USE_KEY = keyLabel(DEFAULT_BINDINGS.use[0] ?? '')
 const INTERACT_KEY = keyLabel(DEFAULT_BINDINGS.interact[0] ?? '')
@@ -109,6 +119,11 @@ const LOOK_KEY = keyLabel(DEFAULT_BINDINGS.ping[0] ?? '')
 const CHEER_KEY = keyLabel(DEFAULT_BINDINGS.cheer[0] ?? '')
 const BAG_KEY = keyLabel(DEFAULT_BINDINGS.inventory[0] ?? '')
 const MAP_KEY = keyLabel(DEFAULT_BINDINGS.map[0] ?? '')
+const LEDGER_KEY = keyLabel(DEFAULT_BINDINGS.ledger[0] ?? '')
+
+type Skills = FarmState['skills']
+/** A farm that does not exist yet, on the menu. */
+const NO_SKILLS: Skills = { field: 0, stock: 0, water: 0, workshop: 0 }
 
 export interface GuideSection {
   title: string
@@ -146,7 +161,7 @@ function weatherSection({ weather }: WorldSettings): GuideSection[] {
 }
 
 /** Almanac.md rules 15.11 to 15.13. Odds are never hidden; the whole section goes with the setting `off`. */
-function raritySection(settings: WorldSettings): GuideSection[] {
+function raritySection(settings: WorldSettings, skills: Skills): GuideSection[] {
   if (rarityTable(settings) === null) return []
   return [
     {
@@ -156,6 +171,7 @@ function raritySection(settings: WorldSettings): GuideSection[] {
         'A rarer crop gives more items from one harvest, and each item sells for more. A crop that regrows rolls again each time it ripens.',
         'Stacks of different rarity stay apart. An order takes any rarity: the bin pays the difference to the common price at once, so no rare item is wasted.',
         `This table holds the chances of this farm.${settings.rarity === 'lucky' ? ' The farm is set to Lucky, so every rare chance is doubled.' : ''}`,
+        ...skillRarityLines({ settings, skills }),
       ],
       steps: [],
     },
@@ -344,6 +360,46 @@ function storageSection(settings: WorldSettings): GuideSection[] {
   ]
 }
 
+/** Ledger.md rules 1, 2 and 8.8. The tables of the work and of the perks stand under this text. */
+function skillSection(): GuideSection[] {
+  if (!SKILLS_ON) return []
+  const lines = SKILL_LINES.map((line) => SKILL_NAMES[line].toLowerCase()).join(', ').replace(/, (\w+)$/, ' and $1')
+  return [
+    {
+      title: 'Skills',
+      text: [
+        `The farm has four skills: ${lines}. They belong to everyone on it, and grow from the work itself.`,
+        `Each night the day's work turns into XP. A skill has ${SKILL_LEVELS.length} levels, and each level gives one small help that stays.`,
+        'Rain, water channels and gold give no XP.',
+      ],
+      steps: [],
+    },
+  ]
+}
+
+/** Ledger.md rules 3, 4, 6 and 8.8. The table of the colours stands under this text. */
+function ledgerSection({ orders }: WorldSettings): GuideSection[] {
+  if (!LEDGER_ON) return []
+  return [
+    {
+      title: 'The farm ledger',
+      text: [
+        `Open the farm ledger with ${LEDGER_KEY}. Page Down and Page Up turn its pages, and the arrow keys move in a list and between the chapters.`,
+        ...(LOG_ON ? ['The log lists every product the farm has sold, by rarity. What you ship is written down at night, and what you give to a season order at once. What is still missing stays blank.'] : []),
+        ...(!YEAR_GOALS_ON
+          ? []
+          : orders === 'off'
+            ? ['This farm plays without season orders, so it has no year goals and earns no stamps.']
+            : [
+                `Each year has ${GOALS_PER_YEAR} goals, from the first day of spring to the last night of winter. A finished goal gives a stamp. One that is not finished costs nothing.`,
+                'Stamps open house colours and farmer coats, and are never spent. Everyone may paint the house, for free, and each farmer picks a coat.',
+              ]),
+      ],
+      steps: [],
+    },
+  ]
+}
+
 const MAP_SECTION: GuideSection = {
   title: 'The map',
   text: [`Open the farm map with ${MAP_KEY}. It shows the whole farm, your crops and where everyone is.${WILD_SEEDS_ON ? ' It marks only the seed mounds you have found.' : ''}`],
@@ -367,7 +423,8 @@ function coopSection({ recap }: WorldSettings): GuideSection {
   }
 }
 
-export function guideSections(settings: WorldSettings, coop = false): GuideSection[] {
+export function guideSections(settings: WorldSettings, coop = false, skills: Skills = NO_SKILLS): GuideSection[] {
+  const energy = maxEnergy({ settings, skills })
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -389,14 +446,14 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
     {
       title: 'Energy',
       text: [
-        `You wake with ${settings.energy} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Each cost is for one tile. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
+        `You wake with ${energy} energy. Tilling costs ${ENERGY_HOE}, watering ${ENERGY_WATER}, planting ${ENERGY_PLANT} and harvesting ${ENERGY_HARVEST}. Each cost is for one tile. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day.`,
       ],
       steps: [],
     },
     {
       title: 'Time and sleep',
       text: [
-        `A day runs from ${hhmm(DAY_START_MINUTE)} to ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} and lasts ${settings.dayMinutes} real minutes. Sleep at your front door with ${INTERACT_KEY} to end the day; in co-op the day ends when everyone is asleep. Still awake at ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)}, you pass out and start the next day with ${settings.energy / 2} energy instead of ${settings.energy}.`,
+        `A day runs from ${hhmm(DAY_START_MINUTE)} to ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)} and lasts ${settings.dayMinutes} real minutes. Sleep at your front door with ${INTERACT_KEY} to end the day; in co-op the day ends when everyone is asleep. Still awake at ${hhmm(DAY_START_MINUTE + DAY_LENGTH_MINUTES)}, you pass out and start the next day with ${energy / 2} energy instead of ${energy}.`,
       ],
       steps: [],
     },
@@ -451,7 +508,9 @@ export function guideSections(settings: WorldSettings, coop = false): GuideSecti
     ...fishingSection(),
     ...machineSection(),
     MAP_SECTION,
-    ...raritySection(settings),
+    ...skillSection(),
+    ...ledgerSection(settings),
+    ...raritySection(settings, skills),
     mysterySection(settings),
     ...(coop ? [coopSection(settings)] : []),
     { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
@@ -576,8 +635,6 @@ export interface GuideFishRow {
   sellPrice: number
 }
 
-const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
-
 /** The first table under "Fishing" (pantry.md rule 4.3). */
 export function guideFishRows(): GuideFishRow[] {
   return FISH_IDS.map((id) => {
@@ -612,7 +669,7 @@ export interface GuideMachineRow {
 }
 
 /** The table under "Machines" (pantry.md rule 6.1). */
-export function guideMachineRows(settings: WorldSettings): GuideMachineRow[] {
+export function guideMachineRows(settings: WorldSettings, skills: Skills = NO_SKILLS): GuideMachineRow[] {
   const gives = { plant: ['dewbulb'], animal: Object.values(SPECIES).map((species) => species.product), fish: ['siltwink'] } as const
   return MACHINE_IDS.map((kind) => {
     const { name, takes, price, materials } = MACHINES[kind]
@@ -622,9 +679,50 @@ export function guideMachineRows(settings: WorldSettings): GuideMachineRow[] {
       name,
       takes: takesText(kind, 'long'),
       gives: products.map((product) => ITEM_NAMES[product]).join(', '),
-      time: hoursText(kind),
+      time: hoursText({ skills }, kind),
       value: gainText(kind),
       price: priceText(settings, price, materials),
     }
   })
+}
+
+export interface GuideWorkRow {
+  /** "Till a tile". */ work: string
+  /** "Field". */ line: string
+  xp: number
+}
+
+/** The first table under "Skills" (ledger.md rule 1.2). */
+export function guideWorkRows(): GuideWorkRow[] {
+  return workFacts().map(({ work, line, xp }) => ({ work: capital(work), line: SKILL_NAMES[line], xp }))
+}
+
+export interface GuidePerkRow {
+  level: number
+  /** XP the level needs. */ xp: number
+  /** In the order of SKILL_LINES. */ perks: string[]
+}
+
+/** The second table under "Skills" (ledger.md rules 1.1 and 2.1); a perk without effect on this farm says so. */
+export function guidePerkRows(settings: WorldSettings): GuidePerkRow[] {
+  return SKILL_LEVELS.map((xp, i) => ({
+    level: i + 1,
+    xp,
+    perks: SKILL_LINES.map((line) => {
+      const perk = SKILL_PERKS[line][i]
+      if (perk === undefined) return ''
+      return perkReason(settings, line, perk) === null ? perkText(line, perk) : `${perkText(line, perk)} (no effect here)`
+    }),
+  }))
+}
+
+export interface GuideColourRow {
+  stamps: number
+  /** "House colour Meadow". */ opens: string
+}
+
+/** The table under "The farm ledger" (ledger.md rule 6.1); [] on a farm that earns no stamps. */
+export function guideColourRows(settings: WorldSettings): GuideColourRow[] {
+  if (!YEAR_GOALS_ON || settings.orders === 'off') return []
+  return COLOUR_STAMPS.map((prize) => ({ stamps: prize.stamps, opens: capital(colourText(prize)) }))
 }

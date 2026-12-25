@@ -53,11 +53,14 @@ function soundsOf(event: GameEvent): readonly EffectId[] {
     case 'machineLoaded':
       return ['thud']
     case 'orderDone':
+    case 'goalDone': // from here: the Ledger update, which names no sounds
       return ['done']
     case 'rejected':
       return ['refuse']
+    case 'housePainted':
+      return ['pour']
     case 'dayEnded':
-      return ['night']
+      return event.skillUps.length > 0 ? ['night', 'shine'] : ['night']
     default:
       return NONE
   }
@@ -71,7 +74,7 @@ export function soundsFor(events: readonly GameEvent[], me: string): EffectId[] 
 
 /** True while the rain loop should run: rain or storm today, not in winter, on the play screen with no pause. */
 export function rainFalls(state: FarmState, nav: NavState): boolean {
-  if (nav.screen !== 'play' || pausesSolo(nav) !== null || nav.overlay === 'summary' || nav.overlay === 'ended') return false
+  if (nav.screen !== 'play' || pausesSolo(nav) !== null || nav.overlay === 'summary' || nav.overlay === 'yearEnd' || nav.overlay === 'ended') return false
   const today = weatherOf(state)?.today.kind
   return state.season !== 'winter' && (today === 'rain' || today === 'storm')
 }

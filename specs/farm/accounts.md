@@ -1,6 +1,6 @@
 # Accounts and saved worlds (Tillwick)
 
-Status: written and approved for build on 2026-12-19 (the user asked for no approval stop). Builds on [sync.md](sync.md), [ui.md](ui.md), [site.md](site.md). Shared code: `src/farm/protocol/world.ts`. tet has no accounts.
+Status: written and approved for build on 2026-12-19 (the user asked for no approval stop). Builds on [sync.md](sync.md), [ui.md](ui.md), [site.md](site.md). Shared code: `src/farm/protocol/world.ts`. tet has no accounts. The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -15,7 +15,7 @@ Official pages read on 2026-12-19. [unverified] = not found on an official page.
 | Free project after a week with no players | No pause rule on the [plans page](https://firebase.google.com/docs/projects/billing/firebase-pricing-plans) | [Pauses](https://supabase.com/pricing) after 1 week | [Pauses](https://appwrite.io/pricing.md) after 1 week |
 | Free quota | [50,000 reads, 20,000 writes a day, 1 GiB, 10 GiB egress a month](https://firebase.google.com/docs/firestore/quotas); [3,000 daily users](https://firebase.google.com/docs/auth/limits) | [500 MB, 5 GB egress, 50,000 monthly users](https://supabase.com/pricing) | [2 GB, 5 GB bandwidth, 75,000 monthly users](https://appwrite.io/pricing.md) |
 | Against a 60 s autosave | 1 write a minute: about 333 world-hours a day | No write count; egress is the limit | Database operation quota [unverified] |
-| Largest record, our limit 262,144 characters | [1 MiB document](https://firebase.google.com/docs/firestore/quotas) | [about 1 GB text](https://www.postgresql.org/docs/current/datatype-character.html) | [unverified] |
+| Largest record, our limit 917,504 characters | [1 MiB document](https://firebase.google.com/docs/firestore/quotas) | [about 1 GB text](https://www.postgresql.org/docs/current/datatype-character.html) | [unverified] |
 | Token check in Node 24 | [Admin SDK](https://firebase.google.com/docs/auth/admin/verify-id-tokens), tokens last [an hour](https://firebase.google.com/docs/auth/admin/manage-sessions) | [JWKS](https://supabase.com/docs/guides/auth/jwts) | [JWT, 15 minutes](https://appwrite.io/docs/products/auth/jwt); offline check [unverified] |
 | Access per world member | Security rules | Row level security | Document permissions |
 | Local emulator | [Emulator Suite](https://firebase.google.com/docs/emulator-suite/install_and_configure), Java only | [Docker](https://supabase.com/docs/guides/local-development) | [Docker](https://appwrite.io/docs/advanced/self-hosting) |
@@ -30,7 +30,7 @@ Dependencies, exact: `firebase@13.5.1` (client, loaded on demand), `firebase-adm
 
 ### 1. Constants
 
-`src/farm/protocol/constants.ts`: `MAX_WORLDS_PER_ACCOUNT` 10, `MAX_WORLD_MEMBERS` 12, `MAX_WORLD_GUEST_RECORDS` 4, `MAX_WORLD_NAME_LENGTH` 24, `WORLD_SAVE_INTERVAL_MS` 60000, `WORLD_SAVE_RETRY_MS` 10000, `WORLD_LEASE_MS` 90000, `ACCOUNT_PROTOCOL_VERSION` 6.
+`src/farm/protocol/constants.ts`: `MAX_WORLDS_PER_ACCOUNT` 10, `MAX_WORLD_MEMBERS` 12, `MAX_WORLD_GUEST_RECORDS` 4, `MAX_WORLD_NAME_LENGTH` 24, `WORLD_SAVE_INTERVAL_MS` 60000, `WORLD_SAVE_RETRY_MS` 10000, `WORLD_LEASE_MS` 90000, `ACCOUNT_PROTOCOL_VERSION` 52.
 
 ### 2. Accounts and player ids
 
@@ -49,8 +49,8 @@ Firestore collection `worlds`, one document per world (`WorldDoc`), plus `live: 
 
 ### 4. Server identity
 
-1. A signed-in client sends `v: 6` (`ACCOUNT_PROTOCOL_VERSION`) and `token`. A server without accounts therefore answers `version`, and never makes a stray room for it.
-2. `v: 5` (`PROTOCOL_VERSION`) with an account `playerId` is refused with `ERR.auth`, both on create and join.
+1. A signed-in client sends `v: 52` (`ACCOUNT_PROTOCOL_VERSION`) and `token`. A server without accounts therefore answers `version`, and never makes a stray room for it.
+2. `v: 51` (`PROTOCOL_VERSION`) with an account `playerId` is refused with `ERR.auth`, both on create and join.
 3. With a token the server verifies signature, audience, issuer, expiry and that the account still exists, then derives the `playerId`. A refused token, or a claimed `playerId` that differs from the derived one, gives `ERR.auth`. A provider that cannot be reached gives `ERR.cloudDown`.
 4. The check runs on create and again on join. A reconnect inside the 30 s window uses the Colyseus seat token.
 

@@ -2,8 +2,8 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, currentBoard, MAX_PLAYERS, selectedItem } from '../../engine/index.ts'
-import type { FarmState, GameEvent, RejectReason, ShopItemId, TileXY } from '../../engine/index.ts'
+import { clockOf, currentBoard, currentGoals, MAX_PLAYERS, selectedItem, yearGoalsOf } from '../../engine/index.ts'
+import type { FarmState, GameEvent, RejectReason, ShopItemId, TileXY, YearEnd } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
 import { farmAudio, rainFalls, soundsFor } from '../audio/index.ts'
@@ -21,8 +21,9 @@ import { createInputRouter, type InputCommand } from '../input/router.ts'
 import { createRepeater } from '../input/repeater.ts'
 import { createWalker } from '../input/walker.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
-import { clearingNotice, counterText, refusalText, REJECT_MESSAGES, TOOLS_WAITING_TEXT, toolsWaiting } from '../messages.ts'
+import { clearingNotice, counterText, goalDoneText, paintedText, refusalText, REJECT_MESSAGES, TOOLS_WAITING_TEXT, toolsWaiting } from '../messages.ts'
 import { OWN_KEY, type NavAction, type NavState } from '../nav.ts'
+import { LEDGER_START, type LedgerPlace } from '../panels/book.ts'
 import { orderDoneText } from '../panels/orders.ts'
 import { packOpenedText, packOpenedToast } from '../panels/packs.ts'
 import { boughtText, boughtToast } from '../panels/rows.ts'
@@ -40,6 +41,13 @@ import { isTypingTarget, useReducedMotion } from './dom.ts'
 
 /** How often the co-op room strip, the banners and the cloud chip re-read the session status, real ms. */
 const STATUS_MS = 250
+
+interface Notice {
+  text: string
+  good: boolean
+  /** Atlas frame before the text, or null. */ icon: string | null
+}
+const STAMP_ICON = 'icon.stamp'
 
 export interface PlayScreenProps {
   session: FarmSession
@@ -84,8 +92,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const [renderer, setRenderer] = useState<FarmRenderer | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [snapshot, setSnapshot] = useState<HudSnapshot | null>(null)
-  const [toast, setToast] = useState<{ text: string; good: boolean } | null>(null)
+  const [toast, setToast] = useState<Notice | null>(null)
   const [summary, setSummary] = useState<DaySummary | null>(null)
+  const [ledger, setLedger] = useState<LedgerPlace>(LEDGER_START)
+  const [yearEnd, setYearEnd] = useState<YearEnd | null>(null)
   const [shopResult, setShopResult] = useState<string | null>(null)
   const [pack, setPack] = useState<OpenedPack | null>(null)
   const [shipResult, setShipResult] = useState<string | null>(null)
@@ -111,8 +121,9 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const cameraRef = useRef<CameraView | null>(null)
   const navRef = useRef(nav)
   const toastTimer = useRef<number | null>(null)
-  /** An order finished by day in the batch that ended the day: the summary hides toasts, so it shows after it. */
-  const afterSummary = useRef<string | null>(null)
+  /** Notices from the batch that ended the day: the summary hides toasts, so they show after it, one by one. */
+  const afterSummary = useRef<Notice[]>([])
+  const nextNotices = useRef<Notice[]>([])
   const saveFailedRef = useRef(saveFailed)
   const liftTileRef = useRef(liftTile)
   const calmRef = useRef(reducedMotion)
@@ -138,13 +149,13 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     calmRef.current = reducedMotion
   })
 
-  const showToast = useCallback((text: string, good = false) => {
-    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
-    setToast({ text, good })
-    toastTimer.current = window.setTimeout(() => {
-      toastTimer.current = null
-      setToast(null)
-    }, TOAST_MS)
+  const showToast = useCallback((text: string, good = false, icon: string | null = null) => {
+    const show = (notice: Notice | null): void => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
+      setToast(notice)
+      toastTimer.current = notice === null ? null : window.setTimeout(() => show(nextNotices.current.shift() ?? null), TOAST_MS)
+    }
+    show({ text, good, icon })
   }, [])
 
   useEffect(
@@ -157,7 +168,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const send = useCallback((action: LocalAction) => session.send(action), [session])
 
   const applyOutcome = useCallback(
-    (outcome: InteractResult | { kind: 'ui'; command: 'inventory' | 'map' | 'pause' } | { kind: 'outOfReach' }) => {
+    (outcome: InteractResult | { kind: 'ui'; command: 'inventory' | 'map' | 'ledger' | 'pause' } | { kind: 'outOfReach' }) => {
       switch (outcome.kind) {
         case 'send':
           session.send(outcome.action)
@@ -283,7 +294,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
       if (isTypingTarget(e.target)) return
       if (e.code === OWN_KEY[overlay]) {
         e.preventDefault()
-        dispatch({ type: 'close' })
+        // Back, because the book opened from the pause sheet returns there (ledger.md rule 8.1a).
+        dispatch({ type: 'back' })
       }
     }
     window.addEventListener('keydown', onKey)
@@ -339,9 +351,20 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         } else if (event.type === 'orderDone' && event.t !== dayEnded?.t) {
           // For everyone on the farm; at night the summary says it instead.
           const text = orderDoneText(events.some((e) => e.type === 'seasonChanged') ? [] : currentBoard(state), event)
-          if (dayEnded !== undefined) afterSummary.current = text
+          if (dayEnded !== undefined) afterSummary.current.push({ text, good: true, icon: null })
           else if (overlay === 'board') setBoardResult(text)
           else showToast(text, true)
+        } else if (event.type === 'goalDone') {
+          // The last night of winter counts for the year that ended, and the state is in the next one by now.
+          const ended = dayEnded?.yearEnd ?? null
+          const goals = ended === null ? currentGoals(state) : yearGoalsOf(state.seed, ended.year, ended.size, state.settings)
+          const text = goalDoneText(goals, event, state.settings)
+          if (dayEnded !== undefined) afterSummary.current.push({ text, good: true, icon: STAMP_ICON })
+          else if (overlay === 'board') setBoardResult((result) => (result === null ? text : `${result} ${text}`))
+          else showToast(text, true, STAMP_ICON)
+        } else if (event.type === 'housePainted') {
+          const text = paintedText(event, state, me)
+          if (text !== null) showToast(text, true)
         }
       }
       const nextTips = tipsAfter(tipsRef.current, events, me)
@@ -350,6 +373,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         const built = summarize(events, state, me, dateLabel, session.mode === 'coop')
         if (built !== null) {
           setSummary(built)
+          setYearEnd(built.yearEnd)
           dispatch({ type: 'open', overlay: 'summary' })
         }
       }
@@ -489,6 +513,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
             clock={clock}
             toast={toast?.text ?? null}
             toastGood={toast?.good}
+            toastIcon={toast?.icon}
             onSelectSlot={onSelectSlot}
             room={room}
             cloud={status === null ? soloCloud : (status.cloud ?? null)}
@@ -537,6 +562,9 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           dispatch={dispatch}
           saveFailed={saveFailed}
           summary={summary}
+          ledger={ledger}
+          onLedger={setLedger}
+          yearEnd={yearEnd}
           shopResult={shopResult}
           pack={pack}
           reducedMotion={reducedMotion}
@@ -563,8 +591,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           onSummaryClosed={() => {
             dispatch({ type: 'close' })
             onSummaryClosed()
-            if (afterSummary.current !== null) showToast(afterSummary.current, true)
-            afterSummary.current = null
+            const [first, ...rest] = afterSummary.current
+            afterSummary.current = []
+            nextNotices.current = rest
+            if (first !== undefined) showToast(first.text, first.good, first.icon)
           }}
         />
       </FarmView>

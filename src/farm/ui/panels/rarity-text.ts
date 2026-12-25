@@ -8,10 +8,14 @@ import {
   RARITY_PRICE_PERCENT,
   RARITY_YIELD,
   bestRipe,
+  LOG_CATEGORIES,
+  rarityAt,
+  rareExtra,
   settingsLuck,
 } from '../../engine/index.ts'
 import type { CollectedEvent, FarmState, HarvestedEvent, ItemId, Rarity, ReeledEvent, WorldSettings } from '../../engine/index.ts'
 
+const PER_MILLE = 1000
 const PER_MILLE_PER_PERCENT = 10
 /** Rule 15.12: a toast for everyone from this rarity up. */
 const TOAST_FROM: Rarity = 'epic'
@@ -89,7 +93,7 @@ export function rarityTable(settings: Pick<WorldSettings, 'rarity'>): RarityRow[
   const luck = Math.min(settingsLuck(settings), MAX_LUCK)
   if (luck === 0) return null
   const perMille = (rarity: Rarity): number => (rarity === 'common' ? 0 : RARITY_PER_MILLE[rarity] * luck)
-  const common = 1000 - RARITIES.reduce((sum, rarity) => sum + perMille(rarity), 0)
+  const common = PER_MILLE - RARITIES.reduce((sum, rarity) => sum + perMille(rarity), 0)
   return RARITIES.map((rarity) => ({
     rarity,
     word: rarityWord(rarity),
@@ -97,4 +101,18 @@ export function rarityTable(settings: Pick<WorldSettings, 'rarity'>): RarityRow[
     items: RARITY_YIELD[rarity],
     price: `${RARITY_PRICE_PERCENT[rarity]} %`,
   }))
+}
+
+/** Ledger.md rule 8.8: one line for each kind of product that rolls with a skill's `rare` perks here; the table has the chances without them. */
+export function skillRarityLines(farm: Pick<FarmState, 'settings' | 'skills'>): string[] {
+  const luck = settingsLuck(farm.settings)
+  if (luck === 0) return []
+  return LOG_CATEGORIES.flatMap(({ title, line }) => {
+    const extra = line === null ? 0 : rareExtra(farm, line)
+    if (line === null || extra === 0) return []
+    // Counted with the engine's own roll, so its limits hold here too.
+    const draws = Array.from({ length: PER_MILLE }, (_, r) => rarityAt(r, luck, extra))
+    const percent = (rarity: Rarity): string => `${draws.filter((drawn) => drawn === rarity).length / PER_MILLE_PER_PERCENT} %`
+    return [`${title}: rare ${percent('rare')} and common ${percent('common')}, with the ${line} skill.`]
+  })
 }

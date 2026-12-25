@@ -1,6 +1,6 @@
 # Farm art spec (Tillwick)
 
-Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
+Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins. The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -106,7 +106,7 @@ Anchor is the sprite point placed at the bottom-centre of the object's footprint
 | `ping.{look,cheer}` | 16x16 | 1 | c | 2 | an eye on a pointer; a speech bubble with a burst |
 | `fx.{rain,snow}` | 16x16 | 1 | c | 2 | falling drops, several per sprite |
 
-`{crop}` is `dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`, then the pack crops `mistcup`, `zestroot`, `hastebloom`, `charmwort`, `echopod`, `gildplum`. `{facing}` is `down`, `up`, `left`, `right`. Totals: 231 ids, 323 frames.
+`{crop}` is `dewbulb`, `sunpod`, `flarecurl`, `brindlehusk`, `duskgourd`, `snowknot`, then the pack crops `mistcup`, `zestroot`, `hastebloom`, `charmwort`, `echopod`, `gildplum`. `{facing}` is `down`, `up`, `left`, `right`. Totals: 525 ids, 735 frames. The table and `{crop}` list above do not hold the sprites of the roadmap updates: see [clearing.md](clearing.md) rule 14, [stock.md](stock.md) rule 14, [pantry.md](pantry.md) rule 12 and [ledger.md](ledger.md) rule 12 (which adds the `{coat}` template part).
 
 ### 6. Crop silhouettes
 
@@ -119,12 +119,12 @@ Pack crops: mistcup = open cup on a short stem with a drop above; zestroot = fat
 1. `atlas.json` uses the PixiJS spritesheet JSON shape so `Assets.load` (PixiJS v8) reads it directly:
    `frames: { [name]: { frame: {x,y,w,h}, rotated: false, trimmed: false, spriteSourceSize: {x:0,y:0,w,h}, sourceSize: {w,h}, anchor: {x,y} } }`, `animations: { [id]: frameName[] }` for every sprite with more than one frame, `meta: { app, version, image: "sheet.png", format: "RGBA8888", size: {w,h}, scale: "1" }`.
 2. Keys of `frames` and `animations` are written in manifest order, so the JSON text is stable.
-3. **Packing.** Frames sorted by height descending, then width descending, then manifest order; placed by shelves left to right on a sheet 512 px wide (1024 if they do not fit in 1024 height), 1 px transparent padding between frames and at the sheet edges. Sheet height is the used height. Power of two not required. Maximum 1024 x 1024; larger is a bake error.
+3. **Packing.** Frames sorted by height descending, then width descending, then manifest order; placed by shelves left to right on a sheet 512 px wide (1024 if they do not fit in 1024 height), 1 px transparent padding between frames and at the sheet edges. Sheet height is the used height. Power of two not required. Maximum 1024 x 1024; larger is a bake error. The sheet is now 512 x 676.
 4. `ids.ts` (generated): `SPRITE_IDS` (`as const`, manifest order), type `SpriteId`, `FRAME_COUNTS: Record<SpriteId, number>`, `PALETTE` (role to hex, base palette, for the DOM shell), `SEASON_SWAPS` (season to role to hex). It imports nothing.
 
 ### 8. Bake
 
-1. `node tools/farm-art/bake.ts` writes `src/farm/assets/sheet.png`, `atlas.json`, `ids.ts` and `preview.png` (rule 9). `--out <dir>` writes elsewhere (tests).
+1. `node tools/farm-art/bake.ts` writes `src/farm/assets/sheet.png`, `atlas.json`, `ids.ts` and `preview.png` (rule 9), and `overgrowth-{off,light,wild}.png` ([clearing.md](clearing.md) rule 14). `--out <dir>` writes elsewhere (tests).
 2. Deterministic: same data, byte-identical files. Each PNG has one IDAT made by `node:zlib` `deflateSync` level 9, no timestamps, no text chunks.
 3. `--check` bakes in memory and exits 1 (naming the differing files) if any file on disk differs, 0 if all match. It writes nothing.
 4. Any data error prints the error and exits 1 without writing.
@@ -150,11 +150,11 @@ Pack crops: mistcup = open cup on a short stem with a drop above; zestroot = fat
 - A-AC-4 `[unit]` CRC-32 of "123456789" is `0xcbf43926`.
 - A-AC-5 `[unit]` The parser rejects an unknown key, a row of the wrong width and a wrong row or frame count, naming the id.
 - A-AC-6 `[unit]` Every drawing parses: only keys of existing roles, declared size and frame count.
-- A-AC-7 `[unit]` Every manifest id (expanded) is in the atlas with the declared size and frame count; animations exist exactly for multi-frame sprites; the manifest expands to 231 ids and 323 frames.
+- A-AC-7 `[unit]` Every manifest id (expanded) is in the atlas with the declared size and frame count; animations exist exactly for multi-frame sprites; the manifest expands to 525 ids and 735 frames.
 - A-AC-8 `[unit]` No frame lies outside the sheet; no two frame rectangles overlap; the sheet is at most 1024 x 1024.
 - A-AC-9 `[unit]` `ground` and `tree` variants of the four seasons are pairwise different pixel sets; `water.spring` differs from `water.winter`.
 - A-AC-10 `[unit]` The four player variants of every player frame are pairwise different; `left` frames are the mirror of `right`.
-- A-AC-11 `[unit]` Two bakes give byte-identical `sheet.png`, `atlas.json` and `ids.ts`.
+- A-AC-11 `[unit]` Two bakes give byte-identical `sheet.png`, `atlas.json`, `ids.ts`, `preview.png`, `overgrowth-off.png`, `overgrowth-light.png` and `overgrowth-wild.png`.
 - A-AC-12 `[unit]` `bake.ts --check` exits 0 after a bake to the same folder and 1 after one byte of `atlas.json` changes.
 - A-AC-13 `[unit]` `soil.tilled.wet` differs from `soil.tilled.dry` in mean luminance by at least 25 % and holds at least 3 `water-light` pixels.
 - A-AC-14 `[unit]` The twelve ripe crops have pairwise different alpha masks (silhouette, not only colour), and so do the six pack crops at every stage.

@@ -195,6 +195,30 @@ describe('createCoopSession (N-AC-27)', () => {
     expect(session.frame(3)).toEqual(events)
   })
 
+  it('sends paintHouse and wearCoat, shows the colours of the next patch, and passes the ledger events on (ledger.md rules 6 and 10)', async () => {
+    const { session, handle } = await running()
+    session.send({ type: 'paintHouse', colour: 'pond' })
+    session.send({ type: 'wearCoat', colour: 'rust' })
+    expect(handle.acts()).toEqual([{ seq: 1, action: { type: 'paintHouse', colour: 'pond' } }, { seq: 2, action: { type: 'wearCoat', colour: 'rust' } }])
+    const s = farmWith([HOST, GUEST])
+    s.house = 'pond'
+    Object.assign(s.players[HOST] ?? {}, { coat: 'rust' })
+    handle.setState(s)
+    const events: GameEvent[] = [
+      { type: 'housePainted', t: 100, playerId: HOST, colour: 'pond' },
+      { type: 'goalDone', t: 100, goal: 3, stamps: 6 },
+      {
+        type: 'dayEnded', t: 100, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 2, season: 'spring', day: 1, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: [], unfed: 0,
+        skillUps: [{ line: 'water', level: 1 }],
+        yearEnd: { year: 1, size: 2, progress: [0, 1, 2, 3, 4], tallies: [] },
+      },
+      { type: 'rejected', t: 100, playerId: HOST, intent: 'wearCoat', reason: 'colourLocked' },
+    ]
+    handle.emit('events', { t: 100, events })
+    expect(session.frame(1)).toEqual(events)
+    expect([session.state().house, session.state().players[HOST]?.coat, session.state().players[GUEST]?.coat]).toEqual(['pond', 'rust', 'own'])
+  })
+
   it('drops send outside running and a repeated stop, sends a repeated direction, and numbers seq from 1', async () => {
     const { session, connector } = make({ kind: 'host', save: null })
     session.send({ type: 'selectSlot', slot: 1 })
@@ -218,7 +242,7 @@ describe('createCoopSession (N-AC-27)', () => {
     const mine = { type: 'rejected', t: 110, playerId: HOST, intent: 'useItem', reason: 'outOfReach' }
     const theirs = { type: 'rejected', t: 110, playerId: GUEST, intent: 'useItem', reason: 'outOfReach' }
     handle.emit('events', { t: 110, events: [tilled, theirs, mine] })
-    handle.emit('events', { t: 120, events: [{ type: 'dayEnded', t: 120, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: null, unfed: 0 }] })
+    handle.emit('events', { t: 120, events: [{ type: 'dayEnded', t: 120, earnings: 0, breakdown: [], passedOut: [], forced: false, year: 1, season: 'spring', day: 2, weather: 'clear', paidBack: 0, tallies: [], seasonTallies: null, unfed: 0, skillUps: [], yearEnd: null }] })
     handle.emit('events', 'garbage')
     const first = session.frame(10)
     expect(first.map((e: GameEvent) => e.type)).toEqual(['tilled', 'rejected', 'dayEnded'])

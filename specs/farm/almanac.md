@@ -1,6 +1,6 @@
 # Almanac update spec (Tillwick): orders, upgrades, weather, water channels, co-op recap, world settings, rarity, mystery seeds, luck
 
-Status: **final, 2026-12-19 (user decision).** The user approved the build the same day, with the change to the frozen [`types.ts`](../../src/farm/engine/types.ts) in rule 10. Tasks: [PLAN.md](PLAN.md) phase 9.
+Status: **final, 2026-12-19 (user decision).** The user approved the build the same day, with the change to the frozen [`types.ts`](../../src/farm/engine/types.ts) in rule 10. Tasks: [PLAN.md](PLAN.md) phase 9. The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -97,7 +97,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 ### 4. Upgrades
 
 1. Upgrades belong to **the farm, not to a player**. One purchase improves everyone's tools, also for players who join later. So four players never pay four times or argue over whose can is better.
-2. Four lines, each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
+2. Four lines (six now: [clearing.md](clearing.md) rule 4 adds two), each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
 
 | Line | Level 1 | Level 2 | Price | Level 3 | Price |
 |---|---|---|---|---|---|
@@ -123,7 +123,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 4. **Flow.** Water starts at each channel that touches a `water` tile on a side (4 ways) and runs from channel to channel, also 4 ways. A channel is **fed** when the shortest such run, counting itself, is at most `SLUICE_REACH[level]` tiles. `fedChannels(state)` returns the fed tiles, ascending.
 5. **Watering.** Each morning, unless the weather is `frost`, every plot among the 8 tiles around a fed channel is watered. Laying a channel does not water anything that day; the art shows at once whether it is fed, so a mistake is visible before night.
 6. Channels never block walking, never break, and stay through every season.
-7. What that means on the map, counted on `MAP_ROWS`: of the 840 soil tiles, the pond can serve at most 234 at sluice level 1, 610 at level 2 and all 840 at level 3. The field south of the crossroads starts 13 tiles away, so the first channel field is a short walk from the pond and the one by the house is a later project.
+7. What that means on the map, counted on `MAP_ROWS`: of the 5,086 soil tiles, the ponds can serve at most 1,187 at sluice level 1, 3,155 at level 2 and 4,924 at level 3 ([clearing.md](clearing.md) rule 1). The field south of the crossroads starts 13 tiles away, so the first channel field is a short walk from the pond and the one by the house is a later project.
 8. Why they matter: a watered-by-hand dewbulb costs 8 energy from planting to harvest; beside a channel it costs 2.
 
 ### 6. Tallies and the recap
@@ -244,8 +244,8 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 | `useItem` with `channel` | after `noItem`: `cannotPlace` (wrong terrain, spawn tile, or a channel is there), `occupied` (a crop, also a withered one), `noEnergy` |
 | `useItem` with the hoe on a channel | after `noItem`: `noEnergy`, `inventoryFull` |
 
-2. **Migration 1 to 2**: every upgrade level 1; `channels` empty; `orders` size 1 with five zeros; `ribbons` zero; both tallies zero on every record; default settings; stacks, bin entries and crops are left as they are, which means `common`; `packDraws` 0 and `packBought` false. Everything else is kept. Nothing is watered by loading, even on a rainy day. `SAVE_VERSION` is 2.
-3. **Validation** (game.md 17.2): levels 1..3; `channels` strictly ascending tile indices on soil or non-spawn path, with no plot on the same tile; `orders.size` 1..4; each progress an integer from 0 to that order's amount; ribbons 0..`MAX_RIBBONS`; tally numbers 0..`MAX_TALLY`; every setting one of its listed values; every rarity absent or a listed one above `common`, and absent on seeds, tools, channels and unripe crops; bin entries unique by item and rarity; `packDraws` 0..`MAX_PACK_DRAWS`. `day`, `clockMs` and `energy` are checked against the farm's own settings.
+2. **Migration 1 to 2**: every upgrade level 1; `channels` empty; `orders` size 1 with five zeros; `ribbons` zero; both tallies zero on every record; default settings; stacks, bin entries and crops are left as they are, which means `common`; `packDraws` 0 and `packBought` false. Everything else is kept. Nothing is watered by loading, even on a rainy day. `SAVE_VERSION` is 2 (6 now).
+3. **Validation** (game.md 17.2): levels 1..3; `channels` strictly ascending tile indices on soil or non-spawn path, with no plot on the same tile; `orders.size` 1..4; each progress an integer of 0 or more, cut on load to that order's amount, not refused ([ledger.md](ledger.md) rule 9.4); ribbons 0..`MAX_RIBBONS`; tally numbers 0..`MAX_TALLY`; every setting one of its listed values; every rarity absent or a listed one above `common`, and absent on seeds, tools, channels and unripe crops; bin entries unique by item and rarity; `packDraws` 0..`MAX_PACK_DRAWS`. `day`, `clockMs` and `energy` are checked against the farm's own settings.
 4. A page from before this update shows a version 2 save as "saved by a newer version" and leaves it alone. That already works today.
 
 ### 11. Protocol changes
@@ -394,7 +394,7 @@ export interface WorldSettings {
 11. **How it looks.** A ripe crop above `common` carries a marker with 1 to 4 pips and its own shape, in the bag, shop, bin and field alike. Colours: rare water-mid, epic plum, legendary sun, mythic berry. Pips and the word carry the meaning; colour only helps. Text reads "Epic Dewbulb". Markers may twinkle slowly, and stay still with reduced motion. No flashes.
 12. **How it is told.** The day summary gets one line for the best crop that ripened: "A legendary Dewbulb is ripe." Harvesting `epic` or better shows a toast to everyone: "Ada harvested a mythic Dewbulb."
 13. How to play shows the table with the farm's own chances. Odds are never hidden.
-14. Vector, seed 1, day index 2, `normal`: tile 280 draws 279 and is `common`; 285 draws 166, `rare`; 287 draws 195, `rare`; 293 draws 264, `common`. With `lucky`, 280 and 293 are `rare`.
+14. Replaced by the vector of [clearing.md](clearing.md) rule 1.9, because the roll key uses the map size. Old vector, seed 1, day index 2, `normal`: tile 280 draws 279 and is `common`; 285 draws 166, `rare`; 287 draws 195, `rare`; 293 draws 264, `common`. With `lucky`, 280 and 293 are `rare`.
 
 ### 16. Luck
 
@@ -463,7 +463,7 @@ Engine:
 - AL-AC-12 [unit] A wide harvest with room for one item takes the target only, draws once and costs 1.
 - AL-AC-13 [unit] `upgrade`: level and gold change, each refusal in order, level 3 gives `maxLevel`; two players who press at the same moment buy one level.
 - AL-AC-14 [unit] Channels: laying on soil, tilled soil and path; refused on a spawn tile, a crop and a channel; lifting returns the item; a run of 13 at sluice level 1 feeds exactly 12; cutting a run dries what is behind it; a loop ends.
-- AL-AC-15 [unit] Counted on `MAP_ROWS`, the servable soil tiles are 234, 610 and 840 by sluice level.
+- AL-AC-15 [unit] Counted on `MAP_ROWS`, the servable soil tiles are 1,187, 3,155 and 4,924 by sluice level.
 - AL-AC-16 [unit] A scripted solo farm finishes all five orders of the first spring on a seed with the hardest board of rule 3.12, using only legal intents and with no rain before day 7.
 - AL-AC-17 [unit] Tallies: shipping and delivering add sell value to that player; rewards, rain and channels add to nobody; rows appear for a player who left during the day; both tallies reset on time.
 - AL-AC-18 [unit] A version 1 save loads with rule 10.2's values and keeps gold, plots, bin and bags. Every invalid field of rule 10.3 gives null. A version 2 round trip is equal.
@@ -475,7 +475,7 @@ Engine:
 - AL-AC-34 [unit] Order amounts for each setting and season length follow rule 14.3; `off` refuses `deliver` and gives no ribbon.
 - AL-AC-35 [unit] Energy 200: mornings start at 200 and passing out gives 100. A save with 150 energy on a 100-energy farm gives null.
 
-- AL-AC-39 [unit] `rollRarity` gives the vectors of rule 15.14; over 100,000 rolls each chance is within 0.5 percentage points of the table; `off` gives only `common`; the same seed, day and tile always give the same rarity.
+- AL-AC-39 [unit] `rollRarity` gives the vectors of [clearing.md](clearing.md) rule 1.9; over 100,000 rolls each chance is within 0.5 percentage points of the table; `off` gives only `common`; the same seed, day and tile always give the same rarity.
 - AL-AC-40 [unit] A crop rolls only in the night it ripens, once; keeping it ripe for more nights changes nothing; a regrowing crop rolls again after harvest.
 - AL-AC-41 [unit] A mythic dewbulb gives 3 items, or 4 with the bonus, and 3 sell for 1,050. With room for 2 it is refused with `inventoryFull` and stays.
 - AL-AC-42 [unit] Stacks of different rarity never merge, in the bag or the bin. Delivering one epic dewbulb adds 1 to the order and 50 gold to the wallet at once.
@@ -488,7 +488,7 @@ Engine:
 - AL-AC-49 [unit] The unluckiest draw of every size (all seeds worth 40) sells for less than its price, and the average seed of a bag for more than 50. `shopStock`, `buy` and `deliver` orders never contain a pack crop, in any season.
 - AL-AC-50 [unit] Mistcup waters 9 tiles from the first morning, also in frost, and none once ripe. Zestroot never lifts energy above the farm's maximum.
 - AL-AC-51 [unit] Hastebloom ages growing neighbours by 1, rolls rarity for one it ripens, and leaves ripe, withered and farther crops alone.
-- AL-AC-52 [unit] Beside a growing, watered charmwort a draw of 279 ripens `rare`; unwatered, ripe, or two tiles away it is `common`; two charmworts act as one; with `lucky` the factor is 4.
+- AL-AC-52 [unit] Beside a growing, watered charmwort a draw of 279 ([clearing.md](clearing.md) rule 1.9 moved which tile draws it) ripens `rare`; unwatered, ripe, or two tiles away it is `common`; two charmworts act as one; with `lucky` the factor is 4.
 - AL-AC-53 [unit] Echopod copies the dearest valid neighbour and is at least `rare`; ties take the lowest index; on a season's last night it never copies a crop that would wither; alone, or beside pack crops only, it stays an echopod.
 - AL-AC-54 [unit] Pack crops survive all four season changes and pass the save round trip at every growth day.
 

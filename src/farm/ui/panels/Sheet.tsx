@@ -30,7 +30,7 @@ function focusables(root: HTMLElement): HTMLElement[] {
 }
 
 /** Focus on open, blur on close and the Tab trap, for one dialog of one or two cards. `bodyRef` is where the first focus is looked for. */
-function useDialog(focusSheet: boolean, onSheetKey?: SheetProps['onSheetKey']): {
+export function useDialog(focusSheet: boolean, onSheetKey?: SheetProps['onSheetKey']): {
   sheetRef: RefObject<HTMLDivElement | null>
   bodyRef: RefObject<HTMLDivElement | null>
   trapTab(event: KeyboardEvent<HTMLDivElement>): void

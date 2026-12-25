@@ -7,6 +7,7 @@ import {
   CLEARING_TOOLS_ON,
   clockOf,
   COMPOST_ON,
+  currentGoals,
   DECOR_ON,
   farmMinute,
   FISHING_ON,
@@ -14,6 +15,7 @@ import {
   foundCaches,
   HOME_W,
   isWalkable,
+  LOG_ON,
   MACHINES_ON,
   machineState,
   MAP_H,
@@ -26,6 +28,7 @@ import {
   PANTRY_ORDERS_ON,
   penCover,
   PENS_ON,
+  SKILLS_ON,
   STOCK_ORDERS_ON,
   STORAGE_ON,
   tileAt,
@@ -34,8 +37,9 @@ import {
   treeStage,
   UNITS_PER_TILE,
   WILD_SEEDS_ON,
+  YEAR_GOALS_ON,
 } from '../engine/index.ts'
-import type { Clock, CropStage, Facing, FarmState, FieldObject, FishId, Machine, ObjectKind, OrchardTree, Pen, Player, Rarity, Season, TileXY, WildCropId } from '../engine/index.ts'
+import type { Clock, CropStage, Facing, FarmState, FieldObject, FishId, Machine, ObjectKind, OrchardTree, Pen, Player, Rarity, Season, TileXY, WildCropId, YearGoal } from '../engine/index.ts'
 import type { SessionStatus } from '../protocol/session.ts'
 import { farmAudio } from './audio/index.ts'
 import type { SoundId } from './audio/index.ts'
@@ -87,7 +91,13 @@ export interface DevSwitches {
   fishing: boolean
   machines: boolean
   pantryOrders: boolean
+  skills: boolean
+  log: boolean
+  yearGoals: boolean
 }
+
+/** A goal of the running year with what is done of it. */
+export type DevGoal = YearGoal & { progress: number }
 
 /** x and y are the top-left tile. */
 export interface DevPen extends TileXY, Pen {
@@ -141,6 +151,8 @@ export interface DevHandle {
   readonly trees: DevTree[] | null
   readonly machines: DevMachine[] | null
   readonly ponds: DevPonds | null
+  /** [] with orders off; null without a session. */
+  readonly goals: DevGoal[] | null
   /** Null when no line is out and no result shows. */
   readonly fishing: DevFishing | null
   /** RangeError unless an integer 1..1000; true when a solo session took it. */
@@ -155,11 +167,13 @@ export interface DevHandle {
   biteNow(): boolean
   /** Solo only: the clock jumps this many farm minutes, inside the day. */
   skipMinutes(n: number): boolean
+  /** Solo only: the running farm jumps to winter's last day of this year, and nothing grows or withers in between. */
+  lastDayOfYear(): boolean
   /** Menu only: replaces this browser's save with a new farm. Reload the page to see it in the menu. */
   writeFarm(options?: DevFarm): boolean
 }
 
-type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'skipNight' | 'biteNow' | 'skipMinutes' | 'writeFarm'
+type DevMethod = 'setTimeScale' | 'nearestObject' | 'place' | 'skipNight' | 'biteNow' | 'skipMinutes' | 'lastDayOfYear' | 'writeFarm'
 
 const SIDES: readonly { dx: number; dy: number; facing: Facing }[] = [
   { dx: 0, dy: 1, facing: 'up' },
@@ -229,6 +243,11 @@ function pondsOf(state: FarmState): DevPonds {
   return ponds
 }
 
+function goalsOf(state: FarmState): DevGoal[] {
+  if (!YEAR_GOALS_ON) return []
+  return currentGoals(state).map((goal, i) => ({ ...goal, progress: state.goals.progress[i] ?? 0 }))
+}
+
 function fishingOf({ caught, ...game }: FishingGame): DevFishing {
   return { ...copy(game), fish: caught?.fish ?? null, rarity: caught?.fish == null ? null : caught.rarity }
 }
@@ -294,11 +313,15 @@ export function createDevHandle(
       fishing: FISHING_ON,
       machines: MACHINES_ON,
       pantryOrders: PANTRY_ORDERS_ON,
+      skills: SKILLS_ON,
+      log: LOG_ON,
+      yearGoals: YEAR_GOALS_ON,
     }),
     mounds: () => (source.session === null ? null : moundsOf(source.session.state())),
     pens: () => (source.session === null ? null : pensOf(source.session.state())),
     trees: () => (source.session === null ? null : treesOf(source.session.state())),
     machines: () => (source.session === null ? null : machinesOf(source.session.state())),
+    goals: () => (source.session === null ? null : goalsOf(source.session.state())),
     ponds: () => (source.session === null ? null : pondsOf(source.session.state())),
     fishing: () => (source.fishing == null ? null : fishingOf(source.fishing)),
   }
@@ -323,7 +346,7 @@ export function createDevHandle(
       const state = session.state()
       const player = state.players[session.playerId]
       if (player === undefined || player.asleep || !isOpen(state, x, y)) return false
-      // With `skipNight`, `biteNow` and `skipMinutes` the only write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
+      // With `skipNight`, `biteNow`, `skipMinutes` and `lastDayOfYear` the only write to a running farm outside the engine: no intent jumps, and a replay of the log cannot show it.
       const half = UNITS_PER_TILE / 2
       Object.assign(player, { x: x * UNITS_PER_TILE + half, y: y * UNITS_PER_TILE + half, facing, moveX: 0, moveY: 0 })
       return true
@@ -353,6 +376,15 @@ export function createDevHandle(
       if (clockMs >= msPerDay(state.settings)) return false
       // Only the clock of the day: `time` stamps the intents that already wait.
       Object.assign(state, { clockMs })
+      return true
+    },
+    lastDayOfYear() {
+      const session = source.session
+      if (session === null || !isSoloSession(session) || session.isPaused()) return false
+      const state = session.state()
+      Object.assign(state, { season: 'winter', day: state.settings.seasonDays })
+      // The board changes with the season.
+      state.orders.progress.fill(0)
       return true
     },
     writeFarm(options = {}) {

@@ -1,5 +1,5 @@
 // The React-facing HUD snapshot and its rate gate (specs/farm/ui.md rule 9). Pure: times are passed in.
-import { HOTBAR_SLOTS, rarityOf } from '../../engine/index.ts'
+import { HOTBAR_SLOTS, maxEnergy as energyLimit, rarityOf } from '../../engine/index.ts'
 import type { FarmState, ItemId, ItemStack, Rarity, RejectReason, TileXY } from '../../engine/index.ts'
 import { stackName } from '../panels/rarity-text.ts'
 import { itemFrame } from '../panels/upgrades.ts'
@@ -91,7 +91,7 @@ export function hudSnapshot(
   }
   const energy = player?.energy ?? 0
   const lines = hintLines(state, playerId, target, context, messages)
-  const maxEnergy = state.settings.energy
+  const maxEnergy = energyLimit(state)
   return {
     present: player !== undefined,
     gold: state.gold,

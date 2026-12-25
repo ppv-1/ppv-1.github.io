@@ -3,11 +3,13 @@
 import {
   advance,
   createFarm,
+  currentGoals,
   currentBoard,
   DEFAULT_SETTINGS,
   farmMinute,
   fromSave,
   HAPPY_START,
+  maxEnergy,
   objectAt,
   PANTRY_ORDERS_ON,
   penCover,
@@ -17,7 +19,7 @@ import {
   tileIndex,
   toSave,
 } from '../engine/index.ts'
-import type { Animal, CompostKind, CropId, DecorId, FarmSave, FarmState, ItemStack, MachineId, MachineLoad, OrchardTree, OrdersState, Season, SpeciesId, TileXY, WorldSettings } from '../engine/index.ts'
+import type { Animal, CoatColour, CompostKind, CropId, DecorId, FarmSave, FarmState, HouseColour, ItemStack, MachineId, MachineLoad, OrchardTree, OrdersState, Player, Season, SpeciesId, Tally, TileXY, WorldSettings } from '../engine/index.ts'
 
 const MAX_SEED = 0xffffffff
 
@@ -55,6 +57,21 @@ export interface DevFarm {
   fished?: number
   /** The extra orders on this season's board. */
   orderExtras?: Partial<OrdersState['extras']>
+  orders?: WorldSettings['orders']
+  moveSpeed?: WorldSettings['moveSpeed']
+  year?: number
+  /** XP. */
+  skills?: Partial<FarmState['skills']>
+  log?: readonly ItemStack[]
+  stamps?: number
+  house?: HouseColour
+  /** The player's. */
+  coat?: CoatColour
+  goalSize?: number
+  /** One number for each goal; a negative one counts back from the amount, so -1 is one short. */
+  goalProgress?: readonly number[]
+  /** The player's tallies of the running year. */
+  thisYear?: Partial<Tally>
   /** Nights that pass with nobody working. */
   nights?: number
 }
@@ -85,15 +102,28 @@ function furnish(state: FarmState, { pens = [], trees = [], decor = [], plots = 
   }
 }
 
+/** What the farm's ledger already holds. */
+function keepBooks(state: FarmState, player: Player | undefined, { skills, log = [], stamps = 0, house = 'plain', coat = 'own', goalSize = 1, goalProgress = [], thisYear }: DevFarm): void {
+  Object.assign(state, { stamps, house, skills: { ...state.skills, ...skills }, log: log.map((entry) => ({ ...entry })) })
+  state.goals.size = goalSize
+  currentGoals(state).forEach(({ amount }, i) => {
+    const count = goalProgress[i] ?? 0
+    state.goals.progress[i] = count < 0 ? amount + count : count
+  })
+  if (player === undefined) return
+  Object.assign(player.thisYear, thisYear)
+  Object.assign(player, { coat, energy: maxEnergy(state) })
+}
+
 /** A new farm that already knows the player, or null when the options make no farm that loads. */
 export function devFarm(options: DevFarm, playerId: string, name: string): FarmSave | null {
   try {
-    const { seed = 1, overgrowth = DEFAULT_SETTINGS.overgrowth, gold = STARTING_GOLD, season = 'spring', day = 1, upgrades, bag = [], orderAnimals = 0, mostPlayers = 1, fished = 0, orderExtras, nights = 0 } = options
-    const { rarity = DEFAULT_SETTINGS.rarity, recap = DEFAULT_SETTINGS.recap } = options
-    const state = createFarm(seed, { ...DEFAULT_SETTINGS, overgrowth, rarity, recap }, gold)
+    const { seed = 1, overgrowth = DEFAULT_SETTINGS.overgrowth, gold = STARTING_GOLD, season = 'spring', day = 1, year = 1, upgrades, bag = [], orderAnimals = 0, mostPlayers = 1, fished = 0, orderExtras, nights = 0 } = options
+    const { rarity = DEFAULT_SETTINGS.rarity, recap = DEFAULT_SETTINGS.recap, orders = DEFAULT_SETTINGS.orders, moveSpeed = DEFAULT_SETTINGS.moveSpeed } = options
+    const state = createFarm(seed, { ...DEFAULT_SETTINGS, overgrowth, rarity, recap, orders, moveSpeed }, gold)
     // Joining gives the starter kit of this build, with the clearing tools once they are on.
     advance(state, [{ type: 'join', t: 0, playerId, name, record: null }], TICK_MS)
-    Object.assign(state, { season, day, mostPlayers, upgrades: { ...state.upgrades, ...upgrades } })
+    Object.assign(state, { season, day, year, mostPlayers, upgrades: { ...state.upgrades, ...upgrades } })
     const slots = state.players[playerId]?.inventory ?? []
     for (const stack of bag) {
       const free = slots.indexOf(null)
@@ -103,6 +133,7 @@ export function devFarm(options: DevFarm, playerId: string, name: string): FarmS
     furnish(state, options)
     const player = state.players[playerId]
     if (player !== undefined) player.thisSeason.fished = fished
+    keepBooks(state, player, options)
     state.orders.extras = { ...state.orders.extras, ...orderExtras }
     state.orders.animals = orderAnimals
     if ((STOCK_ORDERS_ON && orderAnimals > 0) || (PANTRY_ORDERS_ON && orderExtras !== undefined)) state.orders.progress = Array.from({ length: currentBoard(state).length }, () => 0)

@@ -30,8 +30,13 @@ import type { Order, OrdersState, Season, ShopCropId, WorldSettings } from './ty
 const AMOUNT_DIVISOR = 400
 const LONG_SEASON_DAYS = 14
 
-/** Rule 14.3, integer maths: ceil(base * (size + 1) * (min(year, cap) + 1) * percent * k / 400). */
-function scale(base: number, year: number, size: number, percent: number, k: number): number {
+/** Rule 14.3: `k` of the amount formula, 2 in 14-day seasons. */
+export function seasonFactor(settings: Pick<WorldSettings, 'seasonDays'>): number {
+  return settings.seasonDays === LONG_SEASON_DAYS ? 2 : 1
+}
+
+/** Rule 14.3, integer maths: ceil(base * (size + 1) * (min(year, cap) + 1) * percent * k / 400). The year goals use it too (ledger.md rule 4.4). */
+export function scale(base: number, year: number, size: number, percent: number, k: number): number {
   const n = base * (size + 1) * (Math.min(year, ORDER_YEAR_CAP) + 1) * percent * k
   return Math.ceil(n / AMOUNT_DIVISOR)
 }
@@ -57,7 +62,7 @@ export function boardOf(
 ): Order[] {
   const percent = ORDER_PERCENT[settings.orders]
   if (percent === null) return []
-  const k = settings.seasonDays === LONG_SEASON_DAYS ? 2 : 1
+  const k = seasonFactor(settings)
   const seasonIndex = (year - 1) * SEASONS.length + SEASONS.indexOf(season)
   const rng = stream(seed, seasonIndex, ORDER_SALT)
 

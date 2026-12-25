@@ -2,7 +2,7 @@
 
 Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
 
-Status: signed off by the main session on 2026-12-19, with the visual direction (rule 15). Engine: [game.md](game.md) (public API rule 19), types [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts). Session and wire: [sync.md](sync.md). Art: [art.md](art.md). Pages: [site.md](site.md). Look: [design-brief.md](design-brief.md), applied later as rule 15.
+Status: signed off by the main session on 2026-12-19, with the visual direction (rule 15). Engine: [game.md](game.md) (public API rule 19), types [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts). Session and wire: [sync.md](sync.md). Art: [art.md](art.md). Pages: [site.md](site.md). Look: [design-brief.md](design-brief.md), applied later as rule 15. The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -132,12 +132,14 @@ export function screenToTile(camera: CameraView, px: number, py: number): TileXY
 
 | Viewport (dpr 1) | zoom | map px | Player at spawn 0 (4500, 5500) = art (72, 88) | Player at (20000, 14000) = art (320, 224) | Player at (38500, 26500) |
 |---|---|---|---|---|---|
-| 1440 x 900 | min(3.75, 4.01) → 3 | 1920 x 1344 | offset (0, -96) (216-720 clamps to 0; 264-450 clamps to -96) | (240, 222) | (480, 444) (clamped max) |
-| 800 x 700 | min(2.08, 3.12) → 2 | 1280 x 896 | (0, -64) | (240, 98) | (480, 196) |
-| 1000 x 1000 | 2 | 1280 x 896 | x 0; y centred: -52 | (140, -52) | (280, -52) |
-| 1440 x 900 at dpr 1.25 = 1800 x 1125 | min(4.69, 5.02) → 4 | 2560 x 1792 | (0, -128) | (380, 334) | (760, 667) |
+| 1440 x 900 | min(3.75, 4.01) → 3 | 4608 x 3072 | offset (0, -96) (216-720 clamps to 0; 264-450 clamps to -96) | (240, 222) | (1128, 822) |
+| 800 x 700 | min(2.08, 3.12) → 2 | 3072 x 2048 | (0, -64) | (240, 98) | (832, 498) |
+| 1000 x 1000 | 2 | 3072 x 2048 | (0, -64) | (140, -52) | (732, 348) |
+| 1440 x 900 at dpr 1.25 = 1800 x 1125 | min(4.69, 5.02) → 4 | 6144 x 4096 | (0, -128) | (380, 334) | (1564, 1134) |
 
 ### 5. Renderer (`src/farm/render/`)
+
+The 40 x 28 numbers below (the terrain bake, one sprite per soil tile) are replaced by the chunks of [clearing.md](clearing.md) rule 2.
 
 ```ts
 import type { FarmState, GameEvent, TileXY } from '../engine/index.ts'
@@ -206,6 +208,8 @@ export function compareSorted(a: SortKey, b: SortKey): number
 | `slot1`..`slot8` | `Digit1`..`Digit8`, `Numpad1`..`Numpad8` | Click a hotbar slot |
 | `slotPrev` / `slotNext` | `KeyQ` / `KeyR` | Wheel up / down over the canvas |
 | `inventory` | `KeyI` | |
+| `map` ([clearing.md](clearing.md) rule 9) | `KeyM` | |
+| `ledger` ([ledger.md](ledger.md) rule 8.1; bound only when its features are on) | `KeyL` | |
 | `pause` | `Escape` (also "back" on every overlay and screen) | |
 | `ping` (co-op: point out a tile) | `KeyF` | The tile under the pointer, else the faced one |
 | `cheer` (co-op) | `KeyC` | |
@@ -222,7 +226,7 @@ export function compareSorted(a: SortKey, b: SortKey): number
    - b. Only a direction whose key is down is ever repeated, so a stop always follows it. The walker is fed the local player once per frame by the play loop. Falling asleep clears it.
 4. Window `blur`, `visibilitychange` to hidden, and disabling the router release every held code; if the last `move` was non-zero, exactly one `move(0, 0)` is emitted, and if an action key was held, exactly one `actionUp` (rule 7.2a). The router is enabled only on the play screen with no overlay open. While the local player is asleep only `pause` and `interact` pass.
 5. **Target** `chooseTarget(state, playerId, hovered)`: `hovered` when it is non-null and `inReach`; else `targetTile` (the faced tile). `hovered` is set by `mousemove` on the canvas, cleared on `mouseleave` and on any movement key down.
-6. **Context action** `export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'` (in `ui/target.ts`). `contextAction(state, playerId, target): ContextAction` returns `harvest` (target holds a ripe crop), `sleep` (target is the door), `shop` (counter), `ship` (bin), else the first of door, counter, bin that is in reach, else `none`. `interact` then sends `harvest { tx, ty }`, opens the sleep prompt, the shop or shipping overlay; when the local player is asleep it sends `wake`.
+6. **Context action** `export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'` (in `ui/target.ts`). `contextAction(state, playerId, target): ContextAction` returns `harvest` (target holds a ripe crop), `sleep` (target is the door), `shop` (counter), `ship` (bin), else the first of door, counter, bin that is in reach, else `none`. `interact` then sends `harvest { tx, ty }`, opens the sleep prompt, the shop or shipping overlay; when the local player is asleep it sends `wake`. `ContextAction` now also has `collect`, `tend`, `orders` and `chest` (the board of [almanac.md](almanac.md), the chest of [clearing.md](clearing.md) rule 10.4, pens, trees and machines of [stock.md](stock.md) and [pantry.md](pantry.md)).
 7. `use` sends `useItem` at the target. Slot commands send `selectSlot`; `cycle` sends `selectSlot((selected + dir + 8) % 8)`.
 8. **Mouse** (`mouse.ts`): left button on a tile in reach → `useItem` there; right button → context action on that tile; a click on a tile out of reach sends nothing and shows the `outOfReach` message; `contextmenu` is prevented on the canvas only. Wheel: one `cycle` per event with `deltaY != 0`, then ignored for `WHEEL_STEP_MS`; the wheel is prevented on the canvas (non-passive listener).
 9. **Held action** (`src/farm/ui/input/repeater.ts`, pure, built like the walker: `createRepeater(send)` with `start(action, nowMs, state, playerId, hovered)`, `frame(nowMs, state, playerId, hovered)`, `end()`). Holding Space or E keeps acting on each new tile, so a row can be tilled, planted, watered or harvested by walking with the key held.
@@ -243,6 +247,8 @@ export type NavAction = { type: 'openCoop' } | { type: 'play' } | { type: 'open'
 export function navReduce(state: NavState, action: NavAction): NavState
 export function pausesSolo(state: NavState): PauseReason | null
 ```
+
+`OverlayId` in `nav.ts` has more overlays now (the board, chest, map, book, year end and others).
 
 1. Start `{ menu, null, null }`. `openCoop`: menu → coop. `play`: menu or coop → play, overlay null. `toMenu`: from play or coop → menu, overlay null. Unknown transitions return the same object.
 2. `open`: on menu only `controls`, `guide` and `confirmNew`; on play `inventory`, `shop`, `shipping`, `pause`, `sleep` only when no overlay is open; `controls` and `guide` from `pause` (set `returnTo: 'pause'`); `summary` and `ended` from any play state, replacing the open overlay.
@@ -285,7 +291,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 
 ### 10. Messages (`src/farm/ui/messages.ts`)
 
-`REJECT_MESSAGES: Record<RejectReason, string>`. Shown in the toast line above the hotbar for `TOAST_MS` (a new one replaces it) for `rejected` events of the local player, and inline in the shop or shipping panel when the intent came from there.
+`REJECT_MESSAGES: Record<RejectReason, string>` (later reasons are in `messages.ts`). Shown in the toast line above the hotbar for `TOAST_MS` (a new one replaces it) for `rejected` events of the local player, and inline in the shop or shipping panel when the intent came from there.
 
 | Reason | Message | Reason | Message |
 |---|---|---|---|
@@ -311,7 +317,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 
 ### 12. DEV handle (`src/farm/ui/dev.ts`, `src/farm/ui/session/probe.ts`)
 
-`src/farm/main.tsx`: `if (import.meta.env.DEV) { void import('./ui/dev.ts') }`. `probe.ts` holds a mutable record `{ screen, overlay, session, renderer, camera, target }` that `App` and the loop update. `window.__farm` is non-writable, non-configurable, frozen, with getters returning copies:
+`src/farm/main.tsx`: `if (import.meta.env.DEV) { void import('./ui/dev.ts') }`. `probe.ts` holds a mutable record `{ screen, overlay, session, renderer, camera, target }` that `App` and the loop update. `window.__farm` is non-writable, non-configurable, frozen, with getters returning copies. The table is the first set; `src/farm/ui/dev.ts` has many more getters and methods.
 
 | Getter | Value |
 |---|---|
@@ -326,7 +332,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 | `backend`, `renderCounts` | `renderer.backend`, `renderer.debugCounts()`, or null |
 | `hudCommits` | count of HUD React commits since load |
 
-The one control, `setTimeScale(n)`: throws `RangeError` unless `n` is an integer 1..1000; on a solo session calls `session.setTimeScale(n)` and returns true; with no session or in co-op it changes nothing and returns false. A new session starts at 1.
+The first control, `setTimeScale(n)`: throws `RangeError` unless `n` is an integer 1..1000; on a solo session calls `session.setTimeScale(n)` and returns true; with no session or in co-op it changes nothing and returns false. A new session starts at 1.
 
 ### 13. Module ownership
 
@@ -394,7 +400,7 @@ Chosen from three built directions (A carved wood frames, B seed packet, C no fr
 7. **Play screen, under 900 px of width.** The same two groups, smaller: the strip is inset 8 px with the clock at 20 px and the short date ("Spr 3, Y1"), and has no Copy button. Hotbar slots are 40 px (32 px icon = 16 art px x 2) and their count is 11 px text set 2 px outside the icon's bottom-right corner, so it covers at most a quarter of the icon; the in-hand card is not shown (the hint names the item).
 8. **Overlays.** Every overlay of rule 8 is one `tw-sheet` with a `tw-sheet-head`; the play screen behind stays visible through the scrim. One primary button per sheet, at most. A refused action shows its reason as `tw-warn` text above the disabled button (rule 15.4), and the shop and shipping sheets keep one result line, not a log. A row keeps its height when a reason appears (the reason line's height is reserved in every row). Lists (stock, inventory slots, bin lines) are rows with an ink rule between them; the picked or chosen row is `tw-selected`.
 9. **Menu and co-op screens.** `--tw-field` page; one centred packet: a `tw-card` 420 px wide (full width minus 32 px under 900) whose top edge is a crimped strip (an 8 px band of repeating 2 px ink ticks on paper), then the title, one line of text, a rule, and the buttons stacked full width, the first one primary (Continue when a save loads, else New farm). "All games" is a plain underlined link under the card in paper colour.
-10. **Sheet icons in the DOM.** Item and HUD icons come from `src/farm/assets/sheet.png` with the frames of `atlas.json`, drawn with `image-rendering: pixelated` at whole multiples of 16 px only (48, 32 or 16).
+10. **Sheet icons in the DOM.** Item and HUD icons come from `src/farm/assets/sheet.png` with the frames of `atlas.json`, drawn with `image-rendering: pixelated` at whole multiples of 16 px only (96, 48, 32 or 16).
 11. **Canvas.** Name labels are paper text on an opaque ink plate (alpha 1). When two plates would overlap, the plate of the player higher on the screen (smaller y; ties by player id) moves up until it is 2 px clear of the other; applied in y order for more players. Rows `-TOP_OVERSCAN_ROWS` to -1 repeat the border tree tiles of row 0 (decoration only). The night layer is the `night` role `#2e3a4f`, normal blend, `NIGHT_MAX_ALPHA = 0.6` (raised from 0.45 on 2026-12-19: late night read as dusk). Shadows use alpha 0.35.
 12. **CSS ownership.** `src/farm/style.css` (shell): the font face, tokens, base, the shared classes, screens. `src/farm/ui/hud/hud.css` and `src/farm/ui/panels/panels.css` (hud group): layout of their own components, using only the tokens and shared classes. Nothing from tet's stylesheet, colours or font is used.
 
@@ -602,6 +608,8 @@ farm-ui-shell (opus)
 9. Asleep players are drawn hidden (they are inside the house).
 
 ## Out of scope
+
+Audio and the map panel are now in: [clearing.md](clearing.md) rules 8 and 9.
 
 Rebinding, gamepad, touch, audio, settings screen, multiple save slots, save export or import, zoom setting, chat, emotes, minimap, tooltips beyond the hint line, localisation, analytics.
 

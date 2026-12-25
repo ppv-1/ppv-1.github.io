@@ -1,7 +1,8 @@
 // Save, load, validation and migration (specs/farm/game.md rule 17). Owner: Group B, task FE11.
 // Depends on: constants, common (id and range guards, U32_MAX, copyRecord, getPlayer, getAbsent, setOwn), map
 // (tileAt for plot keys), crops (cropDef, growsIn, isRipe), inventory (maxStackOf), settings,
-// board (boardOf, progressLength), channels (canHoldChannel), caches (cacheAt), clock (farmMinute), fixtures (penCover, machineLimit), rarity.
+// board (boardOf, progressLength), channels (canHoldChannel), caches (cacheAt), clock (farmMinute), fixtures (penCover, machineLimit), rarity,
+// skills (maxEnergy), year-goals (currentGoals).
 import { boardOf, progressLength } from './board.ts'
 import { cacheAt } from './caches.ts'
 import { canHoldChannel } from './channels.ts'
@@ -31,9 +32,12 @@ import {
 import {
   CHEST_SLOTS,
   COAT_COLOURS,
+  ENERGY_SLACK,
   FIRST_YEAR,
+  GOALS_PER_YEAR,
   HAPPY_MAX,
   HOTBAR_SLOTS,
+  HOUSE_COLOURS,
   INVENTORY_SLOTS,
   MACHINES,
   MAP_H,
@@ -42,12 +46,14 @@ import {
   MAX_CASTS,
   MAX_CHESTS,
   MAX_GOLD,
+  MAX_LOG_COUNT,
   MAX_NAME_LENGTH,
   MAX_PACK_DRAWS,
   MAX_PENS,
   MAX_PLAYER_ID_LENGTH,
   MAX_PLAYERS,
   MAX_RIBBONS,
+  MAX_STAMPS,
   MAX_TALLY,
   MAX_TIME,
   MAX_TREES,
@@ -60,6 +66,8 @@ import {
   SAVE_VERSION,
   SEASONS,
   SETTING_VALUES,
+  SKILL_LEVELS,
+  SKILL_LINES,
   TICK_MS,
   TREE_FRUIT_DAYS,
   TREE_GROWTH_DAYS,
@@ -67,12 +75,11 @@ import {
 } from './constants.ts'
 import { cropDef, growsIn, isRipe } from './crops.ts'
 import { machineLimit, penCover, placedMachines } from './fixtures.ts'
-import { canonicalJson } from './hash.ts'
 import { maxStackOf } from './inventory.ts'
-import { emptyLedger } from './ledger.ts'
 import { tileAt } from './map.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { copySettings, isWorldSettings, msPerDay } from './settings.ts'
+import { maxEnergy } from './skills.ts'
 import type {
   Animal,
   CompostKind,
@@ -81,6 +88,8 @@ import type {
   FarmSave,
   FarmState,
   FieldObject,
+  GoalsState,
+  HouseColour,
   InventorySlot,
   ItemStack,
   Machine,
@@ -95,9 +104,11 @@ import type {
   Rarity,
   SaveMigration,
   Season,
+  SkillLine,
   SpeciesId,
   Tally,
 } from './types.ts'
+import { currentGoals } from './year-goals.ts'
 
 /** A non-null, non-array object whose prototype is Object.prototype or null (what JSON.parse makes). */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -144,7 +155,7 @@ function isSlot(value: unknown): value is InventorySlot {
   return isRarityField(field(value, 'rarity'), isProduceId(item))
 }
 
-function isRecordUnsafe(value: unknown, maxEnergy: number): value is PlayerRecord {
+function isRecordUnsafe(value: unknown, energyLimit: number): value is PlayerRecord {
   if (!isPlainObject(value)) return false
   if (!isStringIn(field(value, 'id'), 1, MAX_PLAYER_ID_LENGTH)) return false
   if (!isStringIn(field(value, 'name'), 1, MAX_NAME_LENGTH)) return false
@@ -155,11 +166,13 @@ function isRecordUnsafe(value: unknown, maxEnergy: number): value is PlayerRecor
   if (!isIntIn(field(value, 'selectedSlot'), 0, HOTBAR_SLOTS - 1)) return false
   if (!isTally(field(value, 'today')) || !isTally(field(value, 'thisSeason')) || !isTally(field(value, 'thisYear'))) return false
   if (!(COAT_COLOURS as readonly unknown[]).includes(field(value, 'coat'))) return false
-  return isIntIn(field(value, 'energy'), 0, maxEnergy) && isIntIn(field(value, 'casts'), 0, MAX_CASTS)
+  return isIntIn(field(value, 'energy'), 0, energyLimit) && isIntIn(field(value, 'casts'), 0, MAX_CASTS)
 }
 
-/** The most energy any farm allows. TODO(LG4): plus ENERGY_SLACK (ledger.md rule 9.6). */
-const MAX_RECORD_ENERGY = Math.max(...SETTING_VALUES.energy)
+/** The most energy a record of any farm may have (ledger.md rule 9.6). */
+const MAX_RECORD_ENERGY = Math.max(...SETTING_VALUES.energy) + ENERGY_SLACK
+/** ledger.md rule 9.3a: XP above this is refused, XP above the last skill level is only cut. It is the most the wire holds. */
+const MAX_SAVED_XP = 65535
 
 /**
  * Rule 17.2 `isPlayerRecord`: a plain object with `id` string of 1..MAX_PLAYER_ID_LENGTH code units, `name` 1..
@@ -360,7 +373,8 @@ function parsePlots(value: unknown, season: Season): Record<string, Plot> | null
   return plots
 }
 
-function parseBin(value: unknown): ItemStack[] | null {
+/** The bin, and the log of ledger.md rule 9.3b: products only, one entry for each item and rarity. */
+function parseBin(value: unknown, maxCount: number): ItemStack[] | null {
   if (!Array.isArray(value)) return null
   const bin: ItemStack[] = []
   for (let i = 0; i < value.length; i++) {
@@ -368,7 +382,7 @@ function parseBin(value: unknown): ItemStack[] | null {
     if (!isPlainObject(entry)) return null
     const item = field(entry, 'item')
     const count = field(entry, 'count')
-    if (!isProduceId(item) || !isIntIn(count, 1, MAX_BIN_COUNT)) return null
+    if (!isProduceId(item) || !isIntIn(count, 1, maxCount)) return null
     const rarity = field(entry, 'rarity')
     if (!isRarityField(rarity, true)) return null
     if (bin.some((e) => e.item === item && e.rarity === rarity)) return null
@@ -577,23 +591,54 @@ function isExtras(value: { catch: unknown; make: unknown }): value is OrdersStat
   return typeof value.catch === 'boolean' && typeof value.make === 'boolean'
 }
 
-/**
- * TODO(LG4). ledger.md rules 9.3a to 9.3d: XP, log, goals (cut to the amounts of `yearGoalsOf`), stamps, house. Until then only the values of a new farm
- * are read and anything else is REFUSED, so no Ledger switch may go on before this is done.
- */
-function parseLedger(raw: Record<string, unknown>): ReturnType<typeof emptyLedger> | null {
-  const start = emptyLedger()
-  return Object.entries(start).every(([key, value]) => canonicalJson(field(raw, key)) === canonicalJson(value)) ? start : null
+/** ledger.md rule 9.3c: progress above its goal's amount (0 without goals) is cut to it, for the reason given at `parseOrders`. */
+function parseGoals(value: unknown, farm: Pick<FarmState, 'seed' | 'year' | 'settings'>): GoalsState | null {
+  if (!isPlainObject(value)) return null
+  const size = field(value, 'size')
+  const raw = field(value, 'progress')
+  if (!isIntIn(size, 1, MAX_PLAYERS) || !Array.isArray(raw) || raw.length !== GOALS_PER_YEAR) return null
+  const progress: number[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const done: unknown = raw[i]
+    if (!isIntIn(done, 0, MAX_TALLY)) return null
+    progress.push(done)
+  }
+  const goals = currentGoals({ ...farm, goals: { size, progress } })
+  return { size, progress: progress.map((done, i) => Math.min(done, goals[i]?.amount ?? 0)) }
 }
 
-function parsePlayers(value: unknown, maxEnergy: number): Record<string, PlayerRecord> | null {
+/** ledger.md rules 9.3a to 9.3d. A house colour whose stamps are missing is kept, like a coat. */
+function parseLedger(
+  raw: Record<string, unknown>,
+  farm: Pick<FarmState, 'seed' | 'year' | 'settings'>,
+): Pick<FarmState, 'skills' | 'log' | 'goals' | 'stamps' | 'house'> | null {
+  const xp = field(raw, 'skills')
+  if (!hasInts(xp, SKILL_LINES, 0, MAX_SAVED_XP)) return null
+  const cut = (line: SkillLine): number => Math.min(xp[line] ?? 0, Math.max(...SKILL_LEVELS))
+  const log = parseBin(field(raw, 'log'), MAX_LOG_COUNT)
+  const goals = parseGoals(field(raw, 'goals'), farm)
+  const stamps = field(raw, 'stamps')
+  const house = field(raw, 'house')
+  if (log === null || goals === null || !isIntIn(stamps, 0, MAX_STAMPS)) return null
+  if (!(HOUSE_COLOURS as readonly unknown[]).includes(house)) return null
+  return {
+    skills: { field: cut('field'), stock: cut('stock'), water: cut('water'), workshop: cut('workshop') },
+    log,
+    goals,
+    stamps,
+    house: house as HouseColour,
+  }
+}
+
+/** ledger.md rule 9.3f: energy up to `settings.energy + ENERGY_SLACK`, then cut to the farm's own maximum. */
+function parsePlayers(value: unknown, farm: Pick<FarmState, 'settings' | 'skills'>): Record<string, PlayerRecord> | null {
   if (!Array.isArray(value)) return null
   const records: PlayerRecord[] = []
   for (let i = 0; i < value.length; i++) {
     const record: unknown = value[i]
-    if (!isRecordUnsafe(record, maxEnergy)) return null
+    if (!isRecordUnsafe(record, farm.settings.energy + ENERGY_SLACK)) return null
     if (records.some((r) => r.id === record.id)) return null
-    records.push(copyRecord(record))
+    records.push({ ...copyRecord(record), energy: Math.min(record.energy, maxEnergy(farm)) })
   }
   records.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
   const absent: Record<string, PlayerRecord> = {}
@@ -629,10 +674,11 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (!isIntIn(gold, 0, MAX_GOLD)) return null
     const plots = parsePlots(field(raw, 'plots'), season)
     if (plots === null) return null
-    const bin = parseBin(field(raw, 'bin'))
+    const bin = parseBin(field(raw, 'bin'), MAX_BIN_COUNT)
     if (bin === null) return null
-    // TODO(LG4): energy up to `settings.energy + ENERGY_SLACK`, then cut to `maxEnergy` (ledger.md rule 9.3f).
-    const absent = parsePlayers(field(raw, 'players'), settings.energy)
+    const ledger = parseLedger(raw, { seed, year, settings })
+    if (ledger === null) return null
+    const absent = parsePlayers(field(raw, 'players'), { settings, skills: ledger.skills })
     if (absent === null) return null
     const upgrades = field(raw, 'upgrades')
     if (!hasInts(upgrades, UPGRADE_LINES, 1, MAX_UPGRADE_LEVEL)) return null
@@ -663,8 +709,6 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (!isIntIn(mostPlayers, 1, MAX_PLAYERS)) return null
     const machines = parseMachines(field(raw, 'machines'), { year, season, day, clockMs, settings, mostPlayers }, taken)
     if (machines === null) return null
-    const ledger = parseLedger(raw)
-    if (ledger === null) return null
     const objects = parseObjects(field(raw, 'objects'), seed, taken)
     if (objects === null) return null
     return {

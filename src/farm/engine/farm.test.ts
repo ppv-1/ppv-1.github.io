@@ -300,7 +300,7 @@ describe('isIntent (rule 15.1)', () => {
     ['ship slot 24', { ...base, type: 'ship', slot: 24, count: 1 }],
     ['ship count 0', { ...base, type: 'ship', slot: 0, count: 0 }],
     ['ship count 100', { ...base, type: 'ship', slot: 0, count: 100 }],
-    ['join record above every farm energy', { ...base, type: 'join', name: 'Ann', record: { ...record, energy: 201 } }],
+    ['join record above every farm energy', { ...base, type: 'join', name: 'Ann', record: { ...record, energy: 241 } }],
     ['join record without a tally', { ...base, type: 'join', name: 'Ann', record: { ...record, today: undefined } }],
     ['deliver order 5', { ...base, type: 'deliver', order: 5, slot: 0, count: 1 }],
     ['deliver order -1', { ...base, type: 'deliver', order: -1, slot: 0, count: 1 }],

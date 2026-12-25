@@ -2,7 +2,7 @@
 // all it held, a day is played and a reload keeps it. PR 0 has no switch. Run: node playtest/farm-pantry-base.mjs [--headed].
 import { launchEdge } from './farm-helpers.mjs'
 import {
-  act, check, continueFarm, hold, openMenu, place, putSave, readSave, reload, runStock, shots, sleepNight, state, tileKey, writeFarm,
+  act, check, constants, continueFarm, hold, openMenu, place, putSave, readSave, reload, runStock, shots, sleepNight, state, tileKey, writeFarm,
 } from './farm-stock-helpers.mjs'
 
 const PLOT = tileKey(8, 9) // used from (8,8) facing down
@@ -55,7 +55,10 @@ async function run(browser, base) {
   const before = held(await state(page))
   await reload(page)
   check('a reload keeps the farm', held(await state(page)) === before, `${before} -> ${held(await state(page))}`)
-  check('the save is now version 5', (await readSave(page)).version === 5)
+  // pantry.md says 5; the Ledger update raises it again, so follow the engine.
+  const { SAVE_VERSION } = await constants(page, ['SAVE_VERSION'])
+  const version = (await readSave(page)).version
+  check('the save is written in the current version, 5 or later', version === SAVE_VERSION && version >= 5, String(version))
   await page.context().close()
 }
 
