@@ -28,12 +28,15 @@ const goodOf = (state: ReturnType<typeof farm>, tab: ShopTabId, id: string, quan
 }
 
 describe('shopTabs (CL-AC-56)', () => {
-  it('has the four tabs in order with their goods, and every picture exists', () => {
+  it('has the six tabs in order with their goods, and every picture exists', () => {
     const tabs = shopTabs(farm(412), 'p1', {})
     expect(tabs.map((t) => [t.label, t.goods.map((g) => g.name)])).toEqual([
       ['Seeds', ['Dewbulb seeds', 'Sunpod seeds', 'Clay channel']],
       ['Packs', ['Pack of 3 seeds', 'Pack of 5 seeds', 'Pack of 10 seeds']],
       ['Storage', ['Storage chest']],
+      // stock.md rule 15.1 and pantry.md rule 7.5.
+      ['Stock', ['Pen', 'Quibbin', 'Fennock', 'Lumbrel', 'Feed mix', 'Veilpear sapling', 'Rustquince sapling', 'Frostmedlar sapling', 'Rich compost', 'Quick compost', 'Rail fence', 'Field gate', 'Paving slab']],
+      ['Pond and pantry', ['Withy rod', 'Pulp press', 'Sun rack', 'Paddle churn', 'Ember box']],
       ['Upgrades', ['Hoe', 'Watering can', 'Harvest basket', 'Sluice', 'Tanglehook', 'Rubblemaul']],
     ])
     const goods = tabs.flatMap((t) => t.goods)
@@ -43,9 +46,9 @@ describe('shopTabs (CL-AC-56)', () => {
   })
 
   it('takes tabs of later updates before Upgrades and leaves out one without goods', () => {
-    const extra: ShopTab = { id: 'packs', label: 'Stock', rows: (state, me, q) => SHOP_TABS[0]?.rows(state, me, q) ?? [] }
+    const extra: ShopTab = { id: 'packs', label: 'Later', rows: (state, me, q) => SHOP_TABS[0]?.rows(state, me, q) ?? [] }
     const tabs = shopTabs(farm(1), 'p1', {}, [...SHOP_TABS.slice(0, 3), extra, { ...extra, label: 'Empty', rows: () => [] }, ...SHOP_TABS.slice(3)])
-    expect(tabs.map((t) => t.label)).toEqual(['Seeds', 'Packs', 'Storage', 'Stock', 'Upgrades'])
+    expect(tabs.map((t) => t.label)).toEqual(['Seeds', 'Packs', 'Storage', 'Later', 'Stock', 'Pond and pantry', 'Upgrades'])
   })
 
   it('a seed: the tile has the price of one, the ticket the whole quantity', () => {
@@ -90,7 +93,7 @@ describe('keys and picks (rule 10.6g, h)', () => {
   it('a tab key moves and wraps, Home and End go to the ends, other keys are left alone', () => {
     expect(['ArrowRight', 'ArrowLeft', 'Home', 'End', 'ArrowDown'].map((key) => stepTab(tabs, 'seeds', key))).toEqual(['packs', 'upgrades', 'seeds', 'upgrades', null])
     expect(stepTab(tabs, 'upgrades', 'ArrowRight')).toBe('seeds')
-    expect(stepTab(tabs, 'upgrades', 'ArrowLeft')).toBe('storage')
+    expect(stepTab(tabs, 'upgrades', 'ArrowLeft')).toBe('pantry')
   })
 
   it('arrows move over the tiles by row and column and stop at the edges', () => {

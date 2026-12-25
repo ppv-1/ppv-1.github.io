@@ -128,6 +128,6 @@ describe('messages (rule 15.13)', () => {
     expect(rejectText('cannotPlace', 'veilpearSapling')).toBe('A sapling needs free soil.')
     expect(rejectText('cannotPlace', 'paver')).toBe('A paving slab needs free soil.')
     expect(rejectText('notUsable', 'feedMix')).toBe('Feed goes into the trough of a pen.')
-    expect(REJECT_MESSAGES.cutsOff).toBe('That would close off part of the farm. Leave a gap or use a gate.')
+    expect(REJECT_MESSAGES.cutsOff).toBe('That would close off part of the farm. Leave a gap or gate.')
   })
 })

@@ -201,6 +201,7 @@ describe('lifting a channel (rule 5.3, AL-AC-14)', () => {
     expect(Object.keys(state.plots)).toHaveLength(1)
 
     const beside = laid({ x: TX - 1, y: TY })
+    beside.settings.overgrowth = 'off' // else a log on (12,11), which a wide hoe skips (clearing.md rules 3.9 and 3.13c)
     beside.upgrades.hoe = 3
     expect(eventsOfType(use(beside), 'tilled').map((e) => e.tx)).toEqual([10, 11, 8, 12])
     expect(beside.channels).toEqual([tileIndex(TX - 1, TY)])

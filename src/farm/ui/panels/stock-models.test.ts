@@ -39,9 +39,10 @@ function stockTab(state: FarmState, quantities = {}): ShopTabView {
 const good = (state: FarmState, id: StockItemId, quantities = {}) => stockTab(state, quantities).goods.find((g) => g.id === id)
 
 describe('the Stock tab (SK-AC-45)', () => {
-  it('stands right before Upgrades, with three sections and each of the 13 rows once', () => {
+  // Only Pond and pantry comes between (pantry.md rule 7.5).
+  it('stands right after Storage, with three sections and each of the 13 rows once', () => {
     const state = atShop()
-    expect(shopTabs(state, ME, {}).map((t) => t.label)).toEqual(['Seeds', 'Packs', 'Storage', 'Stock', 'Upgrades'])
+    expect(shopTabs(state, ME, {}).map((t) => t.label)).toEqual(['Seeds', 'Packs', 'Storage', 'Stock', 'Pond and pantry', 'Upgrades'])
     expect(shopRows(state, ME, {}).every((row) => row.item.endsWith('Seed'))).toBe(true)
     expect(stockTab(state).sections.map((s) => [s.label, s.goods.map((g) => g.name)])).toEqual([
       ['Animals', ['Pen', 'Quibbin', 'Fennock', 'Lumbrel', 'Feed mix']],

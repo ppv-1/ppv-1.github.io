@@ -353,7 +353,7 @@ describe('with DECOR_ON off', () => {
 
   it('decor is not usable, and fences in the state stop nothing', async () => {
     vi.resetModules()
-    vi.doMock('./constants.ts', async (original) => ({ ...(await original<object>()), PENS_ON: true, ORCHARD_ON: true, STORAGE_ON: true }))
+    vi.doMock('./constants.ts', async (original) => ({ ...(await original<object>()), DECOR_ON: false }))
     const off = await import('./farm.ts')
     for (const item of DECOR_IDS) expect(off.validateIntent(farm(item), use(0))).toBe('notUsable')
     const state = farm()

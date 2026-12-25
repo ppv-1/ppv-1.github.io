@@ -57,7 +57,7 @@ async function run(browser, base) {
   for (const t of [NORTH, WEST, EAST]) await set(page, 'railFence', t)
   check('three fences stand', (await Promise.all([NORTH, WEST, EAST].map((t) => decor(page, t)))).every((d) => d === 'railFence'), JSON.stringify((await state(page)).decor))
   await set(page, 'railFence', SOUTH)
-  check('the last fence of the ring is refused with its message', (await decor(page, SOUTH)) === undefined && (await total(page, 'railFence')) === 1 && /That would close off part of the farm\. Leave a gap or use a gate\./.test(await bodyText(page)), await bodyText(page))
+  check('the last fence of the ring is refused with its message', (await decor(page, SOUTH)) === undefined && (await total(page, 'railFence')) === 1 && /That would close off part of the farm\. Leave a gap or gate\./.test(await bodyText(page)), await bodyText(page))
   await shots(page, 'ring-refused')
   await set(page, 'fieldGate', SOUTH)
   check('a gate there is accepted', (await decor(page, SOUTH)) === 'fieldGate', JSON.stringify((await state(page)).decor))

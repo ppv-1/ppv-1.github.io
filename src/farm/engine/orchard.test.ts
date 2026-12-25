@@ -295,7 +295,7 @@ describe('the night (rules 6.3, 6.4, 6.6)', () => {
 
 describe('replay and determinism', () => {
   const A = 'ana'
-  const SAPLINGS = 3 // the first free slot of the starter bag
+  const SAPLINGS = 5 // the first free slot of the starter bag, after the two clearing tools (clearing.md rule 4.2)
   const FIRST_NIGHT = 84000
   /** Start of day n >= 2: ana sleeps 1 s after each morning, and the day ends in that tick. */
   const morning = (day: number): number => FIRST_NIGHT + TICK_MS + (day - 2) * (1000 + TICK_MS)

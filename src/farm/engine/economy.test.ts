@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as constants from './constants.ts'
 import { SEASONS, STARTING_GOLD } from './constants.ts'
 import { applyBuy, applyShip, binValue, checkBuy, checkShip, shopStock } from './economy.ts'
 import { BIN_TILE } from './map.ts'
@@ -52,7 +53,15 @@ function binState(tile: TileXY = AT_BIN): FarmState {
   return state
 }
 
+/** What the shop sells by the season: up to the channel. The goods sold after it all year are in the contract and shop tests of each update. */
+const seedStock = (state: FarmState) => shopStock(state).slice(0, shopStock(state).findIndex((offer) => offer.item === 'channel') + 1)
+
 describe('shop (rule 11.2)', () => {
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
+  })
+
   it('G-AC-30 buying 3 dewbulbSeed at 09:00 by the counter costs 60, merges and emits bought', () => {
     const state = shopState()
     expect(checkBuy(state, buy('dewbulbSeed', 3))).toBeNull()
@@ -100,7 +109,7 @@ describe('shop (rule 11.2)', () => {
 
   it('G-AC-32 spring stock is dewbulbSeed 20, sunpodSeed 40; flarecurlSeed is notInStock', () => {
     const state = shopState()
-    expect(shopStock(state)).toEqual([
+    expect(seedStock(state)).toEqual([
       { item: 'dewbulbSeed', price: 20 },
       { item: 'sunpodSeed', price: 40 },
       { item: 'channel', price: 30 },
@@ -111,14 +120,14 @@ describe('shop (rule 11.2)', () => {
   it('G-AC-32 stock follows the season in CROPS table order', () => {
     const state = shopState()
     state.season = 'summer'
-    expect(shopStock(state)).toEqual([
+    expect(seedStock(state)).toEqual([
       { item: 'sunpodSeed', price: 40 },
       { item: 'flarecurlSeed', price: 45 },
       { item: 'brindlehuskSeed', price: 30 },
       { item: 'channel', price: 30 },
     ])
     state.season = 'winter'
-    expect(shopStock(state)).toEqual([
+    expect(seedStock(state)).toEqual([
       { item: 'duskgourdSeed', price: 60 },
       { item: 'snowknotSeed', price: 15 },
       { item: 'channel', price: 30 },
@@ -135,7 +144,10 @@ describe('shop (rule 11.2)', () => {
     }
   })
 
-  it('clearing.md: while storage is off a chest is notInStock', () => {
+  it('clearing.md: while storage is off a chest is notInStock', async () => {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, STORAGE_ON: false }))
+    const { checkBuy } = await import('./economy.ts')
     const state = shopState()
     expect(checkBuy(state, buy('chest', 1))).toBe('notInStock')
   })

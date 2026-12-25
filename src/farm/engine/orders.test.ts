@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as constants from './constants.ts'
 import { MAX_GOLD, MAX_RIBBONS, TICK_MS } from './constants.ts'
 import { endDay } from './day-end.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
 import { tileIndex } from './map.ts'
-import { checkDeliver, countCollected, countTend, currentBoard, deliverStacks } from './orders.ts'
+import { checkDeliver, currentBoard, deliverStacks } from './orders.ts'
 import { replay } from './replay.ts'
 import { addPlayer, eventsOfType, eventTypes, joinIntent, makeState, playerOf, setCrop, setSlot } from './test-helpers.ts'
 import type { StateOptions } from './test-helpers.ts'
@@ -185,7 +186,15 @@ describe('orders off (almanac.md rule 14.3)', () => {
 })
 
 describe('Stock orders switched off (stock.md rule 10)', () => {
-  it('tending and collecting change nothing', () => {
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
+  })
+
+  it('tending and collecting change nothing', async () => {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, STOCK_ORDERS_ON: false }))
+    const { countCollected, countTend } = await import('./orders.ts')
     const state = atBoard()
     const before = structuredClone(state)
     const events: GameEvent[] = []

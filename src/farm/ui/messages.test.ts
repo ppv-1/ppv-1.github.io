@@ -37,7 +37,8 @@ describe('REJECT_MESSAGES (FU-AC-3)', () => {
   it('names the chest and the materials where the reason is about them', () => {
     expect(rejectText('cannotPlace', 'chest')).toBe('A chest needs free soil.')
     expect(rejectText('cannotPlace', 'channel')).toBe(REJECT_MESSAGES.cannotPlace)
-    expect(rejectText('cutsOff', 'chest')).toBe('That would close off part of the farm. Leave a gap.')
+    // stock.md rule 15.13: with gates in the shop the message names one; ui.md FU-AC-3 keeps it at 60 characters.
+    expect(rejectText('cutsOff', 'chest')).toBe('That would close off part of the farm. Leave a gap or gate.')
     expect(counterText('notEnoughItems')).toBe('You need more materials.')
     expect(counterText('notEnoughGold')).toBe(REJECT_MESSAGES.notEnoughGold)
   })

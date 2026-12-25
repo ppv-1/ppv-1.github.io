@@ -15,7 +15,7 @@ import { shipAll, shipRows } from './rows.ts'
 import { SettingsSheet } from './SettingsSheet.tsx'
 import { ShippingPanel } from './ShippingPanel.tsx'
 import { shopTabs } from './shop-tabs.ts'
-import type { ShopTabId, ShopTabView } from './shop-tabs.ts'
+import type { ShopTabView } from './shop-tabs.ts'
 import { SuppliesPanel } from './SuppliesPanel.tsx'
 
 vi.mock('../../engine/constants.ts', async (original) => ({
@@ -68,11 +68,11 @@ describe('ChestPanel (rule 10.4)', () => {
 })
 
 describe('SuppliesPanel (rule 10.6)', () => {
-  it('is called Farm supplies and has the four tabs as one tab stop', () => {
+  it('is called Farm supplies and has the six tabs as one tab stop', () => {
     const html = shop(shopTabs(farm(), ME, {}))
     expect(html).toContain('>Farm supplies</h2>')
     const tabs = html.match(/<button[^>]*role="tab"[^>]*>[^<]*/g) ?? []
-    expect(tabs.map((tab) => tab.replace(/^.*>/, ''))).toEqual(['Seeds', 'Packs', 'Storage', 'Upgrades'])
+    expect(tabs.map((tab) => tab.replace(/^.*>/, ''))).toEqual(['Seeds', 'Packs', 'Storage', 'Stock', 'Pond and pantry', 'Upgrades'])
     expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1)
     expect(tabs[0]).toContain('aria-selected="true"')
     expect(focused(html)).toContain('pnl-tile tw-selected')
@@ -95,14 +95,12 @@ describe('SuppliesPanel (rule 10.6)', () => {
     expect(html).not.toContain('The shop is open from')
   })
 
-  it('takes a fifth and a sixth tab without a change of the cards', () => {
+  it('takes the fifth and the sixth tab without a change of the cards', () => {
     const tabs = shopTabs(farm(), ME, {})
-    const goods = tabs[0]?.goods ?? []
-    const more = (['stock', 'pond'] as unknown as ShopTabId[]).map((id) => ({ id, label: id, goods, sections: [] }))
     const cards = (html: string): string[] => html.match(/class="(pnl-cards|tw-sheet pnl-card)[^"]*"/g) ?? []
-    const html = shop([...tabs.slice(0, 3), ...more, ...tabs.slice(3)])
+    const html = shop(tabs)
     expect(html.match(/role="tab"/g)).toHaveLength(6)
-    expect(cards(html)).toEqual(cards(shop(tabs)))
+    expect(cards(html)).toEqual(cards(shop(tabs.filter((tab) => tab.sections.length === 0))))
   })
 })
 
@@ -129,7 +127,7 @@ describe('MapPanel (rule 9)', () => {
     const state = farm()
     const html = renderToStaticMarkup(createElement(MapPanel, { getState: () => state, me: ME, onClose: noop }))
     expect(html).toContain('width="192" height="128"')
-    expect(html.match(/<li>/g)).toHaveLength(20)
+    expect(html.match(/<li>/g)).toHaveLength(27)
     expect(html).toContain('0 of 14 seed mounds found.')
     expect(html.match(/<button/g)).toHaveLength(1)
   })

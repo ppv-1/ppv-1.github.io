@@ -123,11 +123,12 @@ describe('roles, patterns and legend', () => {
     expect(new Set(patterns).size).toBe(patterns.length)
   })
 
+  // With the kinds of stock.md rule 15.12 and the machine of pantry.md rule 7.10.
   it('names every element of rule 9.4 in order, each swatch with its own pattern', () => {
     const legend = mapLegend()
     expect(legend.map((e) => e.label)).toEqual([
       'Open ground', 'Path', 'Water', 'Tree', 'Fence', 'Building', 'Weed', 'Log', 'Rock', 'Stump', 'Boulder', 'Dry plot', 'Wet plot', 'Growing crop', 'Ripe crop',
-      'Channel', 'Chest', 'Found seeds', 'You', 'Another farmer',
+      'Channel', 'Chest', 'Pen', 'Orchard tree', 'Ripe orchard tree', 'Rail fence', 'Field gate', 'Paving slab', 'Machine', 'Found seeds', 'You', 'Another farmer',
     ])
     expect(legend.every((e) => e.pixels.length === e.size * e.size)).toBe(true)
     expect([...(legend[8]?.pixels ?? [])]).toEqual([0, 0, MAP_ROLES.indexOf('stone-mid'), 0])

@@ -2,6 +2,7 @@
 // through the tick loop. Tests only: nothing under src/ outside *.test.ts imports this file.
 // Depends on: constants, common (getPlayer, setOwn).
 import { getPlayer, setOwn, zeroTally } from './common.ts'
+import * as constants from './constants.ts'
 import {
   DAY_START_MINUTE,
   DEFAULT_SETTINGS,
@@ -40,6 +41,11 @@ const SPAWN_TILES: readonly TileXY[] = [
   { x: 3, y: 5 },
   { x: 7, y: 5 },
 ]
+
+/** Every feature switch at false, for `vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF }))`: the engine without the four updates. */
+export const SWITCHES_OFF: Readonly<Record<string, false>> = Object.fromEntries(
+  Object.keys(constants).filter((name) => name.endsWith('_ON')).map((name) => [name, false]),
+)
 
 /** Options of `makeState`. Every field defaults to what `createFarm` would set (rule 18.1). */
 export interface StateOptions {

@@ -45,7 +45,7 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   wrongTool: 'That needs the other clearing tool.',
   toolTooWeak: 'That needs a better tool. Upgrade it at the shop.',
   chestLimit: 'The farm has all the chests it can hold.',
-  cutsOff: `That would close off part of the farm. Leave a gap${DECOR_ON ? ' or use a gate' : ''}.`,
+  cutsOff: `That would close off part of the farm. Leave a gap${DECOR_ON ? ' or gate' : ''}.`,
   chestNotEmpty: 'Empty the chest before you lift it.',
   notAtChest: 'There is no chest here.',
   chestFull: 'The chest is full.',

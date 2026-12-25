@@ -1,4 +1,4 @@
-// The panels' texts with the clearing switches on; the other tests of this folder cover them off.
+// The panels' texts with the clearing switches on, whatever `constants.ts` says.
 import { describe, expect, it, vi } from 'vitest'
 import type * as constants from '../../engine/constants.ts'
 import { BIN_TILE, cachesOf, DEFAULT_SETTINGS, tileOfIndex } from '../../engine/index.ts'

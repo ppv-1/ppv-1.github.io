@@ -1,12 +1,15 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { COUNTER_TILE } from '../../engine/index.ts'
 import { addPlayer, clockMsAt, makeState } from '../../engine/test-helpers.ts'
 import { SPRITE_IDS } from '../../assets/ids.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { effectText, itemFrame, upgradedText, upgradedToast, upgradeRows } from './upgrades.ts'
 import { UpgradesSection } from './UpgradesSection.tsx'
+
+// The old section of `ShopPanel`, which only shows with every shop switch off; `clearing-on.test.ts` and `shop-tabs.test.ts` cover the six lines of the release.
+vi.mock('../../engine/constants.ts', async (original) => ({ ...(await original<object>()), CLEARING_TOOLS_ON: false }))
 
 function shopFarm(gold: number, hour = 10) {
   const state = makeState({ clockMs: clockMsAt(hour, 0) })

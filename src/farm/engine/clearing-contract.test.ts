@@ -1,15 +1,12 @@
-// The clearing update's contract while every switch is off, and the shared wiring once a switch is on. The main session owns this
+// The clearing update's contract: every switch is on, what the engine does with them all off, and the shared wiring. The main session owns this
 // file.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import * as constants from './constants.ts'
-import { createFarm, validateIntent } from './farm.ts'
+import { createFarm } from './farm.ts'
 import { isIntent } from './intents.ts'
-import { objectAt } from './objects.ts'
-import { shopStock } from './economy.ts'
 import { fromSave, toSave } from './save.ts'
-import { addPlayer, emptySlots, makeState, setPlot, slotsWith } from './test-helpers.ts'
+import { addPlayer, emptySlots, makeState, setPlot, slotsWith, SWITCHES_OFF } from './test-helpers.ts'
 import type { Intent } from './types.ts'
-import { upgradePrice } from './upgrades.ts'
 
 const TILE = 11 * constants.MAP_W + 50 // new land, soil
 const store: Intent = { type: 'store', t: 0, playerId: 'p1', to: 'chest', tx: 11, ty: 10, slot: 0, item: 'wood', count: 1 }
@@ -22,12 +19,24 @@ function farm() {
 }
 
 describe('clearing switches (clearing.md, task breakdown)', () => {
-  it('are all off', () => {
-    const { OVERGROWTH_ON, CLEARING_TOOLS_ON, WILD_SEEDS_ON, STORAGE_ON } = constants
-    expect([OVERGROWTH_ON, CLEARING_TOOLS_ON, WILD_SEEDS_ON, STORAGE_ON]).toEqual([false, false, false, false])
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
   })
 
-  it('off: no mark shows, the new items cannot be used, the new intents are refused, nothing new is sold', () => {
+  async function engineOff() {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF }))
+    return { ...(await import('./farm.ts')), ...(await import('./objects.ts')), ...(await import('./economy.ts')), ...(await import('./upgrades.ts')) }
+  }
+
+  it('are all on', () => {
+    const { OVERGROWTH_ON, CLEARING_TOOLS_ON, WILD_SEEDS_ON, STORAGE_ON } = constants
+    expect([OVERGROWTH_ON, CLEARING_TOOLS_ON, WILD_SEEDS_ON, STORAGE_ON]).toEqual([true, true, true, true])
+  })
+
+  it('off: no mark shows, the new items cannot be used, the new intents are refused, nothing new is sold', async () => {
+    const { objectAt, shopStock, upgradePrice, validateIntent } = await engineOff()
     const { state, player } = farm()
     state.objects[String(TILE)] = { kind: 'rock', hp: 2 }
     expect(objectAt(state, TILE)).toBeNull()

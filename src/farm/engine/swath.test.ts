@@ -15,7 +15,7 @@ const SEED_SLOT = 2
 const LEVELS: readonly UpgradeLevel[] = [1, 2, 3]
 
 function farmWith(line: UpgradeLine, level: UpgradeLevel, facing: Facing = 'down', tile = HOME): FarmState {
-  const state = makeState()
+  const state = makeState({ settings: { overgrowth: 'off' } }) // a wide hoe skips overgrown tiles (clearing.md rule 3.9)
   state.upgrades[line] = level
   addPlayer(state, 'p1', { tile, facing, selectedSlot: line === 'wateringCan' ? CAN_SLOT : HOE_SLOT })
   return state

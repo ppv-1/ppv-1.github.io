@@ -1,7 +1,7 @@
 // almanac.md rule 15 across the engine: the night roll, harvest, stacks, prices, orders, saves, and a random farm that
 // loses and invents nothing.
 import { describe, expect, it } from 'vitest'
-import { CROP_IDS, sortedKeys } from './common.ts'
+import { CROP_IDS, isToolId, seedOf, sortedKeys } from './common.ts'
 import { CROPS, MAP_W, MAX_STACK, RARITIES, RARITY_PER_MILLE, RARITY_PRICE_PERCENT, TICK_MS } from './constants.ts'
 import { bestRipe, growCrop, growsIn, sellPrice } from './crops.ts'
 import { endDay } from './day-end.ts'
@@ -14,7 +14,7 @@ import { rarityOf, rollRarity, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
 import { fromSave, toSave } from './save.ts'
 import { addPlayer, centreOf, eventsOfType, fillInventory, makeState, playerOf, setCrop, setPlot, setSlot, slotsWith } from './test-helpers.ts'
-import type { CropId, CropState, FarmState, GameEvent, Intent, ItemStack, OrderIndex, ProduceId, Rarity, TileXY } from './types.ts'
+import type { CropId, CropState, FarmState, GameEvent, Intent, ItemId, ItemStack, OrderIndex, ProduceId, Rarity, TileXY } from './types.ts'
 
 const HOME: TileXY = { x: 10, y: 10 }
 const BAG = 3
@@ -315,14 +315,15 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
   const keyOf = (thing: { item: string; rarity?: Rarity }): string => `${thing.item} ${rarityOf(thing)}`
 
   const FREE_FROM = 21
+  const TOOLS: readonly ItemId[] = ['tanglehook', 'rubblemaul']
 
   /** Plays `steps` random steps and checks the farm against a ledger kept from the events alone. */
   function play(seed: number, steps: number, seen: Set<string>): void {
     const state = makeState({ seed, settings: { rarity: 'lucky' } })
     const ids = ['p1', 'p2']
     const free = 24 - FREE_FROM
-    // Tools fill most of each bag, so it is often full.
-    for (const id of ids) addPlayer(state, id, { inventory: Array.from({ length: 24 }, (_, i) => (i < FREE_FROM ? { item: 'hoe', count: 1 } : null)) })
+    // Tools fill most of each bag, so it is often full. Both clearing tools are there, so no night adds one (clearing.md rule 4.3).
+    for (const id of ids) addPlayer(state, id, { inventory: Array.from({ length: 24 }, (_, i) => (i < FREE_FROM ? { item: TOOLS[i] ?? 'hoe', count: 1 } : null)) })
     const dice = { rng: seed * 7919 }
     const roll = (n: number): number => nextInt(dice, n)
 
@@ -399,6 +400,7 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
           seen.add(rarityOf(e))
           expect(rarityOf(e)).toBe(rarityOf(ripeBefore ?? {}))
           add(keyOf({ ...e, item: e.crop }), e.count)
+          if (e.seedBack) add(keyOf({ item: seedOf(e.crop) }), 1) // a wild crop often gives its seed back (clearing.md rule 16.7)
         } else if (e.type === 'shipped') {
           add(keyOf(e), -e.count)
           bin += e.count * priceOf(e.item, rarityOf(e))
@@ -411,7 +413,7 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
 
       const held = new Map<string, number>()
       for (const id2 of ids) {
-        for (const s of playerOf(state, id2).inventory) if (s !== null && s.item !== 'hoe') held.set(keyOf(s), (held.get(keyOf(s)) ?? 0) + s.count)
+        for (const s of playerOf(state, id2).inventory) if (s !== null && !isToolId(s.item)) held.set(keyOf(s), (held.get(keyOf(s)) ?? 0) + s.count)
       }
       expect(Object.fromEntries(held)).toEqual(Object.fromEntries([...goods].filter(([, n]) => n !== 0)))
       expect(binValue(state)).toBe(bin)

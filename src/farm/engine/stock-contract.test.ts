@@ -1,19 +1,17 @@
-// The stock update's contract while every switch is off, and the shared wiring once the switches are on. The main session owns this file.
+// The stock update's contract: every switch is on, what the engine does with them all off, and the shared wiring. The main session owns this file.
 // It must stay green when the lanes fill in their modules, so it asks the stubs only for answers that never change.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { compostOf, isItemId, isProduceId, isShopItemId, isStockItemId, speciesOfCrate, treeOfSapling } from './common.ts'
 import * as constants from './constants.ts'
 import { sellPrice } from './crops.ts'
-import { shopStock } from './economy.ts'
-import { advance, createFarm, validateIntent } from './farm.ts'
-import { fixtureAt } from './fixtures.ts'
+import { advance, createFarm } from './farm.ts'
 import { isIntent } from './intents.ts'
 import { tileIndex } from './map.ts'
 import { treeStage } from './orchard.ts'
 import { fromSave, toSave } from './save.ts'
 import { endPensDay, feedCount, penTiles } from './stock.ts'
 import { animalsInPens, stockOrder } from './stock-orders.ts'
-import { addPlayer, emptySlots, eventsOfType, makeState, setPlot, slotsWith } from './test-helpers.ts'
+import { addPlayer, emptySlots, eventsOfType, makeState, setPlot, slotsWith, SWITCHES_OFF } from './test-helpers.ts'
 import type { FarmState, Intent, ItemId, Pen } from './types.ts'
 
 const at = (x: number, y: number): string => String(tileIndex(x, y))
@@ -37,12 +35,24 @@ function placeAll(state: FarmState): void {
 }
 
 describe('stock switches (stock.md, task breakdown)', () => {
-  it('are all off', () => {
-    const { PENS_ON, ORCHARD_ON, COMPOST_ON, DECOR_ON, STOCK_ORDERS_ON } = constants
-    expect([PENS_ON, ORCHARD_ON, COMPOST_ON, DECOR_ON, STOCK_ORDERS_ON]).toEqual([false, false, false, false, false])
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
   })
 
-  it('off: nothing new is sold, used or tended, and no fixture is seen', () => {
+  async function engineOff() {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF }))
+    return { ...(await import('./farm.ts')), ...(await import('./economy.ts')), ...(await import('./fixtures.ts')) }
+  }
+
+  it('are all on', () => {
+    const { PENS_ON, ORCHARD_ON, COMPOST_ON, DECOR_ON, STOCK_ORDERS_ON } = constants
+    expect([PENS_ON, ORCHARD_ON, COMPOST_ON, DECOR_ON, STOCK_ORDERS_ON]).toEqual([true, true, true, true, true])
+  })
+
+  it('off: nothing new is sold, used or tended, and no fixture is seen', async () => {
+    const { advance, fixtureAt, shopStock, validateIntent } = await engineOff()
     expect(shopStock(makeState()).map((o) => o.item)).toEqual(['dewbulbSeed', 'sunpodSeed', 'channel'])
     for (const item of NEW_ITEMS) expect(validateIntent(farm(item).state, use)).toBe('notUsable')
     const { state, player } = farm()
@@ -55,7 +65,8 @@ describe('stock switches (stock.md, task breakdown)', () => {
     expect(player.x).toBe(11500)
   })
 
-  it('off: a night leaves pens and trees alone, and a new season has five orders', () => {
+  it('off: a night leaves pens and trees alone, and a new season has five orders', async () => {
+    const { advance } = await engineOff()
     const state = makeState({ day: 7 })
     placeAll(state)
     state.pens[at(11, 9)] = { species: 'quibbin', trough: 0, animals: [{ happiness: 50, tended: true, product: null }] }
@@ -213,7 +224,9 @@ describe('the wiring with the switches on', () => {
 
   it('the counter sells the 13 items at the prices and materials of rules 1.1, 3.1, 4.1, 6.1 and 7.1', async () => {
     const { shopStock, shopMaterials } = await engineOn()
-    const offers = shopStock(makeState()).slice(3)
+    const stock = shopStock(makeState()).map((o) => o.item)
+    const first = stock.indexOf('pen') // after the seeds, the channel and the chest; the rod and the machines follow (economy.ts)
+    const offers = shopStock(makeState()).slice(first, first + 13)
     expect(offers.map((o) => o.item)).toEqual(NEW_ITEMS.slice(0, 13))
     expect(offers.map((o) => o.price)).toEqual([400, 150, 400, 900, 300, 400, 500, 12, 10, 10, 5, 20, 5])
     const cost = (item: 'pen' | 'richCompost' | 'railFence' | 'fieldGate' | 'paver' | 'feedMix', count: number, overgrowth: 'light' | 'off' = 'light') =>

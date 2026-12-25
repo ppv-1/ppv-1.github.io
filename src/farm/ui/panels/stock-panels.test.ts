@@ -27,6 +27,8 @@ vi.mock('../../engine/constants.ts', async (original) => ({
   COMPOST_ON: true,
   DECOR_ON: true,
   STOCK_ORDERS_ON: true,
+  // The cards of the old board show only without the Pantry orders; `pantry-panels.test.ts` covers the index of the release.
+  PANTRY_ORDERS_ON: false,
 }))
 
 const noop = (): void => undefined

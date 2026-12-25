@@ -191,7 +191,7 @@ describe('dispatcher (rule 15.3)', () => {
     const state = soloFarm()
     const before = JSON.stringify({ ...state, time: 0, clockMs: 0 })
     const events: GameEvent[] = []
-    applyIntent(state, { type: 'moveItem', t: 10, playerId: 'p1', from: 3, to: 4 }, events)
+    applyIntent(state, { type: 'moveItem', t: 10, playerId: 'p1', from: 5, to: 6 }, events)
     expect(events).toEqual([{ type: 'rejected', t: 10, playerId: 'p1', intent: 'moveItem', reason: 'emptySlot' }])
     expect(JSON.stringify({ ...state, time: 0, clockMs: 0 })).toBe(before)
   })

@@ -6,8 +6,12 @@ const allText = (): string => guideSections(DEFAULT_SETTINGS).flatMap((s) => [s.
 const section = (title: string) => guideSections(DEFAULT_SETTINGS).find((s) => s.title === title)
 
 describe('guide (FU-AC-56)', () => {
-  it('has the thirteen sections in order, Crops last', () => {
-    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual(['Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels', 'The map', 'Rare crops', 'Mystery seeds', 'Crops'])
+  // The sections of clearing.md rule 10.10, stock.md rule 15.10, pantry.md rule 7.8 and ledger.md rule 8.8 stand between Water channels and Rare crops.
+  it('has the twenty-four sections in order, Crops last', () => {
+    expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual([
+      'Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels',
+      'Clearing land', 'Wild seeds', 'Storage', 'Animals', 'Orchard', 'Compost', 'Fences and gates', 'Fishing', 'Machines', 'The map', 'Skills', 'The farm ledger', 'Rare crops', 'Mystery seeds', 'Crops',
+    ])
   })
 
   it('explains mystery packs with the prices, and the charmwort ring only where it has an effect', () => {
@@ -40,6 +44,8 @@ describe('guide (FU-AC-56)', () => {
       'Hoe: level 2 is 3 tiles wide, at most 8 energy, for 300 gold. Level 3 is 5 tiles wide, at most 10 energy, for 1500 gold.',
       'Watering can: level 2 is 3 tiles wide, at most 4 energy, for 500 gold. Level 3 is 5 tiles wide, at most 5 energy, for 2500 gold.',
       'Harvest basket: level 2 is 3 tiles wide, at most 2 energy, for 400 gold. Level 3 is 5 tiles wide, at most 3 energy, for 2000 gold.',
+      'Tanglehook: level 2 is 3 tiles wide and clears stumps, at most 4 energy, for 250 gold, 10 wood and 10 fibre. Level 3 is 5 tiles wide, at most 5 energy, for 1200 gold, 40 wood and 30 fibre.',
+      'Rubblemaul: level 2 is 3 tiles wide and clears boulders, at most 4 energy, for 250 gold, 10 wood and 10 stone. Level 3 is 5 tiles wide, at most 5 energy, for 1200 gold, 40 wood and 60 stone.',
     ])
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')

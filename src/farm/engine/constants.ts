@@ -302,13 +302,13 @@ function addAlmanacFields(save: Record<string, unknown>): Record<string, unknown
 
 // Clearing update (specs/farm/clearing.md rule 13)
 /**
- * One switch per feature, all off until the pull request that releases it. The shared files check them, so a filled-in module stays
- * without effect. A test turns one on with `vi.mock('./constants.ts', async (original) => ({ ...(await original()), OVERGROWTH_ON: true }))`.
+ * One switch per feature, all on since the single release of the four updates. The shared files check them, so a module whose switch is off has
+ * no effect. A test turns one off with `vi.mock('./constants.ts', async (original) => ({ ...(await original()), OVERGROWTH_ON: false }))`.
  */
-export const OVERGROWTH_ON: boolean = false
-export const CLEARING_TOOLS_ON: boolean = false
-export const WILD_SEEDS_ON: boolean = false
-export const STORAGE_ON: boolean = false
+export const OVERGROWTH_ON: boolean = true
+export const CLEARING_TOOLS_ON: boolean = true
+export const WILD_SEEDS_ON: boolean = true
+export const STORAGE_ON: boolean = true
 
 /** The home field is x < HOME_W and y < HOME_H; its rows y <= CLEAR_ROWS never grow anything by themselves. */
 export const HOME_W = 40
@@ -386,12 +386,12 @@ export const MAX_CHESTS = 8
 export const ENERGY_CHEST = 2
 
 // Stock update (specs/farm/stock.md rule 13)
-/** One switch per pull request 1 to 5 of stock.md, all off until it is released; as the clearing switches above. PR 0 has nothing to switch. */
-export const PENS_ON: boolean = false
-export const ORCHARD_ON: boolean = false
-export const COMPOST_ON: boolean = false
-export const DECOR_ON: boolean = false
-export const STOCK_ORDERS_ON: boolean = false
+/** One switch per pull request 1 to 5 of stock.md; as the clearing switches above. PR 0 has nothing to switch. */
+export const PENS_ON: boolean = true
+export const ORCHARD_ON: boolean = true
+export const COMPOST_ON: boolean = true
+export const DECOR_ON: boolean = true
+export const STOCK_ORDERS_ON: boolean = true
 
 /** Rule 3.1, in table order. */
 export const SPECIES: Readonly<Record<SpeciesId, SpeciesDef>> = {
@@ -463,10 +463,10 @@ export const REWARD_PER_TEND = 5
 export const REWARD_PER_COLLECT = 10
 
 // Pond and pantry update (specs/farm/pantry.md rule 11)
-/** One switch per pull request 1 to 3 of pantry.md, all off until it is released; as the clearing switches above. PR 0 and PR 4 have nothing to switch. */
-export const FISHING_ON: boolean = false
-export const MACHINES_ON: boolean = false
-export const PANTRY_ORDERS_ON: boolean = false
+/** One switch per pull request 1 to 3 of pantry.md; as the clearing switches above. PR 0 and PR 4 have nothing to switch. */
+export const FISHING_ON: boolean = true
+export const MACHINES_ON: boolean = true
+export const PANTRY_ORDERS_ON: boolean = true
 
 export const ROD_PRICE = 400
 export const ENERGY_CAST = 6
@@ -550,12 +550,12 @@ export const ORDER_MAKE_MACHINES = 4
 
 // Ledger update (specs/farm/ledger.md rule 11)
 /**
- * One switch per pull request 1 to 3 of ledger.md, all off until it is released; as the clearing switches above. PR 0 and PR 4 have nothing to
+ * One switch per pull request 1 to 3 of ledger.md; as the clearing switches above. PR 0 and PR 4 have nothing to
  * switch. YEAR_GOALS_ON also covers stamps, house colours and coats.
  */
-export const SKILLS_ON: boolean = false
-export const LOG_ON: boolean = false
-export const YEAR_GOALS_ON: boolean = false
+export const SKILLS_ON: boolean = true
+export const LOG_ON: boolean = true
+export const YEAR_GOALS_ON: boolean = true
 
 export const SKILL_LINES: readonly SkillLine[] = ['field', 'stock', 'water', 'workshop']
 /** XP needed for level 1, 2 and so on; XP stops at the last entry. */

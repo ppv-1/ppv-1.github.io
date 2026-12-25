@@ -15,6 +15,9 @@ import {
 } from './test-helpers.ts'
 import type { Intent, PlayerRecord } from './types.ts'
 
+/** Both clearing tools, so that a join has none to grant (clearing.md rule 4.3; clearing.test.ts has the grant). */
+const TOOLS = { 1: { item: 'tanglehook', count: 1 }, 2: { item: 'rubblemaul', count: 1 } } as const
+
 describe('join (rule 13.2)', () => {
   it('G-AC-39 a new player gets the starter kit, the lowest free spawn and its centre; restored false', () => {
     const state = createFarm(1)
@@ -23,7 +26,7 @@ describe('join (rule 13.2)', () => {
     expect(state.players.p1).toEqual({
       id: 'p1',
       name: 'Ann',
-      inventory: starterSlots(),
+      inventory: Object.assign(starterSlots(), { 3: TOOLS[1], 4: TOOLS[2] }), // clearing.md rule 4.2
       selectedSlot: 0,
       energy: MAX_ENERGY,
       today: zeroTally(),
@@ -95,7 +98,7 @@ describe('join (rule 13.2)', () => {
     const state = createFarm(1)
     advance(state, [joinIntent(0, 'p1', 'Ann')], 10)
     const p = playerOf(state, 'p1')
-    p.inventory = slotsWith({ 0: { item: 'hoe', count: 1 }, 5: { item: 'dewbulb', count: 7 } })
+    p.inventory = slotsWith({ 0: { item: 'hoe', count: 1 }, ...TOOLS, 5: { item: 'dewbulb', count: 7 } })
     p.energy = 42
     p.selectedSlot = 5
     const left = advance(state, [{ type: 'leave', t: 10, playerId: 'p1' }], 20)
@@ -104,7 +107,7 @@ describe('join (rule 13.2)', () => {
     expect(state.absent.p1).toEqual({
       id: 'p1',
       name: 'Ann',
-      inventory: slotsWith({ 0: { item: 'hoe', count: 1 }, 5: { item: 'dewbulb', count: 7 } }),
+      inventory: slotsWith({ 0: { item: 'hoe', count: 1 }, ...TOOLS, 5: { item: 'dewbulb', count: 7 } }),
       selectedSlot: 5,
       energy: 42,
       today: zeroTally(),
@@ -116,7 +119,7 @@ describe('join (rule 13.2)', () => {
     const back = advance(state, [joinIntent(20, 'p1', 'Annie')], 30)
     expect(back).toEqual([{ type: 'playerJoined', t: 20, playerId: 'p1', name: 'Annie', restored: true }])
     const q = playerOf(state, 'p1')
-    expect(q.inventory).toEqual(slotsWith({ 0: { item: 'hoe', count: 1 }, 5: { item: 'dewbulb', count: 7 } }))
+    expect(q.inventory).toEqual(slotsWith({ 0: { item: 'hoe', count: 1 }, ...TOOLS, 5: { item: 'dewbulb', count: 7 } }))
     expect([q.energy, q.selectedSlot, q.name]).toEqual([42, 5, 'Annie'])
     expect(state.absent).toEqual({})
   })
@@ -131,7 +134,7 @@ describe('join (rule 13.2)', () => {
 
   it('a join, a leave and a rejoin keep the rarity of every stack', () => {
     const state = makeState()
-    const inventory = slotsWith({ 4: { item: 'dewbulb', count: 2, rarity: 'epic' } })
+    const inventory = slotsWith({ ...TOOLS, 4: { item: 'dewbulb', count: 2, rarity: 'epic' } })
     advance(state, [joinIntent(0, 'p1', 'P', addAbsent(makeState(), 'p1', { inventory }))], 10)
     advance(state, [{ type: 'leave', t: 10, playerId: 'p1' }, joinIntent(10, 'p1')], 20)
     expect(playerOf(state, 'p1').inventory).toEqual(inventory)
@@ -143,7 +146,7 @@ describe('join (rule 13.2)', () => {
     const record: PlayerRecord = {
       id: 'p1',
       name: 'Old',
-      inventory: slotsWith({ 3: { item: 'sunpod', count: 4 } }),
+      inventory: slotsWith({ ...TOOLS, 3: { item: 'sunpod', count: 4 } }),
       selectedSlot: 3,
       energy: 77,
       today: { earned: 5, tilled: 4, planted: 3, watered: 2, harvested: 1, cleared: 6, tended: 7, collected: 8, fished: 9, made: 11 },

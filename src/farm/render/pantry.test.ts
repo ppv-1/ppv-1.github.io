@@ -83,7 +83,8 @@ describe('machines in the field (pantry.md rule 7.3)', () => {
   })
 
   it('keeps 28 machines inside the chunk and sprite limits and frees them', () => {
-    const s = makeState()
+    // Only the machines are counted: no overgrowth objects (clearing.md rule 3) among them.
+    const s = makeState({ settings: { overgrowth: 'off' } })
     soil.slice(0, 28).forEach(([x, y], n) => {
       s.machines[idx(x, y)] = { kind: MACHINE_IDS[n % 4] as MachineId, load: load(s, n % 2 === 0 ? 0 : 1000, 'epic') }
     })

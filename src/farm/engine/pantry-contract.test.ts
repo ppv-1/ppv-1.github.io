@@ -1,20 +1,19 @@
-// The Pond and pantry contract while every switch is off, and the shared wiring once the switches are on. The main session owns this file.
+// The Pond and pantry contract: every switch is on, what the engine does with them all off, and the shared wiring. The main session owns this file.
 // It must stay green when the lanes fill in their modules, so it asks the stubs only for answers that never change.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { farmMinute } from './clock.ts'
 import { FISH_IDS, isFishId, isItemId, isMachineId, isProduceId, isProductId, isRawId, isShopItemId, isToolId, MACHINE_IDS, productOf } from './common.ts'
 import * as constants from './constants.ts'
 import { sellPrice } from './crops.ts'
-import { shopStock } from './economy.ts'
-import { advance, createFarm, validateIntent } from './farm.ts'
-import { fixtureAt, machineLimit } from './fixtures.ts'
+import { advance, createFarm } from './farm.ts'
+import { machineLimit } from './fixtures.ts'
 import { canonicalJson, fnv1a } from './hash.ts'
 import { isIntent } from './intents.ts'
 import { machineState } from './machines.ts'
 import { tileIndex } from './map.ts'
 import { rarityAt } from './rarity.ts'
 import { fromSave, toSave } from './save.ts'
-import { addAbsent, addPlayer, eventsOfType, joinIntent, makeState, slotsWith } from './test-helpers.ts'
+import { addAbsent, addPlayer, eventsOfType, joinIntent, makeState, slotsWith, SWITCHES_OFF } from './test-helpers.ts'
 import type { FarmState, Intent, ItemId, MachineId } from './types.ts'
 
 const at = (x: number, y: number): string => String(tileIndex(x, y))
@@ -38,12 +37,24 @@ function placeRow(state: FarmState, kind: MachineId, n: number): void {
 }
 
 describe('pantry switches (pantry.md, task breakdown)', () => {
-  it('are all off', () => {
-    const { FISHING_ON, MACHINES_ON, PANTRY_ORDERS_ON } = constants
-    expect([FISHING_ON, MACHINES_ON, PANTRY_ORDERS_ON]).toEqual([false, false, false])
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
   })
 
-  it('off: nothing new is sold, used or cast, and no machine is seen', () => {
+  async function engineOff() {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF }))
+    return { ...(await import('./farm.ts')), ...(await import('./economy.ts')), ...(await import('./fixtures.ts')) }
+  }
+
+  it('are all on', () => {
+    const { FISHING_ON, MACHINES_ON, PANTRY_ORDERS_ON } = constants
+    expect([FISHING_ON, MACHINES_ON, PANTRY_ORDERS_ON]).toEqual([true, true, true])
+  })
+
+  it('off: nothing new is sold, used or cast, and no machine is seen', async () => {
+    const { advance, fixtureAt, shopStock, validateIntent } = await engineOff()
     expect(shopStock(makeState()).map((o) => o.item)).toEqual(['dewbulbSeed', 'sunpodSeed', 'channel'])
     for (const item of NEW_ITEMS) expect(validateIntent(farm(item).state, use)).toBe('notUsable')
     const { state, player } = farm()
@@ -56,7 +67,8 @@ describe('pantry switches (pantry.md, task breakdown)', () => {
     expect(player.x).toBe(11500)
   })
 
-  it('off: a night leaves machines alone, and a new season has five orders, whatever was caught or placed', () => {
+  it('off: a night leaves machines alone, and a new season has five orders, whatever was caught or placed', async () => {
+    const { advance } = await engineOff()
     const state = makeState({ day: 7 })
     placeRow(state, 'pulpPress', 4)
     state.machines[at(50, 48)] = { kind: 'pulpPress', load: { item: 'dewbulb', readyAt: 7 } }
@@ -303,7 +315,7 @@ describe('the wiring with the switches on', () => {
 
   it('the counter sells the rod once and the machines, at the prices and materials of rules 1.1 and 6.1', async () => {
     const { checkBuy, shopStock, shopMaterials } = await engineOn()
-    expect(shopStock(makeState()).slice(3)).toEqual([
+    expect(shopStock(makeState()).slice(-5)).toEqual([
       { item: 'withyRod', price: 400 },
       { item: 'pulpPress', price: 1200 },
       { item: 'sunRack', price: 1500 },

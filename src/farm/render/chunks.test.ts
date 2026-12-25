@@ -50,7 +50,8 @@ describe('chunks', () => {
 describe('field sprites (CL-AC-10)', () => {
   it('makes none for bare soil', () => {
     const field = createField(tables)
-    field.update(makeState(), cameraAt(0, 0))
+    // Overgrowth objects are field sprites too (clearing.md rule 3), so bare soil needs it off.
+    field.update(makeState({ settings: { overgrowth: 'off' } }), cameraAt(0, 0))
     expect(sprites(field.plots)).toEqual([])
     expect(sprites(field.crops)).toEqual([])
   })
@@ -93,7 +94,7 @@ describe('field sprites (CL-AC-10)', () => {
   })
   it('keeps plots under crops, markers over crops and rows in order, and follows changes', () => {
     const field = createField(tables)
-    const state = makeState()
+    const state = makeState({ settings: { overgrowth: 'off' } })
     const [x, y] = soil[0]
     setCrop(state, x, y + 1, { kind: 'dewbulb', days: 3, rarity: 'epic' })
     const camera = cameraAt(x, y)

@@ -1,9 +1,8 @@
 // What bites, over many draws (specs/farm/pantry.md rule 4, PP-AC-4, and the averages of its balance model), and the switch when it is off.
 // Apart from fishing.test.ts because constants under `vi.mock` read about ten times slower.
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FISH, RARITIES, RARITY_PRICE_PERCENT, SEASONS, WEATHERS } from './constants.ts'
 import { sellPrice } from './crops.ts'
-import { advance } from './farm.ts'
 import { catchOf } from './fishing.ts'
 import { addPlayer, clockMsAt, cloneState, eventsOfType, makeState, slotsWith } from './test-helpers.ts'
 import type { FarmState, FishId, Intent, Season, Weather } from './types.ts'
@@ -125,7 +124,15 @@ describe('what a cast is worth (balance model)', () => {
 })
 
 describe('while FISHING_ON is off', () => {
-  it('cast and reel are notUsable and change nothing', () => {
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
+  })
+
+  it('cast and reel are notUsable and change nothing', async () => {
+    vi.resetModules()
+    vi.doMock('./constants.ts', async (original) => ({ ...(await original<object>()), FISHING_ON: false }))
+    const { advance } = await import('./farm.ts')
     const state = makeState()
     addPlayer(state, 'p1', { tile: { x: 28, y: 2 }, inventory: slotsWith({ 0: { item: 'withyRod', count: 1 } }) })
     const before = cloneState(state)

@@ -1,18 +1,17 @@
-// The Ledger contract while every switch is off, and the shared wiring once the switches are on. The main session owns this file.
+// The Ledger contract: every switch is on, what the engine does with them all off, and the shared wiring. The main session owns this file.
 // It must stay green when the lanes fill in their modules, so it asks the stubs only for answers that never change.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isProduceId } from './common.ts'
 import * as constants from './constants.ts'
-import { advance, createFarm, validateIntent } from './farm.ts'
+import { advance, createFarm } from './farm.ts'
 import { canonicalJson, fnv1a } from './hash.ts'
 import { isIntent } from './intents.ts'
 import { logItems, logRarities } from './log.ts'
 import { rarityAt } from './rarity.ts'
 import { fromSave, isPlayerRecord, playerRecord, toSave } from './save.ts'
-import { moveSpeedUnits } from './settings.ts'
-import { machineMinutes, maxEnergy, rareExtra, skillLevel } from './skills.ts'
+import { skillLevel } from './skills.ts'
 import { sealTallies } from './tallies.ts'
-import { addAbsent, addPlayer, eventsOfType, eventTypes, joinIntent, makeState, slotsWith } from './test-helpers.ts'
+import { addAbsent, addPlayer, eventsOfType, eventTypes, joinIntent, makeState, slotsWith, SWITCHES_OFF } from './test-helpers.ts'
 import type { FarmState, GameEvent, Intent, ItemId, SkillLine, WorldSettings } from './types.ts'
 
 const FULL = { field: 3000, stock: 3000, water: 3000, workshop: 3000 }
@@ -88,24 +87,38 @@ function oldHash(state: FarmState, events: GameEvent[]): string {
 }
 
 describe('ledger switches (ledger.md, pull requests)', () => {
-  it('are all off', () => {
-    const { SKILLS_ON, LOG_ON, YEAR_GOALS_ON } = constants
-    expect([SKILLS_ON, LOG_ON, YEAR_GOALS_ON]).toEqual([false, false, false])
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
   })
 
-  it('off: colours are refused, whatever the stamps', () => {
+  async function engineOff() {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF }))
+    return { ...(await import('./farm.ts')), ...(await import('./skills.ts')), ...(await import('./settings.ts')) }
+  }
+
+  it('are all on', () => {
+    const { SKILLS_ON, LOG_ON, YEAR_GOALS_ON } = constants
+    expect([SKILLS_ON, LOG_ON, YEAR_GOALS_ON]).toEqual([true, true, true])
+  })
+
+  it('off: colours are refused, whatever the stamps', async () => {
+    const { validateIntent } = await engineOff()
     const state = Object.assign(makeState(), { stamps: 20 })
     addPlayer(state, 'p1')
     expect([paint, wear].map((intent) => validateIntent(state, intent))).toEqual(['notUsable', 'notUsable'])
   })
 
-  it('off: full skills change no energy, speed, rarity or machine time', () => {
+  it('off: full skills change no energy, speed, rarity or machine time', async () => {
+    const { machineMinutes, maxEnergy, moveSpeedUnits, rareExtra } = await engineOff()
     const state = Object.assign(makeState(), { skills: { ...FULL } })
     expect([maxEnergy(state), rareExtra(state, 'field'), machineMinutes(state, 'pulpPress')]).toEqual([100, 0, 360])
     expect([moveSpeedUnits(state.settings, false, state.skills), moveSpeedUnits(state.settings, true, state.skills)]).toEqual([40, 72])
   })
 
-  it("off: a year's end books nothing and reports nothing, but the year's tallies start again", () => {
+  it("off: a year's end books nothing and reports nothing, but the year's tallies start again", async () => {
+    const { advance } = await engineOff()
     const state = lastNight()
     const [ended] = eventsOfType(advance(state, [], 10), 'dayEnded')
     expect(ended).toMatchObject({ earnings: 240, skillUps: [], yearEnd: null })
@@ -122,7 +135,7 @@ describe('with the switches off the game is as before', () => {
 
   it.each([['every older feature off too', {}, '94679ce1'], ['every older feature on', OLD_SWITCHES, '8d9ed29e']])('a replay over a year gives the hash of the engine before this update, %s', async (_, older, hash) => {
     vi.resetModules()
-    vi.doMock('./constants.ts', () => ({ ...constants, ...older }))
+    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF, ...older }))
     const { replay } = await import('./replay.ts')
     const { log, until } = yearLog()
     const { state, events } = replay(3, log, until)

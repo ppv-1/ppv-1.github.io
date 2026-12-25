@@ -636,7 +636,7 @@ describe('replay (SK-AC-25, pens part)', () => {
 
   it('with the switch off the same log places, feeds and tends nothing', async () => {
     vi.resetModules()
-    vi.doUnmock('./constants.ts')
+    vi.doMock('./constants.ts', async (original) => ({ ...(await original<object>()), PENS_ON: false }))
     const off = await import('./replay.ts')
     const { state, events } = off.replay(5, log(), UNTIL, settings)
     const types = eventTypes(events)

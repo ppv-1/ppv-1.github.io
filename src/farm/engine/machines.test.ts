@@ -1,7 +1,7 @@
 // Machines: pantry.md rules 5 and 6, PP-AC-11, 12, 14 to 17 and the limit part of 35. Everything runs through the engine's own entry points.
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { farmMinute } from './clock.ts'
-import { MACHINE_IDS, productOf } from './common.ts'
+import { isStockItemId, MACHINE_IDS, productOf } from './common.ts'
 import type * as constants from './constants.ts'
 import { DEFAULT_SETTINGS, ITEM_NAMES, MACHINES, MAP_H, MAP_W, MAX_STACK, MAX_YEAR, PRODUCTS, RARITIES, RARITY_PRICE_PERCENT, TICK_MS } from './constants.ts'
 import { sellPrice } from './crops.ts'
@@ -205,8 +205,8 @@ describe('loading (rule 6.5, PP-AC-11)', () => {
       } else if (item === 'hoe') {
         expect(reasons(events)).toEqual(['noEnergy'])
       } else {
-        // The rows of other tools and of things that are placed are not the machine's.
-        const own = /^(wateringCan|tanglehook|rubblemaul|withyRod)$/.test(item) ? 'notUsable' : item === 'channel' || item in MACHINES ? 'cannotPlace' : 'wrongItem'
+        // The rows of other tools and of things that are placed are not the machine's (stock.md rules 11.1 and 11.2); feed and compost have none here.
+        const own = /^(wateringCan|tanglehook|rubblemaul|withyRod)$/.test(item) ? 'notUsable' : item === 'channel' || item === 'chest' || item in MACHINES || (isStockItemId(item) && !/feedMix|Compost$/.test(item)) ? 'cannotPlace' : 'wrongItem'
         expect([item, ...reasons(events)]).toEqual([item, own])
       }
     }
@@ -407,13 +407,15 @@ describe('replay and determinism', () => {
   const A = 'ana'
   const SETTINGS: WorldSettings = { ...DEFAULT_SETTINGS, overgrowth: 'off' }
   const [HOE_SLOT, CROP_SLOT, PRESS_SLOT] = [0, 1, 2]
+  // Ana has both clearing tools, so joining does not put them into the slot of the press (clearing.md rule 4.3).
+  const [HOOK, MAUL]: ItemStack[] = [{ item: 'tanglehook', count: 1 }, { item: 'rubblemaul', count: 1 }]
   const NIGHT = 84000
   const MORNING = NIGHT + TICK_MS
   const UNTIL = MORNING + 2000
   const move = (t: number, dx: -1 | 0 | 1, dy: -1 | 0 | 1): Intent => ({ type: 'move', t, playerId: A, dx, dy, run: false })
   const at = (t: number, type: 'useItem' | 'harvest'): Intent => ({ type, t, playerId: A, tx: TX, ty: TY })
   const select = (t: number, slot: number): Intent => ({ type: 'selectSlot', t, playerId: A, slot })
-  const record = { ...starterRecord(A, A, 100), inventory: slotsWith({ [HOE_SLOT]: HOE, [CROP_SLOT]: { item: 'dewbulb', count: 2, rarity: 'rare' } }) }
+  const record = { ...starterRecord(A, A, 100), inventory: slotsWith({ [HOE_SLOT]: HOE, [CROP_SLOT]: { item: 'dewbulb', count: 2, rarity: 'rare' }, 22: HOOK, 23: MAUL }) }
 
   /** Ana buys a press, places and loads it, takes the cordial out in the morning, loads it again, lifts it busy and places it once more. */
   const LOG: Intent[] = [
@@ -448,9 +450,9 @@ describe('replay and determinism', () => {
     expect(seen).toEqual(['placed', 'machineLoaded', 'collected', 'machineLoaded', 'lifted'])
     expect([state.gold, state.machines]).toEqual([1500 - MACHINES.pulpPress.price, {}])
     const bag = state.players[A]?.inventory.filter((slot) => slot !== null)
-    expect(bag).toHaveLength(4)
+    expect(bag).toHaveLength(6)
     expect(bag).toEqual(
-      expect.arrayContaining([HOE, { item: 'pulpPress', count: 1 }, { item: 'dewbulb', count: 1, rarity: 'rare' }, { item: 'dewbulbCordial', count: 1, rarity: 'rare' }]),
+      expect.arrayContaining([HOE, HOOK, MAUL, { item: 'pulpPress', count: 1 }, { item: 'dewbulb', count: 1, rarity: 'rare' }, { item: 'dewbulbCordial', count: 1, rarity: 'rare' }]),
     )
   })
 

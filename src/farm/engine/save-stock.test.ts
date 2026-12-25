@@ -144,7 +144,9 @@ describe('the version 3 to 4 migration (rule 11.3)', () => {
     const v3 = asV3(state)
     const before = JSON.stringify(v3)
     const loaded = fromSave(v3) as FarmState
-    expect(toSave(loaded)).toEqual(toSave(state))
+    // The XP of that night is no part of a version 3 save: skills start at 0 (ledger.md rule 9.2).
+    expect(toSave(state).skills).toEqual({ field: 3, stock: 0, water: 1, workshop: 2 })
+    expect(toSave(loaded)).toEqual({ ...toSave(state), skills: { field: 0, stock: 0, water: 0, workshop: 0 } })
     expect(loaded).toMatchObject({ pens: {}, trees: {}, decor: {}, orders: { animals: 0 }, day: 2 })
     expect(loaded.absent.ana?.thisSeason).toMatchObject({ cleared: 1, tended: 0, collected: 0 })
     expect(JSON.stringify(v3)).toBe(before)

@@ -11,9 +11,15 @@ import { memoryStore } from '../session/test-store.ts'
 import { loadTips } from '../storage.ts'
 import { PlayOverlays } from './PlayOverlays.tsx'
 
+// The other goods of Farm supplies are off, so `storage` and `orchard` alone choose between it and the old shop.
 const flags = vi.hoisted(() => ({ storage: false, orchard: false }))
 vi.mock('../../engine/constants.ts', async (original) => ({
   ...(await original<typeof Constants>()),
+  PENS_ON: false,
+  COMPOST_ON: false,
+  DECOR_ON: false,
+  FISHING_ON: false,
+  MACHINES_ON: false,
   get STORAGE_ON() {
     return flags.storage
   },

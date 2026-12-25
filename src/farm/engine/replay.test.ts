@@ -17,6 +17,8 @@ const B = 'bo' // spawn 1, (6,5): reaches the door and the soil (6,6)
 const HOE = 0
 const CAN = 1
 const SEEDS = 2
+/** The first free slot of the starter bag, after the two clearing tools (clearing.md rule 4.2). */
+const FREE = 5
 
 /** The day-end tick runs at the sleep time, so the next day starts one tick later. */
 const DAY2 = 90000 + TICK_MS
@@ -58,8 +60,8 @@ function coopLog(): Intent[] {
     select(40, B, CAN),
     use(50, A, 4, 6),
     use(50, B, 6, 6),
-    { type: 'moveItem', t: 60, playerId: A, from: SEEDS, to: 3 },
-    { type: 'moveItem', t: 70, playerId: A, from: 3, to: SEEDS },
+    { type: 'moveItem', t: 60, playerId: A, from: SEEDS, to: FREE },
+    { type: 'moveItem', t: 70, playerId: A, from: FREE, to: SEEDS },
     { type: 'wake', t: 80, playerId: B },
     move(100, B, 1, 0),
     move(110, B, 1, 0), // 8 tiles: (6,5) to (14,5)
@@ -95,13 +97,13 @@ function coopLog(): Intent[] {
     move(DAY4 + 20, A, 1, 0),
     move(DAY4 + 30, A, 1, 0), // 17 tiles: spawn (4,5) to (21,5), below the bin
     move(DAY4 + 4200, A, 0, 0),
-    { type: 'ship', t: DAY4 + 4350, playerId: A, slot: 3, count: 1 },
+    { type: 'ship', t: DAY4 + 4350, playerId: A, slot: FREE, count: 1 },
     select(DAY4 + 4360, A, HOE),
     move(DAY4 + 5000, B, 1, 0),
     move(DAY4 + 5010, B, 1, 0), // 9 tiles: (6,6) to (15,6)
     move(DAY4 + 7200, B, 0, -1), // up at the next centre, to (15,5), below the quest board
     move(DAY4 + 7500, B, 0, 0),
-    { type: 'deliver', t: DAY4 + 8000, playerId: B, order: 1, slot: 4, count: 1 },
+    { type: 'deliver', t: DAY4 + 8000, playerId: B, order: 1, slot: FREE + 1, count: 1 },
     { type: 'ping', t: DAY4 + 9000, playerId: B, kind: 'look', tx: 21, ty: 4 },
   ]
 }
@@ -253,12 +255,12 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
 
   it('AL-AC-19 a log that buys, lays and lifts channels replays equally, in one call and in chunks', () => {
     const extra: Intent[] = [
-      { type: 'buy', t: 80000, playerId: B, item: 'channel', count: 2 }, // slot 4, after the sunpod seeds
-      select(80001, B, 4),
+      { type: 'buy', t: 80000, playerId: B, item: 'channel', count: 2 }, // slot FREE + 1, after the sunpod seeds
+      select(80001, B, FREE + 1),
       use(80011, B, 14, 5),
       select(80100, B, HOE),
       use(80110, B, 14, 5),
-      select(80120, B, 4),
+      select(80120, B, FREE + 1),
       use(80130, B, 13, 5),
     ]
     const log = [...coopLog(), ...extra].sort((a, b) => a.t - b.t)
@@ -271,11 +273,11 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
 
   it('AL-AC-19 a log that buys a mystery pack and plants from it replays equally, in one call and in chunks', () => {
     const extra: Intent[] = [
-      { type: 'buyPack', t: 80000, playerId: B, size: 3 }, // slots 4 to 6, after the sunpod seeds
+      { type: 'buyPack', t: 80000, playerId: B, size: 3 }, // slots FREE + 1 to FREE + 3, after the sunpod seeds
       { type: 'buyPack', t: 80005, playerId: B, size: 3 },
       select(DAY2 + 1, B, HOE),
       use(DAY2 + 2, B, 5, 6),
-      select(DAY2 + 11, B, 5), // the mistcup of rule 17.12
+      select(DAY2 + 11, B, FREE + 2), // the mistcup of rule 17.12
       use(DAY2 + 12, B, 5, 6),
       select(DAY2 + 13, B, CAN),
     ]
