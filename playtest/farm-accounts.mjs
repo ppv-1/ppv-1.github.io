@@ -11,6 +11,7 @@
 //   S7  the answer to "Create world" is lost and the player presses it again: one world, not two.
 //   S6  delete one world: document gone, other world kept. Delete the account: signed out, documents and user gone.
 // Screenshots of S1-S4: playtest/out/farm-accounts/.
+import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import path from 'node:path'
 import { initializeApp as initAdmin, deleteApp as deleteAdmin } from 'firebase-admin/app'
@@ -92,9 +93,22 @@ async function snapshot(page, playerId) {
   return JSON.parse(JSON.stringify({ year: s.year, season: s.season, day: s.day, gold: s.gold, plots: s.plots, bag: s.players[playerId]?.inventory ?? null }))
 }
 
+// A key lands a slow frame late on a loaded machine: a co-op walk can run one tile past (the server applies a stop when it
+// arrives, sync.md rule 13.1) and a tap to turn can step. Then walk back, as a player would: a one-tile walk has a whole step.
+async function standAt(page, tx, ty, dir) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      await walkTo(page, tx, ty)
+      return await face(page, dir)
+    } catch (error) {
+      if (tries === 3 || !/ended on tile|moved the player/.test(error.message)) throw error
+      console.log(`info: ${error.message}; walking back`)
+    }
+  }
+}
+
 async function plantAt(page, tx, ty) {
-  await walkTo(page, tx, ty)
-  await face(page, 'down')
+  await standAt(page, tx, ty, 'down')
   await press(page, 'Digit1')
   await press(page, 'Space')
   await press(page, 'Digit3')
@@ -113,20 +127,19 @@ async function buySeed(page) {
       await page.evaluate(() => window.__farm.setTimeScale(1))
     }
   }
-  await walkTo(page, 14, 4)
-  await face(page, 'up')
+  await standAt(page, 14, 4, 'up')
   await press(page, 'KeyE')
   await waitOverlay(page, 'shop')
   const before = (await farm(page, 'state')).gold
-  await dialog(page).getByRole('button', { name: /^Buy for/ }).first().click()
+  // The shop is "Farm supplies" (clearing.md rule 10.6): it opens on the first seed, and its ticket has the one button.
+  await dialog(page).getByRole('button', { name: /^Buy 1 for \d+$/ }).click()
   await waitUntil(async () => (await farm(page, 'state')).gold < before, { timeoutMs: 5000, what: 'gold spent' })
   await press(page, 'Escape')
   await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'shop closed' })
 }
 
 async function sleepDay(page) {
-  await walkTo(page, 5, 5)
-  await face(page, 'up')
+  await standAt(page, 5, 5, 'up')
   await press(page, 'KeyE')
   await waitOverlay(page, 'sleep')
   await dialog(page).getByRole('button', { name: 'Sleep' }).click()
@@ -556,6 +569,8 @@ try {
   await shutdown([vite, viteClosed, server])
   if (adminApp) await deleteAdmin(adminApp).catch(() => {})
   await emu.stop()
+  // On Linux stop() signals only npx; end the CLI and Java emulators of this run by their config folder.
+  spawnSync('pkill', ['-f', `emulators-${emu.authPort}/`])
 }
 if (errors.some((e) => / 5\d\d /.test(e)) && server) console.log(`--- farm server output ---\n${server.output().slice(-2500)}`)
 if (errors.some((e) => /matchmake\/create/.test(e))) console.log('info: the 500 above is the farm server answering the loser of two simultaneous opens with ERR.worldOpen (4109, the room code as message), as accounts.md rule 5.3 says; the browser logs every 500 as a console error')

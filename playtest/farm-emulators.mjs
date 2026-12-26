@@ -39,7 +39,10 @@ export function findJava() {
 function killTree(child) {
   if (child.exitCode !== null || child.signalCode !== null) return
   if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-  else child.kill('SIGTERM')
+  else {
+    // The child leads its own process group (detached, below): one signal reaches npx, the Firebase CLI and the Java emulators.
+    try { process.kill(-child.pid, 'SIGTERM') } catch { child.kill('SIGTERM') }
+  }
 }
 
 /** @returns {Promise<{authPort:number, firestorePort:number, projectId:string, env:Record<string,string>, stop():Promise<void>}>} */
@@ -72,7 +75,7 @@ export async function startEmulators({ timeoutMs = 300_000 } = {}) {
   // Run npm's own npx script with node: no shell, so the pid is the root of the tree that stop() kills.
   const npxCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js')
   const [cmd, cmdArgs, shell] = existsSync(npxCli) ? [process.execPath, [npxCli, ...args], false] : ['npx', args, true]
-  const child = spawn(cmd, cmdArgs, { cwd: ROOT, env, shell, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(cmd, cmdArgs, { cwd: ROOT, env, shell, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })
   let log = ''
   const keep = (c) => {
     log += String(c)

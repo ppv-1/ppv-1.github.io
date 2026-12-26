@@ -2,15 +2,25 @@
 // Run: node playtest/farm-account-client.mjs. Starts the Auth and Firestore emulators, imports the provider directly
 // (Node type stripping) and checks sign-up/in, tokens, solo worlds, conflicts and offline mapping. Exit 0 only if all pass.
 // Not covered here (needs a browser): the Google popup, and sign-in persistence across a page reload.
+import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
 import path from 'node:path'
 import { startEmulators } from './farm-emulators.mjs'
-import { createChecks, ROOT } from './farm-helpers.mjs'
+import { createChecks, ROOT, sleep, waitUntil } from './farm-helpers.mjs'
 
 const { check, failed, list } = createChecks()
 const emu = await startEmulators()
 let crashed = false
 let stopped = false
+// On Linux emu.stop() signals only npx: the Firebase CLI and its Java emulators live on and keep answering. Their command
+// lines name this run's config folder. Windows has no pkill, and stop() already kills the tree there.
+async function stopEmulators() {
+  await emu.stop()
+  spawnSync('pkill', ['-f', `emulators-${emu.authPort}/`])
+  const down = (port) => fetch(`http://127.0.0.1:${port}/`, { signal: AbortSignal.timeout(1000) }).then(() => false, (e) => e.cause?.code === 'ECONNREFUSED')
+  await waitUntil(async () => (await down(emu.authPort)) && (await down(emu.firestorePort)), { timeoutMs: 20_000, what: 'emulators gone' })
+  await sleep(500)
+}
 const url = (rel) => pathToFileURL(path.join(ROOT, rel)).href
 const kindOf = async (fn) => {
   try {
@@ -80,7 +90,7 @@ try {
   check('ten worlds fit', new Set(ids).size === 10)
   check('the eleventh is worldLimit', (await kindOf(() => p.createSolo({ ...base, name: 'W10', writer: 'fill-10', save: saveText(1) }))) === 'worldLimit')
 
-  await emu.stop()
+  await stopEmulators()
   stopped = true
   check('with the emulators gone, a list is offline', (await kindOf(() => p.listWorlds())) === 'offline')
   check('and a save is offline', (await kindOf(() => p.saveSolo({ id: w1.id, expectedRev: 2, writer: 'x', save: saveText(1) }))) === 'offline')
@@ -89,7 +99,7 @@ try {
   console.error(error)
   check('script ran to the end', false, String(error?.message ?? error))
 } finally {
-  if (!stopped) await emu.stop()
+  if (!stopped) await stopEmulators()
 }
 const bad = failed()
 console.log(bad === 0 && !crashed ? `RESULT: PASS (${list.length} checks)` : `RESULT: FAIL (${bad} failed checks)`)
