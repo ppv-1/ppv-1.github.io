@@ -1,5 +1,7 @@
 # C2 water channels, interface
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 
 - A player can buy, lay, see and lift channels. All C1 open points are closed, except the version numbers.

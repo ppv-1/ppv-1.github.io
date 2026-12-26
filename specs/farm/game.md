@@ -10,7 +10,7 @@ Define the pure, deterministic rules engine of Tillwick, an original top-down co
 
 ## Scope
 
-`src/farm/engine/` only: clock and calendar, the fixed farm map, movement and collision, reach, tools and tile actions, crops and growth, energy, shared gold, seed shop, shipping bin, inventory, players joining and leaving, sleep and day end, seeded RNG, events, save and load, replay and hashing. The engine imports nothing outside `src/farm/engine/` (not even `src/engine/`). CLAUDE.md "Engine invariants" and "Code conventions" apply word for word.
+`src/farm/engine/` only: clock and calendar, the fixed farm map, movement and collision, reach, tools and tile actions, crops and growth, energy, shared gold, seed shop, shipping bin, inventory, players joining and leaving, sleep and day end, seeded RNG, events, save and load, replay and hashing. The engine imports nothing outside `src/farm/engine/` (not even `src/tet/engine/`). [conventions](../guide/conventions.md) ("Engine invariants" and "Code conventions") apply word for word.
 
 ## Definitions
 

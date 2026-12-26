@@ -1,5 +1,7 @@
 # Tillwick: build plan
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 Status: live. The main session owns this file. A task is ticked only after the main session ran its check; the real output is quoted under "Check log".
 
 Specs: [game](game.md), [sync](sync.md), [ui](ui.md), [art](art.md), [site](site.md), [design brief](design-brief.md). Task ids (`FE`, `FP`, `FS`, `FN`, `FR`, `FUS`, `FUI`, `FUH`, `FUX`, `FA`) are defined in the task breakdown of the spec that owns them; `S` tasks are defined here.

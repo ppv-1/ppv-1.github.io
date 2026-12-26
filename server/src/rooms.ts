@@ -1,6 +1,6 @@
 // Room codes and the room registry. Pure: no sockets, so it is unit-testable alone.
 import { randomInt } from 'node:crypto'
-import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../../src/net/protocol.ts'
+import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from '../../src/tet/net/protocol.ts'
 
 /** Draws one code; `draw(n)` returns an integer in [0, n). Redraws while `taken(code)` is true. */
 export function generateRoomCode(

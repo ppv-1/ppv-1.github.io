@@ -1,5 +1,7 @@
 # AM3 protocol
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 - The protocol folder has the almanac wire format. `npx vitest run src/farm/protocol` gives "Tests 73 passed (73)".
 - `npx eslint src/farm/protocol` prints no error. `npx tsc --noEmit` prints 0 lines for src/farm/protocol.

@@ -1,5 +1,5 @@
 // The sheets of the Stock update with every switch on (specs/farm/stock.md rule 15), read from their markup. Keys and focus are checked in a
-// browser by `playtest/farm-pens.mjs`.
+// browser by `playtest/farm/pens.mjs`.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

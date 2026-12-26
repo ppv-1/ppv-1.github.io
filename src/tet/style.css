@@ -1,0 +1,1058 @@
+/* Visual identity (ui.md rule 16): taken from the mino strip and the playfield. Every shell colour is a token here. */
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./ui/fonts/chakra-petch-latin-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('./ui/fonts/chakra-petch-latin-600.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Chakra Petch';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./ui/fonts/chakra-petch-latin-700.woff2') format('woff2');
+}
+
+:root {
+  /* Piece colours, sampled from the strip slots 0 to 6 (flat fills). */
+  --mino-z: #eb4f65;
+  --mino-l: #f38927;
+  --mino-o: #f6d03c;
+  --mino-s: #51b84d;
+  --mino-i: #42afe1;
+  --mino-j: #1165b5;
+  --mino-t: #9739a2;
+
+  /* Surfaces: the playfield's own fills (src/tet/render/playfield.ts), so the shell and the canvas are one ground. */
+  --bg: #0d1017; /* page, overlays, dialogs */
+  --panel: #161b26; /* controls, cards (the board well fill) */
+  --raised: #1d2331; /* hover fill of a control */
+  --line: #2a3142; /* dividers only (the playfield grid line) */
+  --control-edge: #868686; /* borders of controls and floating panels: the garbage grey, slot 8; 4.7:1 on --panel */
+  --scrim: rgb(13 16 23 / 0.78);
+
+  /* Text */
+  --text: #e6e9f0;
+  --muted: #98a2b8;
+
+  /* One accent: the O piece. Ramp for hover and press. */
+  --accent: var(--mino-o);
+  --accent-hi: color-mix(in srgb, var(--mino-o) 84%, #ffffff);
+  --accent-lo: color-mix(in srgb, var(--mino-o) 84%, #000000);
+  --accent-ink: #0d1017;
+  /* Warning: the Z piece. */
+  --warning: var(--mino-z);
+  --warning-hi: color-mix(in srgb, var(--mino-z) 78%, #ffffff);
+
+  /* Shape: square corners like the blocks, one hairline weight, no shadows. Elevation is a fill step. */
+  --radius: 0;
+  --border: 1px;
+  --focus: 2px solid var(--accent);
+
+  /* Type */
+  --font: 'Chakra Petch', system-ui, 'Segoe UI', sans-serif;
+  --mono: ui-monospace, Consolas, monospace;
+  --fs-label: 0.8125rem;
+  --fs-small: 0.875rem;
+  --fs-body: 1rem;
+  --fs-lead: 1.25rem;
+  --fs-title: 1.75rem;
+  --fs-heading: 2.125rem;
+  --fs-display: 2.5rem;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --fast: 120ms;
+
+  --cell: 24px;
+  color-scheme: dark;
+  scrollbar-color: var(--control-edge) var(--bg);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: 1.45;
+  caret-color: var(--accent);
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  line-height: 1.1;
+  font-weight: 700;
+}
+
+h1:focus,
+h2:focus {
+  outline: none;
+}
+
+:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
+}
+
+/* Motion stops under the Reduce motion setting and under the system preference (rule 16.7). */
+:root[data-reduce-motion='true'] *,
+:root[data-reduce-motion='true'] *::before,
+:root[data-reduce-motion='true'] *::after {
+  transition: none !important;
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+
+.screen {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  /* safe: a screen taller than the viewport starts at its top instead of being cut off. */
+  justify-content: safe center;
+  gap: 1.5rem;
+  padding: 2rem 1rem;
+}
+
+.screen-heading {
+  font-size: var(--fs-heading);
+}
+
+.group-heading {
+  font-size: var(--fs-lead);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: min(22rem, 100%);
+}
+
+.stack.is-wide {
+  width: min(32rem, 100%);
+}
+
+.stack > .screen-heading {
+  margin-bottom: 0.25rem;
+}
+
+/* Tight inside a group, more space between groups. */
+.stack > .field {
+  margin-bottom: 0.75rem;
+}
+
+.stack > .field p {
+  margin: 0.25rem 0;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.warning {
+  color: var(--warning);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------- Controls: each style and state is defined once (rule 16.5) ---------- */
+.btn {
+  position: relative;
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--text);
+  background: var(--panel);
+  border: var(--border) solid var(--control-edge);
+  border-radius: var(--radius);
+  min-height: 2.75rem;
+  padding: 0.65rem 1.1rem;
+  cursor: pointer;
+  text-align: center;
+  transition:
+    background-color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease);
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--text);
+}
+
+.btn:active:not(:disabled) {
+  background: var(--bg);
+}
+
+.btn-primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--accent-lo);
+  border-color: var(--accent-lo);
+}
+
+/* Pressed: outline style plus a check mark, never a new label (rule 15.4). */
+.btn[aria-pressed='true'],
+.btn[aria-pressed='true']:hover:not(:disabled),
+.btn[aria-pressed='true']:active:not(:disabled) {
+  color: var(--accent);
+  background: var(--panel);
+  border-color: var(--accent);
+}
+
+.btn-danger {
+  color: var(--accent-ink);
+  background: var(--warning);
+  border-color: var(--warning);
+}
+
+.btn-danger:hover:not(:disabled),
+.btn-danger:active:not(:disabled) {
+  background: var(--warning-hi);
+  border-color: var(--warning-hi);
+}
+
+/* Disabled: panel fill, muted text, full opacity so the text stays readable (rule 15.5). */
+.btn:disabled {
+  color: var(--muted);
+  background: var(--panel);
+  border-color: var(--line);
+  cursor: not-allowed;
+}
+
+.btn[aria-pressed] {
+  /* Balances the always-reserved check mark so the label stays centred. */
+  padding-right: calc(1.1rem + 1.25em);
+}
+
+/* A drawn check (two square strokes), not a font glyph. */
+.check-mark {
+  display: inline-block;
+  width: 1.1em;
+  margin-right: 0.15em;
+  vertical-align: -0.05em;
+}
+
+.check-mark::before {
+  content: '';
+  display: block;
+  width: 0.62em;
+  height: 0.34em;
+  margin-left: 0.15em;
+  border-left: 0.14em solid currentColor;
+  border-bottom: 0.14em solid currentColor;
+  transform: rotate(-45deg) translateY(-0.1em);
+}
+
+.btn-small {
+  min-height: 2rem;
+  padding: 0.35rem 0.7rem;
+  font-size: var(--fs-small);
+}
+
+input[type='text'] {
+  font: inherit;
+  font-family: var(--mono);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--text);
+  background: var(--bg);
+  border: var(--border) solid var(--control-edge);
+  border-radius: var(--radius);
+  min-height: 2.75rem;
+  padding: 0.6rem 0.75rem;
+  transition: border-color var(--fast) var(--ease);
+}
+
+input[type='text']:hover {
+  border-color: var(--text);
+}
+
+input[type='text']::placeholder {
+  font-family: var(--font);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--muted);
+}
+
+/* Square checkbox with a drawn check. */
+input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  background: var(--bg);
+  border: var(--border) solid var(--control-edge);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition:
+    background-color var(--fast) var(--ease),
+    border-color var(--fast) var(--ease);
+}
+
+input[type='checkbox']:hover {
+  border-color: var(--text);
+}
+
+input[type='checkbox']:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+input[type='checkbox']:checked::before {
+  content: '';
+  width: 0.7rem;
+  height: 0.38rem;
+  border-left: 2px solid var(--accent-ink);
+  border-bottom: 2px solid var(--accent-ink);
+  transform: rotate(-45deg) translate(1px, -1px);
+}
+
+/* Range: a hairline track and a square thumb. */
+input[type='range'] {
+  appearance: none;
+  width: 100%;
+  height: 1.5rem;
+  margin: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type='range']::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--control-edge);
+}
+
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  margin-top: calc(1px - 0.4375rem);
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+}
+
+input[type='range']::-moz-range-track {
+  height: 2px;
+  background: var(--control-edge);
+}
+
+input[type='range']::-moz-range-thumb {
+  width: 0.875rem;
+  height: 0.875rem;
+  background: var(--accent);
+  border: none;
+  border-radius: var(--radius);
+}
+
+input[type='range']:disabled {
+  cursor: not-allowed;
+}
+
+input[type='range']:disabled::-webkit-slider-thumb {
+  background: var(--muted);
+}
+
+input[type='range']:disabled::-moz-range-thumb {
+  background: var(--muted);
+}
+
+/* ---------- Menu ---------- */
+.menu {
+  width: min(50rem, 100%);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 2.5rem 3rem;
+}
+
+.wordmark {
+  line-height: 0;
+}
+
+.wordmark-art {
+  display: block;
+  width: 17rem;
+  height: auto;
+}
+
+.menu-nav {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.mode-tile {
+  min-height: 7.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+  text-align: left;
+  overflow: hidden;
+}
+
+.mode-tile > span {
+  position: relative;
+  z-index: 1;
+}
+
+.mode-name {
+  font-size: var(--fs-lead);
+  font-weight: 700;
+}
+
+.mode-sub {
+  font-size: var(--fs-small);
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.mode-tile.is-primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.mode-tile.is-primary:hover {
+  background: var(--accent-hi);
+  border-color: var(--accent-hi);
+}
+
+.mode-tile.is-primary:active {
+  background: var(--accent-lo);
+  border-color: var(--accent-lo);
+}
+
+.mode-tile.is-primary .mode-sub {
+  color: var(--accent-ink);
+}
+
+.menu-settings {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+.controls-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding-top: 1rem;
+  border-top: var(--border) solid var(--line);
+  white-space: pre-wrap;
+  font-size: var(--fs-small);
+}
+
+/* The way back to the landing (ui.md rule 1.6): a plain muted link, nothing new. */
+.all-games {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: -1.5rem;
+  font-size: var(--fs-small);
+}
+
+.pixel-shimmer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.click-spark {
+  position: fixed;
+  z-index: 40;
+  display: block;
+  pointer-events: none;
+}
+
+@media (max-width: 899px) {
+  .menu {
+    grid-template-columns: minmax(0, 1fr);
+    width: min(30rem, 100%);
+    gap: 2rem;
+  }
+  .wordmark-art {
+    width: 10rem;
+  }
+}
+
+/* ---------- Settings ---------- */
+.settings {
+  width: min(40rem, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.setting-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(5rem, auto) auto;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0.35rem 0;
+  border-bottom: var(--border) solid var(--line);
+}
+
+.setting-row.is-armed {
+  border-color: var(--accent);
+}
+
+.setting-key {
+  font-family: var(--mono);
+  background: var(--bg);
+  border: var(--border) solid var(--control-edge);
+  border-radius: var(--radius);
+  padding: 0.15rem 0.5rem;
+  text-align: center;
+}
+
+.setting-note {
+  grid-column: 1 / -1;
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.slider-row {
+  display: grid;
+  grid-template-columns: 6rem minmax(8rem, 20rem) 8rem;
+  gap: 0.15rem 0.75rem;
+  align-items: center;
+}
+
+.slider-hint {
+  grid-column: 2 / -1;
+  font-size: var(--fs-small);
+}
+
+.readout {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+.check-row {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+}
+
+.row-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---------- Play screen (ui.md rule 2) ---------- */
+.play {
+  min-height: 100%;
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 1rem;
+  padding: 1rem;
+}
+
+/* Compact strip, shown only under 900 px (rule 2.1). */
+.stats-panel {
+  width: 100%;
+  flex: none;
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem 1.25rem;
+  background: var(--panel);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+  padding: 0.4rem 0.75rem;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+}
+
+/* One label style for field labels and stat labels (ui.md rule 15.2). */
+.stat-label,
+.field-label {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.field-label {
+  position: absolute;
+  font-size: calc(var(--cell) * 0.36);
+}
+
+/* Stats column under the hold box (rule 15.1): everything scales with the board cell. */
+.stats-overlay {
+  position: absolute;
+  pointer-events: none;
+}
+
+.stats-overlay > * {
+  pointer-events: auto;
+}
+
+.stats-column {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--cell) * 0.3);
+  overflow: hidden;
+}
+
+.stats-column > * {
+  flex: none;
+}
+
+.stats-column .stat-label {
+  font-size: calc(var(--cell) * 0.36);
+}
+
+.stats-column .stat-value {
+  font-size: calc(var(--cell) * 0.55);
+  line-height: 1.15;
+}
+
+.stats-column .stat-value.is-timer {
+  font-size: calc(var(--cell) * 0.7);
+}
+
+.stats-column .btn-small {
+  align-self: flex-start;
+  min-height: 0;
+  font-size: calc(var(--cell) * 0.4);
+  padding: calc(var(--cell) * 0.2) calc(var(--cell) * 0.4);
+}
+
+.stats-column .tab-notice {
+  margin: 0;
+  font-size: calc(var(--cell) * 0.36);
+  border-top: none;
+  padding-top: 0;
+}
+
+.stat-value {
+  font-family: var(--mono);
+  font-size: var(--fs-lead);
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-value.is-timer {
+  font-size: var(--fs-title);
+  color: var(--accent);
+}
+
+.tab-notice {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  border-top: var(--border) solid var(--line);
+  padding-top: 0.6rem;
+}
+
+.stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: calc(100vh - 2rem);
+  min-height: 20rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (max-width: 899px) {
+  /* ui.md 2.1: exactly one viewport tall (padding included), so the stage gets the real free height. */
+  .play {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    gap: 0.5rem;
+    padding: 0.5rem;
+    overflow: hidden;
+  }
+  .stat-value {
+    font-size: var(--fs-body);
+  }
+  .stat-value.is-timer {
+    font-size: var(--fs-lead);
+  }
+  .tab-notice {
+    border-top: none;
+    padding-top: 0;
+    font-size: var(--fs-label);
+  }
+  /* No fixed viewport height here: the stage takes what is left under the strip. */
+  .stage {
+    width: 100%;
+    flex: 1 1 0;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.playfield-host {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.playfield-host canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.field-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.overlay > * {
+  pointer-events: auto;
+}
+
+/* A hard outline in the page colour keeps the digit readable over pieces; no glow (rule 16.3). */
+.countdown-digit {
+  font-size: 7rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--accent);
+  -webkit-text-stroke: 0.1em var(--bg);
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+
+/* Floating panels and dialogs: page fill and a hairline control edge, no shadow. */
+.panel {
+  width: min(24rem, 90%);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  background: var(--bg);
+  border: var(--border) solid var(--control-edge);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+}
+
+.panel p {
+  margin: 0;
+}
+
+.panel-title {
+  font-size: var(--fs-title);
+}
+
+.panel-title.is-warning {
+  color: var(--warning);
+}
+
+.panel-big {
+  font-family: var(--mono);
+  font-size: var(--fs-display);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.badge {
+  align-self: flex-start;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 700;
+  font-size: var(--fs-small);
+  border-radius: var(--radius);
+  padding: 0.15rem 0.5rem;
+}
+
+.result-list {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.3rem 1rem;
+  margin: 0;
+  padding: 0.6rem 0;
+  border-top: var(--border) solid var(--line);
+  border-bottom: var(--border) solid var(--line);
+}
+
+.result-list dt {
+  color: var(--muted);
+}
+
+.result-list dd {
+  margin: 0;
+  text-align: right;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.panel-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* ---------- Versus ---------- */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.room-code {
+  font-family: var(--mono);
+  font-size: var(--fs-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.15em;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+.seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.seat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.75rem;
+  border: var(--border) solid var(--control-edge);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.seat.is-empty {
+  border-style: dashed;
+  color: var(--muted);
+  background: transparent;
+}
+
+.seat-status.is-ready {
+  color: var(--accent);
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--scrim);
+  z-index: 10;
+}
+
+/* Result card (rule 15.3): one fixed-width card; margin auto keeps a tall card scrollable from its top. */
+.result-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: auto;
+  display: flex;
+  padding: 1rem;
+  background: var(--scrim);
+}
+
+/* Win and loss are told by the whole edge and the banner colour, not a stripe on one side. */
+.result-card {
+  width: min(32rem, 100%);
+  margin: auto;
+  flex: none;
+  border-color: var(--accent);
+}
+
+.result-card.is-win .panel-title {
+  color: var(--accent);
+}
+
+.result-card.is-loss {
+  border-color: var(--warning);
+}
+
+.result-card.is-loss .panel-title {
+  color: var(--warning);
+}
+
+.seat-line {
+  margin: 0;
+}
+
+.reason-line {
+  margin: 0;
+  min-height: 1.45em;
+  font-size: var(--fs-small);
+}
+
+.code-footer {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  font-size: var(--fs-small);
+  border-top: var(--border) solid var(--line);
+  padding-top: 0.6rem;
+}
+
+.code-footer strong {
+  font-family: var(--mono);
+  color: var(--text);
+}
+
+.code-footer .row-actions {
+  margin-left: auto;
+}
+
+.tab-line {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+
+/* Versus entry (rule 15.7) */
+.status-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.75rem;
+  margin: 0;
+}
+
+.status-dot {
+  width: 0.6rem;
+  height: 0.6rem;
+  border: 2px solid var(--muted);
+}
+
+.status-dot.is-on {
+  background: var(--mino-s);
+  border-color: var(--mino-s);
+}
+
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: var(--fs-small);
+}
+
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  border-top: var(--border) solid var(--line);
+}
+
+.join-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.join-row input[type='text'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.stack .screen-heading {
+  text-align: left;
+}

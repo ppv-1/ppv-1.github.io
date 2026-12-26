@@ -1,5 +1,7 @@
 # AM1 engine base
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 
 - The engine compiles against the new types. On default settings a player sees one change: the board tile blocks a step.

@@ -424,7 +424,7 @@ Tests co-located; each task also runs `npm run typecheck`.
 - [x] FN4 SDK wrapper and co-op session | `colyseus-client.ts`, `coop-session.ts` + `coop-session.test.ts` (fake connector) | covers: N-AC-27, 28 | check: `npx vitest run src/farm/net/coop-session.test.ts` | sonnet
 - [x] FS7 Review fixes: void reconnect after takeover, known-keys cap, host shutdown order | `room.ts`, `host.ts`, `src/farm/net/connection.ts`, `ERR.full` + tests | covers: N-AC-31, 32, site.md ST-AC-11 | check: `npx vitest run farm-server src/farm/net` | sonnet
 - [x] FS8 The last move wins under the rate limit (rule 9.6) | `farm-server/src/room.ts`, `room-rate.test.ts` | covers: N-AC-33 | check: `npx vitest run farm-server` | sonnet
-- [x] FN5 Co-op browser playtest (after the UI exists) | `playtest/farm-coop.mjs` | covers: N-AC-29, 30 | check: `node playtest/farm-coop.mjs` | sonnet
+- [x] FN5 Co-op browser playtest (after the UI exists) | `playtest/farm/coop.mjs` | covers: N-AC-29, 30 | check: `node playtest/farm/coop.mjs` | sonnet
 
 ## Assumptions
 
@@ -447,7 +447,7 @@ Public room lists, matchmaking by skill, chat, kicking, host migration, spectato
 2. The exact error the SDK throws when matchmaking HTTP fails or hangs (Render waking) is unverified; rule 14.2 treats a missing or 5xx code as unreachable. FN4 should record the real shape.
 3. Whether an open WebSocket with Colyseus pings counts as inbound traffic for Render's 15-minute idle rule is unknown.
 4. Resolved at sign-off: prediction runs the engine `advance` on a one-player scratch state (rule 13.3). The engine API is frozen and stays as it is.
-5. Resolved at sign-off: `playtest/farm-coop.mjs` (FN5) belongs to the farm-playtest agent; the solo `FarmSession` belongs to the UI session group (ui.md). Owners are listed in [PLAN.md](PLAN.md).
+5. Resolved at sign-off: `playtest/farm/coop.mjs` (FN5) belongs to the farm-playtest agent; the solo `FarmSession` belongs to the UI session group (ui.md). Owners are listed in [PLAN.md](PLAN.md).
 
 ## Appendix: Colyseus facts (verified on this machine by `playtest/out/colyseus-spike/spike.ts`)
 

@@ -343,7 +343,7 @@ The first control, `setTimeScale(n)`: throws `RangeError` unless `n` is an integ
 | farm-ui-input (opus) | `src/farm/ui/input/**`, `src/farm/ui/camera.ts`, `src/farm/ui/target.ts` |
 | farm-ui-hud (opus) | `src/farm/ui/hud/**`, `src/farm/ui/panels/**` (including its own `hud/hud.css` and `panels/panels.css`, which use only the tokens of rule 15) |
 | farm-ui-shell (opus) | `src/farm/ui/screens/**`, `src/farm/ui/nav.ts`, `src/farm/ui/messages.ts`, `src/farm/ui/dev-seed.ts`, `src/farm/ui/FarmView.tsx`, `src/farm/App.tsx`, `src/farm/main.tsx`, `src/farm/style.css` (tokens, base, screens), `farm/index.html` |
-| farm-playtest (sonnet) | `playtest/farm-solo.mjs`, `playtest/farm-coop.mjs`, `playtest/farm-site.mjs` |
+| farm-playtest (sonnet) | `playtest/farm/solo.mjs`, `playtest/farm/coop.mjs`, `playtest/site/farm-site.mjs` |
 
 1. Components are presentational: plain props and callbacks declared in their own file. Only `App.tsx` and the screens touch sessions. Pure modules import neither React, Pixi nor the DOM. `CameraView` (input) and `Camera` (render) are declared separately with the same shape and stay assignable to each other.
 2. Cross-group imports: shell imports every group; hud imports only the types `ContextAction` (`ui/target.ts`), `TipsMemory` (`ui/storage.ts`) and `RejectReason`, plus, in `panels/control-rows.ts` and `panels/guide.ts`, `DEFAULT_BINDINGS` and `keyLabel`; input imports nothing from other groups; session imports only `storage.ts` (its own) and the protocol types. A group whose dependency has not landed writes against the signatures in this spec.
@@ -480,8 +480,8 @@ Guidance (rule 17)
 - FU-AC-59 [unit] Tips: the local player's events mark steps in any order and `currentTip` walks `TIP_STEPS` in order; another player's events change nothing (same object); hidden stays hidden through events; `toggleTips` and its label follow rule 17.4; `tipText` uses the passed keys. Storage: `saveTips` then `loadTips` round-trips; missing, unparseable and wrongly typed values give the default; a null store gives the default and `saveTips` false; the key starts with `farm.`.
 - FU-AC-60 [unit] `summarize`: `lastDayNote` only when the new day is the last of the season, with the at-risk names; the season note names the withered crops.
 - FU-AC-61 [unit] `crossedMidnight`: 1439 to 1440 true; 1000 to 1500 true; 1440 to 1441, 1559 to 360 and null to 1500 false.
-- FU-AC-62 [playtest] Solo (`node playtest/farm-solo.mjs`): on a new farm the card shows step 1 and moves to step 2 after tilling; Hide tips survives a reload; How to play opens from the menu and from pause, and Escape from it returns to pause; the shop rows show their facts; the hint on a planted tile shows the days to ripe; screenshots of the card and the guide at 1280x672 and 800x700; 0 console errors.
-- FU-AC-63 [playtest] Co-op (`node playtest/farm-coop.mjs`): the host tilling does not move the guest's card; the guest tilling does.
+- FU-AC-62 [playtest] Solo (`node playtest/farm/solo.mjs`): on a new farm the card shows step 1 and moves to step 2 after tilling; Hide tips survives a reload; How to play opens from the menu and from pause, and Escape from it returns to pause; the shop rows show their facts; the hint on a planted tile shows the days to ripe; screenshots of the card and the guide at 1280x672 and 800x700; 0 console errors.
+- FU-AC-63 [playtest] Co-op (`node playtest/farm/coop.mjs`): the host tilling does not move the guest's card; the guest tilling does.
 
 Accounts (rule 16)
 - FU-AC-43 [unit] `navReduce` follows rule 16.2; `pausesSolo` is `menu` for `conflict` on play.
@@ -490,7 +490,7 @@ Accounts (rule 16)
 - FU-AC-46 [unit] The save line and the HUD chip follow rule 16.7.
 - FU-AC-48 [unit] The wide menu, the reach of the cloud, the reason why no world can be made and the numbered copy name follow rules 16.1 and 16.2.
 - FU-AC-49 [unit] The conflict, copy, account and backup texts say what rules 16.2 and 16.5 require.
-- FU-AC-47 [playtest] With no provider configured the menu is the one of rule 8 (`node playtest/farm-solo.mjs`).
+- FU-AC-47 [playtest] With no provider configured the menu is the one of rule 8 (`node playtest/farm/solo.mjs`).
 
 Navigation and messages
 - FU-AC-1 [unit] `navReduce` follows rule 8.1 to 8.3: menu → coop → menu; menu/coop → play; play `back` opens pause; pause → controls → `back` returns to pause; summary replaces an open shop; `back` does not close summary or ended; unknown actions return the same object.
@@ -593,7 +593,7 @@ farm-ui-shell (opus)
 - [x] FUX2 Page, entry, App skeleton, menu and confirmNew with load states | `farm/index.html`, `main.tsx`, `App.tsx`, `style.css`, `screens/MenuScreen.tsx` | covers: FU-AC-37 | check: `npm run build` | opus
 - [x] FUX3 FarmView, play screen, frame loop, pause wiring, pagehide save | `FarmView.tsx`, `screens/PlayScreen.tsx`, `screens/play-loop.ts` | covers: FU-AC-29, 30, 40, 41 | check: `npx tsc --noEmit` | opus
 - [x] FUX4 Co-op entry, room strip wiring, ended | `screens/CoopScreen.tsx` | covers: FU-AC-42 | check: `npx tsc --noEmit` | opus
-- [x] FUX5 Browser playtest script (farm-playtest agent) | `playtest/farm-solo.mjs` | covers: FU-AC-22, 23, 29, 30, 36..42 | check: `node playtest/farm-solo.mjs` | sonnet
+- [x] FUX5 Browser playtest script (farm-playtest agent) | `playtest/farm/solo.mjs` | covers: FU-AC-22, 23, 29, 30, 36..42 | check: `node playtest/farm/solo.mjs` | sonnet
 
 ## Assumptions
 

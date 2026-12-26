@@ -469,11 +469,11 @@ Stacked pull requests, each cut from the one before, on top of the last PR of st
 
 | PR | Tasks | Covers | Playtest |
 |---|---|---|---|
-| **0 Base** | Types, constants, save and migration, schema and codes, `mostPlayers`, prediction field, item names and prices, all art and the wrapper step of the bake. No visible change | PP-AC-13, 21, 23, 24, 29, 34, 35 (count and save), 39 | `farm-pantry-base.mjs` |
-| **1 Fishing** | `fishing.ts` in the engine, `rarityAt`, the shop tab with the rod; the mini-game and the ticket in both forms; held rod, line and float; hints, sound, How to play | PP-AC-1 to 9, 22, 25 to 28, 30, 34, 36, 38 | `farm-fishing.mjs` |
-| **2 Machines** | `machines.ts` in the engine, place, load, take out, lift, the limit; shop rows; sprites and done tag; the machine card with its question; summary line, map panel, How to play | PP-AC-10 to 12, 14 to 17, 22, 25, 28, 31, 34, 35 (limit), 37, 40 | `farm-machines.mjs` |
-| **3 Orders and recap** | `extras`, two order kinds, two tallies, the recap table, the board as index and open order | PP-AC-18 to 20, 32, 34, 41 | `farm-pantry-orders.mjs` |
-| **4 Balance** | The played week, the price pass, design critique at both sizes | PP-AC-33, 34 | `farm-pantry.mjs` |
+| **0 Base** | Types, constants, save and migration, schema and codes, `mostPlayers`, prediction field, item names and prices, all art and the wrapper step of the bake. No visible change | PP-AC-13, 21, 23, 24, 29, 34, 35 (count and save), 39 | `farm/pantry-base.mjs` |
+| **1 Fishing** | `fishing.ts` in the engine, `rarityAt`, the shop tab with the rod; the mini-game and the ticket in both forms; held rod, line and float; hints, sound, How to play | PP-AC-1 to 9, 22, 25 to 28, 30, 34, 36, 38 | `farm/fishing.mjs` |
+| **2 Machines** | `machines.ts` in the engine, place, load, take out, lift, the limit; shop rows; sprites and done tag; the machine card with its question; summary line, map panel, How to play | PP-AC-10 to 12, 14 to 17, 22, 25, 28, 31, 34, 35 (limit), 37, 40 | `farm/machines.mjs` |
+| **3 Orders and recap** | `extras`, two order kinds, two tallies, the recap table, the board as index and open order | PP-AC-18 to 20, 32, 34, 41 | `farm/pantry-orders.mjs` |
+| **4 Balance** | The played week, the price pass, design critique at both sizes | PP-AC-33, 34 | `farm/pantry.mjs` |
 
 Until PR 1 the shop has no rod, until PR 2 no machines, and until PR 3 both `extras` stay false. The tallies count from PR 1 and 2 on; their recap lines come in PR 3.
 

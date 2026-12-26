@@ -48,13 +48,16 @@ describe('atlas', () => {
       expect(r.x + r.w).toBeLessThanOrEqual(W)
       expect(r.y + r.h).toBeLessThanOrEqual(H)
     }
+    // One assertion for all pairs: an `expect` for each of the 275,000 took seconds and timed out in a full run.
+    const overlaps: unknown[] = []
     for (let i = 0; i < rects.length; i++) {
       for (let j = i + 1; j < rects.length; j++) {
         const a = rects[i]
         const b = rects[j]
-        expect(a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h).toBe(false)
+        if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) overlaps.push([a, b])
       }
     }
+    expect(overlaps).toEqual([])
   })
 })
 

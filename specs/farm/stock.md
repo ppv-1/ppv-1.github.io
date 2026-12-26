@@ -485,12 +485,12 @@ Interface:
 
 - SK-AC-31 [unit] Context action on a pen is `collect`, then `tend`, then `none`. A held hoe never lifts a fixture. The confirm of rule 15.5 is asked exactly in its three cases.
 - SK-AC-32 [unit] The bowl shows exactly when tonight's trough leaves an animal unfed. Reduced motion gives no moving animal or mark.
-- SK-AC-33 [playtest, `farm-stock-save.mjs`] A version 3 save opens, plays a day and reloads as version 4 with the same gold, plots and bag.
-- SK-AC-34 [playtest, `farm-pens.mjs`] Keyboard only: buy and place a pen, move in a quibbin, feed, tend, sleep, collect, ship, and see the gold. Skip a feed and see the hungry line. Reload and find it kept.
-- SK-AC-35 [playtest, `farm-orchard.mjs`] Plant a sapling, reach ripe on a DEV seed, pick, reload; the fruit is back after 3 nights.
-- SK-AC-36 [playtest, `farm-compost.mjs`] Buy compost with fibre, use it, and see its overlay go when the crop ripens. Use quick compost on a second plot planted the same day: it is ripe one morning sooner. On a `rarity` `off` farm only the row of rich compost is missing.
-- SK-AC-37 [playtest, `farm-decor.mjs`] Fence a small field: the last fence is refused with its message, a gate there is accepted. Push against the fence and stay; walk through the gate and see it open and close; walk over slabs; lift all three.
-- SK-AC-38 [playtest, `farm-stock-orders.mjs`] A co-op farm with animals shows six cards on both screens; two players finish the sixth together; the recap credits the one who tended.
+- SK-AC-33 [playtest, `farm/stock-save.mjs`] A version 3 save opens, plays a day and reloads as version 4 with the same gold, plots and bag.
+- SK-AC-34 [playtest, `farm/pens.mjs`] Keyboard only: buy and place a pen, move in a quibbin, feed, tend, sleep, collect, ship, and see the gold. Skip a feed and see the hungry line. Reload and find it kept.
+- SK-AC-35 [playtest, `farm/orchard.mjs`] Plant a sapling, reach ripe on a DEV seed, pick, reload; the fruit is back after 3 nights.
+- SK-AC-36 [playtest, `farm/compost.mjs`] Buy compost with fibre, use it, and see its overlay go when the crop ripens. Use quick compost on a second plot planted the same day: it is ripe one morning sooner. On a `rarity` `off` farm only the row of rich compost is missing.
+- SK-AC-37 [playtest, `farm/decor.mjs`] Fence a small field: the last fence is refused with its message, a gate there is accepted. Push against the fence and stay; walk through the gate and see it open and close; walk over slabs; lift all three.
+- SK-AC-38 [playtest, `farm/stock-orders.mjs`] A co-op farm with animals shows six cards on both screens; two players finish the sixth together; the recap credits the one who tended.
 - SK-AC-39 [check] Typecheck, lint, all tests, the bake check and the build pass, the name search on `docs/` finds nothing, and all older farm playtests and the four account playtests still pass.
 
 Added with the design choices of 2026-12-25:
@@ -502,7 +502,7 @@ Added with the design choices of 2026-12-25:
 - SK-AC-44 [unit] On a pen with an untended animal and feed in hand the hint holds E and then Space; with a full trough only E; with all tended and feed that fits only Space; with neither, none. The number in "(2 of 3)" is the row that `tend` changes.
 - SK-AC-45 [unit] The shop lists each of the 13 rows of rule 15.1f once, in its section, and the ticket shows those points, built from the constants. The tabs are Seeds, Packs, Storage, Stock, Upgrades; Animals, Orchard and Yard stand once each in the index of the Stock tab. The keys of 15.1d move and open; Tab leaves the index for the rows of the open section.
 - SK-AC-46 [unit] In the pen, for every species, frame and step, no animal pixel is below row 34 and no visible trough pixel is in rows 40 to 47. The boxes of all marks of a pen are apart from each other. The three crate icons, the two compost overlays, and fence, open gate and closed gate have different alpha masks.
-- SK-AC-47 [playtest, `farm-pens.mjs`] At 1280x720, 1000x720, 800x700 and 700x700 the stock card covers neither the hotbar, the action line nor the status strip, and goes when the player turns away.
+- SK-AC-47 [playtest, `farm/pens.mjs`] At 1280x720, 1000x720, 800x700 and 700x700 the stock card covers neither the hotbar, the action line nor the status strip, and goes when the player turns away.
 
 SK-AC-33 to 38 also need screenshots at 1440x900 and 800x700, and 0 console errors.
 
@@ -512,12 +512,12 @@ One stacked PR per row, each able to ship alone. Agents and models as in the own
 
 | PR | Content | Covers | Playtest script |
 |---|---|---|---|
-| **0. Base** | Types, constants, save 4, `isProduceId`, fixtures in the blocking test and prediction, schema, codes, versions, all art. Nothing new in the shop | SK-AC-1, 3, 28, 29, 33, 46 | `farm-stock-save.mjs` |
-| **1. Pens** | New engine file `stock.ts`: pens, crates, feed, tend, collect, night step; clearing.md's `cutsOff` for fixtures; the shop's Stock tab with its index and first section, canvas, stock card, two-key hints, summary line | SK-AC-2, 4 to 14, 26, 27, 30 to 32, 34, 40, 43 to 45, 47 | `farm-pens.mjs` |
-| **2. Orchard** | New engine file `orchard.ts`: saplings, growth, fruit, picking; Orchard section, canvas, tree hints | SK-AC-15, 16, 35, the tree parts of 4, 5, 24 | `farm-orchard.mjs` |
-| **3. Compost** | Both composts: `growCrop`, Yard section, soil overlays, hints | SK-AC-17 to 19, 36, 41 | `farm-compost.mjs` |
-| **4. Fences and paving** | Fences, gates and slabs, shop rows, joined drawing, gate frames | SK-AC-20, 37, 42, the fence parts of 3 and 40 | `farm-decor.mjs` |
-| **5. Orders and recap** | Sixth order, two tallies, board card, recap lines, price pass, design critique, full run | SK-AC-21 to 25, 38, 39 | `farm-stock-orders.mjs` |
+| **0. Base** | Types, constants, save 4, `isProduceId`, fixtures in the blocking test and prediction, schema, codes, versions, all art. Nothing new in the shop | SK-AC-1, 3, 28, 29, 33, 46 | `farm/stock-save.mjs` |
+| **1. Pens** | New engine file `stock.ts`: pens, crates, feed, tend, collect, night step; clearing.md's `cutsOff` for fixtures; the shop's Stock tab with its index and first section, canvas, stock card, two-key hints, summary line | SK-AC-2, 4 to 14, 26, 27, 30 to 32, 34, 40, 43 to 45, 47 | `farm/pens.mjs` |
+| **2. Orchard** | New engine file `orchard.ts`: saplings, growth, fruit, picking; Orchard section, canvas, tree hints | SK-AC-15, 16, 35, the tree parts of 4, 5, 24 | `farm/orchard.mjs` |
+| **3. Compost** | Both composts: `growCrop`, Yard section, soil overlays, hints | SK-AC-17 to 19, 36, 41 | `farm/compost.mjs` |
+| **4. Fences and paving** | Fences, gates and slabs, shop rows, joined drawing, gate frames | SK-AC-20, 37, 42, the fence parts of 3 and 40 | `farm/decor.mjs` |
+| **5. Orders and recap** | Sixth order, two tallies, board card, recap lines, price pass, design critique, full run | SK-AC-21 to 25, 38, 39 | `farm/stock-orders.mjs` |
 
 SK-AC-25 grows with each PR: a PR that adds an action adds it to the replay log. SK-AC-45 grows with each section in the same way. Until PR 5, `orders.animals` stays 0. Add pointers to this spec in the specs it amends when the build starts.
 

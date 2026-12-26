@@ -1,4 +1,4 @@
-// What the Admin backend downloads (the rest of it runs against the emulators, playtest/farm-accounts-server.mjs).
+// What the Admin backend downloads (the rest of it runs against the emulators, playtest/farm/accounts-server.mjs).
 import { describe, expect, it, vi } from 'vitest'
 import { createFirebaseBackend } from './firebase.ts'
 

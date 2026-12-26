@@ -2,7 +2,7 @@
 //
 // No clock is read in this folder, and a time would depend on what else the machine is doing. So this counts the work instead: every read
 // of the map, of the farm's plots, objects, chests, channels and fixtures, of a player's fishing line and of the skill tables during one day.
-// The count is the same on every machine under every load. The real time against the recorded baseline is CL-AC-8, in playtest/farm-perf.mjs.
+// The count is the same on every machine under every load. The real time against the recorded baseline is CL-AC-8, in playtest/farm/perf.mjs.
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import * as constants from './constants.ts'
 import type { Axis, FarmState, Intent } from './types.ts'

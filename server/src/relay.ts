@@ -1,4 +1,4 @@
-// WebSocket relay: rooms by code, shared seed, relays inputs and attacks. Spec: specs/protocol.md.
+// WebSocket relay: rooms by code, shared seed, relays inputs and attacks. Spec: specs/tet/protocol.md.
 // The server never simulates a game.
 import { randomInt } from 'node:crypto'
 import { WebSocketServer } from 'ws'
@@ -8,11 +8,11 @@ import {
   COUNTDOWN_MS, DEFAULT_PORT, HEARTBEAT_MS, MAX_BUFFERED_BYTES, MAX_FRAME_BYTES, MAX_INVALID_FRAMES, MAX_ROOMS, MAX_SEED,
   NO_ROOM_IDLE_MS, PROTOCOL_VERSION, RATE_LIMIT_FRAMES, RATE_LIMIT_WINDOW_MS, ROOM_IDLE_MS, STALL_MS,
   parseClientMessage,
-} from '../../src/net/protocol.ts'
+} from '../../src/tet/net/protocol.ts'
 import type {
   ClientMessage, ErrorCode, InputsMsg, ResultReason, RoomPhase, ServerMessage, Slot,
-} from '../../src/net/protocol.ts'
-import type { HandlingSettings } from '../../src/engine/types.ts'
+} from '../../src/tet/net/protocol.ts'
+import type { HandlingSettings } from '../../src/tet/engine/types.ts'
 import { createRegistry } from './rooms.ts'
 
 export interface RelayOptions {
