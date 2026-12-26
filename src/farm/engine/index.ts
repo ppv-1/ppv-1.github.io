@@ -9,7 +9,7 @@
 //   map.ts        | A | FE3   terrain, tile index, walkable, spawn tiles, plotAt, player tile, reach, target tile
 //   crops.ts      | A | FE4   cropDef, cropStage, isRipe, growsIn, sellPrice, growCrop, bestRipe
 //   crop-effects.ts | M1  auraTiles; charmwort, mistcup, hastebloom and echopod (almanac.md rule 17.6)
-//   clock.ts      | A | FE4   clockOf, isShopOpen, nextDate
+//   clock.ts      | A | FE4   clockOf, nextDate
 //   inventory.ts  | A | FE5   maxStackOf, starter kit, canAdd, addItems, removeFromSlot, moveStack, selectedItem
 //   settings.ts   | AM1   isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits (almanac.md rule 14)
 //   upgrades.ts   | U1    upgrade, upgradePrice (rule 4.2)
@@ -102,7 +102,7 @@ export {
 } from './map.ts'
 export { bestRipe, cropDef, cropStage, isRipe, sellPrice } from './crops.ts'
 export { auraTiles } from './crop-effects.ts'
-export { clockOf, farmMinute, isShopOpen } from './clock.ts'
+export { clockOf, farmMinute } from './clock.ts'
 export { shopStock, binValue } from './economy.ts'
 export { maxStackOf, selectedItem } from './inventory.ts'
 export { isWorldSettings, copySettings, msPerGameMinute, msPerDay, moveSpeedUnits } from './settings.ts'

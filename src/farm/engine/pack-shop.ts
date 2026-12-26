@@ -1,6 +1,5 @@
 // Mystery packs at the shop counter (specs/farm/almanac.md rules 17.1, 17.3 and 17.5). check<X>/apply<X> contract: see the
-// header of economy.ts. Depends on: constants, common, clock (isShopOpen), inventory, map (COUNTER_TILE), packs.
-import { isShopOpen } from './clock.ts'
+// header of economy.ts. Depends on: constants, common, inventory, map (COUNTER_TILE), packs.
 import { checkAwakeActor, getPlayer, playerInReach, seedOf } from './common.ts'
 import { MAX_PACK_DRAWS, PACK_BAG, PACK_PRICES } from './constants.ts'
 import { addItems, canAdd } from './inventory.ts'
@@ -19,7 +18,7 @@ function fitsAnyPack(inventory: readonly InventorySlot[], size: PackSize): boole
 }
 
 /**
- * Rule 10.1 `buyPack` row, in order: `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `packSoldOut` (one pack a day
+ * Rule 10.1 `buyPack` row, in order: `unknownPlayer`, `asleep`, `notAtShop`, `packSoldOut` (one pack a day
  * for the whole farm), `notEnoughGold`, `inventoryFull`. Reads only.
  */
 export function checkBuyPack(state: FarmState, intent: BuyPackIntent): RejectReason | null {
@@ -28,7 +27,6 @@ export function checkBuyPack(state: FarmState, intent: BuyPackIntent): RejectRea
   const player = getPlayer(state, intent.playerId)
   if (player === null) return 'unknownPlayer'
   if (!playerInReach(player, COUNTER_TILE.x, COUNTER_TILE.y)) return 'notAtShop'
-  if (!isShopOpen(state)) return 'shopClosed'
   if (state.packBought) return 'packSoldOut'
   if (PACK_PRICES[intent.size] > state.gold) return 'notEnoughGold'
   return fitsAnyPack(player.inventory, intent.size) ? null : 'inventoryFull'

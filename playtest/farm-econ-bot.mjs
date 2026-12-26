@@ -192,9 +192,9 @@ export function playFarm(e, { seed, players = 1, overgrowth = 'light', style = '
     add((out.msYear[perYear()] ??= {}), name, ms)
   }
   const strongest = () => ids.reduce((a, b) => (energy(b) > energy(a) ? b : a))
-  function nextPhase(minute = 0) {
+  function nextPhase() {
     const end = phaseStart + Math.max(...ids.map((id) => busy[id]))
-    const target = Math.min(dayMs - BEDTIME_SPARE_MS / 2, Math.max(end, s.clockMs, (minute - e.DAY_START_MINUTE) * minuteMs))
+    const target = Math.min(dayMs - BEDTIME_SPARE_MS / 2, Math.max(end, s.clockMs))
     if (target > s.clockMs) note(e.advance(s, [], s.time + target - s.clockMs))
     phaseStart = s.clockMs
     for (const id of ids) busy[id] = 0
@@ -576,14 +576,14 @@ export function playFarm(e, { seed, players = 1, overgrowth = 'light', style = '
     }
     if (wetWeather() && s.year === 1) out.wetY1 += 1
     const full = total(energy)
-    // 06:00 to 09:00: the chores.
+    // First the chores.
     fed = new Set(e.fedChannels(s).flatMap(e.tilesAround))
     harvestAll()
     tendAll()
     pickTrees()
     waterAll()
     runMachines()
-    nextPhase(e.SHOP_OPEN_MINUTE)
+    nextPhase()
     // At the board and the counter.
     deliverAll()
     boardCache = null

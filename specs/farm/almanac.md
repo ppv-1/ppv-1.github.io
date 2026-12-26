@@ -97,7 +97,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 ### 4. Upgrades
 
 1. Upgrades belong to **the farm, not to a player**. One purchase improves everyone's tools, also for players who join later. So four players never pay four times or argue over whose can is better.
-2. Four lines (six now: [clearing.md](clearing.md) rule 4 adds two), each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
+2. Four lines (six now: [clearing.md](clearing.md) rule 4 adds two), each at level 1 on a new farm, bought in order at the shop counter with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
 
 | Line | Level 1 | Level 2 | Price | Level 3 | Price |
 |---|---|---|---|---|---|
@@ -238,8 +238,8 @@ export interface OrdersState { size: number; progress: number[] }      // size 1
 | Intent | Checks |
 |---|---|
 | `deliver` | `unknownPlayer`, `asleep`, `notAtBoard`, `orderDone`, `emptySlot`, `wrongItem` (also for an order that is not `deliver`), `notEnoughItems` |
-| `upgrade` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold` |
-| `buyPack` | `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `packSoldOut`, `notEnoughGold`, `inventoryFull` |
+| `upgrade` | `unknownPlayer`, `asleep`, `notAtShop`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold` |
+| `buyPack` | `unknownPlayer`, `asleep`, `notAtShop`, `packSoldOut`, `notEnoughGold`, `inventoryFull` |
 | `ping` | `unknownPlayer`, `asleep` |
 | `useItem` with `channel` | after `noItem`: `cannotPlace` (wrong terrain, spawn tile, or a channel is there), `occupied` (a crop, also a withered one), `noEnergy` |
 | `useItem` with the hoe on a channel | after `noItem`: `noEnergy`, `inventoryFull` |
@@ -320,7 +320,7 @@ Check on the canvas that the board's top half does not hide the shop's sign: the
 | 1 | `seasonDays` | Season length | **7**, 14 days |
 | 2 | `weather` | Weather | `off`, `gentle`, **`full`** |
 | 3 | `orders` | Season orders | `off`, `easy`, **`normal`**, `hard` |
-| 4 | `energy` | Energy | **100**, 150, 200 |
+| 4 | `energy` | Energy | 100, **150**, 200 |
 | 5 | `recap` | Co-op recap | `off`, `topOnly`, **`full`** |
 | 6 | `moveSpeed` | Move speed | `slow`, **`normal`**, `brisk`, `fast` |
 | 7 | `rarity` | Rare crops | `off`, **`normal`**, `lucky` |
@@ -404,7 +404,7 @@ export interface WorldSettings {
 
 ### 17. Mystery seeds
 
-1. **Packs.** The shop counter sells a mystery seed pack in three sizes: **3 seeds for 150 gold, 5 for 250, 10 for 500**. The farm can buy **one pack a day**, of any size, during opening hours, with `buyPack { size }`.
+1. **Packs.** The shop counter sells a mystery seed pack in three sizes: **3 seeds for 150 gold, 5 for 250, 10 for 500**. The farm can buy **one pack a day**, of any size, with `buyPack { size }`.
 2. **Six pack crops.** Their seeds come only from packs. They grow in **every season**, so a lucky draw is never the wrong time of year and never withers.
 
 | In the bag | Crop | Grows in | Sells for | Effect |

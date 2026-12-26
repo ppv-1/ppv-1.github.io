@@ -392,7 +392,7 @@ async function fieldPass(page) {
   await press(page, 'KeyE')
   await sleep(250)
   const fresh = (await farm(page, 'player')).energy
-  check('harvesting the zestroot gives 20 energy for 1', tired <= 81 && fresh === tired + 19, `${tired} -> ${fresh}`)
+  check('harvesting the zestroot gives 20 energy for 1', tired <= 131 && fresh === tired + 19, `${tired} -> ${fresh}`)
   await shot(page, 'zestroot-harvested')
 
   // ---- Bin, summary ----

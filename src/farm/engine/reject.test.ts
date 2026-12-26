@@ -42,7 +42,6 @@ const ALL_REASONS = [
   'noEnergy',
   'inventoryFull',
   'notAtShop',
-  'shopClosed',
   'notInStock',
   'notEnoughGold',
   'notAtBin',
@@ -82,6 +81,8 @@ type SwitchedReason =
   | 'machineBusy'
   | 'notReady'
   | 'colourLocked'
+  // Nothing gives it since the shop never closes (game.md G-AC-31); it stays in the frozen types.
+  | 'shopClosed'
 const COMPLETE: [Exclude<RejectReason, (typeof ALL_REASONS)[number] | SwitchedReason>] extends [never] ? true : false = true
 
 const HOME: TileXY = { x: 10, y: 10 } // soil, surrounded by soil
@@ -196,14 +197,6 @@ const CASES: readonly Case[] = [
     },
   },
   { reason: 'notAtShop', intent: { type: 'buy', t: T, playerId: 'p1', item: 'dewbulbSeed', count: 1 }, setup: () => {} },
-  {
-    reason: 'shopClosed',
-    intent: { type: 'buy', t: T, playerId: 'p1', item: 'dewbulbSeed', count: 1 },
-    setup: (s) => {
-      addPlayer(s, 'p1', { tile: AT_COUNTER, spawnIndex: 0 })
-      s.clockMs = clockMsAt(18, 0)
-    },
-  },
   {
     reason: 'notInStock',
     intent: { type: 'buy', t: T, playerId: 'p1', item: 'flarecurlSeed', count: 1 },

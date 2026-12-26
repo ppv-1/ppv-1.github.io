@@ -29,8 +29,8 @@ describe('energy with skills (rule 2.2a)', () => {
     const hud = hudSnapshot(state, 'me', null, 'none', REJECT_MESSAGES, false)
     expect(hud).toMatchObject({ maxEnergy: 112, energyText: '100/112' })
     expect(summarize([{ ...night, passedOut: ['me'] }], state, 'me', () => '')?.passedOut).toEqual(['You passed out. You start with 56 energy.'])
-    expect(section('Energy', DEFAULT_SETTINGS, state.skills)).toContain('You wake with 112 energy.')
-    expect(section('Time and sleep', DEFAULT_SETTINGS, state.skills)).toContain('with 56 energy instead of 112.')
+    expect(section('Energy', state.settings, state.skills)).toContain('You wake with 112 energy.')
+    expect(section('Time and sleep', state.settings, state.skills)).toContain('with 56 energy instead of 112.')
   })
 })
 

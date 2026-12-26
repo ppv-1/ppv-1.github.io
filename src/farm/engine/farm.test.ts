@@ -16,7 +16,7 @@ function soloFarm() {
 
 describe('createFarm (rule 18.1)', () => {
   it('builds the rule-18.1 state', () => {
-    expect(createFarm(7)).toEqual(makeState({ seed: 7 }))
+    expect(createFarm(7)).toEqual(makeState({ seed: 7, settings: DEFAULT_SETTINGS }))
     expect(createFarm(0xffffffff).rng).toBe(0xffffffff)
     expect(createFarm(1).gold).toBe(STARTING_GOLD)
   })

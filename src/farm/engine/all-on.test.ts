@@ -5,7 +5,6 @@ import { claimedTile, FACING_OFFSET, FISH_IDS, isProduceId, isStepping, isTreeId
 import { chestAt } from './chest.ts'
 import { ENERGY_CAST, HOTBAR_SLOTS, MS_PER_DAY, OBJECTS, REEL_MIN_MS, SEASONS, TICK_MS, WILD_CROPS } from './constants.ts'
 import { cachesOf } from './caches.ts'
-import { isShopOpen } from './clock.ts'
 import { growsIn, isRipe } from './crops.ts'
 import { advance, createFarm } from './farm.ts'
 import { blocks, fixtureAt } from './fixtures.ts'
@@ -179,7 +178,6 @@ class Farm {
 
   toCounter(who: string): void {
     this.beside(who, COUNTER_TILE)
-    while (!isShopOpen(this.state)) this.run(1000)
   }
   /** Gets the materials, then buys; false when the materials take another day. */
   buy(who: string, item: ShopItemId, count = 1): boolean {

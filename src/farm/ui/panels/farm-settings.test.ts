@@ -5,7 +5,7 @@ import type { NewFarmChoice, PresetId } from './farm-settings.ts'
 
 /** Almanac.md rule 14.8b, without the recap. */
 const EXPECTED: Record<PresetId, object> = {
-  standard: { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 100, moveSpeed: 'normal', rarity: 'normal', overgrowth: 'light' },
+  standard: { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 150, moveSpeed: 'normal', rarity: 'normal', overgrowth: 'light' },
   relaxed: { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'light' },
   challenge: { dayMinutes: 6, seasonDays: 7, weather: 'full', orders: 'hard', energy: 100, moveSpeed: 'normal', rarity: 'normal', overgrowth: 'wild' },
 }
@@ -61,7 +61,7 @@ describe('choiceRows', () => {
     const help = (choice: NewFarmChoice, key: string) => choiceRows(choice, true).find((r) => r.key === key)?.help
     const speeds = SETTING_VALUES.moveSpeed.map((v) => help(setChoice(DEFAULT_CHOICE, 'moveSpeed', v), 'moveSpeed'))
     expect(speeds.map((t) => /[\d.]+/.exec(t ?? '')?.[0])).toEqual(['2.5', '4', '5', '7.7'])
-    expect(help(DEFAULT_CHOICE, 'energy')).toContain('100')
+    expect(help(DEFAULT_CHOICE, 'energy')).toContain('150')
     expect(help(setChoice(DEFAULT_CHOICE, 'orders', 'hard'), 'orders')).toMatch(/one player/i)
     for (const preset of IDS) {
       for (const row of choiceRows(applyPreset(DEFAULT_CHOICE, preset), true)) expect(row.help).not.toMatch(/[!\u2014]|undefined/)

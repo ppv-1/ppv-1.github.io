@@ -5,10 +5,7 @@ import {
   ITEM_NAMES,
   MAX_STACK,
   SEASONS,
-  SHOP_CLOSE_MINUTE,
-  SHOP_OPEN_MINUTE,
   binValue,
-  isShopOpen,
   isStockItemId,
   rarityOf,
   sellPrice,
@@ -126,12 +123,6 @@ export function hhmm(dayMinute: number): string {
   const h = Math.floor(dayMinute / 60) % 24
   const m = dayMinute % 60
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
-}
-
-/** The opening hours line: "Open now, 09:00 to 18:00" or "Closed. Open 09:00 to 18:00". */
-export function shopHoursText(state: FarmState): string {
-  const hours = `${hhmm(SHOP_OPEN_MINUTE)} to ${hhmm(SHOP_CLOSE_MINUTE)}`
-  return isShopOpen(state) ? `Open now, ${hours}` : `Closed. Open ${hours}`
 }
 
 /** The result line after a buy: "Bought 3 Dewbulb seeds for 60 gold." */

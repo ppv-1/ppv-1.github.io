@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { addPlayer, clockMsAt, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
+import { addPlayer, fillInventory, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
 import { BIN_TILE, COUNTER_TILE } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
-import { boughtText, boughtToast, CHANNEL_FACTS, channelRow, clampQuantity, cropFacts, sharedReason, shipRows, shopHoursText, shopRows } from './rows.ts'
+import { boughtText, boughtToast, CHANNEL_FACTS, channelRow, clampQuantity, cropFacts, sharedReason, shipRows, shopRows } from './rows.ts'
 
 // Beside the props wherever the map puts them, so a map change does not break these tests.
 const COUNTER_SIDE = { x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }
 const BIN_SIDE = { x: BIN_TILE.x, y: BIN_TILE.y + 1 }
 
-function shopFarm(hour = 10) {
-  const state = makeState({ clockMs: clockMsAt(hour, 0) })
+function shopFarm() {
+  const state = makeState()
   addPlayer(state, 'p1', { tile: COUNTER_SIDE, facing: 'up' })
   return state
 }
@@ -21,12 +21,6 @@ describe('shopRows (FU-AC-34)', () => {
       { item: 'dewbulbSeed', name: 'Dewbulb seeds', price: 20, quantity: 3, total: 60, materials: [], disabledReason: null, disabledText: null, facts: 'Ripe in 3 days. Spring. Sells for 50 gold.' },
       { item: 'sunpodSeed', name: 'Sunpod seeds', price: 40, quantity: 1, total: 40, materials: [], disabledReason: null, disabledText: null, facts: 'Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.' },
     ])
-  })
-
-  it('gives the closed reason as text', () => {
-    const rows = shopRows(shopFarm(7), 'p1', {})
-    expect(rows.map((r) => r.disabledReason)).toEqual(['shopClosed', 'shopClosed'])
-    expect(rows[0]?.disabledText).toBe(REJECT_MESSAGES.shopClosed)
   })
 
   it('gives the gold reason', () => {
@@ -54,9 +48,7 @@ describe('shopRows (FU-AC-34)', () => {
     expect(clampQuantity(7, 5)).toBe(5)
   })
 
-  it('formats the hours and the bought line', () => {
-    expect(shopHoursText(shopFarm())).toBe('Open now, 09:00 to 18:00')
-    expect(shopHoursText(shopFarm(18))).toBe('Closed. Open 09:00 to 18:00')
+  it('formats the bought line', () => {
     expect(boughtText({ item: 'dewbulbSeed', count: 3, cost: 60 })).toBe('Bought 3 Dewbulb seeds for 60 gold.')
     expect(boughtToast({ item: 'dewbulbSeed', count: 9, cost: 180 }, 'Ada')).toBe('Ada bought 9 Dewbulb seeds for 180 gold.')
   })
@@ -146,6 +138,5 @@ describe('channelRow (almanac.md rule 9.2)', () => {
     const state = shopFarm()
     expect(shopRows(state, 'p1', {}).map((r) => r.item)).not.toContain('channel')
     expect(channelRow(state, 'p1', { channel: 4 })).toMatchObject({ item: 'channel', name: 'Clay channel', price: 30, quantity: 4, total: 120, disabledReason: null, facts: CHANNEL_FACTS })
-    expect(channelRow(shopFarm(7), 'p1', {})?.disabledReason).toBe('shopClosed')
   })
 })

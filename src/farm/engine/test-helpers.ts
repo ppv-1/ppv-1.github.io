@@ -56,7 +56,7 @@ export interface StateOptions {
   /** Default 'spring'. */ season?: Season
   /** Default 1. */ day?: number
   /** Default STARTING_GOLD. */ gold?: number
-  /** Merged over DEFAULT_SETTINGS. */ settings?: Partial<WorldSettings>
+  /** Merged over DEFAULT_SETTINGS with 100 energy, the round number the tests count from. */ settings?: Partial<WorldSettings>
 }
 
 /** An empty farm (no plots, bin, players or absent records) at the given seed, date and clock. */
@@ -75,7 +75,7 @@ export function makeState(options: StateOptions = {}): FarmState {
     bin: [],
     players: {},
     absent: {},
-    settings: { ...DEFAULT_SETTINGS, ...options.settings },
+    settings: { ...DEFAULT_SETTINGS, energy: 100, ...options.settings },
     upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
     orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0), animals: 0, extras: { catch: false, make: false } },

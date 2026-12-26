@@ -1,5 +1,5 @@
 // Browser playtest of skills and the book (specs/farm/ledger.md rules 1, 2, 8.1, 8.2, 8.6a; LG-AC-30): from just below level 1,
-// work, sleep, read the level in the summary, see 104 energy, find the perk "Owned". Keys only. Skips while SKILLS_ON is off.
+// work, sleep, read the level in the summary, see 154 energy, find the perk "Owned". Keys only. Skips while SKILLS_ON is off.
 // Run: node playtest/farm-skills.mjs [--headed]. Exit 0 = pass. Screenshots: playtest/out/farm-skills/.
 // shortcut: the other perks (rare, speed, machines) and the planted row are unit tests and screenshots, not checked here.
 import { dialog, farm, launchEdge, press, sleep, waitOverlay } from './farm-helpers.mjs'
@@ -64,7 +64,7 @@ async function book(page) {
 
 async function level(browser, base) {
   const page = await written(browser, base, 'skills', { seed: 1, overgrowth: 'off' }, (save) => { save.skills.field = 98 })
-  check('before: 98 XP and 100 energy', (await state(page)).skills.field === 98 && (await me(page)).energy === 100 && (await hudEnergy(page)).startsWith('100'), await hudEnergy(page))
+  check('before: 98 XP and 150 energy', (await state(page)).skills.field === 98 && (await me(page)).energy === 150 && (await hudEnergy(page)).startsWith('150'), await hudEnergy(page))
   await book(page)
 
   await place(page, 8, 8, 'down')
@@ -82,7 +82,7 @@ async function level(browser, base) {
   await page.setViewportSize(SIZES[0])
   await dayStarts(page)
   const morning = (await me(page)).energy
-  check('the morning has 104 energy, also in the HUD', morning === 104 && (await hudEnergy(page)).startsWith('104'), `${morning}, HUD "${await hudEnergy(page)}"`)
+  check('the morning has 154 energy, also in the HUD', morning === 154 && (await hudEnergy(page)).startsWith('154'), `${morning}, HUD "${await hudEnergy(page)}"`)
 
   for (const size of SIZES) {
     const label = `${size.width}x${size.height}`

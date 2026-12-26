@@ -172,8 +172,8 @@ function stockGood(state: FarmState, good: ShopGood): ShopGood {
   if (!isStockItemId(item)) return good
   const pens = Object.keys(state.pens).length
   const full = item === 'pen' ? pens >= MAX_PENS : treeOfSapling(item) !== null && Object.keys(state.trees).length >= MAX_TREES
-  // Being at the counter in opening hours comes first, as for every other good.
-  const limited = full && good.disabledReason !== 'shopClosed' && good.disabledReason !== 'notAtShop'
+  // Being at the counter comes first, as for every other good.
+  const limited = full && good.disabledReason !== 'notAtShop'
   const species = speciesOfCrate(item)
   return {
     ...good,
@@ -207,8 +207,8 @@ function pantryGood(state: FarmState, row: ShopRow): ShopGood {
   const one = { ...good, quantity: null, button: `Buy for ${price}` }
   if (!isMachineId(item)) return { ...one, points: pantryPoints(state, item) }
   const [filled, total] = [placedMachines(state, item), machineLimit(state)]
-  // Being at the counter in opening hours comes first, as for every other good.
-  const limited = filled >= total && good.disabledReason !== 'shopClosed' && good.disabledReason !== 'notAtShop'
+  // Being at the counter comes first, as for every other good.
+  const limited = filled >= total && good.disabledReason !== 'notAtShop'
   return {
     ...one,
     points: [...pantryPoints(state, item), { word: 'Placed', text: `${filled} of ${total}` }],

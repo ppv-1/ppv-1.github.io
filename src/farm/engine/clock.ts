@@ -6,8 +6,6 @@ import {
   MAX_YEAR,
   MINUTES_PER_HOUR,
   SEASONS,
-  SHOP_CLOSE_MINUTE,
-  SHOP_OPEN_MINUTE,
 } from './constants.ts'
 import { msPerGameMinute } from './settings.ts'
 import type { Clock, FarmState, Season, WorldSettings } from './types.ts'
@@ -41,12 +39,6 @@ export function clockOf(state: FarmState): Clock {
 /** pantry.md rule 5.1: game minutes since 06:00 of the first day, nights included, so each morning is 1440 after the one before. Reads only. */
 export function farmMinute(state: Pick<FarmState, 'year' | 'season' | 'day' | 'clockMs' | 'settings'>): number {
   return dayIndexOf(state, state.settings) * MINUTES_PER_HOUR * HOURS_PER_DAY + Math.floor(state.clockMs / msPerGameMinute(state.settings))
-}
-
-/** Rule 11.2: `SHOP_OPEN_MINUTE <= dayMinute < SHOP_CLOSE_MINUTE`. Reads only. */
-export function isShopOpen(state: FarmState): boolean {
-  const dayMinute = dayMinuteOf(state.clockMs, state.settings)
-  return dayMinute >= SHOP_OPEN_MINUTE && dayMinute < SHOP_CLOSE_MINUTE
 }
 
 /**

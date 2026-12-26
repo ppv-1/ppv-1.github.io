@@ -31,7 +31,7 @@ describe('REJECT_MESSAGES (FU-AC-3)', () => {
 
   it('uses the spec texts', () => {
     expect(REJECT_MESSAGES.noEnergy).toBe('Too tired. Sleep to get your energy back.')
-    expect(REJECT_MESSAGES.shopClosed).toBe('The shop is open from 09:00 to 18:00.')
+    expect(REJECT_MESSAGES.shopClosed).toBe('The shop is closed.')
     expect(REJECT_MESSAGES.notUsable).toBe('That does nothing on the ground. Ship it instead.')
   })
   it('names the chest and the materials where the reason is about them', () => {

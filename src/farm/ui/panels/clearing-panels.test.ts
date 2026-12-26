@@ -41,7 +41,7 @@ function farm(chest: Record<number, { item: 'wood'; count: number }> = {}): Farm
 const chestSheet = (state: FarmState): string => renderToStaticMarkup(createElement(ChestPanel, { state, me: ME, tile: CHEST, answer: null, running: true, onSend: noop, onClose: noop }))
 const shop = (tabs: readonly ShopTabView[]): string =>
   renderToStaticMarkup(
-    createElement(SuppliesPanel, { tabs, hoursText: 'Closed. Open 09:00 to 18:00', gold: 412, result: null, packLeft: 'Left in this bag: 1 Mistcup.', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
+    createElement(SuppliesPanel, { tabs, gold: 412, result: null, packLeft: 'Left in this bag: 1 Mistcup.', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
   )
 /** The opening tag of the element that takes the focus. */
 const focused = (html: string): string => /<[^>]*data-autofocus[^>]*>/.exec(html)?.[0] ?? ''
@@ -85,14 +85,6 @@ describe('SuppliesPanel (rule 10.6)', () => {
     expect(html).toContain('<span class="tw-warn pnl-short">20 wood (you have 4)</span>')
     expect(html).toContain('You need more materials.')
     expect(html).toMatch(/aria-disabled="true"[^>]*>Buy 2 for 200</)
-  })
-
-  it('says once that the shop is closed', () => {
-    const state = farm()
-    state.clockMs = clockMsAt(20, 0)
-    const html = shop(shopTabs(state, ME, {}))
-    expect(html.match(/Closed\. Open/g)).toHaveLength(1)
-    expect(html).not.toContain('The shop is open from')
   })
 
   it('takes the fifth and the sixth tab without a change of the cards', () => {

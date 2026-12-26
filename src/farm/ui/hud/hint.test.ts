@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { plotAt, tileIndex } from '../../engine/index.ts'
 import type { FarmState, RejectReason } from '../../engine/index.ts'
-import { addPlayer, clockMsAt, makeState, setCrop, setEnergy, setPlot, setSelectedSlot, setSlot } from '../../engine/test-helpers.ts'
+import { addPlayer, makeState, setCrop, setEnergy, setPlot, setSelectedSlot, setSlot } from '../../engine/test-helpers.ts'
 import { hintFor } from './hint.ts'
 
 function farm() {
@@ -51,11 +51,9 @@ describe('hintFor (FU-AC-32)', () => {
     expect(hintFor(state, 'p1', { x: 5, y: 4 }, 'sleep', MESSAGES)).toBe('E: Sleep')
   })
 
-  it('the counter gives E: Open shop when open and the closed message when closed', () => {
-    const state = makeState({ clockMs: clockMsAt(7, 0) })
+  it('the counter gives E: Open shop', () => {
+    const state = makeState()
     addPlayer(state, 'p1', { tile: { x: 14, y: 4 }, facing: 'up' })
-    expect(hintFor(state, 'p1', { x: 14, y: 3 }, 'shop', MESSAGES)).toBe('msg:shopClosed')
-    state.clockMs = clockMsAt(10, 0)
     expect(hintFor(state, 'p1', { x: 14, y: 3 }, 'shop', MESSAGES)).toBe('E: Open shop')
   })
 

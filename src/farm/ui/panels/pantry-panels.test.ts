@@ -35,7 +35,7 @@ function farm(): FarmState {
 function shop(state: FarmState): string {
   const tabs = shopTabs(state, ME, {}).filter((tab) => tab.id === 'pantry')
   return renderToStaticMarkup(
-    createElement(SuppliesPanel, { tabs, hoursText: 'Open from 09:00 to 18:00.', gold: state.gold, result: null, packLeft: '', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
+    createElement(SuppliesPanel, { tabs, gold: state.gold, result: null, packLeft: '', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
   )
 }
 
@@ -53,12 +53,6 @@ describe('the Pond and pantry tab (rule 7.5)', () => {
     // The price block of the Stock tab, not a fact.
     expect(ticket).toContain('pnl-ticket-cost')
     expect(ticket).not.toContain('Costs')
-  })
-
-  it('says once that the shop is closed', () => {
-    const state = farm()
-    state.clockMs = clockMsAt(20, 0)
-    expect(shop(state).match(/closed|Open from/gi)).toHaveLength(1)
   })
 })
 

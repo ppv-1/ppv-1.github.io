@@ -52,8 +52,6 @@ describe('upgrades (almanac.md rule 4.2)', () => {
     playerOf(state, 'p1').asleep = false
     expect(checkUpgrade(state, upgrade('hoe'))).toBe('notAtShop')
     addPlayer(state, 'p1', { tile: AT_COUNTER })
-    expect(checkUpgrade(state, upgrade('hoe'))).toBe('shopClosed')
-    state.clockMs = clockMsAt(17, 59)
     expect(checkUpgrade(state, upgrade('hoe'))).toBe('maxLevel')
     state.upgrades.hoe = 2
     setGold(state, 1499)

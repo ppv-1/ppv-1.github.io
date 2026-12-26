@@ -239,7 +239,7 @@ async function corePass(browser, base) {
   const cam = await farm(page, 'camera')
   check('FU-AC-10 zoom is 3 at 1440x900', cam?.zoom === 3, JSON.stringify(cam))
   const body = await bodyText(page)
-  check('FU-AC-41 HUD shows date, gold and energy', /Spring 3?|Spring 1|Spr 1/.test(body) && /Gold/.test(body) && /Energy/.test(body) && /\b100\/100\b/.test(body), body.slice(0, 200).replace(/\n/g, ' | '))
+  check('FU-AC-41 HUD shows date, gold and energy', /Spring 3?|Spring 1|Spr 1/.test(body) && /Gold/.test(body) && /Energy/.test(body) && /\b150\/150\b/.test(body), body.slice(0, 200).replace(/\n/g, ' | '))
   await stripChecks(page, '1440x900', 60)
   check('FU-AC-41 hotbar has 8 slots', layout.pressed >= 8, String(layout.pressed))
   check('FU-AC-41 action line names a key', /Space|E:/.test(body))
@@ -384,25 +384,21 @@ async function corePass(browser, base) {
     const s = await farm(page, 'state')
     return s.plots[plotKey(5, 6)]
   }
-  // Shop closed at 06:00 (FU-AC-40, shop rules). On the morning of day 2: by now day 1 is long past 09:00.
-  check('the shop check starts before opening time', (await farm(page, 'clock')).dayMinute < 540, JSON.stringify(await farm(page, 'clock')))
+  // The shop sells at any hour (game.md rule 11.2), so also early on the morning of day 2.
+  check('the shop check starts in the early morning', (await farm(page, 'clock')).dayMinute < 540, JSON.stringify(await farm(page, 'clock')))
   await walkTo(page, 14, 4)
   await face(page, 'up')
   await press(page, 'KeyE')
   await waitOverlay(page, 'shop')
-  const shopClosedText = await dialog(page).innerText()
-  check('shop at 06:00 shows the opening hours and the closed reason', /09:00/.test(shopClosedText) && /18:00|closed|open from/i.test(shopClosedText), shopClosedText.replace(/\n/g, ' | ').slice(0, 200))
   await focusCycle(page, 'shop', 'KeyE')
 
-  // Advance to 09:00 (time scale), buy a seed.
-  await runClockUntil(page, (c) => c && c.dayMinute >= 541, 'shop hours')
   await press(page, 'KeyE')
   await waitOverlay(page, 'shop')
   const goldBefore = (await farm(page, 'state')).gold
   await dialog(page).getByRole('button', { name: 'Buy 1 for 20' }).click()
   await sleep(200)
   const afterBuy = await farm(page, 'state')
-  check('buy 1 dewbulb seed during shop hours', afterBuy.gold === goldBefore - 20 && slotCount(afterBuy, afterBuy.players[Object.keys(afterBuy.players)[0]], 'dewbulbSeed') === 9, `gold ${goldBefore} -> ${afterBuy.gold}`)
+  check('buy 1 dewbulb seed in the early morning', afterBuy.gold === goldBefore - 20 && slotCount(afterBuy, afterBuy.players[Object.keys(afterBuy.players)[0]], 'dewbulbSeed') === 9, `gold ${goldBefore} -> ${afterBuy.gold}`)
   check('shop result line names the purchase', /Bought 1 .*for 20 gold/.test(await dialog(page).innerText()), (await dialog(page).innerText()).replace(/\n/g, ' | ').slice(-120))
   await snap(page, SIZE, 'shop')
   await press(page, 'Escape')
@@ -421,7 +417,7 @@ async function corePass(browser, base) {
   await snap(page, SIZE, 'summary-passout')
   await startNextDay(page)
   const energyMorning = (await farm(page, 'player')).energy
-  check('after passing out the next morning starts at 50 energy', energyMorning === 50, String(energyMorning))
+  check('after passing out the next morning starts at 75 energy', energyMorning === 75, String(energyMorning))
 
   // Day 4: ripe. Harvest with E, ship at the bin, end the day, gold above 150.
   await walkTo(page, 5, 5)
@@ -581,7 +577,7 @@ async function narrowPass(browser, base) {
   })
   check('FU-AC-41 800x700: canvas fills the screen and the page does not scroll', layout.w >= 798 && layout.h >= 698 && layout.noScroll, JSON.stringify(layout))
   const body = await bodyText(page)
-  check('FU-AC-41 800x700: top strip shows short date, gold and energy n/100', /Spr 1, Y1/.test(body) && /\b100\/100\b/.test(body) && layout.pressed >= 8, body.slice(0, 160).replace(/\n/g, ' | '))
+  check('FU-AC-41 800x700: top strip shows short date, gold and energy n/150', /Spr 1, Y1/.test(body) && /\b150\/150\b/.test(body) && layout.pressed >= 8, body.slice(0, 160).replace(/\n/g, ' | '))
   await stripChecks(page, '800x700', 48)
   check('800x700: no in-hand card', !/In hand/.test(body))
   await snap(page, SIZE, 'play')

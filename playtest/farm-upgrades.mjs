@@ -171,7 +171,7 @@ async function solo(browser, base) {
     await press(page, 'Space')
   }
   const tilled = (await farm(page, 'state')).plots
-  check('three tiles tilled one by one', ROW.every((x) => tilled[plotKey(x, 6)] !== undefined) && (await energy(page)) === 88, String(await energy(page)))
+  check('three tiles tilled one by one', ROW.every((x) => tilled[plotKey(x, 6)] !== undefined) && (await energy(page)) === 138, String(await energy(page)))
   await page.evaluate(() => window.__farm.setTimeScale(100))
   await waitUntil(async () => (await farm(page, 'clock')).dayMinute >= 541, { timeoutMs: 20_000, everyMs: 20, what: 'shop hours' })
   await page.evaluate(() => window.__farm.setTimeScale(1))

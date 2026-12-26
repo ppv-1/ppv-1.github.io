@@ -30,7 +30,7 @@ const RIPE_DAY = 4
 /** What the two level 2 tools need together; wood first, as the model does. */
 const WANT = [['log', 'wood', 20], ['weed', 'fibre', 10], ['rock', 'stone', 10]]
 const MODEL = [
-  '63 energy for 9 seeds, 37 left: about 18 hits',
+  '63 energy for 9 seeds, 87 left: about 43 hits',
   'water 18, about 80 hits on days 2 and 3',
   'materials for both level 2 tools are there',
   '9 dewbulbs ship for 450 gold',

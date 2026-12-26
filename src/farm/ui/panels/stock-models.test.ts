@@ -90,8 +90,6 @@ describe('the Stock tab (SK-AC-45)', () => {
     expect(good(state, 'veilpearSapling')).toMatchObject({ placed: null, ...full })
     expect(good(state, 'quibbinCrate')?.disabledReason).toBeNull()
     expect(stockTab(state).sections[1]).toMatchObject({ placed: '24 of 24 placed', limitText: full.disabledText })
-    state.clockMs = clockMsAt(20, 0)
-    expect(good(state, 'pen')?.disabledReason).toBe('shopClosed')
   })
 
   it('opens on the first section and row, and falls back to them', () => {

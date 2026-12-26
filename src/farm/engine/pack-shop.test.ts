@@ -66,7 +66,6 @@ describe('buyPack', () => {
     const p1 = playerOf(state, 'p1')
     fillInventory(state, 'p1', { item: 'hoe', count: 1 })
     state.packBought = true
-    state.clockMs = clockMsAt(8, 59)
     p1.x = 500
     p1.asleep = true
     const reason = (): unknown => {
@@ -80,8 +79,6 @@ describe('buyPack', () => {
     p1.asleep = false
     expect(reason()).toBe('notAtShop')
     p1.x = playerOf(state, 'p2').x
-    expect(reason()).toBe('shopClosed')
-    state.clockMs = clockMsAt(9, 0)
     expect(reason()).toBe('packSoldOut')
     state.packBought = false
     expect(reason()).toBe('notEnoughGold')

@@ -37,7 +37,7 @@ async function tabToAndPress(page, text) {
 }
 const settingsOf = async (page) => (await farm(page, 'state')).settings
 
-const STANDARD = { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 100, recap: 'full', moveSpeed: 'normal', rarity: 'normal', overgrowth: 'light' }
+const STANDARD = { dayMinutes: 8, seasonDays: 7, weather: 'full', orders: 'normal', energy: 150, recap: 'full', moveSpeed: 'normal', rarity: 'normal', overgrowth: 'light' }
 const RELAXED = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, recap: 'full', moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'light' }
 const same = (a, b) => Object.keys(b).every((k) => a?.[k] === b[k])
 

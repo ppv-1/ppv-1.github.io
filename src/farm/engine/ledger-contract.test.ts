@@ -133,10 +133,10 @@ describe('with the switches off the game is as before', () => {
     vi.resetModules()
   })
 
-  // The second hash moved once since, with the patches of clearing.md rule 3.4: only the weeds that came back differ.
+  // The farm has the 100 energy that was the default then. The second hash moved once since, with the patches of clearing.md rule 3.4: only the weeds that came back differ.
   it.each([['every older feature off too', {}, '94679ce1'], ['every older feature on', OLD_SWITCHES, '5c50e40c']])('a replay over a year gives the hash of the engine before this update, %s', async (_, older, hash) => {
     vi.resetModules()
-    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF, ...older }))
+    vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF, ...older, DEFAULT_SETTINGS: { ...constants.DEFAULT_SETTINGS, energy: 100 } }))
     const { replay } = await import('./replay.ts')
     const { log, until } = yearLog()
     const { state, events } = replay(3, log, until)

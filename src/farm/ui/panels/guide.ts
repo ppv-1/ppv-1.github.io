@@ -74,8 +74,6 @@ import {
   REWARD_SMALL_PERCENT,
   SHOP_CROP_IDS,
   SEASONS,
-  SHOP_CLOSE_MINUTE,
-  SHOP_OPEN_MINUTE,
   SLUICE_REACH,
   STORM_GROWTH_DAYS,
   UPGRADE_MATERIALS,
@@ -411,7 +409,7 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
       text: [`Use the item in hand: ${USE_KEY} or left click. Harvest, open the shop or the bin, or sleep: ${INTERACT_KEY} or right click. Bag: ${BAG_KEY}.`, `Hold ${USE_KEY} or ${INTERACT_KEY} while you walk to keep working along a row.`],
       steps: [
         `Till bare ground with the ${ITEM_NAMES.hoe}.`,
-        `Plant seeds on the tilled soil. The shop sells this season's seeds from ${hhmm(SHOP_OPEN_MINUTE)} to ${hhmm(SHOP_CLOSE_MINUTE)}.`,
+        "Plant seeds on the tilled soil. The shop sells this season's seeds all day.",
         `Water each crop with the ${ITEM_NAMES.wateringCan}. A crop grows one day each night, but only if it was watered that day.`,
         'Harvest a ripe crop.',
         'Ship produce at the bin. The bin pays at the end of the day.',

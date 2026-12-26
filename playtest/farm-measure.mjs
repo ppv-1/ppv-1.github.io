@@ -230,8 +230,6 @@ async function measure() {
       const season = s.season
       const year = s.year
       const morning = ids.reduce((n, id) => n + s.players[id].energy, 0)
-      const shop = (e.SHOP_OPEN_MINUTE - e.DAY_START_MINUTE) * e.msPerGameMinute(s.settings)
-      if (s.clockMs < shop) run([], s.time + shop - s.clockMs)
       full = 0
       ids.forEach((id, n) => {
         job('crops', () => crops(id, n))

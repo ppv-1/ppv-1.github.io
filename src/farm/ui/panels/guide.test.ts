@@ -43,8 +43,8 @@ describe('guide (FU-AC-56)', () => {
   it('builds its numbers and key names from the constants and bindings', () => {
     expect(section('The daily loop')?.text[0]).toBe('Use the item in hand: Space or left click. Harvest, open the shop or the bin, or sleep: E or right click. Bag: I.')
     expect(section('The daily loop')?.text[1]).toBe('Hold Space or E while you walk to keep working along a row.')
-    expect(section('The daily loop')?.steps[1]).toContain('from 09:00 to 18:00')
-    expect(section('Energy')?.text[0]).toContain('You wake with 100 energy. Tilling costs 4, watering 2, planting 1 and harvesting 1.')
+    expect(section('The daily loop')?.steps[1]).toContain('all day')
+    expect(section('Energy')?.text[0]).toContain('You wake with 150 energy. Tilling costs 4, watering 2, planting 1 and harvesting 1.')
     expect(section('Energy')?.text[0]).toContain('Each cost is for one tile.')
     expect(section('Upgrades')?.text).toEqual([
       'The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what Space works on or, on a ripe crop, what E harvests.',
@@ -55,7 +55,7 @@ describe('guide (FU-AC-56)', () => {
       'Rubblemaul: level 2 is 3 tiles wide and clears boulders, at most 4 energy, for 250 gold, 10 wood and 10 stone. Level 3 is 5 tiles wide, at most 5 energy, for 1200 gold, 40 wood and 60 stone.',
     ])
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
-    expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')
+    expect(section('Time and sleep')?.text[0]).toContain('start the next day with 75 energy instead of 150')
     expect(section('Seasons')?.text[0]).toContain('lasts 7 days: spring, summer, autumn, then winter.')
   })
 

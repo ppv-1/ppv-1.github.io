@@ -31,7 +31,7 @@ import { inventorySlots, sortBag } from '../panels/inventory-pick.ts'
 import { liftPrompt } from '../panels/lift-prompt.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
 import { packets, packLeftText } from '../panels/packs.ts'
-import { shipAll, shipRows, shopHoursText } from '../panels/rows.ts'
+import { shipAll, shipRows } from '../panels/rows.ts'
 import { shopTabs } from '../panels/shop-tabs.ts'
 import { ripeNote } from '../panels/rarity-text.ts'
 import type { DaySummary } from '../panels/summarize.ts'
@@ -124,7 +124,6 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       return (
         <SuppliesPanel
           tabs={shopTabs(state, me, props.quantities)}
-          hoursText={shopHoursText(state)}
           gold={state.gold}
           result={props.shopResult}
           packLeft={packLeft}

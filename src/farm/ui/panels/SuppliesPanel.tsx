@@ -29,7 +29,6 @@ interface Pick {
 
 export interface SuppliesPanelProps {
   /** `shopTabs(state, me, quantities)`. */ tabs: readonly ShopTabView[]
-  /** `shopHoursText(state)`, shown while the shop is closed. */ hoursText: string
   /** `state.gold`. */ gold: number
   /** One result line: what was bought or why not; null for none. */ result: string | null
   /** `packLeftText(state, hidden)`. */ packLeft: string
@@ -71,7 +70,6 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
   const good = inSection?.good ?? picked.good
   const goods = section?.goods ?? tab.goods
   const index = goods.indexOf(good)
-  const closed = good.disabledReason === 'shopClosed'
 
   const choose = (next: Pick): void => {
     setAt(next)
@@ -163,7 +161,6 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
         ))}
       </div>
       <div id={`${id}-goods`} className="pnl-goods" role="tabpanel" aria-labelledby={`${id}-${tab.id}`}>
-        {closed ? <p className="tw-warn pnl-hours">{props.hoursText}</p> : null}
         {tab.id === 'packs' ? <PackNotes leftText={props.packLeft} soldOutText={soldOut} /> : null}
         {pantry ? (
           <div className="pnl-pantry-goods" role="group" aria-label={tab.label} onKeyDown={onTileKey}>
@@ -223,8 +220,8 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
   )
 
   const { item, action } = good
-  // The shelf already says once that the shop is closed or that today's pack is gone, and the button that nothing is better.
-  const reason = closed || soldOut !== null || action === null ? null : good.disabledText
+  // The shelf already says once that today's pack is gone, and the button that nothing is better.
+  const reason = soldOut !== null || action === null ? null : good.disabledText
 
   const points = good.points.length === 0 ? (
     <p className="pnl-ticket-facts">{good.facts}</p>

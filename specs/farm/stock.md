@@ -61,7 +61,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 
 ### 1. Fixtures: placing and lifting
 
-1. Every fixture is an item bought at the counter, with gold and for some also materials, in every season and in the shop's opening hours. No new way to buy is added: `buy { item, count }`.
+1. Every fixture is an item bought at the counter, with gold and for some also materials, in every season and at any hour. No new way to buy is added: `buy { item, count }`.
 
 | Item | Name | Gold | Materials |
 |---|---|---|---|
@@ -372,7 +372,7 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
 1. **Shop.** This update adds **one tab, "Stock"**, to the shop "Farm supplies" of clearing.md rule 10.6. Inside the tab stand three **sections**, Animals, Orchard and Yard, behind a section index. The index is as in `playtest/out/farm-design/roadmap/stock-ui/`, **variant B "Tied tag"**; the text of each item in the point form of **variant C "Stock card"**. The two cards, their sizes, the tab bar and the ticket are clearing.md's and do not change; where the drawings differ, clearing.md wins.
    - a. **Tab bar.** `SHOP_TABS` gains "Stock" right before Upgrades: Seeds, Packs, Storage, Stock, Upgrades. pantry.md later adds "Pond and pantry" between Stock and Upgrades. The sections are not tabs.
    - b. **Section index.** It stands on the shelf, under the tabs, down the left side: one 42 px button for each section, 148 px wide with a 20 px gap at 900 px of width and more, 128 px with a 16 px gap below that. The open one has the straw fill, weight 800 and the filled square of `tw-selected`. Beside it stands one section at a time, with its name as heading.
-   - c. The title, the tabs, the line with opening hours and the index stay in place. A section that is longer than the shelf scrolls by itself, and a newly opened one starts at its top.
+   - c. The title, the tabs and the index stay in place. A section that is longer than the shelf scrolls by itself, and a newly opened one starts at its top.
    - d. **Keyboard**: as clearing.md rule 10.6g, with the index as one more Tab stop between the tabs and the goods. In it Up, Down, Home and End move and open the section at once. The rows of the open section are the goods: one Tab stop, Up and Down pick as they move. The Stock tab opens on its first section with the first row picked.
    - e. **A row** stands in place of a tile, one row under the other. From left to right: 32 px icon; name, "3 of 4 placed" where there is a limit, "400 gold each"; one line for each material, "40 wood (you have 31)", in the warning colour when short. The **ticket** shows the picked row by clearing.md rule 10.6e: the points of 15.1f are its facts, then the price and materials, the quantity, the reason the button is disabled, and "Buy for 400". On the Orchard section "24 of 24 placed" stands once in the heading, and at the limit the reason stands once under it.
    - f. **Points**, one to three for each item, each a bold word and a short fact. No sentences. Numbers and names come from the engine:

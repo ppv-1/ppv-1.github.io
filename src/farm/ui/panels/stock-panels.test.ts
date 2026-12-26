@@ -41,7 +41,7 @@ function farm(): FarmState {
 const stockTab = (state: FarmState): ShopTabView => shopTabs(state, ME, {}).find((tab) => tab.id === 'stock')!
 const shop = (tabs: readonly ShopTabView[]): string =>
   renderToStaticMarkup(
-    createElement(SuppliesPanel, { tabs, hoursText: '', gold: 640, result: null, packLeft: '', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
+    createElement(SuppliesPanel, { tabs, gold: 640, result: null, packLeft: '', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
   )
 const text = (html: string): string => html.replace(/<[^>]*>/g, '|').replace(/\|+/g, '|')
 

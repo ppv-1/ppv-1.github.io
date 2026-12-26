@@ -36,7 +36,7 @@ describe('devFarm with the ledger', () => {
       thisYear: { planted: 30 },
     })
     expect(handle.state).toMatchObject({ year: 2, stamps: 3, house: 'meadow', skills: { field: 300, stock: 0 }, log: [{ item: 'dewbulb', count: 4 }, { item: 'dewbulb', count: 1, rarity: 'rare' }], goals: { size: 2 } })
-    expect(handle.player).toMatchObject({ coat: 'rust', energy: 104, thisYear: { planted: 30 } })
+    expect(handle.player).toMatchObject({ coat: 'rust', energy: 154, thisYear: { planted: 30 } })
     const goals = handle.goals ?? []
     expect(goals).toHaveLength(5)
     expect((goals[0]?.amount ?? 0) - (goals[0]?.progress ?? 0)).toBe(1)

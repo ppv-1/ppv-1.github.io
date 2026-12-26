@@ -34,7 +34,7 @@ export const PRESETS: readonly Preset[] = [
   {
     id: 'relaxed',
     label: 'Relaxed',
-    help: 'Longer days and seasons, easier orders, more energy and gold.',
+    help: 'Longer days and seasons, easier orders, more gold.',
     settings: { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'light' },
     startingGold: 500,
   },

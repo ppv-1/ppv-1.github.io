@@ -1,5 +1,5 @@
 // Seed shop and shipping bin (specs/farm/game.md rule 11). Owner: Group B, task FE9.
-// Depends on: common, map (COUNTER_TILE, BIN_TILE), clock (isShopOpen), crops (growsIn, sellPrice),
+// Depends on: common, map (COUNTER_TILE, BIN_TILE), crops (growsIn, sellPrice),
 // inventory (canAdd, addItems, removeFromSlot), materials, rarity.
 //
 // Intent module contract (same in players, movement, actions, day-end): `check<X>(state, intent)` runs the whole
@@ -7,7 +7,6 @@
 // `apply<X>(state, intent, events)` assumes the check returned null, MUTATES state and appends its events with
 // `t = state.time` (the tick boundary T; farm.ts advances `time` only after the tick). The dispatcher and the
 // `rejected` event live in farm.ts.
-import { isShopOpen } from './clock.ts'
 import { addTally, checkAwakeActor, getPlayer, isProduceId, MACHINE_IDS, playerInReach, seedOf, SHOP_CROP_IDS } from './common.ts'
 import { CHANNEL_PRICE, CHEST_PRICE, FISHING_ON, MACHINES, MACHINES_ON, MAX_BIN_COUNT, ROD_PRICE, STORAGE_ON } from './constants.ts'
 import { cropDef, growsIn, sellPrice } from './crops.ts'
@@ -48,7 +47,7 @@ export function binValue(state: FarmState): number {
 
 /**
  * Rule 15.2 `buy` row, in order: `unknownPlayer`, `asleep` (common.checkAwakeActor), `notAtShop` (COUNTER_TILE
- * not in reach), `shopClosed` (!isShopOpen), `notInStock` (`item` is not in `shopStock`), `alreadyOwned` (a second rod, pantry.md rule 1.1),
+ * not in reach), `notInStock` (`item` is not in `shopStock`), `alreadyOwned` (a second rod, pantry.md rule 1.1),
  * `notEnoughGold` (price * count > gold), `notEnoughItems` (materials, clearing.md rule 5.4), `inventoryFull` (!canAdd once the materials are out). Reads only.
  */
 export function checkBuy(state: FarmState, intent: BuyIntent): RejectReason | null {
@@ -57,7 +56,6 @@ export function checkBuy(state: FarmState, intent: BuyIntent): RejectReason | nu
   const player = getPlayer(state, intent.playerId)
   if (player === null) return 'unknownPlayer'
   if (!playerInReach(player, COUNTER_TILE.x, COUNTER_TILE.y)) return 'notAtShop'
-  if (!isShopOpen(state)) return 'shopClosed'
   const price = priceOf(state, intent.item)
   if (price === null) return 'notInStock'
   if (intent.item === 'withyRod' && (intent.count > 1 || player.inventory.some((slot) => slot?.item === 'withyRod'))) return 'alreadyOwned'

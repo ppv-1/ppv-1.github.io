@@ -1,6 +1,5 @@
 // Farm-wide upgrades bought at the shop counter (specs/farm/almanac.md rule 4.2), and the width and cost their levels give (rules 4.3, 4.4). check<X>/apply<X> contract: see the
-// header of economy.ts. Depends on: constants, common, clock (isShopOpen), map (COUNTER_TILE), materials.
-import { isShopOpen } from './clock.ts'
+// header of economy.ts. Depends on: constants, common, map (COUNTER_TILE), materials.
 import { checkAwakeActor, getPlayer, playerInReach } from './common.ts'
 import {
   CLEARING_TOOLS_ON,
@@ -49,14 +48,13 @@ export function upgradePrice(state: FarmState, line: UpgradeLine): number | null
   return UPGRADE_PRICES[line][state.upgrades[line] - 1] ?? null
 }
 
-/** Rule 10.1 `upgrade` row: `unknownPlayer`, `asleep`, `notAtShop`, `shopClosed`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold`, `notEnoughItems` (clearing.md rule 5.4). */
+/** Rule 10.1 `upgrade` row: `unknownPlayer`, `asleep`, `notAtShop`, `maxLevel`, `alreadyUpgraded`, `notEnoughGold`, `notEnoughItems` (clearing.md rule 5.4). */
 export function checkUpgrade(state: FarmState, intent: UpgradeIntent): RejectReason | null {
   const actor = checkAwakeActor(state, intent.playerId)
   if (actor !== null) return actor
   const player = getPlayer(state, intent.playerId)
   if (player === null) return 'unknownPlayer'
   if (!playerInReach(player, COUNTER_TILE.x, COUNTER_TILE.y)) return 'notAtShop'
-  if (!isShopOpen(state)) return 'shopClosed'
   const price = upgradePrice(state, intent.line)
   if (price === null) return 'maxLevel'
   if (intent.level !== state.upgrades[intent.line] + 1) return 'alreadyUpgraded'

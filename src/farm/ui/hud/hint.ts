@@ -16,7 +16,6 @@ import {
   isDecorId,
   isMachineId,
   isRipe,
-  isShopOpen,
   plotAt,
   selectedItem,
   speciesOfCrate,
@@ -86,7 +85,7 @@ function objectHint({ kind, hp, needs }: ObjectTarget, reason: RejectReason | nu
   return kind === 'weed' ? `${USE_KEY}: Clear weed` : `${USE_KEY}: Hit ${name.toLowerCase()} (${hp} left)`
 }
 
-function contextText(state: FarmState, context: ContextAction, target: TileXY | null, messages: Readonly<Record<RejectReason, string>>): string {
+function contextText(state: FarmState, context: ContextAction, target: TileXY | null): string {
   switch (context) {
     case 'harvest': {
       const crop = target === null ? null : plotAt(state, target.x, target.y)?.crop
@@ -95,8 +94,7 @@ function contextText(state: FarmState, context: ContextAction, target: TileXY | 
     case 'sleep':
       return `${INTERACT_KEY}: Sleep`
     case 'shop':
-      // A closed counter still opens the panel, but the hours are what the player needs to know first.
-      return isShopOpen(state) ? `${INTERACT_KEY}: Open shop` : messages.shopClosed
+      return `${INTERACT_KEY}: Open shop`
     case 'ship':
       return `${INTERACT_KEY}: Ship produce`
     case 'orders':
@@ -114,7 +112,7 @@ function contextText(state: FarmState, context: ContextAction, target: TileXY | 
 /**
  * One line for the target, in priority order: absent player gives ""; asleep gives "E: Get up"; a ripe crop on the
  * target gives "E: Harvest <Crop>"; a planted crop gives its state or, when the tool fits, "Space: Water <Crop>" (rule 17.3); a valid use gives "Space: Till" / "Clear" / "Water" / "Plant <Seed name>";
- * an object gives its hit or the tool it needs (clearing.md rule 10.1); another context action gives its "E: ..." text (closed shop: the `shopClosed` message); otherwise the reject
+ * an object gives its hit or the tool it needs (clearing.md rule 10.1); another context action gives its "E: ..." text; otherwise the reject
  * message of the use action, or "" with no target.
  */
 export function hintFor(
@@ -130,14 +128,14 @@ export function hintFor(
   if (player.line !== null) return LINE_OUT_TEXT
   const plot = target === null ? undefined : plotAt(state, target.x, target.y)
   const crop = plot?.crop
-  if (crop !== null && crop !== undefined && isRipe(crop)) return contextText(state, 'harvest', target, messages)
+  if (crop !== null && crop !== undefined && isRipe(crop)) return contextText(state, 'harvest', target)
   const reason = target === null ? null : useReason(state, me, target)
   const item = selectedItem(state, me)
   if (crop !== null && crop !== undefined && plot !== null && plot !== undefined) return plantedHint(state, crop, plot.watered, reason, item?.item ?? null, messages)
   const object = objectTarget(state, me, target)
   if (object !== null) return objectHint(object, reason, messages)
   if (target !== null && reason === null && item !== null) return `${USE_KEY}: ${useVerb(state, item.item, target)}`
-  if (context !== 'none') return contextText(state, context, target, messages)
+  if (context !== 'none') return contextText(state, context, target)
   // On a fence, gate or slab the refusal would speak of the soil under it.
   const fixture = target === null ? null : fixtureAt(state, tileIndex(target.x, target.y))
   if (fixture?.kind === 'decor' && item?.item !== 'hoe') return `${ITEM_NAMES[fixture.decor]}. Lift it with the ${ITEM_NAMES.hoe}.`

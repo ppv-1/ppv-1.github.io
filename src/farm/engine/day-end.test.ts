@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_W, MAX_ENERGY, MAX_GOLD, MS_PER_DAY, PASS_OUT_ENERGY, STARTING_GOLD, TICK_MS } from './constants.ts'
+import { DEFAULT_SETTINGS, MAP_W, MAX_ENERGY, MAX_GOLD, MS_PER_DAY, PASS_OUT_ENERGY, STARTING_GOLD, TICK_MS } from './constants.ts'
 import { applySleep, applyWake, checkSleep, checkWake, endDay } from './day-end.ts'
 import { advance, createFarm } from './farm.ts'
 import {
@@ -214,15 +214,15 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
   })
 
   it('G-AC-9 energy after an unforced end is MAX_ENERGY for sleepers', () => {
-    const state = makeState()
+    const state = makeState({ settings: DEFAULT_SETTINGS })
     addPlayer(state, 'p1', { asleep: true, energy: 3 })
     const events = runEndDay(state, false)
     expect(playerOf(state, 'p1').energy).toBe(MAX_ENERGY)
     expect(eventsOfType(events, 'dayEnded')[0]?.passedOut).toEqual([])
   })
 
-  it('G-AC-11 forced end: passedOut lists the awake ids ascending at 50 (even from 80); sleepers get 100', () => {
-    const state = makeState()
+  it('G-AC-11 forced end: passedOut lists the awake ids ascending at 75 (even from 80); sleepers get 150', () => {
+    const state = makeState({ settings: DEFAULT_SETTINGS })
     addPlayer(state, 'zed', { energy: 80 })
     addPlayer(state, 'amy', { energy: 10 })
     addPlayer(state, 'bob', { asleep: true, energy: 20 })
@@ -238,7 +238,7 @@ describe('endDay (G-AC-5, 6, 7, 11, 12, 14, 15, 34)', () => {
   })
 
   it('G-AC-12 a farm with no present players: passedOut [], absent records restored', () => {
-    const state = makeState()
+    const state = makeState({ settings: DEFAULT_SETTINGS })
     addAbsent(state, 'p1', { energy: 0 })
     const events = runEndDay(state, true)
     expect(eventsOfType(events, 'dayEnded')[0]?.passedOut).toEqual([])
@@ -382,10 +382,10 @@ describe('through advance', () => {
     expect(playerOf(state, 'p1').energy).toBe(PASS_OUT_ENERGY)
   })
 
-  it('G-AC-9 a solo player sleeping at t ends the day (forced false) at applyTime(t) + 10 with energy 100', () => {
+  it('G-AC-9 a solo player sleeping at t ends the day (forced false) at applyTime(t) + 10 with energy 150', () => {
     const state = solo()
     at(state, 10, [{ type: 'useItem', playerId: 'p1', tx: 4, ty: 6 }])
-    expect(playerOf(state, 'p1').energy).toBe(96)
+    expect(playerOf(state, 'p1').energy).toBe(MAX_ENERGY - 4)
     const events = advance(state, [sleep('p1', 1234)], 2000)
     expect(eventTypes(events)).toEqual(['slept', 'dayEnded'])
     expect(events[0]?.t).toBe(1240)
@@ -423,7 +423,7 @@ describe('through advance', () => {
     expect(eventsOfType(events, 'dayEnded')[0]).toMatchObject({ t: 210, forced: false })
   })
 
-  it('G-AC-11 forced end through advance: the awake player passes out at 50, the sleeper gets 100', () => {
+  it('G-AC-11 forced end through advance: the awake player passes out at 75, the sleeper gets 150', () => {
     const state = createFarm(1)
     advance(state, [joinIntent(0, 'p1'), joinIntent(0, 'p2')], 10)
     setEnergy(state, 'p2', 80)
@@ -487,7 +487,7 @@ describe('through advance', () => {
     let t = walk(state, 10, 0, 1, 50)
     expect(playerOf(state, 'p1').y).toBe(7500)
     at(state, t, [...each('useItem'), select(2), ...each('useItem'), select(1), ...each('useItem')])
-    expect(playerOf(state, 'p1').energy).toBe(100 - 63)
+    expect(playerOf(state, 'p1').energy).toBe(MAX_ENERGY - 63)
     expect(playerOf(state, 'p1').inventory[2]).toBeNull()
     advance(state, [], MS_PER_DAY)
     // Days 2 and 3: walk down and water.

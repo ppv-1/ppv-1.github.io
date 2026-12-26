@@ -134,8 +134,8 @@ export const UNITS_PER_TILE = 1000
 export const REACH = 1
 
 // Energy (rule 10)
-export const MAX_ENERGY = 100
-export const PASS_OUT_ENERGY = 50
+export const MAX_ENERGY = 150
+export const PASS_OUT_ENERGY = 75
 export const ENERGY_HOE = 4
 export const ENERGY_WATER = 2
 export const ENERGY_PLANT = 1
@@ -148,10 +148,6 @@ export const MAX_GOLD = 999999999
 export const MAX_BIN_COUNT = 999999
 export const STARTER_SEED: SeedId = 'dewbulbSeed'
 export const STARTER_SEED_COUNT = 9
-/** 09:00, inclusive. */
-export const SHOP_OPEN_MINUTE = 540
-/** 18:00, exclusive. */
-export const SHOP_CLOSE_MINUTE = 1080
 
 // Inventory and players (rules 12 and 13)
 export const INVENTORY_SLOTS = 24
@@ -182,7 +178,7 @@ export const DEFAULT_SETTINGS: Readonly<WorldSettings> = {
   seasonDays: 7,
   weather: 'full',
   orders: 'normal',
-  energy: 100,
+  energy: MAX_ENERGY,
   recap: 'full',
   moveSpeed: 'normal',
   rarity: 'normal',
