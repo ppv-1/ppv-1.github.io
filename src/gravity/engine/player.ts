@@ -473,7 +473,7 @@ export function findRopeTarget(world: World, p: Player, input: Input, out: RopeT
     out.z = a.z
     out.anchor = true
   }
-  if (found) return true
+  if (found || world.anchorsOnly) return found
   // Start level with the player, so nothing between camera and player is picked.
   const skip = Math.max(0, (p.x - input.eyeX) * dx + (p.y + CHEST - input.eyeY) * dy + (p.z - input.eyeZ) * dz)
   const sx = input.eyeX + dx * skip

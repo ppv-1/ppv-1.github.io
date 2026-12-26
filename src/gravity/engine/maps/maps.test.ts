@@ -4,8 +4,10 @@ import { BOTS, idleInput } from '../course-bot.ts'
 import { TICK_RATE } from '../constants.ts'
 import { createPlayer, step } from '../player.ts'
 import type { Player } from '../player.ts'
+import { boxDistance, createContact, raycast } from '../world.ts'
 import { MAPS } from './index.ts'
 import { createWorld } from './kit.ts'
+import { UNDERCROFT } from './undercroft.ts'
 
 it('gives every map its own id and name', () => {
   for (const key of ['id', 'name'] as const) expect(new Set(MAPS.map((m) => m[key])).size).toBe(MAPS.length)
@@ -51,4 +53,25 @@ describe.each(MAPS)('map $id (rule 19)', (map) => {
       expect([q.grounded, q.respawns, q.spawnX, q.spawnZ]).toEqual([true, 0, b.x, b.z])
     }
   })
+})
+
+it('Undercroft is closed: every way up, sideways and out of the ends meets a wall', () => {
+  const world = createWorld(UNDERCROFT)
+  const contact = createContact()
+  let open = 0
+  for (let s = -5; s < 397; s += 2) {
+    for (const x of [-11.5, 0.7, 11.5]) {
+      for (let y = -10; y < 58; y += 4) {
+        // A ray says nothing about the box it starts in.
+        if (world.solids.some((b) => (boxDistance(b, x, y, -s, contact), contact.dist <= 0))) continue
+        open++
+        expect(raycast(world, x, y, -s, 0, 1, 0, 200)).toBeLessThan(80)
+        for (const d of [-1, 1]) {
+          expect(raycast(world, x, y, -s, d, 0, 0, 200)).toBeLessThan(26)
+          expect(raycast(world, x, y, -s, 0, 0, d, 900)).toBeLessThan(420)
+        }
+      }
+    }
+  }
+  expect(open).toBeGreaterThan(1000)
 })
