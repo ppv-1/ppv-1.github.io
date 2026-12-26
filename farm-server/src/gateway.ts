@@ -72,7 +72,8 @@ export function startGateway(options: GatewayOptions): Promise<Gateway> {
 
   server.on('upgrade', (req, socket: Socket, head: Buffer) => {
     const route = routeOf(req.url ?? '/')
-    const upstream = net.connect(portOf(route.target), DEFAULT_UPSTREAM_HOST)
+    // Without noDelay, Nagle holds a small frame back up to 40 ms while the one before it is unacknowledged.
+    const upstream = net.connect({ port: portOf(route.target), host: DEFAULT_UPSTREAM_HOST, noDelay: true })
     track(upstream)
     const kill = (): void => {
       socket.destroy()

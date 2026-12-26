@@ -86,7 +86,7 @@ Facts from Render's docs on 2026-12-19 (https://render.com/docs/free): 750 free 
 Decision: **one service, routed by path**.
 
 1. Production entry: `node farm-server/src/host.ts`. It starts the tet relay with the unchanged `startRelay` on a local port, the farm server on a second local port, and the gateway on `PORT`.
-2. Gateway routing: a WebSocket upgrade or an HTTP request whose path is `/farm` or starts with `/farm/` goes to the farm server with the `/farm` prefix removed. Every other upgrade or request goes to the tet relay, byte for byte. The gateway holds no game logic.
+2. Gateway routing: a WebSocket upgrade or an HTTP request whose path is `/farm` or starts with `/farm/` goes to the farm server with the `/farm` prefix removed. Every other upgrade or request goes to the tet relay, byte for byte. The gateway holds no game logic. Its upstream WebSocket connections set `noDelay`: without it, a frame sent soon after another waited up to 40 ms inside the gateway (ST-AC-12).
 3. `render.yaml`: the service keeps its name `tet-relay` (so its URL does not change) and only `startCommand` changes. `.env.production` keeps `VITE_WS_URL` and gains `VITE_FARM_URL=https://tet-relay.onrender.com/farm`.
 4. Development needs no gateway: `npm run server` (tet relay, port 8787) and `npm run farm:server` (farm server, port 2567) run on their own. The farm client's default is `http://localhost:2567`.
 5. Nothing is deployed by this work. The change takes effect only when the user pushes.
@@ -105,6 +105,7 @@ Decision: **one service, routed by path**.
 - ST-AC-9 [unit] A request to the gateway for a path that neither server knows gets that server's own answer; the gateway never throws on a closed or refused upstream (the client socket is closed).
 - ST-AC-10 [playtest] On the built site the farm page has no `window.__farm` and `docs/` has no `__farm` text.
 - ST-AC-11 [unit] When the production host closes, a farm client connected through the gateway receives close code 4001 (not an abnormal close), and the host's `close()` then resolves.
+- ST-AC-12 [unit] The gateway opens its upstream WebSocket connection with `noDelay`.
 
 ## Task breakdown
 
