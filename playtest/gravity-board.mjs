@@ -72,7 +72,7 @@ try {
   await denied("another player's recording", setDoc(ghost(other), { data: 'AAAA', ms: 30_000, at: serverTimestamp() }))
   await denied('a time under another name', setDoc(player(uid), record({ name: 'Zoe R.' })))
   for (const [name, over] of Object.entries({
-    'a best below 10 s': { best: 9_999, times: [9_999] },
+    'a best below 5 s': { best: 4_999, times: [4_999] },
     'a best above 1 h': { best: 3_600_001, times: [3_600_001] },
     'a fractional best': { best: 30_000.5, times: [30_000.5] },
     'a best that is not the first time': { best: 20_000 },
@@ -92,6 +92,7 @@ try {
   await allowed('own times, read', getDoc(player(uid)))
   await denied('a slower best than before', setDoc(player(uid), record({ best: 31_000, times: [31_000] })))
   await allowed('a faster best', setDoc(player(uid), record({ best: 29_000, times: [29_000, 30_000] })))
+  await allowed('a best of exactly 5 s', setDoc(player(uid), record({ best: 5_000, times: [5_000, 29_000] })))
   await denied('own times, deleted', deleteDoc(player(uid)))
   await signOut(auth)
   await allowed('the top ten without an account', top(10))
@@ -138,11 +139,17 @@ try {
   await page.getByRole('button', { name: 'Done' }).click()
   await page.getByRole('button', { name: 'Play in this window' }).click()
   await sleep(500)
-  await page.keyboard.press('KeyD')
-  await sleep(10_500)
+  await page.mouse.move(700, 420)
+  await page.mouse.move(640, 400)
+  await sleep(300)
+  check('looking around does not start the clock', (await page.locator('.time').innerText()) === '0:00.000')
+  await page.keyboard.press('KeyC')
+  await sleep(300)
+  check('a slide key alone starts it', (await page.locator('.time').innerText()) !== '0:00.000')
+  await sleep(5_000)
   check('playing with the ghost off contacts no Firestore', contacted === 0, String(contacted))
   await page.keyboard.down('KeyW')
-  await page.getByRole('heading', { name: /^Finished in 0:1\d\.\d\d$/ }).waitFor({ timeout: 10_000 })
+  await page.getByRole('heading', { name: /^Finished in 0:0\d\.\d{3}$/ }).waitFor({ timeout: 10_000 })
   await page.keyboard.up('KeyW')
   check('the finish frees the mouse', await page.evaluate(() => document.pointerLockElement === null))
   check('a signed-out player cannot save', (await page.getByRole('button', { name: 'Save my time' }).count()) === 0)
@@ -179,7 +186,7 @@ try {
   await page.getByRole('button', { name: 'Leaderboard' }).click()
   await page.locator('.board .own li').nth(9).waitFor({ timeout: 10_000 })
   const own = await rows('.board .own li')
-  check('the ten best are kept, fastest first', own.length === 10 && own[0].startsWith('0:1') && own[1] === '0:50.00' && own[9] === '1:06.00', JSON.stringify(own))
+  check('the ten best are kept, fastest first', own.length === 10 && own[0].startsWith('0:0') && own[1] === '0:50.000' && own[9] === '1:06.000', JSON.stringify(own))
   check('the player has one row on the board', (await rows('.board ol:not(.own) li')).length === 1)
   await page.getByRole('button', { name: 'Change name' }).click()
   await page.getByLabel('Your new name').fill('Wade R')
@@ -190,7 +197,7 @@ try {
   await page.getByRole('button', { name: 'Back to menu' }).click()
   await page.getByRole('button', { name: 'Play in this window' }).click()
   await sleep(500)
-  check('a new run starts a fresh clock', (await page.locator('.time').innerText()) === '0:00.00' && (await page.locator('.sheet').count()) === 0)
+  check('a new run starts a fresh clock', (await page.locator('.time').innerText()) === '0:00.000' && (await page.locator('.sheet').count()) === 0)
   check('no ghost while it is off', (await page.getByText(/^Ghost:/).count()) === 0)
 
   // The ghost: race the run just saved.
@@ -202,14 +209,14 @@ try {
   await page.getByRole('button', { name: 'Done' }).click()
   await page.getByRole('button', { name: 'Play in this window' }).click()
   await sleep(500)
-  check('the ghost is the fastest recorded run of this map', /^Ghost: Wade R, 0:1\d\.\d\d$/.test(await page.locator('.clock p').nth(1).innerText()))
+  check('the ghost is the fastest recorded run of this map', /^Ghost: Wade R, 0:0\d\.\d{3}$/.test(await page.locator('.clock p').nth(1).innerText()))
   await page.keyboard.press('KeyA')
   await sleep(12_000)
   await shot(page, 'gravity-ghost.png')
   await page.keyboard.down('KeyW')
   await page.getByText(/^Saved/).waitFor({ timeout: 10_000 })
   await page.keyboard.up('KeyW')
-  check('a later run is saved without a click', (await rows('.board .own li')).filter((t) => t.startsWith('0:1')).length === 2, JSON.stringify(await rows('.board .own li')))
+  check('a later run is saved without a click', (await rows('.board .own li')).filter((t) => /^0:[01]/.test(t)).length === 2, JSON.stringify(await rows('.board .own li')))
   await page.getByRole('button', { name: 'Back to menu' }).click()
   await page.getByRole('button', { name: 'Leaderboard' }).click()
   await page.getByRole('button', { name: 'Sign out' }).click()

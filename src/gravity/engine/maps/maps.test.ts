@@ -28,7 +28,7 @@ describe.each(MAPS)('map $id (rule 19)', (map) => {
     expect(finishes.length).toBeGreaterThan(0)
     for (const b of finishes) {
       expect(b.y).toBeGreaterThan(map.killY)
-      // The leaderboard takes no time under 10 s.
+      // The leaderboard takes no time under 5 s.
       expect(Math.hypot(b.x - world.spawn.x, b.y - world.spawn.y, b.z - world.spawn.z)).toBeGreaterThan(100)
     }
   })

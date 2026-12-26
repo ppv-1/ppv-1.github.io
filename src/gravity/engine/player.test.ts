@@ -429,6 +429,23 @@ describe('collision (GL-AC-2)', () => {
   })
 })
 
+describe('clock (rule 13)', () => {
+  const flat = world(FLOOR)
+  it('starts with any input except looking around', () => {
+    const looking = start(flat)
+    run(flat, looking, 0.5, (q) => press({ yaw: q.tick / 10, pitch: 0.5, eyeX: q.tick }))
+    expect(looking.startTick).toBe(-1)
+    const inputs: Partial<Input>[] = [
+      { moveX: 1 }, { moveZ: -1 }, { jump: true }, { superJump: true }, { slide: true }, { sprint: true }, { grapple: true }, { dive: true },
+    ]
+    for (const input of inputs) {
+      const p = start(flat)
+      step(flat, p, press(input))
+      expect(p.startTick, JSON.stringify(input)).toBe(1)
+    }
+  })
+})
+
 describe('course (rule 13, GL-AC-3)', () => {
   const course = createWorld(FIRST_LINE)
   const play = (): { p: Player; modes: Set<Mode> } => {

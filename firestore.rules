@@ -100,7 +100,7 @@ service cloud.firestore {
         return doc.keys().hasOnly(['name', 'best', 'times', 'at'])
           && doc.name == nameOf(player)
           && doc.best is int
-          && doc.best >= 10000 && doc.best <= 3600000
+          && doc.best >= 5000 && doc.best <= 3600000
           && doc.times is list && doc.times.size() <= 10 && doc.times[0] == doc.best
           && doc.at == request.time;
       }

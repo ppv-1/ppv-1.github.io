@@ -79,7 +79,7 @@ export interface Player {
   ropeTick: number
   jumpTick: number
   superTick: number
-  /** -1 until the player first moves; then the tick the run began. */
+  /** -1 until the player's first input other than looking; then the tick the run began. */
   startTick: number
   finishTick: number
   spawnX: number
@@ -689,7 +689,9 @@ export function step(world: World, p: Player, input: Input): void {
   p.py = p.y
   p.pz = p.z
   readWish(input)
-  if (p.startTick < 0 && (wish.size > 0 || input.jump)) p.startTick = p.tick
+  // Everything but looking around starts the clock, so nothing can be prepared for free.
+  const active = wish.size > 0 || input.jump || input.superJump || input.slide || input.sprint || input.grapple || input.dive
+  if (p.startTick < 0 && active) p.startTick = p.tick
   const sliding = input.slide || input.dive
 
   p.jumpBuffer = input.jump && !p.heldJump ? C.JUMP_BUFFER : tickDown(p.jumpBuffer)

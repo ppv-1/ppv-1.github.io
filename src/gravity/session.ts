@@ -126,7 +126,7 @@ export function createSession(
         ? `Super jump in ${Math.min(SUPER_COOLDOWN, player.superWait).toFixed(1)} s`
         : `Super jump needs ${SUPER_MIN_SPEED} m/s`
     const done = player.finishTick >= 0
-    hud.time.textContent = player.startTick < 0 ? '0:00.00' : formatTime(toMs((done ? player.finishTick : player.tick) - player.startTick))
+    hud.time.textContent = player.startTick < 0 ? formatTime(0) : formatTime(toMs((done ? player.finishTick : player.tick) - player.startTick))
     hud.cross.dataset.target = player.mode === 'grappling' ? 'held' : findRopeTarget(world, player, input, target) ? (target.anchor ? 'anchor' : 'surface') : 'none'
     const loose = playing && document.pointerLockElement === null
     hud.notice.hidden = !loose
