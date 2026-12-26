@@ -1450,46 +1450,10 @@
   white-space: nowrap;
 }
 
-/* The order board (almanac.md rule 9.1): notes in two columns, the last one across both. */
-.pnl-board {
-  width: min(760px, calc(100vw - 32px));
-}
-
-.pnl-orders {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  list-style: none;
-  margin: 0;
-  padding: 0 3px 3px 0;
-}
-
-.pnl-order {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-/* A finished card takes the focus of its button without a ring (rule 8.5); it keeps its shadow. */
-.pnl-orders .pnl-order:focus {
-  box-shadow: var(--tw-shadow);
-}
-
-/* Five orders fill the last row with the fifth; a sixth shares it (stock.md rule 15.8). */
-.pnl-order:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-
 .pnl-order-head {
   display: flex;
   align-items: center;
   gap: 12px;
-}
-
-.pnl-order-goal,
-.pnl-order-goal + .tw-label {
-  display: block;
 }
 
 .pnl-order-progress {
@@ -1509,14 +1473,6 @@
   display: block;
   height: 100%;
   background: var(--tw-ink);
-}
-
-.pnl-order-act {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: auto;
 }
 
 .pnl-stamp {
@@ -1543,12 +1499,6 @@
 
 .pnl-season {
   text-transform: capitalize;
-}
-
-@media (max-width: 600px) {
-  .pnl-orders {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Only the last column, what the crop does, breaks its lines. */

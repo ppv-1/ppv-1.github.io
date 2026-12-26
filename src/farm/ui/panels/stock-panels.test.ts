@@ -27,8 +27,6 @@ vi.mock('../../engine/constants.ts', async (original) => ({
   COMPOST_ON: true,
   DECOR_ON: true,
   STOCK_ORDERS_ON: true,
-  // The cards of the old board show only without the Pantry orders; `pantry-panels.test.ts` covers the index of the release.
-  PANTRY_ORDERS_ON: false,
 }))
 
 const noop = (): void => undefined
@@ -82,12 +80,12 @@ describe('the Stock tab (rule 15.1)', () => {
 })
 
 describe('board, summary and the hoe', () => {
-  it('a sixth order is a card like the others', () => {
+  it('a sixth order is a row like the others', () => {
     const card: OrderCard = { index: 5, goal: 'Tend animals 15 times', progressText: '6 of 15', percent: 40, reward: 75, done: false, icon: 'mark.tend', deliverable: null, deliverNote: '', countText: '6/15', facts: [{ word: 'Pays', text: '75 gold' }], button: null }
     const cards = [0, 1, 2, 3, 4].map((index) => ({ ...card, index: index as OrderCard['index'] }))
     const html = renderToStaticMarkup(createElement(BoardPanel, { cards: [...cards, card], daysLeft: '4 days left', ribbons: farm().ribbons, result: null, onDeliver: noop, onClose: noop }))
-    expect(html.match(/<li [^>]*pnl-order"/g)).toHaveLength(6)
-    expect(text(html)).toContain('|Tend animals 15 times|Pays |75| gold|6 of 15|')
+    expect(html.match(/<button[^>]*pnl-index-row/g)).toHaveLength(6)
+    expect(text(html)).toContain('|Tend animals 15 times|6/15|')
   })
 
   it('the hungry line is the first line of the summary', () => {

@@ -1,8 +1,7 @@
-// The order board sheet: notes (specs/farm/almanac.md rule 9.1), or from the Pantry orders on an index beside one open order
-// (specs/farm/pantry.md rule 7.13). Presentational: cards come from `orderCards`.
+// The order board sheet: an index beside one open order (specs/farm/pantry.md rule 7.13). Presentational: cards come from `orderCards`.
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
-import { PANTRY_ORDERS_ON, SEASONS } from '../../engine/index.ts'
+import { SEASONS } from '../../engine/index.ts'
 import type { FarmState, OrderIndex } from '../../engine/index.ts'
 import { openOrder } from './orders.ts'
 import type { OrderCard } from './orders.ts'
@@ -18,53 +17,6 @@ export interface BoardPanelProps {
   /** One result line, or null. */ result: string | null
   /** Deliver pressed: the caller sends `deliverActions`. */ onDeliver(order: OrderIndex): void
   onClose(): void
-}
-
-function Card({ card, onDeliver }: { card: OrderCard; onDeliver(order: OrderIndex): void }) {
-  const ref = useRef<HTMLLIElement>(null)
-  // Finishing an order removes its button: focus stays on the card, so Tab goes on from here inside the sheet.
-  useLayoutEffect(() => {
-    if (card.done && document.activeElement === document.body) ref.current?.focus()
-  }, [card.done])
-  return (
-    <li ref={ref} tabIndex={-1} className="tw-card pnl-order">
-      <div className="pnl-order-head">
-        <ItemIcon frame={card.icon} size={32} />
-        <span>
-          <span className="pnl-strong pnl-order-goal">{card.goal}</span>
-          <span className="tw-label">
-            Pays <span className="tw-num">{card.reward}</span> gold
-          </span>
-        </span>
-      </div>
-      <div className="pnl-order-progress">
-        <span className="pnl-order-bar" aria-hidden="true">
-          <span style={{ width: `${card.percent}%` }} />
-        </span>
-        <span className="tw-num pnl-strong">{card.progressText}</span>
-      </div>
-      {card.done ? <span className="pnl-stamp">Done</span> : null}
-      {card.deliverable === null ? null : (
-        <div className="pnl-order-act">
-          <span className="tw-label">{card.deliverable === 0 ? 'None in your bag' : ''}</span>
-          <button
-            type="button"
-            className="tw-btn"
-            aria-label={card.deliverable === 0 ? `${card.goal}: none in your bag` : undefined}
-            aria-disabled={card.deliverable === 0}
-            onClick={() => {
-              if (card.deliverable !== 0) onDeliver(card.index)
-            }}
-          >
-            <span>
-              Deliver{card.deliverable === 0 ? '' : <span className="tw-num"> {card.deliverable}</span>}
-              {card.deliverNote === '' ? null : `, ${card.deliverNote}`}
-            </span>
-          </button>
-        </div>
-      )}
-    </li>
-  )
 }
 
 /** Every order in a row, and one of them open beside it. */
@@ -160,7 +112,7 @@ export function BoardPanel({ cards, daysLeft, ribbons, result, onDeliver, onClos
     )
   }
   return (
-    <Sheet title="Season orders" onClose={onClose} className={PANTRY_ORDERS_ON ? 'pnl-board pnl-board-index' : 'pnl-board'}>
+    <Sheet title="Season orders" onClose={onClose} className="pnl-board-index">
       {/* The result shares the first line, so nothing below it moves when it appears. */}
       <p className="pnl-meta">
         <span>{daysLeft}</span>
@@ -168,15 +120,7 @@ export function BoardPanel({ cards, daysLeft, ribbons, result, onDeliver, onClos
           {result ?? ''}
         </span>
       </p>
-      {PANTRY_ORDERS_ON ? (
-        <OrderIndexView cards={cards} onDeliver={onDeliver} />
-      ) : (
-        <ul className="pnl-orders">
-          {cards.map((card) => (
-            <Card key={card.index} card={card} onDeliver={onDeliver} />
-          ))}
-        </ul>
-      )}
+      <OrderIndexView cards={cards} onDeliver={onDeliver} />
       <div className="pnl-ribbons">
         <h3 className="pnl-sub">Ribbons</h3>
         {SEASONS.map((season) => (
