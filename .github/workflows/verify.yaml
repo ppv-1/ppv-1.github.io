@@ -1,7 +1,6 @@
 name: Verify
 on:
-  pull_request:
-  workflow_dispatch:
+  workflow_dispatch:   # manual only: no pull request, push or merge trigger
 
 permissions:
   contents: read
