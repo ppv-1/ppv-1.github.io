@@ -39,7 +39,8 @@ try {
   connectAuthEmulator(auth, `http://127.0.0.1:${emu.authPort}`, { disableWarnings: true })
   const board = 'gravityMaps/some-map-2'
   const player = (uid, at = board) => doc(db, `${at}/gravityPlayers/${uid}`)
-  const ghost = (uid) => doc(db, `${board}/gravityGhosts/${uid}`)
+  const ghost = doc(db, `${board}/gravityGhosts/best`)
+  const recording = (uid, over = {}) => ({ uid, data: 'AAAA', ms: 30_000, at: serverTimestamp(), ...over })
   const record = (over = {}) => ({ name: 'Ada', best: 30_000, times: [30_000, 41_000], at: serverTimestamp(), ...over })
   const top = (n) => getDocs(query(collection(db, `${board}/gravityPlayers`), orderBy('best'), limit(n)))
 
@@ -69,7 +70,7 @@ try {
   await allowed('a new name that frees the old one', claim(uid, 'Ada', 'bea'))
   await denied("another player's times, read", getDoc(player(other)))
   await denied("another player's times, written", setDoc(player(other), record({ name: 'Zoe R.', best: 20_000, times: [20_000] })))
-  await denied("another player's recording", setDoc(ghost(other), { data: 'AAAA', ms: 30_000, at: serverTimestamp() }))
+  await denied("another player's recording", setDoc(ghost, recording(other)))
   await denied('a time under another name', setDoc(player(uid), record({ name: 'Zoe R.' })))
   for (const [name, over] of Object.entries({
     'a best below 5 s': { best: 4_999, times: [4_999] },
@@ -82,21 +83,28 @@ try {
     'an extra field': { extra: 1 },
   })) await denied(name, setDoc(player(uid), record(over)))
   await denied('a board with a bad name', setDoc(player(uid, 'gravityMaps/Some Map'), record()))
-  await denied('a recording without times', setDoc(ghost(uid), { data: 'AAAA', ms: 30_000, at: serverTimestamp() }))
-  const both = (over = {}) => writeBatch(db).set(player(uid), record()).set(ghost(uid), { data: 'AAAA', ms: 30_000, at: serverTimestamp(), ...over }).commit()
+  await denied('a recording without times', setDoc(ghost, recording(uid)))
+  const both = (over = {}) => writeBatch(db).set(player(uid), record()).set(ghost, recording(uid, over)).commit()
   await denied('a larger recording', both({ data: 'A'.repeat(64_004) }))
   await denied('a recording that is not base64', both({ data: 'a b' }))
   await denied('a recording of another time', both({ ms: 41_000 }))
   await denied('a recording with an extra field', both({ extra: 1 }))
-  await allowed('ten times and a recording at the largest size', writeBatch(db).set(player(uid), record({ times: Array(10).fill(30_000) })).set(ghost(uid), { data: 'A'.repeat(64_000), ms: 30_000, at: serverTimestamp() }).commit())
+  await allowed('ten times and a recording at the largest size', writeBatch(db).set(player(uid), record({ times: Array(10).fill(30_000) })).set(ghost, recording(uid, { data: 'A'.repeat(64_000) })).commit())
   await allowed('own times, read', getDoc(player(uid)))
   await denied('a slower best than before', setDoc(player(uid), record({ best: 31_000, times: [31_000] })))
   await allowed('a faster best', setDoc(player(uid), record({ best: 29_000, times: [29_000, 30_000] })))
+  await allowed('a faster recording over the old one', setDoc(ghost, recording(uid, { data: 'BBBB', ms: 29_000 })))
+  await denied('a recording as fast as the old one', setDoc(ghost, recording(uid, { ms: 29_000 })))
+  await denied('a second recording on the board', setDoc(doc(db, `${board}/gravityGhosts/${uid}`), recording(uid, { ms: 29_000 })))
+  await denied('the recording, deleted', deleteDoc(ghost))
+  // A board whose recording nobody beats below.
+  const held = doc(db, 'gravityMaps/held-1/gravityGhosts/best')
+  await writeBatch(db).set(player(uid, 'gravityMaps/held-1'), record({ best: 10_000, times: [10_000] })).set(held, recording(uid, { data: 'HELD', ms: 10_000 })).commit()
   await allowed('a best of exactly 5 s', setDoc(player(uid), record({ best: 5_000, times: [5_000, 29_000] })))
   await denied('own times, deleted', deleteDoc(player(uid)))
   await signOut(auth)
   await allowed('the top ten without an account', top(10))
-  await allowed('a recording without an account', getDoc(ghost(uid)))
+  await allowed('a recording without an account', getDoc(ghost))
   await denied('a longer list', top(11))
   await denied('a list without a limit', getDocs(collection(db, `${board}/gravityPlayers`)))
   await denied('a name without an account, read', getDoc(nameDoc('ada')))
@@ -155,7 +163,7 @@ try {
     tapSeen ||= (await page.locator('.mode').innerText()) === 'Tap strafe'
   }
   check('scrolling up in the air is a tap strafe', tapSeen)
-  await sleep(5_000)
+  await sleep(3_000)
   check('playing with the ghost off contacts no Firestore', contacted === 0, String(contacted))
   await page.keyboard.down('KeyW')
   await page.getByRole('heading', { name: /^Finished in 0:0\d\.\d{3}$/ }).waitFor({ timeout: 10_000 })
@@ -190,6 +198,14 @@ try {
     for (const ms of [60_000, 50_000, 61_000, 62_000, 63_000, 64_000, 65_000, 66_000, 67_000, 70_000, 55_000]) out.push(await cloud.saveRun('last-step-1', uid, ms, null))
     return out
   })
+  const kept = await page.evaluate(async () => {
+    const cloud = await import('/src/gravity/leaderboard.ts')
+    const uid = await new Promise((done) => cloud.onUser((u) => u && done(u.uid)))
+    for (const [ms, data] of [[30_000, 'AAAA'], [20_000, 'BBBB'], [25_000, 'CCCC']]) await cloud.saveRun('other-1', uid, ms, data)
+    await cloud.saveRun('held-1', uid, 20_000, 'DDDD')
+    return [await cloud.bestGhost('other-1'), await cloud.bestGhost('held-1')].map((g) => `${g.data} ${g.entry.ms}`)
+  })
+  check('only the best recording of a map is kept, whoever ran it', JSON.stringify(kept) === JSON.stringify(['BBBB 20000', 'HELD 10000']), JSON.stringify(kept))
   check('each run gets its place, and an eleventh slower one is not kept', JSON.stringify(places) === JSON.stringify([2, 2, 4, 5, 6, 7, 8, 9, 10, null, 3]), JSON.stringify(places))
   await page.getByRole('button', { name: 'Back to menu' }).click()
   await page.getByRole('button', { name: 'Leaderboard' }).click()

@@ -9,7 +9,7 @@ import {
 import {
   collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, runTransaction, serverTimestamp,
 } from 'firebase/firestore/lite'
-import type { CollectionReference } from 'firebase/firestore/lite'
+import type { CollectionReference, DocumentReference } from 'firebase/firestore/lite'
 
 export interface User {
   uid: string
@@ -51,10 +51,10 @@ if (env.DEV && env.VITE_FIREBASE_EMULATORS) {
 const profiles = collection(db, 'gravityProfiles')
 const names = collection(db, 'gravityNames')
 
-/** One document per account in each: the times, and the recording of the best one. */
-function collections(board: string): { players: CollectionReference; ghosts: CollectionReference } {
-  return { players: collection(db, `gravityMaps/${board}/gravityPlayers`), ghosts: collection(db, `gravityMaps/${board}/gravityGhosts`) }
-}
+/** One document per account. */
+const playersOf = (board: string): CollectionReference => collection(db, `gravityMaps/${board}/gravityPlayers`)
+/** The one recording of a board. A faster run overwrites it, so no older one is ever kept. */
+const ghostOf = (board: string): DocumentReference => doc(db, `gravityMaps/${board}/gravityGhosts/best`)
 
 function withTimeout<T>(work: Promise<T>): Promise<T> {
   let timer: number
@@ -82,13 +82,13 @@ export const sendReset = (email: string): Promise<void> => withTimeout(sendPassw
 export const signOut = (): Promise<void> => withTimeout(leave(auth))
 
 export async function topRuns(board: string): Promise<Entry[]> {
-  const found = await withTimeout(getDocs(query(collections(board).players, orderBy('best'), limit(TOP))))
+  const found = await withTimeout(getDocs(query(playersOf(board), orderBy('best'), limit(TOP))))
   return found.docs.map((d) => ({ id: d.id, name: String(d.get('name')), ms: Number(d.get('best')) }))
 }
 
 /** The account's name and its times on this map. */
 export async function ownTimes(board: string, uid: string): Promise<OwnTimes> {
-  const [profile, found] = await withTimeout(Promise.all([getDoc(doc(profiles, uid)), getDoc(doc(collections(board).players, uid))]))
+  const [profile, found] = await withTimeout(Promise.all([getDoc(doc(profiles, uid)), getDoc(doc(playersOf(board), uid))]))
   return { name: profile.exists() ? String(profile.get('name')) : '', times: found.exists() ? (found.get('times') as number[]) : [] }
 }
 
@@ -101,7 +101,7 @@ export async function claimName(uid: string, name: string, boards: readonly stri
   const claim = doc(names, name.toLowerCase())
   return withTimeout(
     runTransaction(db, async (change) => {
-      const [old, holder, ...rows] = await Promise.all([change.get(profile), change.get(claim), ...boards.map((b) => change.get(doc(collections(b).players, uid)))])
+      const [old, holder, ...rows] = await Promise.all([change.get(profile), change.get(claim), ...boards.map((b) => change.get(doc(playersOf(b), uid)))])
       if (holder!.exists() && holder!.get('uid') !== uid) return false
       if (!holder!.exists()) change.set(claim, { uid })
       const oldKey = old!.exists() ? String(old!.get('name')).toLowerCase() : claim.id
@@ -118,8 +118,8 @@ export async function claimName(uid: string, name: string, boards: readonly stri
  * Returns the time's place, 1 to 10, or null when it is not kept.
  */
 export async function saveRun(board: string, uid: string, ms: number, recording: string | null): Promise<number | null> {
-  const { players, ghosts } = collections(board)
-  const own = doc(players, uid)
+  const own = doc(playersOf(board), uid)
+  const ghost = ghostOf(board)
   return withTimeout(
     runTransaction(db, async (change) => {
       const [profile, found] = await Promise.all([change.get(doc(profiles, uid)), change.get(own)])
@@ -128,19 +128,19 @@ export async function saveRun(board: string, uid: string, ms: number, recording:
       // Behind equal times, so the older one keeps its place.
       const place = old.filter((t) => t <= ms).length + 1
       if (place > KEPT_TIMES) return null
+      // The recording is sent only when it beats the one the board has.
+      const held = place === 1 && recording !== null ? await change.get(ghost) : null
       change.set(own, { name: profile.get('name'), best: times[0], times, at: serverTimestamp() })
-      if (place === 1 && recording !== null) change.set(doc(ghosts, uid), { data: recording, ms, at: serverTimestamp() })
+      if (held && (!held.exists() || ms < held.get('ms'))) change.set(ghost, { uid, data: recording, ms, at: serverTimestamp() })
       return place
     }),
   )
 }
 
-/** The fastest run of the board that has a recording: the first one, unless that run was too long to record. */
+/** The board's recorded run and whose it is: its fastest run, unless that one was too long to record. */
 export async function bestGhost(board: string): Promise<{ entry: Entry; data: string } | null> {
-  for (const entry of await topRuns(board)) {
-    const found = await withTimeout(getDoc(doc(collections(board).ghosts, entry.id)))
-    // A recording of an older, slower best is not this run.
-    if (found.exists() && found.get('ms') === entry.ms) return { entry, data: String(found.get('data')) }
-  }
-  return null
+  const [top, found] = await Promise.all([topRuns(board), withTimeout(getDoc(ghostOf(board)))])
+  const entry = found.exists() && top.find((e) => e.id === found.get('uid'))
+  // The recorded time, as the player may have a faster one without a recording.
+  return entry ? { entry: { ...entry, ms: Number(found.get('ms')) }, data: String(found.get('data')) } : null
 }

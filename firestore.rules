@@ -104,14 +104,15 @@ service cloud.firestore {
           && doc.times is list && doc.times.size() <= 10 && doc.times[0] == doc.best
           && doc.at == request.time;
       }
-      // The recording has to be of the player's best time.
-      function isRecording(doc, player) {
-        return doc.keys().hasOnly(['data', 'ms', 'at'])
+      // A recording has to be of its player's best time.
+      function isRecording(doc) {
+        return isOwn(doc.uid)
+          && doc.keys().hasOnly(['uid', 'data', 'ms', 'at'])
           && doc.data is string
           && doc.data.size() <= 64000
           && doc.data.matches('[A-Za-z0-9+/]+={0,2}')
           && doc.at == request.time
-          && doc.ms == getAfter(/databases/$(database)/documents/gravityMaps/$(board)/gravityPlayers/$(player)).data.best;
+          && doc.ms == getAfter(/databases/$(database)/documents/gravityMaps/$(board)/gravityPlayers/$(doc.uid)).data.best;
       }
       match /gravityPlayers/{player} {
         allow get: if isOwn(player);
@@ -120,9 +121,11 @@ service cloud.firestore {
         allow update: if isOwn(player) && isTimes(request.resource.data, player) && request.resource.data.best <= resource.data.best;
         allow delete: if false;
       }
-      match /gravityGhosts/{player} {
+      // One recording per board. Only a faster run may take its place.
+      match /gravityGhosts/best {
         allow get: if true;
-        allow create, update: if isOwn(player) && isRecording(request.resource.data, player);
+        allow create: if isRecording(request.resource.data);
+        allow update: if isRecording(request.resource.data) && request.resource.data.ms < resource.data.ms;
         allow list, delete: if false;
       }
     }
