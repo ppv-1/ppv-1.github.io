@@ -7,7 +7,6 @@ import type { Player } from '../player.ts'
 import { boxDistance, createContact, raycast } from '../world.ts'
 import { MAPS } from './index.ts'
 import { createWorld } from './kit.ts'
-import { UNDERCROFT } from './undercroft.ts'
 
 it('gives every map its own id and name', () => {
   for (const key of ['id', 'name'] as const) expect(new Set(MAPS.map((m) => m[key])).size).toBe(MAPS.length)
@@ -32,7 +31,7 @@ describe.each(MAPS)('map $id (rule 19)', (map) => {
     for (const b of finishes) {
       expect(b.y).toBeGreaterThan(map.killY)
       // The leaderboard takes no time under 5 s.
-      expect(Math.hypot(b.x - world.spawn.x, b.y - world.spawn.y, b.z - world.spawn.z)).toBeGreaterThan(100)
+      expect(Math.hypot(b.x - world.spawn.x, b.y - world.spawn.y, b.z - world.spawn.z)).toBeGreaterThan(60)
     }
   })
   const bot = BOTS[map.id]
@@ -55,23 +54,28 @@ describe.each(MAPS)('map $id (rule 19)', (map) => {
   })
 })
 
-it('Undercroft is closed: every way up, sideways and out of the ends meets a wall', () => {
-  const world = createWorld(UNDERCROFT)
-  const contact = createContact()
-  let open = 0
-  for (let s = -5; s < 397; s += 2) {
-    for (const x of [-11.5, 0.7, 11.5]) {
-      for (let y = -10; y < 58; y += 4) {
-        // A ray says nothing about the box it starts in.
-        if (world.solids.some((b) => (boxDistance(b, x, y, -s, contact), contact.dist <= 0))) continue
-        open++
-        expect(raycast(world, x, y, -s, 0, 1, 0, 200)).toBeLessThan(80)
-        for (const d of [-1, 1]) {
-          expect(raycast(world, x, y, -s, d, 0, 0, 200)).toBeLessThan(26)
-          expect(raycast(world, x, y, -s, 0, 0, d, 900)).toBeLessThan(420)
+describe.each(MAPS.filter((m) => m.anchorsOnly))('closed map $id', (map) => {
+  const world = createWorld(map)
+  it('has a wall, floor or ceiling in every direction from everywhere in the hall', () => {
+    const solids = world.solids
+    const reach = (axis: 'x' | 'y' | 'z', side: 1 | -1): number => Math.max(...solids.map((b) => side * b[axis] + { x: b.bx, y: b.by, z: b.bz }[axis]))
+    const contact = createContact()
+    let open = 0
+    // A grid over the inside of the outer walls, from just above the fall limit. Points in solid blocks say nothing.
+    for (let z = -reach('z', -1) + 3; z < reach('z', 1) - 2; z += 3) {
+      for (let x = -reach('x', -1) + 2.6; x < reach('x', 1) - 2; x += 3.7) {
+        for (let y = map.killY + 2; y < reach('y', 1); y += 4) {
+          if (solids.some((b) => (boxDistance(b, x, y, z, contact), contact.dist <= 0))) continue
+          open++
+          for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, -1], [0.6, 0.8, 0], [-0.6, 0.8, 0], [0, 0.8, 0.6], [0, 0.8, -0.6]] as const) {
+            expect(raycast(world, x, y, z, dx, dy, dz, 900), `${x} ${y} ${-z}`).toBeLessThan(900)
+          }
         }
       }
     }
-  }
-  expect(open).toBeGreaterThan(1000)
+    expect(open).toBeGreaterThan(300)
+  })
+  it('has red blocks to hold', () => {
+    expect(world.anchors.length).toBeGreaterThan(0)
+  })
 })

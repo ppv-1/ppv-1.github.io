@@ -1,5 +1,6 @@
-/** `m:ss.mmm` from whole milliseconds. */
+/** `s.mmm` from whole milliseconds, and `m:ss.mmm` from a minute up. */
 export function formatTime(ms: number): string {
-  const pad = (n: number, width: number): string => String(n).padStart(width, '0')
-  return `${Math.floor(ms / 60_000)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`
+  const minutes = Math.floor(ms / 60_000)
+  const seconds = ((ms % 60_000) / 1000).toFixed(3)
+  return minutes === 0 ? seconds : `${minutes}:${seconds.padStart(6, '0')}`
 }

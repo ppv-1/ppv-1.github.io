@@ -108,3 +108,25 @@ export function skyline(from: number, to: number): BoxSpec[] {
 export function piers(x: number, half: number, list: readonly Span[]): BoxSpec[] {
   return list.flatMap(([s, top]) => [-half, half].map((o) => block([x + o - 0.6, x + o + 0.6], [DEEP, top], [s - 0.6, s + 0.6], { ghost: true })))
 }
+
+/** A red block on a rod under a ceiling at height `under`. */
+export const lamp = (x: number, y: number, s: number, under: number): BoxSpec[] => [block([x - 0.15, x + 0.15], [y, under], [s - 0.15, s + 0.15]), anchor(x, y, s)]
+
+/** The parts of a closed hall that runs along the course, `half` to each side of the middle and up to `top`. */
+export function hall(half: number, top: number, [from, to]: Span) {
+  return {
+    /** Runnable side walls and both ends. */
+    shell: [
+      block([-half - 2, -half], [-40, top], [from, to], { kind: 'wall' }),
+      block([half, half + 2], [-40, top], [from, to], { kind: 'wall' }),
+      block([-half, half], [DEEP, top], [from, from + 2]),
+      block([-half, half], [DEEP, top], [to - 2, to]),
+    ],
+    /** Ground from wall to wall. */
+    floor: (s0: number, s1: number, y: number, extra: Partial<BoxSpec> = {}): BoxSpec => block([-half, half], [DEEP, y], [s0, s1], extra),
+    /** Ceiling from wall to wall, down to height `y`. Every stretch needs one, or the hall is open. */
+    lid: (s0: number, s1: number, y: number): BoxSpec => block([-half, half], [y, top], [s0, s1]),
+    /** A cross beam whose underside is 1.5 m above `y`: only a slide passes. */
+    beam: (s: number, y: number, up: number): BoxSpec => block([-half, half], [y + 1.5, up], [s - 0.5, s + 0.5]),
+  }
+}
