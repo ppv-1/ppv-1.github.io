@@ -50,6 +50,8 @@ export interface World {
   anchors: Box[]
   spawn: { x: number; y: number; z: number; yaw: number }
   killY: number
+  /** Only anchors hold a grapple. */
+  anchorsOnly: boolean
 }
 
 export function makeBox(spec: BoxSpec, id: number): Box {
@@ -79,10 +81,10 @@ export function makeBox(spec: BoxSpec, id: number): Box {
   }
 }
 
-export function makeWorld(specs: readonly BoxSpec[], spawn: World['spawn'], killY: number): World {
+export function makeWorld(specs: readonly BoxSpec[], spawn: World['spawn'], killY: number, anchorsOnly = false): World {
   const boxes = specs.map(makeBox)
   const solids = boxes.filter((b) => !b.ghost)
-  return { boxes, solids, anchors: solids.filter((b) => b.kind === 'anchor'), spawn, killY }
+  return { boxes, solids, anchors: solids.filter((b) => b.kind === 'anchor'), spawn, killY, anchorsOnly }
 }
 
 export interface Contact {

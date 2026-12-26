@@ -290,6 +290,18 @@ describe('grapple (rule 9)', () => {
     step(ceiling, far, pull(far))
     expect(far.mode).toBe('airborne')
   })
+  it('holds only anchors where the map says so', () => {
+    const boxes: BoxSpec[] = [{ x: 0, y: 40.5, z: -20, w: 6, h: 1, d: 6 }, { x: 12, y: 30, z: -20, w: 1, h: 1, d: 1, kind: 'anchor' }]
+    const w = makeWorld(boxes, { x: 0, y: 20, z: 0, yaw: 0 }, -200, true)
+    const p = start(w, { y: 20, airTime: 1 })
+    step(w, p, pull(p))
+    expect(p.mode).toBe('airborne')
+    step(w, p, idleInput())
+    const aim = press({ grapple: true })
+    lookAt(aim, p, 12, 30, 20)
+    step(w, p, aim)
+    expect([p.mode, p.ropeX]).toEqual(['grappling', 12])
+  })
   it('swings past the anchor with bounded stretch and speed, and builds speed', () => {
     const p = hang({ vz: -5 })
     let fastest = 0

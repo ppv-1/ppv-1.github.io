@@ -114,5 +114,51 @@ export function highDiveBot(p: Player): Input {
   return input
 }
 
+/** Finishes Undercroft: slide, swing, baffles, shaft, two swings, dive, super jump. */
+export function undercroftBot(p: Player): Input {
+  const input = idleInput()
+  const s = -p.z
+  const tap = p.tick % 8 < 4
+  input.moveZ = 1
+  input.sprint = true
+  /** Jump off an edge, hold a red block until past it, then fly on. */
+  const swing = (edge: number, x: number, y: number, at: number, to: number): void => {
+    const hold = s > edge && s < at + 5
+    lookAt(input, p, hold ? x : to, hold ? y : p.y, hold ? at : s + 14)
+    input.jump = p.grounded && s > edge - 1.5
+    input.grapple = hold && (p.mode === 'grappling' || (p.vy < 3 && tap))
+  }
+  if (s < 82) {
+    lookAt(input, p, 0, p.y, s + 15)
+    input.slide = s > 9 && s < 78
+  } else if (s < 129) swing(84, 0, 33, 104, 4)
+  else if (s < 179) {
+    // Through the openings: right, left, right.
+    const [x, at] = s < 143.5 ? [8.5, 143] : s < 156.5 ? [-8.5, 156] : s < 169.5 ? [8.5, 169] : [0, 180]
+    lookAt(input, p, x, p.y, Math.max(at, s + 0.5))
+  } else if (s < 196.5 && p.y < 38) {
+    lookAt(input, p, 0, p.y, 230)
+    input.moveZ = p.grounded && s < 184 ? 1 : Math.max(-1, Math.min(1, (189 - s) / 4))
+    input.moveX = p.grounded ? Math.max(-1, Math.min(1, -p.x)) : p.vx >= 0 ? 1 : -1
+    input.jump = s > 182 && (p.grounded || Math.abs(p.x) > 1.3) && tap
+    if (p.y > 36.5) input.moveZ = 1
+  } else if (s < 214) {
+    lookAt(input, p, -6, p.y, 220)
+    input.jump = p.grounded && s > 212.5
+  } else if (s < 242) swing(214, -6, 52, 233, -6)
+  else if (s < 283) swing(242, -6, 53, 264, -2)
+  else if (s < 373 && p.superTick < 0) {
+    lookAt(input, p, 0, p.y, 392)
+    input.jump = p.grounded && s > 300.5 && s < 303
+    input.dive = s > 303 && s < 366
+    input.superJump = s > 364 && tap
+    if (s > 363) input.moveZ = 0
+  } else {
+    lookAt(input, p, 0, p.y, 387)
+    if (!p.grounded && p.tick - p.superTick < 40) input.moveZ = 0
+  }
+  return input
+}
+
 /** By map id. A map without one is checked for form only. */
-export const BOTS: Readonly<Record<string, ((p: Player) => Input) | undefined>> = { 'first-line': courseBot, 'high-dive': highDiveBot }
+export const BOTS: Readonly<Record<string, ((p: Player) => Input) | undefined>> = { 'first-line': courseBot, 'high-dive': highDiveBot, undercroft: undercroftBot }

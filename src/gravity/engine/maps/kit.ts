@@ -15,11 +15,13 @@ export interface MapDef {
   spawn: { x: number; y: number; s: number; yaw: number }
   /** Falling below this height returns the player to the last checkpoint. */
   killY: number
+  /** Only the red blocks hold a grapple, for a closed map. Without it every surface does. */
+  anchorsOnly?: boolean
   /** Everything within 500 m of the origin. One box or more of kind `finish`; `checkpoint` holds the yaw to respawn with. */
   boxes: BoxSpec[]
 }
 
-export const createWorld = ({ boxes, spawn, killY }: MapDef): World => makeWorld(boxes, { x: spawn.x, y: spawn.y, z: -spawn.s, yaw: spawn.yaw }, killY)
+export const createWorld = ({ boxes, spawn, killY, anchorsOnly }: MapDef): World => makeWorld(boxes, { x: spawn.x, y: spawn.y, z: -spawn.s, yaw: spawn.yaw }, killY, anchorsOnly)
 
 export const boardId = (map: MapDef): string => `${map.id}-${map.version}`
 
