@@ -1,24 +1,18 @@
 // Gravity Line's accounts and leaderboard on the official Firebase emulators (specs/gravity/game.md rule 17, GL-AC-6): the rules, then a
 // finished run signed in and saved from the real page. Run: node playtest/gravity-board.mjs. Needs Java 21+. Exit 0 = pass.
 import { deleteApp, initializeApp, setLogLevel } from 'firebase/app'
-import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth'
-import { addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore/lite'
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, where, writeBatch } from 'firebase/firestore/lite'
+import { deleteApp as deleteAdmin, initializeApp as initAdmin } from 'firebase-admin/app'
+import { getFirestore as adminFirestore } from 'firebase-admin/firestore'
 import path from 'node:path'
 import { startEmulators } from './farm-emulators.mjs'
 import { createChecks } from './farm-helpers.mjs'
-import { freePort, launchEdge, ROOT, shot, sleep, startAndWait, watchErrors } from './lib.mjs'
+import { launch } from './gravity-helpers.mjs'
+import { freePort, ROOT, shot, sleep, startAndWait, watchErrors } from './lib.mjs'
 
 const { check, failed } = createChecks()
 setLogLevel('silent')
-
-async function launch() {
-  try {
-    return await launchEdge()
-  } catch {
-    const { chromium } = await import('playwright')
-    return chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined })
-  }
-}
 
 const emu = await startEmulators()
 const app = initializeApp({ apiKey: 'demo', projectId: emu.projectId })
@@ -110,6 +104,75 @@ try {
   await denied('a name without an account, read', getDoc(nameDoc('ada')))
   await denied('the list of recordings', getDocs(query(collection(db, `${board}/gravityGhosts`), limit(1))))
   await denied('the board from before accounts', addDoc(collection(db, 'gravityRuns'), { name: 'Ada', ms: 30_000, at: serverTimestamp() }))
+
+  // Levels made by players (specs/gravity/editor.md rules 6 to 9). The reviewer is written past the rules, as by hand.
+  process.env.FIRESTORE_EMULATOR_HOST = `127.0.0.1:${emu.firestorePort}`
+  const adminApp = initAdmin({ projectId: emu.projectId })
+  const signIn = async (who) => (await signInWithEmailAndPassword(auth, `${who}@example.test`, 'password')).user.uid
+  const boss = (await createUserWithEmailAndPassword(auth, 'boss@example.test', 'password')).user.uid
+  await denied('making oneself a reviewer', setDoc(doc(db, 'gravityAdmins', boss), {}))
+  await adminFirestore(adminApp).doc(`gravityAdmins/${boss}`).set({})
+  const slot = (n, owner = uid) => doc(db, `gravitySubmissions/${owner}-${n}`)
+  const sent = (over = {}) => ({ uid, draft: 'abcdefghijkl', name: 'Tiny hop', hint: 'Short.', closed: false, text: '{}', ms: 6_000, recording: 'AAAA', status: 'waiting', note: '', at: serverTimestamp(), ...over })
+  await signIn('ada')
+  await allowed('three submissions', Promise.all([0, 1, 2].map((n) => setDoc(slot(n), sent()))))
+  await denied('a fourth submission', setDoc(slot(3), sent()))
+  await denied("a submission in another player's slot", setDoc(slot(0, other), sent()))
+  for (const [name, over] of Object.entries({
+    'approved by its creator': { status: 'approved' }, 'with a note of its own': { note: 'x' }, 'without proof': { recording: '' }, 'proven too fast': { ms: 4_999 }, 'with a look-alike name': { name: 'Tіny hop' },
+    'with a two-letter name': { name: 'ab' }, 'with a line break in its text line': { hint: 'a\nb' }, 'with a huge level': { text: 'x'.repeat(30_001) }, 'with an extra field': { extra: 1 }, 'under another account': { uid: other },
+  })) await denied(`a submission ${name}`, setDoc(slot(1), sent(over)))
+  await denied('the list of submissions for a player', getDocs(query(collection(db, 'gravitySubmissions'), limit(20))))
+  const LEVEL = 'level2345678'
+  const level = (id = LEVEL) => doc(db, `gravityLevels/${id}`)
+  const at = (path) => doc(db, `gravityMaps/u-${LEVEL}-1/${path}`)
+  const approve = (name = 'Ada') => writeBatch(db)
+    .set(level(), { uid, author: name, name: 'Tiny hop', hint: 'Short.', closed: false, likes: 0, hidden: false, at: serverTimestamp() })
+    .set(doc(db, `gravityLevelData/${LEVEL}`), { text: '{}' })
+    .set(at(`gravityPlayers/${uid}`), { name, best: 6_000, times: [6_000], at: serverTimestamp() })
+    .set(at('gravityGhosts/best'), { uid, data: 'AAAA', ms: 6_000, at: serverTimestamp() })
+    .delete(slot(0)).commit()
+  await denied('approval by the creator', approve())
+  await denied('a time on a level that is not approved', setDoc(at(`gravityPlayers/${uid}`), record({ best: 6_000, times: [6_000] })))
+  await signIn('zoe')
+  await denied("another player's submission, read", getDoc(slot(0)))
+  await signIn('boss')
+  await allowed('the list of submissions for a reviewer', getDocs(query(collection(db, 'gravitySubmissions'), where('status', '==', 'waiting'), limit(20))))
+  await denied('a reviewer changing a level that was sent', updateDoc(slot(1), { text: '{"x":1}' }))
+  await allowed('a rejection with a note', updateDoc(slot(1), { status: 'rejected', note: 'The end is missing.' }))
+  await denied("a player's time entered by a reviewer without an approval", setDoc(at(`gravityPlayers/${uid}`), record({ best: 6_000, times: [6_000] })))
+  await allowed('approval by a reviewer', approve())
+  await denied('approval of the same level again', approve())
+  await denied('a change to an approved level by a reviewer', updateDoc(level(), { name: 'Other' }))
+  await denied('a change to its text', setDoc(doc(db, `gravityLevelData/${LEVEL}`), { text: '{"x":1}' }))
+  await signIn('ada')
+  await allowed('a rejected slot used again', setDoc(slot(1), sent()))
+  await denied('a change to an approved level by its creator', updateDoc(level(), { hint: 'x' }))
+  await denied('hiding by its creator', updateDoc(level(), { hidden: true }))
+  await signIn('zoe')
+  await allowed('a time on an approved level', setDoc(at(`gravityPlayers/${other}`), record({ name: 'Zoe R.', best: 7_000, times: [7_000] })))
+  await denied('a time on a second board of that level', setDoc(doc(db, `gravityMaps/u-${LEVEL}-2/gravityPlayers/${other}`), record({ name: 'Zoe R.', best: 7_000, times: [7_000] })))
+  const like = (move, liker = other, by = 'gravityLikes') => writeBatch(db).set(doc(db, `gravityLevels/${LEVEL}/${by}/${liker}`), { at: serverTimestamp() }).update(level(), { likes: move }).commit()
+  await denied('a like without the count', setDoc(doc(db, `gravityLevels/${LEVEL}/gravityLikes/${other}`), { at: serverTimestamp() }))
+  await denied('a count without a like', updateDoc(level(), { likes: 1 }))
+  await denied('two likes at once', like(2))
+  await denied('a like for another player', like(1, uid))
+  await allowed('a like', like(1))
+  await denied('a second like by the same player', like(2))
+  await denied('a like taken back without the count', deleteDoc(doc(db, `gravityLevels/${LEVEL}/gravityLikes/${other}`)))
+  await denied('likes together with another change', writeBatch(db).delete(doc(db, `gravityLevels/${LEVEL}/gravityLikes/${other}`)).update(level(), { likes: 0, name: 'Mine' }).commit())
+  await allowed('a like taken back', writeBatch(db).delete(doc(db, `gravityLevels/${LEVEL}/gravityLikes/${other}`)).update(level(), { likes: 0 }).commit())
+  await signOut(auth)
+  const shown = () => getDocs(query(collection(db, 'gravityLevels'), where('hidden', '==', false), orderBy('at', 'desc'), limit(20)))
+  await allowed('the list, a level and its text without an account', Promise.all([shown(), getDoc(level()), getDoc(doc(db, `gravityLevelData/${LEVEL}`))]))
+  await denied('a list that could hold hidden levels', getDocs(query(collection(db, 'gravityLevels'), limit(20))))
+  await signIn('boss')
+  await allowed('hiding by a reviewer', updateDoc(level(), { hidden: true }))
+  await signOut(auth)
+  await denied('a hidden level', getDoc(level()))
+  await denied('the text of a hidden level', getDoc(doc(db, `gravityLevelData/${LEVEL}`)))
+  check('a hidden level is not in the list', (await shown()).empty)
+  await deleteAdmin(adminApp)
 
   const port = await freePort()
   vite = await startAndWait([path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {

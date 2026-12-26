@@ -1,5 +1,6 @@
 // One play session: input capture, the fixed-step loop, camera, drawing and HUD text. React only mounts it.
 import { createCamera } from './camera.ts'
+import { captureMouse, LOOK_SPEED, MAX_PITCH } from './capture.ts'
 import { createPlayer, createWorld, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
 import type { Input, MapDef, Mode, RopeTarget } from './engine/index.ts'
 import { createGhost, createRecorder } from './ghost.ts'
@@ -31,8 +32,6 @@ export interface Session {
   destroy(): void
 }
 
-const LOOK_SPEED = 0.0022
-const MAX_PITCH = 1.45
 /** Longest real time one frame may simulate; a longer stall slows the game instead of skipping ahead. */
 const MAX_FRAME = 0.1
 const BAR_SPEED = 45
@@ -184,16 +183,6 @@ export function createSession(
     }
   }
 
-  /** Holds the mouse, so turning never ends at the screen edge. Raw movement skips the system's pointer acceleration. */
-  async function capture(): Promise<void> {
-    try {
-      await canvas.requestPointerLock({ unadjustedMovement: true })
-    } catch (reason) {
-      // Only a system without raw input is worth a second try.
-      if (reason instanceof DOMException && reason.name === 'NotSupportedError') await Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
-    }
-  }
-
   const events = new AbortController()
   const { signal } = events
   function press(code: string): void {
@@ -211,7 +200,7 @@ export function createSession(
   window.addEventListener('mousedown', (e) => {
     if (!playing) return
     // The browser may have refused the first request, for example right after Esc.
-    if (document.pointerLockElement === null) void capture()
+    if (document.pointerLockElement === null) void captureMouse(canvas)
     if (!bound(`Mouse${e.button}`)) return
     e.preventDefault()
     press(`Mouse${e.button}`)
@@ -255,7 +244,7 @@ export function createSession(
     play(fullscreen) {
       const start = async (): Promise<void> => {
         // Mouse first: full screen uses up the click that both requests need.
-        await capture()
+        await captureMouse(canvas)
         if (fullscreen && document.fullscreenElement === null) {
           // Refused full screen still plays in the window.
           await document.documentElement.requestFullscreen().catch(() => undefined)
