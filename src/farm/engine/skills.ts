@@ -21,6 +21,20 @@ export function perkCount({ skills }: Pick<FarmState, 'skills'>, perk: SkillPerk
   return lines.reduce((sum, l) => sum + SKILL_PERKS[l].slice(0, skillLevel(skills[l])).filter((p) => p === perk).length, 0)
 }
 
+/** The last answer of `speedPerks` and the XP it came from. Never state: the four XP values are all that the count depends on. */
+let speedOf: FarmState['skills'] = { field: 0, stock: 0, water: 0, workshop: 0 }
+let speedCount = 0
+
+/** `perkCount(state, 'speed')`, counted again only when an XP value differs: every tick of a walk asks for it, and XP changes once a night. */
+export function speedPerks(skills: Readonly<FarmState['skills']>): number {
+  if (!SKILLS_ON) return 0
+  if (skills.field !== speedOf.field || skills.stock !== speedOf.stock || skills.water !== speedOf.water || skills.workshop !== speedOf.workshop) {
+    speedOf = { ...skills }
+    speedCount = perkCount({ skills }, 'speed')
+  }
+  return speedCount
+}
+
 /** Rule 2.2a: the morning maximum. Use it wherever `settings.energy` was the limit. Reads only. */
 export function maxEnergy(state: Pick<FarmState, 'settings' | 'skills'>): number {
   return state.settings.energy + SKILL_ENERGY * perkCount(state, 'energy')

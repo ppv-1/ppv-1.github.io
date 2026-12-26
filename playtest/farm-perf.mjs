@@ -58,6 +58,9 @@ const RING = [
   { tx: 20, ty: 44, key: 'ArrowLeft', axis: 'x' },
   { tx: 20, ty: 5, key: 'ArrowUp', axis: 'y' },
 ]
+// The soil just past each corner of RING. A slow frame lets the key go a step late; without something there the
+// farmer leaves the lane into the overgrowth, where a rock or a tree stops him short of the next corner.
+const CORNER_STOPS = [[63, 5], [62, 45], [19, 44], [20, 4]]
 
 const write = process.argv.includes('--write-baseline')
 const { check, failed } = createChecks()
@@ -77,7 +80,7 @@ const menu = (page) => page.getByRole('heading', { name: 'Tillwick' }).waitFor({
 const playing = (page) => waitUntil(() => page.evaluate(() => window.__farm?.screen === 'play' && window.__farm.renderCounts !== null), { what: 'the farm on screen' })
 
 /** Make a farm, then rewrite its save so that `plots` soil tiles are tilled and planted. There is no DEV hook for it. */
-async function plantFarm(page, base, plots, settings) {
+async function plantFarm(page, base, plots, settings, stops = []) {
   await page.goto(`${base}/farm/?seed=2097`)
   await menu(page)
   await page.getByRole('button', { name: 'New farm' }).click()
@@ -88,21 +91,24 @@ async function plantFarm(page, base, plots, settings) {
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'Save and quit' }).click()
   await waitUntil(async () => (await farm(page, 'screen')) === 'menu', { what: 'menu' })
-  return page.evaluate(async ({ target, settings }) => {
+  return page.evaluate(async ({ target, settings, stops }) => {
     const { tileAt } = await import('/src/farm/engine/map.ts')
     const { MAP_W, MAP_H } = await import('/src/farm/engine/constants.ts')
     const { cropDef, growsIn } = await import('/src/farm/engine/crops.ts')
-    const { CROPS } = await import('/src/farm/engine/constants.ts')
+    const { CROPS, CHEST_SLOTS } = await import('/src/farm/engine/constants.ts')
     const save = JSON.parse(localStorage.getItem('farm.save'))
     // Only settings this build has, so the script also runs on the commit before the update to take a baseline.
     for (const [key, value] of Object.entries(settings)) if (key in save.settings) save.settings[key] = value
     // A growing crop out of its season makes the save invalid.
     const kinds = Object.keys(CROPS).filter((k) => growsIn(k, save.season))
     save.plots = {}
+    // Empty storage chests: they block, and they are part of a valid save.
+    const walls = stops.map(([x, y]) => y * MAP_W + x)
+    for (const tile of walls) save.chests[String(tile)] = Array(CHEST_SLOTS).fill(null)
     let n = 0
     for (let y = 0; y < MAP_H && n < target; y += 1) {
       for (let x = 0; x < MAP_W && n < target; x += 1) {
-        if (tileAt(x, y) !== 'soil') continue
+        if (tileAt(x, y) !== 'soil' || walls.includes(y * MAP_W + x)) continue
         const kind = kinds[n % kinds.length]
         // Every growth stage and both soil states, so all the sprites are in play.
         save.plots[String(y * MAP_W + x)] = { watered: n % 2 === 0, crop: { kind, days: n % (cropDef(kind).growthDays + 1), withered: false } }
@@ -111,7 +117,7 @@ async function plantFarm(page, base, plots, settings) {
     }
     localStorage.setItem('farm.save', JSON.stringify(save))
     return n
-  }, { target: plots, settings })
+  }, { target: plots, settings, stops })
 }
 
 /** Load the page, press Continue, and return ms from navigation to the first frame with the farm renderer up. */
@@ -129,8 +135,10 @@ async function openFarm(page, base) {
 
 /** Run `lap` from (x, 5) for RUN_MS, or with `wholeLap` until the lap after that is closed; returns the frame times. */
 async function runLaps(page, lap, startX, wholeLap = false) {
-  await walkTo(page, startX, 5)
+  // Put, not walked, where the build can: a walk released a slow frame late ends one tile off.
+  if (!(await page.evaluate((x) => window.__farm.place?.(x, 5, 'right') ?? false, startX))) await walkTo(page, startX, 5)
   await standStill(page)
+  await sleep(500) // the camera and the chunks settle before frames count
   await page.evaluate(() => {
     const frames = []
     let last = null
@@ -254,7 +262,7 @@ try {
     await context.close()
     const second = await (await browser.newContext({ viewport: VIEWPORT, deviceScaleFactor: 1 })).newPage()
     watchErrors(second, 'perf-full', errors)
-    const written = await plantFarm(second, base, FULL_PLOTS, { overgrowth: 'wild', moveSpeed: 'fast' })
+    const written = await plantFarm(second, base, FULL_PLOTS, { overgrowth: 'wild', moveSpeed: 'fast' }, CORNER_STOPS)
     const firstMs = Math.round(await openFarm(second, base))
     await sleep(1000)
     const loaded = Object.keys((await farm(second, 'state')).plots).length
@@ -282,6 +290,8 @@ if (result !== null && !write) {
     const max = Math.max(base * LIMIT, base + floor)
     const line = `${name} ${value} ms, baseline ${base} ms, limit ${max.toFixed(2)} ms`
     console.log(line)
+    // Software rendering presents frames on 60 Hz steps, so a percentile moves by a whole step or not at all.
+    if (/SwiftShader|llvmpipe/.test(result.gpu) && /median|p99/.test(name) && base + 1000 / 60 > max) console.log(`NOTE: ${name} moves in steps of about 16.7 ms here; one step over the baseline is already past the limit, so a fail by one step can be timing alone (run again)`)
     check(`${name} is within the limit`, value <= max, line)
   }
   within('medianMs', result.medianMs, baseline.medianMs)

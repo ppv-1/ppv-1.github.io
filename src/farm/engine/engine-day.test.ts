@@ -1,8 +1,8 @@
 // The engine budget of specs/farm/clearing.md rule 2: a day costs what is in use, never what the map covers.
 //
 // No clock is read in this folder, and a time would depend on what else the machine is doing. So this counts the work instead: every read
-// of the map and of the farm's plots, objects, chests and channels during one day. The count is the same on every machine under every
-// load. The real time against the recorded baseline is CL-AC-8, in playtest/farm-perf.mjs.
+// of the map, of the farm's plots, objects, chests, channels and fixtures, of a player's fishing line and of the skill tables during one day.
+// The count is the same on every machine under every load. The real time against the recorded baseline is CL-AC-8, in playtest/farm-perf.mjs.
 import { afterAll, describe, expect, it, vi } from 'vitest'
 import * as constants from './constants.ts'
 import type { Axis, FarmState, Intent } from './types.ts'
@@ -35,16 +35,24 @@ function counted<T extends object>(target: T): T {
   })
 }
 
-/** The reads of one day with 500 growing plots in the home field and one player who walks up and down row 5, on an engine with other constants. */
-async function dayOn(edit: object): Promise<{ reads: number; state: FarmState }> {
+/** The reads of one day with 500 growing plots in the home field and one player who walks up and down row 5, or stands still, on an engine with other constants. */
+async function dayOn(edit: object, walks = true): Promise<{ reads: number; state: FarmState }> {
   vi.resetModules()
   const used = { ...constants, ...edit }
-  vi.doMock('./constants.ts', () => ({ ...used, MAP_ROWS: counted(used.MAP_ROWS as string[]) }))
+  vi.doMock('./constants.ts', () => ({
+    ...used,
+    MAP_ROWS: counted(used.MAP_ROWS as string[]),
+    SKILL_LEVELS: counted(used.SKILL_LEVELS),
+    SKILL_PERKS: Object.fromEntries(Object.entries(used.SKILL_PERKS).map(([line, perks]) => [line, counted(perks)])),
+  }))
   const { advance } = await import('./farm.ts')
   const { tileAt } = await import('./map.ts')
   const { addPlayer, makeState, setCrop } = await import('./test-helpers.ts')
   const state = makeState()
-  addPlayer(state, 'p1', { tile: { x: 2, y: 5 }, facing: 'right' })
+  const player = addPlayer(state, 'p1', { tile: { x: 2, y: 5 }, facing: 'right' })
+  Object.defineProperty(player, 'line', { get: () => (reads++, null), set: () => undefined, enumerable: true, configurable: true })
+  // Level 2: perks to count, but not yet the speed perk, which would walk past the end of the lane.
+  state.skills.field = constants.SKILL_LEVELS[1] as number
   let left = PLOTS
   for (let y = 6; y < constants.HOME_H; y++) {
     for (let x = 0; x < constants.HOME_W; x++) {
@@ -53,10 +61,10 @@ async function dayOn(edit: object): Promise<{ reads: number; state: FarmState }>
       left--
     }
   }
-  for (const key of ['plots', 'objects', 'chests'] as const) Object.assign(state, { [key]: counted(state[key]) })
+  for (const key of ['plots', 'objects', 'chests', 'pens', 'trees', 'decor', 'machines'] as const) Object.assign(state, { [key]: counted(state[key]) })
   state.channels = counted(state.channels)
   const log: Intent[] = []
-  for (let t = 0, dx: Axis = 1; t < constants.MS_PER_DAY; t += LEG_MS, dx = dx === 1 ? -1 : 1) log.push({ type: 'move', t, playerId: 'p1', dx, dy: 0, run: false })
+  for (let t = 0, dx: Axis = 1; walks && t < constants.MS_PER_DAY; t += LEG_MS, dx = dx === 1 ? -1 : 1) log.push({ type: 'move', t, playerId: 'p1', dx, dy: 0, run: false })
   reads = 0
   advance(state, log, constants.MS_PER_DAY)
   const result = reads
@@ -88,5 +96,17 @@ describe('one day with 500 plots (rule 2, first budget)', () => {
     expect(draws).toBeGreaterThan(0)
     expect(on.reads - off.reads).toBeGreaterThan(0)
     expect(on.reads - off.reads).toBeLessThanOrEqual(STEPS * perStep + draws * perDraw)
+  })
+
+  it('with everything on, a tick reads nothing: only started steps and the night do', async () => {
+    const still = await dayOn({}, false)
+    const walking = await dayOn({})
+    // The night looks at each plot a few times. A started step looks once at the map, the chests, the objects, the trees, the decor and the machines.
+    const perPlot = 20
+    const perStep = 7
+    // One read on every tick would break both bounds.
+    expect(constants.MS_PER_DAY / constants.TICK_MS).toBeGreaterThan(Math.max(perPlot * PLOTS, perStep * STEPS))
+    expect(still.reads).toBeLessThanOrEqual(perPlot * PLOTS)
+    expect(walking.reads - still.reads).toBeLessThanOrEqual(STEPS * perStep)
   })
 })

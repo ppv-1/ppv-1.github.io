@@ -172,7 +172,7 @@ try {
   await denied('update changing live', updateDoc(ref(A, `${A.uid}-3`), upd(6, { live: { holder: 'x', until: Date.now() + 1000 } })))
   await denied('update adding an extra field', updateDoc(ref(A, `${A.uid}-3`), upd(6, { extra: 1 })))
   await denied('update with a client-made updatedAt', updateDoc(ref(A, `${A.uid}-3`), upd(6, { updatedAt: Date.now() })))
-  await denied('update with an oversize save', updateDoc(ref(A, `${A.uid}-3`), upd(6, { save: 'x'.repeat(262_145) })))
+  await denied('update with an oversize save', updateDoc(ref(A, `${A.uid}-3`), upd(6, { save: 'x'.repeat(917_505) })))
   await denied('update with an empty writer', updateDoc(ref(A, `${A.uid}-3`), upd(6, { writer: '' })))
   await denied('update of A\'s solo world by user B', updateDoc(ref(B, `${A.uid}-3`), upd(6)))
   await denied('update of a missing own slot (update of nothing)', updateDoc(ref(A, `${A.uid}-7`), upd(6)))
