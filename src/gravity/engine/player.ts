@@ -86,6 +86,8 @@ export interface Player {
   padTick: number
   /** A pad gave an extra jump that is not used yet. */
   padJump: boolean
+  /** Bunny hops in a row: jumps straight off a landing at speed. */
+  hops: number
   /** -1 until the player's first input other than looking; then the tick the run began. */
   startTick: number
   finishTick: number
@@ -111,7 +113,7 @@ export function createPlayer(world: World): Player {
     jumpBuffer: 0, superBuffer: 0, coyote: 0, slidePushWait: 0, superWait: 0, ropeWait: 0, diveRecover: 0,
     wx: 0, wz: 0, wallId: -1, wallSince: 100, wallInto: 0, wallTime: 0, usedWall: -1, usedWallSince: 100, usedWallCount: 0,
     ropeX: 0, ropeY: 0, ropeZ: 0, ropeLength: 0, ropeReelTo: 0, ropeBlocked: 0,
-    landTick: NEVER, landSpeed: 0, ropeTick: NEVER, jumpTick: NEVER, superTick: NEVER, tapTick: NEVER, padTick: NEVER, padJump: false, startTick: -1, finishTick: -1,
+    landTick: NEVER, landSpeed: 0, ropeTick: NEVER, jumpTick: NEVER, superTick: NEVER, tapTick: NEVER, padTick: NEVER, padJump: false, hops: 0, startTick: -1, finishTick: -1,
     spawnX: s.x, spawnY: s.y, spawnZ: s.z, spawnYaw: s.yaw, respawns: 0,
     heldJump: false, heldSuper: false, heldGrapple: false, heldDive: false,
   }
@@ -130,6 +132,8 @@ const wish = { x: 0, z: 0, size: 0 }
 const before = { speed: 0, vy: 0 }
 /** Launch speed of the jump pad touched in this step, its rim included, or 0. */
 let padLaunch = 0
+/** The finish was touched from above in this step, its rim included: at speed the rim throws a runner over the pad. */
+let atFinish = false
 
 const approach = (from: number, to: number, by: number): number => (from < to ? Math.min(from + by, to) : Math.max(from - by, to))
 
@@ -181,6 +185,7 @@ function moveAndCollide(p: Player): void {
   const h = C.DT / parts
   const height = heightOf(p)
   padLaunch = 0
+  atFinish = false
   for (let part = 0; part < parts; part++) {
     p.x += p.vx * h
     p.y += p.vy * h
@@ -194,7 +199,10 @@ function moveAndCollide(p: Player): void {
           if (depth <= 1e-6) continue
           touched = true
           const { nx, ny, nz } = contact
-          if (ny > C.WALKABLE_Y) padLaunch = Math.max(padLaunch, b.launch)
+          if (ny > C.WALKABLE_Y) {
+            padLaunch = Math.max(padLaunch, b.launch)
+            atFinish ||= b.kind === 'finish'
+          }
           p.x += nx * depth
           p.y += ny * depth
           p.z += nz * depth
@@ -276,6 +284,8 @@ function updateGround(p: Player, input: Input): void {
     p.landSpeed = -before.vy
     if (p.airTime > 0.15) p.landTick = p.tick
     p.groundTime = 0
+    // Ground is noticed up to 2 cm early, before any collision took the fall away; left in, a slide would turn it into speed.
+    clipVelocity(p, nx, ny, nz, false)
     if ((p.mode === 'diving' || p.diveRecover > 0) && (input.slide || input.dive)) diveLanding(p)
   }
   p.grounded = true
@@ -388,11 +398,13 @@ function wallJump(p: Player, nx: number, nz: number, id: number): void {
   p.mode = 'airborne'
 }
 
-function groundJump(p: Player): void {
+/** `timed` is a press of its own; a key held through the landing hops too, but gains nothing. */
+function groundJump(p: Player, timed: boolean): void {
   const speed = flatSpeed(p)
   // Rule 6: a jump straight after landing is worth more than one after friction has worked.
   if (p.grounded && p.airTime > 0 && p.groundTime <= C.HOP_WINDOW && speed > C.HOP_MIN_SPEED) {
-    const gain = C.HOP_GAIN * Math.max(0, 1 - speed / C.SPEED_SOFT_CAP)
+    p.hops++
+    const gain = timed ? C.HOP_GAIN * Math.max(0, 1 - speed / C.SPEED_SOFT_CAP) : 0
     p.vx += (p.vx / speed) * gain
     p.vz += (p.vz / speed) * gain
   }
@@ -720,6 +732,7 @@ function respawn(p: Player): void {
   p.grounded = p.low = false
   p.superWait = 0
   p.padJump = false
+  p.hops = 0
   p.respawns++
 }
 
@@ -754,6 +767,7 @@ export function step(world: World, p: Player, input: Input): void {
   if (p.grounded) {
     p.coyote = C.COYOTE
     p.groundTime += C.DT
+    if (p.groundTime > C.HOP_WINDOW) p.hops = 0
     p.usedWall = -1
     p.usedWallCount = 0
     p.padJump = false
@@ -774,7 +788,7 @@ export function step(world: World, p: Player, input: Input): void {
   else if (p.mode === 'grappling' && !input.grapple) releaseRope(p)
   if (p.superBuffer > 0 && superReady(p) && (p.grounded || p.coyote > 0)) superJump(p)
   else if (p.jumpBuffer > 0) {
-    if (p.grounded || p.coyote > 0) groundJump(p)
+    if (p.grounded || p.coyote > 0) groundJump(p, true)
     else if (p.mode === 'grappling') {
       releaseRope(p)
       p.vy = Math.max(p.vy, 0) + C.ROPE_HOP
@@ -783,7 +797,7 @@ export function step(world: World, p: Player, input: Input): void {
     } else if (wall.found) wallJump(p, wall.nx, wall.nz, wall.id)
     else if (p.wallSince < C.WALL_COYOTE) wallJump(p, p.wx, p.wz, p.wallId)
     else if (p.padJump) padJump(p)
-  }
+  } else if (input.jump && p.grounded && p.airTime > 0 && p.groundTime <= C.DT && flatSpeed(p) > C.HOP_MIN_SPEED) groundJump(p, false)
 
   // One movement mode adds its forces to the shared velocity.
   if (p.mode === 'grappling') {
@@ -836,9 +850,10 @@ export function step(world: World, p: Player, input: Input): void {
       p.spawnZ = box.z
       p.spawnYaw = box.checkpoint
     }
-    if (box.kind === 'finish' && p.finishTick < 0 && p.startTick >= 0) p.finishTick = p.tick
+    atFinish ||= box.kind === 'finish'
     padLaunch = Math.max(padLaunch, box.launch)
   }
+  if (atFinish && p.finishTick < 0 && p.startTick >= 0) p.finishTick = p.tick
   if (padLaunch > 0) {
     // Rule 21: up only, so what the player brings along is what they fly with.
     p.vy = padLaunch

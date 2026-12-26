@@ -121,7 +121,7 @@ export function createSession(
     hud.speed.textContent = speed.toFixed(0)
     hud.bar.style.transform = `scaleX(${Math.min(1, speed / BAR_SPEED)})`
     const tapping = player.mode === 'airborne' && player.tick - player.tapTick < TICK_RATE / 4
-    hud.mode.textContent = tapping ? 'Tap strafe' : player.padJump && player.mode === 'airborne' ? 'Double jump ready' : MODE_NAMES[player.mode]
+    hud.mode.textContent = tapping ? 'Tap strafe' : player.padJump && player.mode === 'airborne' ? 'Double jump ready' : player.hops > 0 && player.mode === 'airborne' ? `Bunny hop ${player.hops}` : MODE_NAMES[player.mode]
     hud.leap.dataset.ready = String(superReady(player))
     hud.leap.textContent = superReady(player)
       ? 'Super jump ready'

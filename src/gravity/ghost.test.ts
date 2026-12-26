@@ -10,7 +10,7 @@ describe('ghost (rule 18)', () => {
     const recorder = createRecorder()
     const p = createPlayer(world)
     const path: { x: number; y: number; z: number }[] = []
-    while (p.finishTick < 0) {
+    while (p.finishTick < 0 && p.tick < 10_000) {
       step(world, p, courseBot(p))
       recorder.add(p)
       if (p.startTick >= 0) path[p.tick - p.startTick] = { x: p.x, y: p.y, z: p.z }
