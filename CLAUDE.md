@@ -17,7 +17,7 @@ Most code folders have their own `CLAUDE.md` with entry files, traps and the nar
 
 ## Commands
 
-`npm run dev` · `npm run verify` (all checks, short output) · `npm run build` · `node playtest/<game>/<script>.mjs`
+`npm run dev` · `npm run verify` (checks the games you changed; `-- --all` for everything) · `npm run build` · `node playtest/<game>/<script>.mjs`
 
 ## Hard rules
 

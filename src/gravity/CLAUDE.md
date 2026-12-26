@@ -16,4 +16,4 @@ Single-player 3D movement platformer. Page: `gravity/index.html`. Spec: `specs/g
 - Raise a map's `version` when a change makes old times unfair.
 - A change to `firestore.rules` is deployed by the user, together with the page.
 
-Test: `npx vitest run src/gravity`. It does not prove that a map can be finished: play it. Leaderboard: `node playtest/gravity/board.mjs` (Java 21+).
+Test: `npx vitest run --project gravity`. It does not prove that a map can be finished: play it. Leaderboard: `node playtest/gravity/board.mjs` (Java 21+).

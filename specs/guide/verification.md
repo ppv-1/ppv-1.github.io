@@ -2,7 +2,7 @@
 
 Part of the [guide index](../../CLAUDE.md).
 
-`npm run verify` runs items 1 and 2, lint, the art check and the path check in one go. All of these pass, with the real command output shown:
+`npm run verify -- --all` runs items 1 and 2, lint, the art check and the path check in one go. All of these pass, with the real command output shown:
 1. `npx tsc --noEmit` and `npx tsc --noEmit -p server` are clean.
 2. `npm test` passes and covers: SRS kicks for every piece and rotation state; 7-bag gives each piece once per 7 draws; same seed gives the same sequence; T-spin and mini detection; garbage cancel maths; lock-delay reset cap; replay of a recorded input log gives an identical final board.
 3. `npm run build` succeeds.

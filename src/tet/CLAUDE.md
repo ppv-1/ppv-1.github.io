@@ -16,4 +16,4 @@ Block stacking: 40-Line Sprint and Versus. Page: `tet/index.html`. Specs: `specs
 - `ui/dev.ts` is the playtest handle (`window.__tet`), DEV builds only.
 - Browsers stop animation frames in hidden tabs: a two-player check needs two visible pages.
 
-Test: `npx vitest run src/tet server`. Browser: `node playtest/tet/sprint.mjs`, `node playtest/tet/versus.mjs`.
+Test: `npx vitest run --project tet`. Browser: `node playtest/tet/sprint.mjs`, `node playtest/tet/versus.mjs`.

@@ -4,7 +4,8 @@ Part of the [guide index](../../CLAUDE.md).
 
 | Task | Command |
 |---|---|
-| Every check at once, one line each (typecheck, lint, tests, art, paths) | `npm run verify` |
+| Typecheck, lint, tests, art and paths for the games that differ from `master`, one line per check | `npm run verify` |
+| The same for named games, or for everything | `npm run verify -- gravity`, `npm run verify -- --all` |
 | Client dev server | `npm run dev` |
 | Production build (writes `docs/`, the GitHub Pages folder) | `npm run build` |
 | Typecheck client, tet server, farm server and tools | `npm run typecheck` |
@@ -18,7 +19,9 @@ Part of the [guide index](../../CLAUDE.md).
 
 Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmit -p server`, `-p farm-server`, `-p tools`. Both servers and the art tools run TypeScript directly on Node 24 (type stripping). There is no server build step, so no decorators.
 
-One area only: `npx vitest run src/farm/engine`, or any other folder or file.
+`npm run verify` compares your branch and uncommitted files with `master`. A change to one game never runs the tests of another. Three things are shared: a change to tet or Tillwick also runs the two test files of the production host, which serves both; root config such as `package.json` runs everything; docs, playtests and the landing page run only the path check. The rules are in `tools/verify-areas.ts`. If your branch already touched several games, name the one you want.
+
+Tests of one game: `npx vitest run --project gravity` (`tet`, `farm`, `host`, `tools`). One folder or file: `npx vitest run src/farm/engine`. That filter matches any part of a path, so `server` also finds `farm-server`.
 
 ## Playtests
 

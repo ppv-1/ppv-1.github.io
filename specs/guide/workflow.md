@@ -14,7 +14,7 @@ Part of the [guide index](../../CLAUDE.md).
 ## Keep context small
 
 - Find the section you need in the [spec index](../README.md), then read that section, not the whole file. Several specs are over 60 kB.
-- Keep command output short: `npm run verify` prints one line per check. Otherwise read the tail, and more only when something failed.
+- Keep command output short: `npm run verify` prints one line per check and skips the games you did not change. Otherwise read the tail, and more only when something failed.
 - Put knowledge where it is used: a rule of behaviour in its spec, a trap in the folder's `CLAUDE.md`, a decision in [decisions.md](../decisions.md). The root `CLAUDE.md` stays an index of at most 60 lines and 4 kB; `npm run verify` checks that.
 
 ## Do-not-touch list

@@ -41,7 +41,7 @@ Each game keeps its rules in an `engine/` folder with no graphics, clock or netw
 
 1. Find the rule in the [spec index](specs/README.md) and change the spec first.
 2. Write a failing test beside the code, then make it pass.
-3. Run `npm run verify`: types, lint, tests, art and doc links. Nothing runs them for you: the "Verify" workflow on GitHub does the same checks and the build, but only when you start it by hand.
+3. Run `npm run verify`: types, lint, tests, art and doc links, for the games you changed (`npm run verify -- --all` for everything). Nothing runs them for you: the "Verify" workflow on GitHub does all the checks and the build, but only when you start it by hand.
 4. Play it, or run a script from `playtest/`.
 
 [Conventions](specs/guide/conventions.md), [who may import what](specs/guide/architecture.md) and [every command](specs/guide/commands.md) are in `specs/guide/`. Coding agents start at [CLAUDE.md](CLAUDE.md).

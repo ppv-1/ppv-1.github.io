@@ -1,4 +1,4 @@
-// Casting and reeling in (specs/farm/pantry.md rules 1, 2 and 4, PP-AC-1 to 3 and 5 to 9), and a replay with both. The catch over many draws: fishing-catch.test.ts.
+// Casting and reeling in (specs/farm/pantry.md rules 1, 2 and 4, PP-AC-1 to 3 and 5 to 9), and a replay with both. The catch over many draws: fishing-catch.test.ts and fishing-worth.test.ts.
 import { describe, expect, it, vi } from 'vitest'
 import { CHEST_SLOTS, ENERGY_CAST, MAX_CASTS, MAX_STACK, MS_PER_DAY, REEL_MAX_MS, REEL_MIN_MS, TICK_MS } from './constants.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
