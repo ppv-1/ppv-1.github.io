@@ -14,10 +14,9 @@ import {
   shotTo,
   shutdown,
   sleep,
-  standStill,
+  stepTo,
   startFarmServer,
   startViteDev,
-  tileOf,
   waitOverlay,
   waitUntil,
   walkTo,
@@ -65,20 +64,6 @@ async function prepare(page, edit, { resume = true } = {}) {
   if (!resume) return
   await page.getByRole('button', { name: /^Continue/ }).click()
   await inPlay(page)
-}
-
-/** The guest, along row 5 to tile x in single taps: with two pages on one machine a held key can be let go a step late. */
-async function stepTo(page, x) {
-  for (let i = 0; i < 30; i += 1) {
-    await standStill(page)
-    const at = tileOf(await farm(page, 'player')).x
-    if (at === x) return
-    const key = at < x ? 'ArrowRight' : 'ArrowLeft'
-    await page.keyboard.down(key)
-    await sleep(35)
-    await page.keyboard.up(key)
-  }
-  throw new Error(`stepTo(${x}) did not arrive`)
 }
 
 async function openBoard(page, x = 16) {
