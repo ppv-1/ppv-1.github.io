@@ -1,7 +1,7 @@
 // One play session: input capture, the fixed-step loop, camera, drawing and HUD text. React only mounts it.
 import { createCamera } from './camera.ts'
-import { createCourse, createPlayer, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
-import type { Input, Mode, RopeTarget } from './engine/index.ts'
+import { createPlayer, createWorld, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
+import type { Input, MapDef, Mode, RopeTarget } from './engine/index.ts'
 import { createGhost, createRecorder } from './ghost.ts'
 import type { Ghost } from './ghost.ts'
 import { normalCode } from './keys.ts'
@@ -50,18 +50,19 @@ const toMs = (ticks: number): number => Math.round((ticks * 1000) / TICK_RATE)
 export function createSession(
   canvas: HTMLCanvasElement,
   hud: HudElements,
+  map: MapDef,
   keys: Keys,
   look: number,
   onPlaying: (playing: boolean) => void,
   onFinish: (ms: number, recording: string | null) => void,
 ): Session {
-  const world = createCourse()
+  const world = createWorld(map)
   const view = createView(canvas, world)
   const camera = createCamera()
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const target: RopeTarget = { x: 0, y: 0, z: 0, anchor: false }
   const input: Input = {
-    moveX: 0, moveZ: 0, yaw: 0, pitch: -0.12, jump: false, superJump: false, slide: false, sprint: false, grapple: false, dive: false, eyeX: 0, eyeY: 0, eyeZ: 0,
+    moveX: 0, moveZ: 0, yaw: 0, pitch: -0.12, jump: false, superJump: false, slide: false, sprint: false, grapple: false, dive: false, tapStrafe: false, eyeX: 0, eyeY: 0, eyeZ: 0,
   }
   const down = new Set<string>()
   // Keys pressed since the last step, so a tap shorter than one frame still counts.
@@ -108,6 +109,8 @@ export function createSession(
     input.sprint = held('sprint')
     input.dive = held('dive')
     input.grapple = held('grapple')
+    // A press, never a hold: each notch or key press is one tap.
+    input.tapStrafe = tapped.has(keys.tapStrafe)
     input.eyeX = camera.x
     input.eyeY = camera.y
     input.eyeZ = camera.z
@@ -117,7 +120,8 @@ export function createSession(
     const speed = speedOf(player)
     hud.speed.textContent = speed.toFixed(0)
     hud.bar.style.transform = `scaleX(${Math.min(1, speed / BAR_SPEED)})`
-    hud.mode.textContent = MODE_NAMES[player.mode]
+    const tapping = player.mode === 'airborne' && player.tick - player.tapTick < TICK_RATE / 4
+    hud.mode.textContent = tapping ? 'Tap strafe' : MODE_NAMES[player.mode]
     hud.leap.dataset.ready = String(superReady(player))
     hud.leap.textContent = superReady(player)
       ? 'Super jump ready'
@@ -125,7 +129,7 @@ export function createSession(
         ? `Super jump in ${Math.min(SUPER_COOLDOWN, player.superWait).toFixed(1)} s`
         : `Super jump needs ${SUPER_MIN_SPEED} m/s`
     const done = player.finishTick >= 0
-    hud.time.textContent = player.startTick < 0 ? '0:00.00' : formatTime(toMs((done ? player.finishTick : player.tick) - player.startTick))
+    hud.time.textContent = player.startTick < 0 ? formatTime(0) : formatTime(toMs((done ? player.finishTick : player.tick) - player.startTick))
     hud.cross.dataset.target = player.mode === 'grappling' ? 'held' : findRopeTarget(world, player, input, target) ? (target.anchor ? 'anchor' : 'surface') : 'none'
     const loose = playing && document.pointerLockElement === null
     hud.notice.hidden = !loose
@@ -138,12 +142,16 @@ export function createSession(
     if (playing) {
       rest += dt
       readKeys()
-      if (rest >= DT) tapped.clear()
       const running = player.finishTick < 0
       while (rest >= DT) {
         step(world, player, input)
         if (running) recorder.add(player)
         rest -= DT
+        if (tapped.size > 0) {
+          // A tap lasts one step, so the next one is seen as a new press.
+          tapped.clear()
+          readKeys()
+        }
       }
       if (running && player.finishTick >= 0) {
         // The name form needs the pointer and the keyboard back.
@@ -213,6 +221,16 @@ export function createSession(
     if (playing) e.preventDefault()
     down.delete(`Mouse${e.button}`)
   }, { signal })
+  window.addEventListener('wheel', (e) => {
+    if (!playing) return
+    // Also stops Ctrl and the wheel from zooming the page during a slide.
+    e.preventDefault()
+    const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'
+    // The wheel has no release, so a turn is a tap and never a held key.
+    if (e.deltaY === 0 || !bound(code)) return
+    if (code === keys.restart) restart()
+    tapped.add(code)
+  }, { signal, passive: false })
   window.addEventListener('mousemove', (e) => {
     if (!playing) return
     input.yaw -= e.movementX * LOOK_SPEED * look
@@ -243,7 +261,7 @@ export function createSession(
           await document.documentElement.requestFullscreen().catch(() => undefined)
         }
         if (document.fullscreenElement !== null) {
-          const codes = Object.values(keys).filter((code) => !code.startsWith('Mouse'))
+          const codes = Object.values(keys).filter((code) => !/^(Mouse|Wheel)/.test(code))
           await (navigator as LockableNavigator).keyboard?.lock?.([...codes, 'ControlRight', 'ShiftRight']).catch(() => undefined)
         }
         if (!signal.aborted) setPlaying(true)

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as C from './constants.ts'
 import { courseBot, idleInput, lookAt } from './course-bot.ts'
-import { createCourse } from './level.ts'
+import { FIRST_LINE } from './maps/first-line.ts'
+import { createWorld } from './maps/kit.ts'
 import { createPlayer, flatSpeed, speedOf, step } from './player.ts'
 import type { Input, Mode, Player } from './player.ts'
 import { makeWorld, raycast } from './world.ts'
@@ -428,8 +429,85 @@ describe('collision (GL-AC-2)', () => {
   })
 })
 
+describe('tap strafe (rule 20)', () => {
+  const empty = world()
+  /** Flight of 0.12 s with D held, looking along the path, tapping every `every` steps. */
+  const fly = (every: number, airTime = 0): Player => {
+    const p = start(empty, { y: 100, vz: -20, airTime })
+    run(empty, p, 0.12, (q) => press({ moveX: 1, tapStrafe: q.tick % every === 0 }))
+    return p
+  }
+  const turned = (p: Player): number => Math.atan2(p.vx, -p.vz)
+  it('snaps the path to forward and the held side, much quicker than air steering, and keeps speed', () => {
+    const tapped = fly(6)
+    expect(turned(tapped)).toBeGreaterThan(0.6)
+    expect(turned(tapped)).toBeGreaterThan(turned(fly(1000)) * 1.7)
+    expect(flatSpeed(tapped)).toBeGreaterThan(18)
+  })
+  it('turns right round without a side key when the camera looks back', () => {
+    const p = start(empty, { y: 100, vz: -20 })
+    run(empty, p, 0.5, (q) => press({ yaw: Math.PI - 0.1, tapStrafe: q.tick % 5 === 0 }))
+    expect(p.vz).toBeGreaterThan(16)
+  })
+  it('fades after leaving the ground, and a faster wheel gains nothing', () => {
+    expect(turned(fly(6, 2))).toBeCloseTo(turned(fly(1000, 2)), 5)
+    expect(turned(fly(1))).toBeLessThan(turned(fly(5)) + 0.05)
+  })
+  it('does nothing on the ground', () => {
+    const flat = world(FLOOR)
+    const p = runner(flat, 9)
+    const q = runner(flat, 9)
+    run(flat, p, 0.2, { moveZ: 1, sprint: true, yaw: 1 })
+    run(flat, q, 0.2, { moveZ: 1, sprint: true, yaw: 1, tapStrafe: true })
+    expect([q.vx, q.vz]).toEqual([p.vx, p.vz])
+  })
+})
+
+describe('jump pad (rule 21)', () => {
+  const w = world(FLOOR, { x: 0, y: -0.165, z: -10, w: 3.2, h: 0.47, d: 3.2, kind: 'pad', launch: 24 })
+  it('throws a runner or slider up and keeps the speed along the ground', () => {
+    for (const input of [{ moveZ: 1, sprint: true }, { slide: true }]) {
+      const p = runner(w, 12)
+      let before = 0
+      let top = 0
+      run(w, p, 2, input, () => {
+        if (p.padTick < 0) before = flatSpeed(p)
+        top = Math.max(top, p.y)
+      })
+      expect(p.padTick).toBeGreaterThan(0)
+      expect(top).toBeGreaterThan(11.5)
+      expect(flatSpeed(p)).toBeGreaterThan(before - 1.5)
+    }
+  })
+  it('works at the speed cap and from a fall', () => {
+    const fast = runner(w, 50)
+    run(w, fast, 0.3, { slide: true })
+    expect(fast.padTick).toBeGreaterThan(0)
+    const fall = start(w, { y: 30, z: -10 })
+    run(w, fall, 2.5)
+    expect(fall.padTick).toBeGreaterThan(0)
+  })
+})
+
+describe('clock (rule 13)', () => {
+  const flat = world(FLOOR)
+  it('starts with any input except looking around', () => {
+    const looking = start(flat)
+    run(flat, looking, 0.5, (q) => press({ yaw: q.tick / 10, pitch: 0.5, eyeX: q.tick }))
+    expect(looking.startTick).toBe(-1)
+    const inputs: Partial<Input>[] = [
+      { moveX: 1 }, { moveZ: -1 }, { jump: true }, { superJump: true }, { slide: true }, { sprint: true }, { grapple: true }, { dive: true }, { tapStrafe: true },
+    ]
+    for (const input of inputs) {
+      const p = start(flat)
+      step(flat, p, press(input))
+      expect(p.startTick, JSON.stringify(input)).toBe(1)
+    }
+  })
+})
+
 describe('course (rule 13, GL-AC-3)', () => {
-  const course = createCourse()
+  const course = createWorld(FIRST_LINE)
   const play = (): { p: Player; modes: Set<Mode> } => {
     const p = createPlayer(course)
     const modes = new Set<Mode>()

@@ -1,8 +1,7 @@
 rules_version = '2';
 // Tillwick's saved worlds (specs/farm/accounts.md rule 9). Deny by default. Co-op worlds, member lists and leases are
 // written only by the farm server, whose service account is not subject to these rules.
-// Gravity Line's leaderboard (specs/gravity/game.md rule 17) is open to everyone: read the top, add a run with its recording,
-// change nothing.
+// Gravity Line's leaderboards (specs/gravity/game.md rule 17) can be read by everyone and written by signed-in players.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /worlds/{worldId} {
@@ -52,29 +51,83 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    match /gravityRuns/{runId} {
-      allow list: if request.query.limit <= 10;
-      allow create: if request.resource.data.keys().hasOnly(['name', 'ms', 'at'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() <= 16
-        && request.resource.data.name.matches('[^\\p{C}\\s]([^\\p{C}]*[^\\p{C}\\s])?')
-        && request.resource.data.ms is int
-        && request.resource.data.ms >= 10000 && request.resource.data.ms <= 3600000
-        && request.resource.data.at == request.time;
-      allow get, update, delete: if false;
+    // Gravity Line's names. An account has one, and nobody else can have the same letters in another case.
+    // The two documents only change together: the profile holds the name, the lower-case name holds the account.
+    function nameOf(player) {
+      return getAfter(/databases/$(database)/documents/gravityProfiles/$(player)).data.name;
+    }
+    match /gravityProfiles/{player} {
+      function isMine() {
+        return request.auth != null && request.auth.uid == player;
+      }
+      function isName(name) {
+        return name is string && name.size() <= 16 && name.matches('[A-Za-z0-9][A-Za-z0-9._-]*( [A-Za-z0-9._-]+)*');
+      }
+      function isProfile(doc) {
+        return doc.keys().hasOnly(['name', 'at'])
+          && isName(doc.name)
+          && doc.at == request.time
+          && getAfter(/databases/$(database)/documents/gravityNames/$(doc.name.lower())).data.uid == player;
+      }
+      allow get: if isMine();
+      allow create: if isMine() && isProfile(request.resource.data);
+      // The old name has to be given up, so nobody collects names.
+      allow update: if isMine() && isProfile(request.resource.data)
+        && (request.resource.data.name.lower() == resource.data.name.lower()
+          || !existsAfter(/databases/$(database)/documents/gravityNames/$(resource.data.name.lower())));
+      allow list, delete: if false;
+    }
+    match /gravityNames/{key} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid
+        && nameOf(request.auth.uid).lower() == key;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && nameOf(request.auth.uid).lower() != key;
+      allow list, update: if false;
     }
 
-    // The recording of a run, under the run's id. It is saved in one step with its run and never on its own.
-    match /gravityGhosts/{runId} {
-      allow get: if true;
-      allow create: if request.resource.data.keys().hasOnly(['data', 'at'])
-        && request.resource.data.data is string
-        && request.resource.data.data.size() <= 64000
-        && request.resource.data.data.matches('[A-Za-z0-9+/]+={0,2}')
-        && request.resource.data.at == request.time
-        && !exists(/databases/$(database)/documents/gravityRuns/$(runId))
-        && existsAfter(/databases/$(database)/documents/gravityRuns/$(runId));
-      allow list, update, delete: if false;
+    // Gravity Line, one board per map id and version. Any well-formed name is taken, so a new map needs no new rules.
+    // One document per account, so a player has one row on a board and at most ten times in it.
+    match /gravityMaps/{board} {
+      function isOwn(player) {
+        return request.auth != null && request.auth.uid == player && board.matches('[a-z0-9-]{1,40}');
+      }
+      // Only the best time is public; the others are seen by their owner alone, so their values are not checked.
+      function isTimes(doc, player) {
+        return doc.keys().hasOnly(['name', 'best', 'times', 'at'])
+          && doc.name == nameOf(player)
+          && doc.best is int
+          && doc.best >= 5000 && doc.best <= 3600000
+          && doc.times is list && doc.times.size() <= 10 && doc.times[0] == doc.best
+          && doc.at == request.time;
+      }
+      // A recording has to be of its player's best time.
+      function isRecording(doc) {
+        return isOwn(doc.uid)
+          && doc.keys().hasOnly(['uid', 'data', 'ms', 'at'])
+          && doc.data is string
+          && doc.data.size() <= 64000
+          && doc.data.matches('[A-Za-z0-9+/]+={0,2}')
+          && doc.at == request.time
+          && doc.ms == getAfter(/databases/$(database)/documents/gravityMaps/$(board)/gravityPlayers/$(doc.uid)).data.best;
+      }
+      match /gravityPlayers/{player} {
+        allow get: if isOwn(player);
+        allow list: if request.query.limit <= 10;
+        allow create: if isOwn(player) && isTimes(request.resource.data, player);
+        allow update: if isOwn(player) && isTimes(request.resource.data, player) && request.resource.data.best <= resource.data.best;
+        allow delete: if false;
+      }
+      // One recording per board. Only a faster run may take its place.
+      match /gravityGhosts/best {
+        allow get: if true;
+        allow create: if isRecording(request.resource.data);
+        allow update: if isRecording(request.resource.data) && request.resource.data.ms < resource.data.ms;
+        allow list, delete: if false;
+      }
     }
 
     match /{document=**} {

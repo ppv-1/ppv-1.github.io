@@ -179,6 +179,24 @@ canvas {
   transform: translateY(-50%);
 }
 
+.map {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.map select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
 .look {
   display: flex;
   align-items: center;
@@ -216,6 +234,52 @@ canvas {
 
 .ghost ~ p:not(.note) {
   margin-top: 16px;
+}
+
+.board h2 {
+  margin: 14px 0 4px;
+  font-size: 16px;
+}
+
+/* Ten short times fit in two columns, filled downwards. */
+.board .own {
+  columns: 2;
+  column-gap: 24px;
+}
+
+.board .own li {
+  break-inside: avoid;
+}
+
+.offer,
+.signin {
+  margin-bottom: 18px;
+}
+
+.offer p {
+  margin-bottom: 8px;
+}
+
+.signin form {
+  margin: 14px 0 8px;
+}
+
+.signin input {
+  margin-bottom: 8px;
+}
+
+.signin p {
+  margin-bottom: 6px;
+}
+
+.board form p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.account {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
 }
 
 .board form {
@@ -321,6 +385,22 @@ button.plain {
   color: var(--accent);
 }
 
+button.link {
+  display: inline;
+  width: auto;
+  margin: 0 14px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+button.link:hover {
+  color: var(--accent);
+}
+
 button:hover {
   border-color: var(--accent);
 }
@@ -342,6 +422,7 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

@@ -44,6 +44,10 @@ export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGho
         choose(`Mouse${e.button}`)
       }, options)
     }
+    window.addEventListener('wheel', (e) => {
+      swallow(e)
+      if (e.deltaY !== 0) choose(e.deltaY < 0 ? 'WheelUp' : 'WheelDown')
+    }, { ...options, passive: false })
     for (const type of ['mousedown', 'mouseup'] as const) window.addEventListener(type, swallow, options)
     return () => events.abort()
   }, [waiting, keys, onChange])
@@ -61,7 +65,7 @@ export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGho
         <span>Race the ghost of the best run</span>
       </label>
       {ghost && ghostNote !== '' && <p className="note">{ghostNote}</p>}
-      <p>Choose a control, then press a key or mouse button. A key already in use swaps places. Esc cancels.</p>
+      <p>Choose a control, then press a key or mouse button, or scroll. A key already in use swaps places. Esc cancels.</p>
       <ul>
         {ACTIONS.map(([action, label]) => (
           <li key={action}>

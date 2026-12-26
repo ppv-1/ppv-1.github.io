@@ -1,7 +1,7 @@
 // Oriented boxes: the only collision shape in the world, plus the queries the simulation and camera need.
 
-/** `wall` marks long runnable faces, `tower` gets drawn windows, `anchor` is a grapple point. Only the drawing differs. */
-export type BoxKind = 'stone' | 'wall' | 'tower' | 'anchor' | 'finish'
+/** `wall` marks long runnable faces, `tower` gets drawn windows, `anchor` is a grapple point, `pad` a jump pad. */
+export type BoxKind = 'stone' | 'wall' | 'tower' | 'anchor' | 'finish' | 'pad'
 
 export interface BoxSpec {
   /** Centre. */
@@ -19,6 +19,8 @@ export interface BoxSpec {
   ghost?: boolean
   /** Landing here moves the respawn point; the value is the yaw to respawn with. */
   checkpoint?: number
+  /** Touching the top throws the player up at this speed, m/s. */
+  launch?: number
 }
 
 export interface Box {
@@ -26,6 +28,8 @@ export interface Box {
   kind: BoxKind
   ghost: boolean
   checkpoint: number | null
+  /** 0 for everything but jump pads. */
+  launch: number
   x: number
   y: number
   z: number
@@ -63,6 +67,7 @@ export function makeBox(spec: BoxSpec, id: number): Box {
     kind: spec.kind ?? 'stone',
     ghost: spec.ghost ?? false,
     checkpoint: spec.checkpoint ?? null,
+    launch: spec.launch ?? 0,
     x: spec.x,
     y: spec.y,
     z: spec.z,

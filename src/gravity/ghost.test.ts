@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { courseBot } from './engine/course-bot.ts'
-import { createCourse, createPlayer, step } from './engine/index.ts'
+import { createPlayer, createWorld, step } from './engine/index.ts'
+import { FIRST_LINE } from './engine/maps/first-line.ts'
 import { createGhost, createRecorder, decodeGhost } from './ghost.ts'
 
 describe('ghost (rule 18)', () => {
-  const world = createCourse()
+  const world = createWorld(FIRST_LINE)
   it('replays a finished run where it was run', () => {
     const recorder = createRecorder()
     const p = createPlayer(world)

@@ -1,9 +1,9 @@
-// Test only: a scripted player that finishes the course through `Input` alone. Unit tests and the DEV handle use it.
+// Test only: scripted players that each finish one map through `Input` alone. Unit tests and the DEV handle use it.
 import { CHEST, flatSpeed } from './player.ts'
 import type { Input, Player } from './player.ts'
 
 export const idleInput = (): Input => ({
-  moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, superJump: false, slide: false, sprint: false, grapple: false, dive: false, eyeX: 0, eyeY: 0, eyeZ: 0,
+  moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, superJump: false, slide: false, sprint: false, grapple: false, dive: false, tapStrafe: false, eyeX: 0, eyeY: 0, eyeZ: 0,
 })
 
 /** Points the camera at a course position (x, height, distance) from 6 m behind the chest. */
@@ -68,3 +68,51 @@ export function courseBot(p: Player): Input {
   }
   return input
 }
+
+/** Finishes High Dive: swing, wall run to the right, shaft, dive, super jump. */
+export function highDiveBot(p: Player): Input {
+  const input = idleInput()
+  const s = -p.z
+  const tap = p.tick % 8 < 4
+  input.moveZ = 1
+  input.sprint = true
+  if (p.x < -8 && s < 149) {
+    if (s < 97) {
+      lookAt(input, p, -20, p.y, s + 15)
+      input.slide = s > 11 && s < 88
+      input.jump = s > 94.5
+    } else {
+      lookAt(input, p, -20, 47, 122)
+      input.grapple = s < 129 && (p.mode === 'grappling' || (p.vy < 3 && tap))
+      if (!input.grapple && s >= 129) lookAt(input, p, -20, p.y, 165)
+    }
+  } else if (p.x < 13 && s < 180) {
+    // Along the end wall, leaning into it.
+    const wall = p.mode === 'wallrunning'
+    lookAt(input, p, p.x + 10, p.y, p.x < -14 ? 174 : !wall && p.x > 5 ? 165 : 179)
+    // Off the edge onto the wall, and off the wall onto the next tower.
+    input.jump = (p.x > -9.5 && p.grounded) || (wall && p.x > 6 && tap)
+  } else if (s < 208.5 && p.y < 43) {
+    if (s < 191) lookAt(input, p, 22, p.y, 200)
+    else {
+      lookAt(input, p, 22, p.y, 240)
+      const top = p.y > 41
+      input.moveZ = top ? 1 : Math.max(-1, Math.min(1, (199 - s) / 4))
+      input.moveX = p.grounded || p.vx >= 0 ? 1 : -1
+      input.jump = (p.grounded || Math.abs(p.x - 22) > 1.3) && !top && tap
+    }
+  } else if (s < 339 && p.y > -20 && p.superTick < 0) {
+    lookAt(input, p, 23, p.y, 360)
+    input.jump = p.grounded && s > 226 && s < 229
+    input.dive = s > 230 && s < 331
+    input.superJump = s > 329 && tap
+    if (s > 328) input.moveZ = -1
+  } else {
+    lookAt(input, p, 22, p.y, 357)
+    if (!p.grounded && p.tick - p.superTick < 60) input.moveZ = 0
+  }
+  return input
+}
+
+/** By map id. A map without one is checked for form only. */
+export const BOTS: Readonly<Record<string, ((p: Player) => Input) | undefined>> = { 'first-line': courseBot, 'high-dive': highDiveBot }

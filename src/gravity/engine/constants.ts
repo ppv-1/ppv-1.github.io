@@ -53,6 +53,16 @@ export const AIR_STRAFE_SPEED = 3
 export const AIR_BRAKE = 0.4
 export const AIR_TURN = 16
 
+/** Most one tap turns the flight path, radians, in the first moments after leaving a surface. */
+export const TAP_TURN = 0.32
+/** Taps work in full this long after leaving a surface, then fade to nothing. */
+export const TAP_FULL_TIME = 0.5
+export const TAP_FADE_TIME = 0.6
+/** Shortest time between two taps, so a free-spinning wheel is no better than a notched one. */
+export const TAP_INTERVAL = 0.04
+/** Share of the speed lost per radian turned by tapping. */
+export const TAP_LOSS = 0.04
+
 export const WALL_REACH = 0.35
 export const WALL_JUMP_REACH = 0.7
 export const WALL_MAX_NORMAL_Y = 0.25

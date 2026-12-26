@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { boardId, MAPS } from './engine/index.ts'
 import { decodeGhost } from './ghost.ts'
 import { keyName, parseKeys } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
@@ -21,6 +22,7 @@ function controls(keys: Keys): [string, string][] {
     [`${name('dive')} in the air`, 'Dive, release to pull out'],
     [`Hold ${name('grapple')}`, 'Grapple'],
     [`${name('superJump')} at speed`, `Super jump, ${name('back')} higher, ${name('forward')} further`],
+    [`${name('tapStrafe')} in the air`, `Tap strafe, with ${name('left')} or ${name('right')}`],
     [name('restart'), 'Start again'],
   ]
 }
@@ -37,15 +39,22 @@ export function App() {
   const session = useRef<Session | null>(null)
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
+  const [map, setMap] = useState(() => MAPS.find((m) => m.id === readStored('map')) ?? MAPS[0])
   const [page, setPage] = useState<'menu' | 'settings' | 'board'>('menu')
   const [finished, setFinished] = useState<FinishedRun | null>(null)
   const [keys, setKeys] = useState(() => parseKeys(readStored('keys')))
   const [look, setLook] = useState(() => parseLook(readStored('look')))
   const [ghostOn, setGhostOn] = useState(() => readStored('ghost') !== 'off')
   const [ghostNote, setGhostNote] = useState('')
-  // Raised after a save, which may have made a new best run.
+  // Raised after a save or a new name, which may have changed the best run.
   const [saves, setSaves] = useState(0)
   const [error, setError] = useState<string | null>(null)
+
+  // A new map builds a new session, which takes the settings as they are then.
+  const settingsNow = useRef({ keys, look })
+  useEffect(() => {
+    settingsNow.current = { keys, look }
+  })
 
   useEffect(() => {
     const surface = canvas.current!
@@ -55,8 +64,9 @@ export function App() {
       session.current = createSession(
         surface,
         { speed: speed.current!, bar: bar.current!, mode: mode.current!, leap: leap.current!, time: time.current!, cross: cross.current!, notice: notice.current! },
-        parseKeys(readStored('keys')),
-        parseLook(readStored('look')),
+        map,
+        settingsNow.current.keys,
+        settingsNow.current.look,
         (next) => {
           setPlaying(next)
           if (next) setStarted(true)
@@ -74,7 +84,7 @@ export function App() {
       session.current?.destroy()
       session.current = null
     }
-  }, [])
+  }, [map])
 
   useEffect(() => {
     let current = true
@@ -87,7 +97,7 @@ export function App() {
       if (!ghostOn) return show(null, '')
       if (!BOARD_ON) return show(null, 'The leaderboard is not connected in this build.')
       try {
-        const best = await (await import('./leaderboard.ts')).bestGhost()
+        const best = await (await import('./leaderboard.ts')).bestGhost(boardId(map))
         const data = best && decodeGhost(best.data)
         if (best && data) show(data, `Ghost: ${best.entry.name}, ${formatTime(best.entry.ms)}`)
         else show(null, 'No recorded run on the leaderboard yet.')
@@ -99,8 +109,9 @@ export function App() {
     return () => {
       current = false
     }
-  }, [ghostOn, saves])
+  }, [ghostOn, saves, map])
 
+  const reloadGhost = useCallback((): void => setSaves((n) => n + 1), [])
   const changeKeys = useCallback((next: Keys): void => {
     setKeys(next)
     writeStored('keys', JSON.stringify(next))
@@ -114,6 +125,14 @@ export function App() {
   const changeGhost = (next: boolean): void => {
     setGhostOn(next)
     writeStored('ghost', next ? 'on' : 'off')
+  }
+  const changeMap = (id: string): void => {
+    const next = MAPS.find((m) => m.id === id)
+    if (!next) return
+    setMap(next)
+    setStarted(false)
+    setGhostNote('')
+    writeStored('map', id)
   }
   const showMenu = (): void => {
     setFinished(null)
@@ -152,8 +171,9 @@ export function App() {
       {page === 'settings' && error === null && !playing && <Settings keys={keys} onChange={changeKeys} look={look} onLook={changeLook} ghost={ghostOn} ghostNote={ghostNote} onGhost={changeGhost} onBack={showMenu} />}
       {page === 'board' && error === null && !playing && (
         <Leaderboard
+          map={map}
           run={finished}
-          onSaved={() => setSaves((n) => n + 1)}
+          onSaved={reloadGhost}
           onAgain={() => {
             showMenu()
             session.current?.restart()
@@ -176,7 +196,19 @@ export function App() {
             <p role="alert">{error}</p>
           ) : (
             <>
-              <p>{started ? 'Paused. Your run waits where you left it.' : 'Slide off the first tower and keep your speed to the red checkered pad. Red blocks hold a grapple best.'}</p>
+              <p>{started ? 'Paused. Your run waits where you left it.' : map.hint}</p>
+              {MAPS.length > 1 && (
+                <label className="map">
+                  <span>Map</span>
+                  <select value={map.id} onChange={(e) => changeMap(e.target.value)}>
+                    {MAPS.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
               <button type="button" onClick={() => session.current?.play(true)}>
                 {started ? 'Continue in full screen' : 'Play in full screen'}
               </button>

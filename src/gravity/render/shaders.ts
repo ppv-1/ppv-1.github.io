@@ -49,7 +49,7 @@ void main() {
 }`
 
 /** Values of the first look channel. The second is extra tone, 0 to 1. */
-export const LOOK = { stone: 0, wall: 1, tower: 2, accent: 3, ink: 4, shadow: 5, finish: 6, ghost: 7 } as const
+export const LOOK = { stone: 0, wall: 1, tower: 2, accent: 3, ink: 4, shadow: 5, finish: 6, ghost: 7, pad: 8 } as const
 
 export const BOX_FRAGMENT = `${COMMON}
 in vec3 vWorld;
@@ -101,6 +101,11 @@ void main() {
   if (look == 6) {
     vec2 cell = floor(vUv / 1.0);
     base = mix(PAPER, ACCENT, mod(cell.x + cell.y, 2.0));
+  }
+  if (look == 8) {
+    // Rings on the top, a solid rim: something to jump into.
+    base = side > 0.5 ? ACCENT : mix(PAPER, ACCENT, step(0.5, fract(length(vUv) * 1.25)));
+    tone *= 0.5;
   }
   if (look == 4) {
     outColor = vec4(mix(INK, PAPER, vLook.y + 0.12 * light), 1.0);

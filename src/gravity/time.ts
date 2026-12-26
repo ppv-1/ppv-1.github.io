@@ -1,6 +1,5 @@
-/** `m:ss.hh`, cut to hundredths so a time never shows better or as 60 seconds. */
+/** `m:ss.mmm` from whole milliseconds. */
 export function formatTime(ms: number): string {
-  const hundredths = Math.floor(ms / 10)
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${Math.floor(hundredths / 6000)}:${pad(Math.floor(hundredths / 100) % 60)}.${pad(hundredths % 100)}`
+  const pad = (n: number, width: number): string => String(n).padStart(width, '0')
+  return `${Math.floor(ms / 60_000)}:${pad(Math.floor(ms / 1000) % 60, 2)}.${pad(ms % 1000, 3)}`
 }
