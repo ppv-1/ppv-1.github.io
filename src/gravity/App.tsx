@@ -2,7 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import type { Draft } from './editor/draft.ts'
 import { boardId, MAPS } from './engine/index.ts'
 import type { MapDef } from './engine/index.ts'
-import { editorOn } from './flags.ts'
+import type { LevelInfo } from './community/cloud.ts'
+import { communityOn, editorOn } from './flags.ts'
 import { decodeGhost } from './ghost.ts'
 import { keyName, parseKeys } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
@@ -16,13 +17,17 @@ import { formatTime } from './time.ts'
 
 // Loaded only when opened, so nobody downloads them by just playing.
 const Editor = lazy(() => import('./editor/Editor.tsx').then((m) => ({ default: m.Editor })))
+const Submit = lazy(() => import('./community/Submit.tsx').then((m) => ({ default: m.Submit })))
+const Community = lazy(() => import('./community/Community.tsx').then((m) => ({ default: m.Community })))
+const Review = lazy(() => import('./community/Review.tsx').then((m) => ({ default: m.Review })))
 
-/** A map that is not in the list: a draft being tested. */
-interface Custom {
-  kind: 'test'
-  map: MapDef
-  draft: Draft
-}
+/** A map that is not in the list: a draft being tested, a submission under review, or a community level. */
+type Custom = { map: MapDef } & ({ kind: 'test'; draft: Draft } | { kind: 'review'; recording: string; ms: number } | { kind: 'community'; info: LevelInfo })
+
+/** Community levels need the cloud as well as the flag. */
+const community = communityOn && BOARD_ON
+/** `?level=` from the address, once: afterwards the page follows what is open. */
+const linked = community ? new URLSearchParams(window.location.search).get('level') : null
 
 /** What a proof may take: the leaderboard's lowest time, and as long as a recording lasts. */
 const MIN_PROOF_MS = 5000
@@ -58,7 +63,8 @@ export function App() {
   const [listed, setListed] = useState(() => MAPS.find((m) => m.id === readStored('map')) ?? MAPS[0])
   const [custom, setCustom] = useState<Custom | null>(null)
   const map = custom?.map ?? listed
-  const [page, setPage] = useState<'menu' | 'settings' | 'board' | 'editor'>('menu')
+  const [page, setPage] = useState<'menu' | 'settings' | 'board' | 'editor' | 'community' | 'review'>('menu')
+  const [communityNote, setCommunityNote] = useState('')
   const building = page === 'editor'
   /** The draft to open in the editor, and what its last test showed. */
   const [editing, setEditing] = useState<{ id: string | null; note: string }>({ id: null, note: '' })
@@ -98,6 +104,7 @@ export function App() {
         },
         (ms, recording) => {
           if (custom?.kind === 'test') return finishTest(custom.draft, ms, recording)
+          if (custom?.kind === 'review') return leaveLevel('review')
           setFinished({ ms, recording })
           setPage('board')
         },
@@ -122,6 +129,7 @@ export function App() {
       setGhostNote(note)
     }
     async function load(): Promise<void> {
+      if (custom?.kind === 'review') return show(decodeGhost(custom.recording), `Ghost: the creator, ${formatTime(custom.ms)}`)
       if (!ghostOn || building || custom?.kind === 'test') return show(null, '')
       if (!BOARD_ON) return show(null, 'The leaderboard is not connected in this build.')
       try {
@@ -162,6 +170,29 @@ export function App() {
     setGhostNote('')
     writeStored('map', id)
   }
+  /** Opens a community level; the address then is its link. */
+  function openLevel(info: LevelInfo, opened: MapDef): void {
+    setCustom({ kind: 'community', map: opened, info })
+    setStarted(false)
+    setPage('menu')
+    window.history.replaceState(null, '', `?level=${info.id}`)
+  }
+  /** Back to the built-in maps, on the given page. */
+  function leaveLevel(to: 'menu' | 'community' | 'review', note = ''): void {
+    setCustom(null)
+    setFinished(null)
+    setStarted(false)
+    setCommunityNote(note)
+    setPage(to)
+    if (community) window.history.replaceState(null, '', window.location.pathname)
+  }
+  useEffect(() => {
+    if (linked === null) return
+    const gone = (): void => leaveLevel('community', 'That level does not exist, or is not available any more.')
+    void import('./community/cloud.ts').then((cloud) => cloud.openLevel(linked)).then((found) => (found ? openLevel(found.info, found.map) : gone()), gone)
+    // Only the address the page was opened with.
+  }, [])
+
   /** Back from a test to the draft it came from. */
   function openEditor(id: string | null, note: string): void {
     setEditing({ id, note })
@@ -246,6 +277,24 @@ export function App() {
               setPage('menu')
             }}
             onBack={showMenu}
+            submit={community ? (draft, ready) => <Submit draft={draft} ready={ready} /> : undefined}
+          />
+        </Suspense>
+      )}
+      {page === 'community' && error === null && (
+        <Suspense fallback={null}>
+          <Community note={communityNote} onPlay={openLevel} onReview={() => leaveLevel('review')} onBack={() => leaveLevel('menu')} />
+        </Suspense>
+      )}
+      {page === 'review' && error === null && (
+        <Suspense fallback={null}>
+          <Review
+            onPlay={(sent, opened) => {
+              setCustom({ kind: 'review', map: opened, recording: sent.recording, ms: sent.ms })
+              setStarted(false)
+              setPage('menu')
+            }}
+            onBack={() => leaveLevel('community')}
           />
         </Suspense>
       )}
@@ -256,6 +305,7 @@ export function App() {
             <p role="alert">{error}</p>
           ) : (
             <>
+              {custom?.kind === 'community' && <p>By {custom.info.author}.</p>}
               <p>{started ? 'Paused. Your run waits where you left it.' : map.hint}</p>
               {MAPS.length > 1 && !custom && (
                 <label className="map">
@@ -286,9 +336,19 @@ export function App() {
                 <button type="button" className="plain" onClick={() => openEditor(custom.draft.id, '')}>
                   Back to building
                 </button>
-              ) : (
+              ) : custom?.kind === 'review' ? null : (
                 <button type="button" className="plain" onClick={() => setPage('board')}>
                   Leaderboard
+                </button>
+              )}
+              {custom && custom.kind !== 'test' && (
+                <button type="button" className="plain" onClick={() => leaveLevel(custom.kind)}>
+                  {custom.kind === 'review' ? 'Back to review' : 'Other levels'}
+                </button>
+              )}
+              {community && !custom && (
+                <button type="button" className="plain" onClick={() => leaveLevel('community')}>
+                  Community levels
                 </button>
               )}
               {editorOn && !custom && (

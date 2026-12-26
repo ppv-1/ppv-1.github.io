@@ -544,6 +544,38 @@ a:focus-visible {
   content: none;
 }
 
+/* In the narrow panel of the editor. */
+.submit {
+  margin-top: 8px;
+  border-top: 2px solid var(--ink);
+}
+
+.submit ul {
+  margin: 6px 0;
+  padding: 0;
+  font-size: 13px;
+  list-style: none;
+}
+
+.submit .signin input {
+  margin-bottom: 4px;
+}
+
+.submit button.link {
+  margin-top: 0;
+  padding: 0;
+  font-size: 13px;
+}
+
+.review li {
+  flex-wrap: wrap;
+}
+
+.review input {
+  flex: 1;
+  margin: 0 0 8px;
+}
+
 .rows button {
   width: auto;
   margin: 2px 0;

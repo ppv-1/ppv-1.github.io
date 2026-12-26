@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { canTilt, encodeLevel, levelMap, levelProblem, MAX_PARTS, parseLevel } from '../engine/index.ts'
 import type { Level, MapDef, Part } from '../engine/index.ts'
+import { NAME_PATTERN } from '../NameForm.tsx'
 import { formatTime } from '../time.ts'
 import {
   BRUSHES, canSize, change, changePart, deleteDraft, loadDrafts, MAX_DRAFTS, newDraft, redo, saveDraft, START_BRUSH, startHistory, tilted, turnParts, undo,
@@ -24,7 +25,6 @@ const KEYS = [
 const SIZE_KEYS: Readonly<Record<string, readonly [Side, 1 | -1]>> = {
   KeyJ: ['w', -1], KeyL: ['w', 1], KeyK: ['d', -1], KeyI: ['d', 1], KeyU: ['h', -1], KeyO: ['h', 1],
 }
-export const LEVEL_NAME = '[A-Za-z0-9][A-Za-z0-9._\\-]*( [A-Za-z0-9._\\-]+)*'
 /** A field of the numbers panel: what it changes and how many of its steps make one unit. */
 const FIELDS: readonly (readonly [keyof Part, string, number])[] = [
   ['x', 'Right, m', 4], ['y', 'Up, m', 4], ['z', 'Back, m', 4], ['w', 'Width, m', 2], ['h', 'Height, m', 2], ['d', 'Length, m', 2], ['yaw', 'Turn, °', 1 / 15], ['pitch', 'Slope, °', 1 / 5], ['up', 'Launch, m/s', 1],
@@ -235,7 +235,7 @@ function Build({ canvas, first, note, onTest, onBack, submit }: BuildProps) {
     return () => window.removeEventListener('keydown', back)
   }, [])
 
-  const problem = levelProblem(level) ?? (new RegExp(`^${LEVEL_NAME}$`).test(draft.name.trim()) && draft.name.trim().length >= 3 ? null : 'Give the level a name of 3 to 24 letters and digits.')
+  const problem = levelProblem(level) ?? (new RegExp(`^${NAME_PATTERN}$`).test(draft.name.trim()) && draft.name.trim().length >= 3 ? null : 'Give the level a name of 3 to 24 letters and digits.')
   const proven = draft.proof?.text === text
   return (
     <>

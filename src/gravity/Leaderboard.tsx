@@ -1,14 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
-import { boardId, MAPS } from './engine/index.ts'
+import { boardId } from './engine/index.ts'
 import type { MapDef } from './engine/index.ts'
 import type { Entry, OwnTimes, User } from './leaderboard.ts'
+import { NameForm } from './NameForm.tsx'
 import { SignIn } from './SignIn.tsx'
 import { formatTime } from './time.ts'
 
-/** `firestore.rules` holds the same limits. Plain letters only, so no name can be copied with look-alikes. */
-const NAME_MAX = 16
-const NAME_PATTERN = '[A-Za-z0-9][A-Za-z0-9._\\-]*( [A-Za-z0-9._\\-]+)*'
 /** Without the Firebase values (a local build), the game works and only the board is off. */
 export const BOARD_ON = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID)
 
@@ -34,9 +31,7 @@ export function Leaderboard({ map, run, onSaved, onAgain, onBack }: LeaderboardP
   const [user, setUser] = useState<User | null | undefined>(undefined)
   const [own, setOwn] = useState<OwnTimes | null>(null)
   const [signingIn, setSigningIn] = useState(false)
-  const [typed, setTyped] = useState('')
   const [renaming, setRenaming] = useState(false)
-  const [taken, setTaken] = useState(false)
   const [busy, setBusy] = useState(false)
   /** The place of the run among the player's own times, null when it was too slow to keep. */
   const [saved, setSaved] = useState<{ place: number | null } | null>(null)
@@ -54,7 +49,6 @@ export function Leaderboard({ map, run, onSaved, onAgain, onBack }: LeaderboardP
           setOwn(null)
           setSigningIn(false)
           setRenaming(false)
-          setTyped('')
         })
       },
       () => setFailed('The leaderboard could not be loaded. Check your connection.'),
@@ -112,56 +106,24 @@ export function Leaderboard({ map, run, onSaved, onAgain, onBack }: LeaderboardP
     void save()
   }, [run, name, save])
 
-  async function claim(event: FormEvent): Promise<void> {
-    event.preventDefault()
-    if (uid === undefined || busy) return
-    setBusy(true)
-    setTaken(false)
-    setFailed(null)
-    try {
-      const cloud = await import('./leaderboard.ts')
-      if (await cloud.claimName(uid, typed.trim(), MAPS.map(boardId))) {
-        setRenaming(false)
-        setChanges((n) => n + 1)
-        // The ghost on screen may carry the old name.
-        onSaved()
-      } else setTaken(true)
-    } catch {
-      setFailed('The name was not saved. Try again.')
-    }
-    setBusy(false)
-  }
-
   const unsaved = BOARD_ON && run !== null && saved === null
   return (
     <section className="sheet board">
       <h1>{run === null ? 'Leaderboard' : `Finished in ${formatTime(run.ms)}`}</h1>
       <p>Map: {map.name}</p>
       {user && own !== null && (name === '' || renaming) && (
-        <form onSubmit={(e) => void claim(e)}>
-          <label htmlFor="runner">{renaming ? 'Your new name' : unsaved ? 'Choose a name to save this time' : 'Choose a name for the leaderboard'}</label>
-          <input
-            id="runner"
-            value={typed}
-            maxLength={NAME_MAX}
-            pattern={NAME_PATTERN}
-            title="Letters A to Z, digits, single spaces and . _ -"
-            autoComplete="nickname"
-            required
-            autoFocus
-            aria-describedby="runner-note"
-            onChange={(e) => {
-              setTyped(e.target.value)
-              setTaken(false)
-            }}
-          />
-          <p id="runner-note" role="status" className={taken ? 'failed' : undefined}>
-            {taken ? 'Another player has that name. Choose a different one.' : 'Everyone sees it. Letters A to Z, digits, spaces and . _ -'}
-          </p>
-          <button type="submit" disabled={busy}>
-            {busy ? 'One moment' : 'Use this name'}
-          </button>
-        </form>
+        <NameForm
+          key={String(renaming)}
+          uid={user.uid}
+          label={renaming ? 'Your new name' : unsaved ? 'Choose a name to save this time' : 'Choose a name for the leaderboard'}
+          first={renaming ? name : ''}
+          onDone={() => {
+            setRenaming(false)
+            setChanges((n) => n + 1)
+            // The ghost on screen may carry the old name.
+            onSaved()
+          }}
+        />
       )}
       {user === null && !signingIn && (
         <div className="offer">
@@ -228,10 +190,7 @@ export function Leaderboard({ map, run, onSaved, onAgain, onBack }: LeaderboardP
             <button
               type="button"
               className="link"
-              onClick={() => {
-                setTyped(name)
-                setRenaming(true)
-              }}
+              onClick={() => setRenaming(true)}
             >
               Change name
             </button>

@@ -1,8 +1,14 @@
 {
-  "indexes": [],
+  "indexes": [
+    {"collectionGroup": "gravityLevels", "queryScope": "COLLECTION", "fields": [{"fieldPath": "hidden", "order": "ASCENDING"}, {"fieldPath": "at", "order": "DESCENDING"}]},
+    {"collectionGroup": "gravityLevels", "queryScope": "COLLECTION", "fields": [{"fieldPath": "hidden", "order": "ASCENDING"}, {"fieldPath": "likes", "order": "DESCENDING"}]}
+  ],
   "fieldOverrides": [
-    { "collectionGroup": "worlds", "fieldPath": "save", "indexes": [] },
-    { "collectionGroup": "worlds", "fieldPath": "members", "indexes": [] },
-    { "collectionGroup": "gravityGhosts", "fieldPath": "data", "indexes": [] }
+    {"collectionGroup": "worlds", "fieldPath": "save", "indexes": []},
+    {"collectionGroup": "worlds", "fieldPath": "members", "indexes": []},
+    {"collectionGroup": "gravityGhosts", "fieldPath": "data", "indexes": []},
+    {"collectionGroup": "gravityLevelData", "fieldPath": "text", "indexes": []},
+    {"collectionGroup": "gravitySubmissions", "fieldPath": "text", "indexes": []},
+    {"collectionGroup": "gravitySubmissions", "fieldPath": "recording", "indexes": []}
   ]
 }
