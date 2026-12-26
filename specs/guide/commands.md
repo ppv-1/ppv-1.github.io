@@ -38,4 +38,5 @@ They use installed Edge, and each script starts and stops its own servers on fre
 | Tillwick, Ledger | `farm/ledger-base`, `farm/skills`, `farm/log`, `farm/year`, `farm/measure` |
 | Built site (after `npm run build`) | `site/production`, `site/farm-site` |
 | Accounts, on the official Firebase emulators (Java 21+; the first run downloads them through `npx`) | `farm/rules`, `farm/accounts-server`, `farm/account-client`, `farm/accounts`, `gravity/board` (Gravity Line's rules and leaderboard), `gravity/editor` (its editor, community levels and flags) |
+| Gravity Line, no emulator | `gravity/menus` (menus, focus, touch, HUD contrast; the landing footer) |
 | Balance bots | `farm/econ/run`, then `farm/econ/report`; `farm/econ/tables` |

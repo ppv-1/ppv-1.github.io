@@ -30,6 +30,9 @@ const community = communityOn && BOARD_ON
 /** `?level=` from the address, once: afterwards the page follows what is open. */
 const linked = community ? new URLSearchParams(window.location.search).get('level') : null
 
+/** Aiming needs a mouse or a trackpad. */
+const FINE_POINTER = window.matchMedia('(any-pointer: fine)')
+
 /** What a proof may take: the leaderboard's lowest time, and as long as a recording lasts. */
 const MIN_PROOF_MS = 5000
 
@@ -79,6 +82,21 @@ export function App() {
   // Raised after a save or a new name, which may have changed the best run.
   const [saves, setSaves] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [canAim, setCanAim] = useState(FINE_POINTER.matches)
+  useEffect(() => {
+    const update = (): void => setCanAim(FINE_POINTER.matches)
+    FINE_POINTER.addEventListener('change', update)
+    return () => FINE_POINTER.removeEventListener('change', update)
+  }, [])
+
+  // Back on the menu, the focus goes to the button that opened the page, or to the title after a pause.
+  const menu = useRef<HTMLElement>(null)
+  const cameFrom = useRef<string | null>(null)
+  const onMenu = !playing && page === 'menu'
+  useEffect(() => {
+    if (!onMenu) cameFrom.current = page
+    else if (cameFrom.current !== null) (menu.current?.querySelector<HTMLElement>(`[data-opens='${cameFrom.current}']`) ?? menu.current?.querySelector('h1'))?.focus()
+  }, [onMenu, page])
 
   // A new map builds a new session, which takes the settings as they are then.
   const settingsNow = useRef({ keys, look })
@@ -299,9 +317,9 @@ export function App() {
           />
         </Suspense>
       )}
-      {(error !== null || (!playing && page === 'menu')) && (
-        <section className="sheet">
-          <h1>{custom ? custom.map.name : 'Gravity Line'}</h1>
+      {(error !== null || onMenu) && (
+        <section className="sheet" ref={menu}>
+          <h1 tabIndex={-1}>{custom ? custom.map.name : 'Gravity Line'}</h1>
           {error !== null ? (
             <p role="alert">{error}</p>
           ) : (
@@ -324,13 +342,19 @@ export function App() {
                   </select>
                 </label>
               )}
-              <button type="button" onClick={() => session.current?.play(true)}>
-                {started ? 'Continue in full screen' : 'Play in full screen'}
-              </button>
-              <button type="button" className="plain" onClick={() => session.current?.play(false)}>
-                {started ? 'Continue in this window' : 'Play in this window'}
-              </button>
-              <button type="button" className="plain" onClick={() => setPage('settings')}>
+              {canAim ? (
+                <>
+                  <button type="button" onClick={() => session.current?.play(true)}>
+                    {started ? 'Continue in full screen' : 'Play in full screen'}
+                  </button>
+                  <button type="button" className="plain" onClick={() => session.current?.play(false)}>
+                    {started ? 'Continue in this window' : 'Play in this window'}
+                  </button>
+                </>
+              ) : (
+                <p className="needs">Gravity Line needs a keyboard and a mouse.</p>
+              )}
+              <button type="button" className="plain" data-opens="settings" onClick={() => setPage('settings')}>
                 Settings and controls
               </button>
               {custom?.kind === 'test' ? (
@@ -338,7 +362,7 @@ export function App() {
                   Back to building
                 </button>
               ) : custom?.kind === 'review' ? null : (
-                <button type="button" className="plain" onClick={() => setPage('board')}>
+                <button type="button" className="plain" data-opens="board" onClick={() => setPage('board')}>
                   Leaderboard
                 </button>
               )}
@@ -348,12 +372,12 @@ export function App() {
                 </button>
               )}
               {community && !custom && (
-                <button type="button" className="plain" onClick={() => leaveLevel('community')}>
+                <button type="button" className="plain" data-opens="community" onClick={() => leaveLevel('community')}>
                   Community levels
                 </button>
               )}
               {editorOn && !custom && (
-                <button type="button" className="plain" onClick={() => openEditor(null, '')}>
+                <button type="button" className="plain" data-opens="editor" onClick={() => openEditor(null, '')}>
                   Build a level
                 </button>
               )}
@@ -363,7 +387,7 @@ export function App() {
                 </Suspense>
               )}
               <a href="../">All games</a>
-              {keys.slide.includes('ControlLeft') && keys.forward.includes('KeyW') && (
+              {canAim && keys.slide.includes('ControlLeft') && keys.forward.includes('KeyW') && (
                 <p className="note">In a window, slide with {keyName(keys.dive[0])}: the browser reads Ctrl and W together as “close tab”.</p>
               )}
             </>

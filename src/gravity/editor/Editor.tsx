@@ -3,6 +3,7 @@ import { canTilt, encodeLevel, levelMap, levelProblem, MAX_PARTS, parseLevel } f
 import type { Level, MapDef, Part } from '../engine/index.ts'
 import { NAME_PATTERN } from '../NameForm.tsx'
 import { formatTime } from '../time.ts'
+import { Title } from '../Title.tsx'
 import {
   BRUSHES, canSize, change, changePart, deleteDraft, loadDrafts, MAX_DRAFTS, newDraft, redo, saveDraft, START_BRUSH, startHistory, tilted, turnParts, undo,
 } from './draft.ts'
@@ -65,7 +66,7 @@ export function Editor({ canvas, open, note, onTest, onBack, submit }: EditorPro
   }
   return (
     <section className="sheet board">
-      <h1>Your levels</h1>
+      <Title>Your levels</Title>
       <p>Levels are kept in this browser. Clearing its site data deletes them.</p>
       {drafts.length === 0 && <p>None yet.</p>}
       <ul className="rows">

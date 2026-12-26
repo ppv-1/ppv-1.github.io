@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { levelMap, parseLevel } from '../engine/index.ts'
 import type { MapDef } from '../engine/index.ts'
 import { formatTime } from '../time.ts'
+import { Title } from '../Title.tsx'
 import type * as Cloud from './cloud.ts'
 import type { Submission } from './cloud.ts'
 
@@ -40,7 +41,7 @@ export function Review({ onPlay, onBack }: { onPlay: (submission: Submission, ma
 
   return (
     <section className="sheet board">
-      <h1>Review</h1>
+      <Title>Review</Title>
       <p role="status">{message || (list === null ? 'Loading.' : list.length === 0 ? 'Nothing is waiting.' : 'The ghost is the run of the creator.')}</p>
       <ul className="rows review">
         {list?.map((s) => (

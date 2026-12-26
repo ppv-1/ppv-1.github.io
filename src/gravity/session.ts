@@ -197,6 +197,12 @@ export function createSession(
     if (!e.repeat) press(code)
   }, { signal })
   window.addEventListener('keyup', (e) => down.delete(normalCode(e.code)), { signal })
+  // Touch cannot steer, so it leads back to the menu instead of nowhere.
+  window.addEventListener('pointerdown', (e) => {
+    if (!playing || e.pointerType !== 'touch') return
+    document.exitPointerLock()
+    setPlaying(false)
+  }, { signal })
   window.addEventListener('mousedown', (e) => {
     if (!playing) return
     // The browser may have refused the first request, for example right after Esc.
