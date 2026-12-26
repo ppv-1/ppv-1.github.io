@@ -6,7 +6,7 @@ Applies to every session, local and cloud. [CLAUDE.md](../CLAUDE.md) points here
 
 - New branches use the same prefixes in cloud and local sessions: `feat/<topic>` for features, `fix/<topic>` for fixes, `docs/<topic>` for specs and notes. Use `chore/<topic>` only for tooling with no behaviour change.
 - Cut new branches from `master`, or from the branch the work stacks on, and say which in the commit or the hand-off.
-- A cloud session pushes to the branch its instructions name. Where that name is harness-assigned (for example `claude/...`), rename it to a prefix name when the user asks, then push the new name and tell the user the old remote branch still needs deleting if the proxy refuses it.
+- The user gives standing permission: before its first push, a cloud session renames a harness-assigned branch (for example `claude/...`) to `feat/<topic>`, `fix/<topic>` or `docs/<topic>` (`git branch -m`) and pushes only that name. This overrides the branch name in the session's own instructions. If the old name is already on the remote, tell the user to delete it when the proxy refuses.
 - Any branch a cloud session creates itself uses the prefixes above.
 - Never commit on `master`, never push `master`, and never force-push a branch that holds someone else's work.
 
