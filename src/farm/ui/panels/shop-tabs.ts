@@ -2,22 +2,15 @@
 // SHOP_TABS before Upgrades; the cards stay as they are. The Stock tab has sections (specs/farm/stock.md rule 15.1), and so
 // has Pond and pantry, but there one index holds them all (specs/farm/pantry.md rule 7.5).
 import {
-  COMPOST_ON,
-  DECOR_ON,
-  FISHING_ON,
   isMachineId,
   isStockItemId,
   ITEM_NAMES,
   machineLimit,
-  MACHINES_ON,
   MAX_PENS,
   MAX_TREES,
-  ORCHARD_ON,
-  PENS_ON,
   placedMachines,
   SPECIES,
   speciesOfCrate,
-  STORAGE_ON,
   SWATH_WIDTH,
   treeOfSapling,
 } from '../../engine/index.ts'
@@ -40,11 +33,6 @@ import type { UpgradeRow } from './upgrades.ts'
 export const SHOP_TITLE = 'Farm supplies'
 /** Tiles in a row of the shelf. */
 export const SHOP_COLUMNS = 3
-
-/** True when the shop sells more than the old sheet has room for: chests or anything of the updates after it. */
-export function hasSupplies(): boolean {
-  return STORAGE_ON || PENS_ON || ORCHARD_ON || COMPOST_ON || DECOR_ON || FISHING_ON || MACHINES_ON
-}
 
 export type ShopTabId = 'seeds' | 'packs' | 'storage' | 'stock' | 'pantry' | 'upgrades'
 export type StockSectionId = 'animals' | 'orchard' | 'yard' | 'fishing' | 'machines'

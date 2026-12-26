@@ -1,5 +1,5 @@
 // "Farm supplies" (specs/farm/clearing.md rule 10.6, stock.md rule 15.1, pantry.md rule 7.5): the shelf with tabs and tiles, or with an index and
-// rows on the Stock tab, or with one index on the Pond and pantry tab, and the ticket with what is picked and the one button. The goods come from `shopTabs`. It replaces `ShopPanel` once `HAS_SUPPLIES`.
+// rows on the Stock tab, or with one index on the Pond and pantry tab, and the ticket with what is picked and the one button. The goods come from `shopTabs`.
 import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import type { ShopItemId } from '../../engine/index.ts'

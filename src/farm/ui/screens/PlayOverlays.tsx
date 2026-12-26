@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
-import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, UpgradeLevel, YearEnd } from '../../engine/index.ts'
+import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, YearEnd } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
 import { LEDGER_ON } from '../input/bindings.ts'
 import type { NavAction, NavState } from '../nav.ts'
@@ -20,26 +20,22 @@ import {
   LedgerBook,
   LiftSheet,
   MapPanel,
-  MysterySection,
   PausePanel,
   ShippingPanel,
-  ShopPanel,
   SleepPrompt,
   SummaryPanel,
   SuppliesPanel,
-  UpgradesSection,
   YearEndPanel,
 } from '../panels/index.ts'
 import type { LedgerPlace } from '../panels/book.ts'
 import { inventorySlots, sortBag } from '../panels/inventory-pick.ts'
 import { liftPrompt } from '../panels/lift-prompt.ts'
 import { daysLeftText, deliverActions, orderCards } from '../panels/orders.ts'
-import { packets, packLeftText, packRows } from '../panels/packs.ts'
-import { channelRow, shipAll, shipRows, shopHoursText, shopRows } from '../panels/rows.ts'
-import { hasSupplies, shopTabs } from '../panels/shop-tabs.ts'
+import { packets, packLeftText } from '../panels/packs.ts'
+import { shipAll, shipRows, shopHoursText } from '../panels/rows.ts'
+import { shopTabs } from '../panels/shop-tabs.ts'
 import { ripeNote } from '../panels/rarity-text.ts'
 import type { DaySummary } from '../panels/summarize.ts'
-import { upgradeRows } from '../panels/upgrades.ts'
 
 /** Panels showing live farm data re-read the state this often while open, real ms. */
 const PANEL_REFRESH_MS = 250
@@ -126,62 +122,24 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       // What the closed packets hold is not told before they are turned over.
       const packLeft = packLeftText(state, pack === null || pack.done ? 0 : pack.event.seeds.length)
       const opened = pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings), turned: pack.done }
-      if (hasSupplies()) {
-        return (
-          <SuppliesPanel
-            tabs={shopTabs(state, me, props.quantities)}
-            hoursText={shopHoursText(state)}
-            gold={state.gold}
-            result={props.shopResult}
-            packLeft={packLeft}
-            opened={opened}
-            reducedMotion={props.reducedMotion}
-            onOpened={props.onPackOpened}
-            onQuantity={props.onQuantity}
-            onAct={(action) => {
-              props.onShopAction()
-              session.send(action)
-            }}
-            onPick={props.onShopAction}
-            onClose={close}
-          />
-        )
-      }
       return (
-        <ShopPanel
-          rows={shopRows(state, me, props.quantities)}
-          channelRow={channelRow(state, me, props.quantities)}
+        <SuppliesPanel
+          tabs={shopTabs(state, me, props.quantities)}
           hoursText={shopHoursText(state)}
           gold={state.gold}
           result={props.shopResult}
+          packLeft={packLeft}
+          opened={opened}
+          reducedMotion={props.reducedMotion}
+          onOpened={props.onPackOpened}
           onQuantity={props.onQuantity}
-          onBuy={(item, count) => {
+          onAct={(action) => {
             props.onShopAction()
-            session.send({ type: 'buy', item, count })
+            session.send(action)
           }}
-          mystery={
-            <MysterySection
-              rows={packRows(state, me)}
-              leftText={packLeft}
-              opened={opened}
-              reducedMotion={props.reducedMotion}
-              onBuy={(row) => {
-                props.onShopAction()
-                session.send({ type: 'buyPack', size: row.size })
-              }}
-              onOpened={props.onPackOpened}
-            />
-          }
+          onPick={props.onShopAction}
           onClose={close}
-        >
-          <UpgradesSection
-            rows={upgradeRows(state, me)}
-            onUpgrade={(row) => {
-              props.onShopAction()
-              session.send({ type: 'upgrade', line: row.line, level: (row.level + 1) as UpgradeLevel })
-            }}
-          />
-        </ShopPanel>
+        />
       )
     }
     case 'shipping':

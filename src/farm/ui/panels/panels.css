@@ -94,45 +94,6 @@
   border-top: 2px solid var(--tw-ink);
 }
 
-.pnl-shop-row {
-  grid-template-columns: 32px minmax(0, 1fr) auto auto;
-  row-gap: 4px;
-}
-
-/* The reason line has its own row above the stepper and Buy, reserved even when empty, so a refusal never
-   squeezes the name column or changes the row's height (rule 15.8). */
-.pnl-shop-row > * {
-  grid-row: 2;
-}
-
-.pnl-shop-row > .pnl-row-reason {
-  grid-row: 1;
-  grid-column: 2 / -1;
-  justify-self: end;
-}
-
-/* An upgrade row has no stepper. */
-.pnl-upgrade-row {
-  grid-template-columns: 32px minmax(0, 1fr) auto;
-}
-
-/* The shop can scroll, so its result line stays in view at the bottom, and focus stops clear of it. */
-.pnl-shop {
-  scroll-padding-bottom: 72px;
-}
-
-.pnl-shop .pnl-result:not(:empty) {
-  position: sticky;
-  bottom: calc(-1 * var(--tw-pad-sheet));
-  /* Its top rule lies on the list's bottom rule, so there is one line whether it sticks or not. */
-  margin-top: -14px;
-  padding: 12px 0;
-  border-top: 2px solid var(--tw-ink);
-  background: var(--tw-paper);
-  /* Covers the shadows of buttons that scroll under it. */
-  box-shadow: 4px 0 0 var(--tw-paper);
-}
-
 /* Two buttons and a reason do not fit beside the stepper, so they take their own line. */
 .pnl-ship-row {
   grid-template-columns: 32px minmax(0, 1fr) auto;
@@ -1404,20 +1365,8 @@
 }
 
 @media (max-width: 600px) {
-  .pnl-shop-row,
-  .pnl-ship-row,
-  .pnl-upgrade-row {
+  .pnl-ship-row {
     grid-template-columns: 32px minmax(0, 1fr);
-  }
-
-  .pnl-shop-row > *,
-  .pnl-shop-row > .pnl-row-reason {
-    grid-row: auto;
-  }
-
-  .pnl-shop-row > .pnl-row-reason {
-    grid-column: 1 / -1;
-    justify-self: start;
   }
 
   .pnl-qty {
@@ -1608,16 +1557,6 @@
 }
 
 /* Mystery packs (almanac.md rule 17.8). A packet keeps its size when it turns, so nothing moves under the pointer. */
-.pnl-mystery {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.pnl-mystery .pnl-list {
-  margin-top: 4px;
-}
-
 .pnl-packets {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));

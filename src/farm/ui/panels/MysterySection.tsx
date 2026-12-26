@@ -1,22 +1,11 @@
-// The "Mystery seeds" part of the shop sheet and the opening of a pack (specs/farm/almanac.md rules 17.4, 17.8 to 17.10).
+// The notes of the Packs tab and the opening of a pack (specs/farm/almanac.md rules 17.4, 17.8 to 17.10).
 import { useEffect, useRef, useState } from 'react'
 import { ItemIcon } from './ItemIcon.tsx'
 import { PACK_WARNING } from './packs.ts'
-import type { Packet, PackRow } from './packs.ts'
-import { stopHeldEnter, usePressGuard } from './press-guard.ts'
+import type { Packet } from './packs.ts'
 
 /** Rule 17.8: one packet turns over after another, real ms. */
 const PACKET_TURN_MS = 250
-
-export interface MysterySectionProps {
-  /** `packRows(state, me)`. */ rows: readonly PackRow[]
-  /** `packLeftText(state, hidden)`. */ leftText: string
-  /** The pack opened since the sheet opened, or null; `id` is new for each pack; `turned` once every packet was seen open. */
-  opened: { id: number; packets: readonly Packet[]; turned: boolean } | null
-  reducedMotion: boolean
-  onBuy(row: PackRow): void
-  /** Every packet is open. */ onOpened(): void
-}
 
 /** What a pack is, what the bag still holds and, once, that today's pack is gone (rules 17.4 and 17.9). */
 export function PackNotes({ leftText, soldOutText }: { leftText: string; soldOutText: string | null }) {
@@ -27,50 +16,6 @@ export function PackNotes({ leftText, soldOutText }: { leftText: string; soldOut
       <p className="tw-label">{leftText}</p>
       {soldOutText === null ? null : <p className="pnl-strong">{soldOutText}</p>}
     </>
-  )
-}
-
-export function MysterySection({ rows, leftText, opened, reducedMotion, onBuy, onOpened }: MysterySectionProps) {
-  const mayPress = usePressGuard()
-  const shared = rows[0]?.disabledReason
-  const soldOut = shared === 'packSoldOut'
-  // One line says it for all rows; for a closed shop that is the hours line.
-  const quiet = soldOut || shared === 'shopClosed'
-  return (
-    <section className="pnl-mystery">
-      <h3 className="pnl-sub">Mystery seeds</h3>
-      <PackNotes leftText={leftText} soldOutText={soldOut ? (rows[0]?.disabledText ?? null) : null} />
-      {opened === null ? null : <PacketReveal key={opened.id} packets={opened.packets} turned={opened.turned} reducedMotion={reducedMotion} onOpened={onOpened} />}
-      <ul className="pnl-list">
-        {rows.map((row) => {
-          const reason = quiet ? null : row.disabledText
-          return (
-            <li key={row.size} className="pnl-row pnl-shop-row pnl-upgrade-row">
-              <ItemIcon frame="icon.pack" size={32} />
-              <span className="pnl-name pnl-strong">{row.name}</span>
-              <span className={reason === null ? 'pnl-reason pnl-row-reason' : 'tw-warn pnl-reason pnl-row-reason'}>{reason ?? ''}</span>
-              <span className="pnl-act">
-                {/* Stays a button when sold out, so the keyboard focus is not lost with the purchase. */}
-                <button
-                  type="button"
-                  className="tw-btn"
-                  aria-label={`Buy a pack of ${row.size} for ${row.price} gold`}
-                  aria-disabled={row.disabledReason !== null}
-                  onKeyDown={stopHeldEnter}
-                  onClick={() => {
-                    if (row.disabledReason === null && mayPress()) onBuy(row)
-                  }}
-                >
-                  <span>
-                    Buy for <span className="tw-num">{row.price}</span>
-                  </span>
-                </button>
-              </span>
-            </li>
-          )
-        })}
-      </ul>
-    </section>
   )
 }
 
