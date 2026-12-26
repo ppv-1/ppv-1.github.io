@@ -12,7 +12,7 @@ import { parseLook, readStored, writeStored } from './storage.ts'
 import { formatTime } from './time.ts'
 
 function controls(keys: Keys): [string, string][] {
-  const name = (action: Action): string => keyName(keys[action])
+  const name = (action: Action): string => keyName(keys[action][0])
   return [
     [`${name('forward')} ${name('left')} ${name('back')} ${name('right')}`, 'Move'],
     ['Mouse', 'Look'],
@@ -226,8 +226,8 @@ export function App() {
                 Leaderboard
               </button>
               <a href="../">All games</a>
-              {keys.slide === 'ControlLeft' && keys.forward === 'KeyW' && (
-                <p className="note">In a window, slide with {keyName(keys.dive)}: the browser reads Ctrl and W together as “close tab”.</p>
+              {keys.slide.includes('ControlLeft') && keys.forward.includes('KeyW') && (
+                <p className="note">In a window, slide with {keyName(keys.dive[0])}: the browser reads Ctrl and W together as “close tab”.</p>
               )}
             </>
           )}

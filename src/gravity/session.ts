@@ -78,8 +78,8 @@ export function createSession(
   let frame = 0
   let hudWait = 0
 
-  const held = (action: Action): boolean => down.has(keys[action]) || tapped.has(keys[action])
-  const bound = (code: string): boolean => Object.values(keys).includes(code)
+  const held = (action: Action): boolean => keys[action].some((code) => down.has(code) || tapped.has(code))
+  const bound = (code: string): boolean => Object.values(keys).some((pair) => pair.includes(code))
 
   function setPlaying(next: boolean): void {
     if (playing === next) return
@@ -110,7 +110,7 @@ export function createSession(
     input.dive = held('dive')
     input.grapple = held('grapple')
     // A press, never a hold: each notch or key press is one tap.
-    input.tapStrafe = tapped.has(keys.tapStrafe)
+    input.tapStrafe = keys.tapStrafe.some((code) => tapped.has(code))
     input.eyeX = camera.x
     input.eyeY = camera.y
     input.eyeZ = camera.z
@@ -121,7 +121,7 @@ export function createSession(
     hud.speed.textContent = speed.toFixed(0)
     hud.bar.style.transform = `scaleX(${Math.min(1, speed / BAR_SPEED)})`
     const tapping = player.mode === 'airborne' && player.tick - player.tapTick < TICK_RATE / 4
-    hud.mode.textContent = tapping ? 'Tap strafe' : player.padJump && player.mode === 'airborne' ? 'Double jump ready' : MODE_NAMES[player.mode]
+    hud.mode.textContent = tapping ? 'Tap strafe' : player.padJump && player.mode === 'airborne' ? 'Double jump ready' : player.hops > 0 && player.mode === 'airborne' ? `Bunny hop ${player.hops}` : MODE_NAMES[player.mode]
     hud.leap.dataset.ready = String(superReady(player))
     hud.leap.textContent = superReady(player)
       ? 'Super jump ready'
@@ -197,7 +197,7 @@ export function createSession(
   const events = new AbortController()
   const { signal } = events
   function press(code: string): void {
-    if (code === keys.restart) restart()
+    if (keys.restart.includes(code)) restart()
     down.add(code)
     tapped.add(code)
   }
@@ -228,7 +228,7 @@ export function createSession(
     const code = e.deltaY < 0 ? 'WheelUp' : 'WheelDown'
     // The wheel has no release, so a turn is a tap and never a held key.
     if (e.deltaY === 0 || !bound(code)) return
-    if (code === keys.restart) restart()
+    if (keys.restart.includes(code)) restart()
     tapped.add(code)
   }, { signal, passive: false })
   window.addEventListener('mousemove', (e) => {
@@ -261,7 +261,7 @@ export function createSession(
           await document.documentElement.requestFullscreen().catch(() => undefined)
         }
         if (document.fullscreenElement !== null) {
-          const codes = Object.values(keys).filter((code) => !/^(Mouse|Wheel)/.test(code))
+          const codes = Object.values(keys).flat().filter((code) => code !== '' && !/^(Mouse|Wheel)/.test(code))
           await (navigator as LockableNavigator).keyboard?.lock?.([...codes, 'ControlRight', 'ShiftRight']).catch(() => undefined)
         }
         if (!signal.aborted) setPlaying(true)

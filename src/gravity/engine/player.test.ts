@@ -147,9 +147,10 @@ describe('jump and hop (rules 4, 6)', () => {
     expect(p.vy).toBeGreaterThan(7)
     expect(flatSpeed(p)).toBeGreaterThan(before - 0.2)
   })
+  // Above 15 m/s, where a new slide gives no push that would hide the difference.
   it('rewards a jump timed with the landing over a late one', () => {
     const hop = (delay: number): number => {
-      const p = runner(flat, 14)
+      const p = runner(flat, 18)
       let landed = -1
       run(flat, p, 1.6, (q) => {
         if (landed < 0 && q.landTick > 0) landed = q.tick
@@ -158,6 +159,35 @@ describe('jump and hop (rules 4, 6)', () => {
       return flatSpeed(p)
     }
     expect(hop(0)).toBeGreaterThan(hop(40) + 1)
+  })
+  it('never turns a plain fall onto flat ground into speed, whatever the height', () => {
+    for (let i = 0; i < 60; i++) {
+      const p = start(flat, { y: 2 + i * 0.013, vz: -18, airTime: 1 })
+      while (!p.grounded) step(flat, p, press({ slide: true }))
+      expect(p.vy).toBeCloseTo(0, 6)
+      const landed = flatSpeed(p)
+      run(flat, p, 0.1, { slide: true })
+      expect(flatSpeed(p)).toBeLessThan(landed)
+    }
+  })
+  it('bunny hops while jump is held at speed: keeps the speed, counts the chain, gains only from timed presses', () => {
+    const chain = (jump: (q: Player) => boolean): Player => {
+      const p = runner(flat, 14)
+      run(flat, p, 3.2, (q) => press({ slide: true, jump: jump(q) }))
+      return p
+    }
+    const held = chain(() => true)
+    expect(held.hops).toBeGreaterThan(2)
+    expect(flatSpeed(held)).toBeGreaterThan(13)
+    // A new press just before each landing.
+    const timed = chain((q) => q.tick < 28 || (q.vy < 0 && q.y < 0.3) || q.grounded)
+    expect(flatSpeed(timed)).toBeGreaterThan(flatSpeed(held) + 1)
+    // Slow, a held key does not bounce, and standing on the ground ends the chain.
+    const slow = runner(flat, 5)
+    run(flat, slow, 2, { jump: true })
+    expect([slow.grounded, slow.hops]).toEqual([true, 0])
+    run(flat, held, 2)
+    expect(held.hops).toBe(0)
   })
   it('accepts a press just before landing and just after leaving a ledge, and no later', () => {
     const p = start(flat, { y: 1 })
@@ -534,6 +564,18 @@ describe('jump pad (rule 21)', () => {
   })
 })
 
+describe('finish (rule 13)', () => {
+  it('counts at any speed, also when its rim throws the runner over it', () => {
+    const w = world(FLOOR, { x: 0, y: -0.22, z: -30, w: 7, h: 0.56, d: 10, kind: 'finish' })
+    for (let speed = 6; speed <= 54; speed += 4) {
+      const p = runner(w, speed)
+      p.startTick = 1
+      run(w, p, 6, { slide: true, moveZ: 1 })
+      expect(p.finishTick, `${speed} m/s`).toBeGreaterThan(0)
+    }
+  })
+})
+
 describe('clock (rule 13)', () => {
   const flat = world(FLOOR)
   it('starts with any input except looking around', () => {
@@ -567,7 +609,7 @@ describe('course (rule 13, GL-AC-3)', () => {
     expect(p.finishTick).toBeGreaterThan(0)
     expect(p.respawns).toBe(0)
     expect(p.superTick).toBeGreaterThan(0)
-    expect([...modes].sort()).toEqual(['airborne', 'grappling', 'grounded', 'sliding', 'wallrunning'])
+    expect([...modes].sort()).toEqual(['airborne', 'diving', 'grappling', 'grounded', 'sliding', 'wallrunning'])
     expect(play().p).toEqual(p)
   })
   it('returns a falling player to the last checkpoint', () => {

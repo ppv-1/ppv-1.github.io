@@ -53,12 +53,14 @@ export function courseBot(p: Player): Input {
     if (s < 229) input.jump = s > 227.5
     else {
       input.grapple = s < at + 7 && (p.mode === 'grappling' || (p.vy < 2 && tap))
-      if (s >= at + 7 && second) lookAt(input, p, 0, p.y, 330)
+      if (s >= at + 7 && second) lookAt(input, p, 0, p.y, 340)
+      // Dive out of the last swing and land in the slide, which keeps the speed.
+      input.dive = second && s > 308
     }
   } else if (s < 408 && p.y < 21.5) {
     // Slide, then turn the speed into height, holding back for the highest arc.
     lookAt(input, p, 1, p.y, 426)
-    input.slide = s > 341 && s < 400 && p.vy < 3
+    input.dive = s < 400 && p.superTick < 0
     input.superJump = s > 398 && tap
     if (s > 397) input.moveZ = p.superTick > p.tick - 60 ? 0 : -1
     if (!p.grounded && p.superTick > 0 && p.tick - p.superTick > 60) input.moveZ = 1
