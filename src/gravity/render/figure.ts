@@ -20,6 +20,8 @@ const POSES: Record<Mode, Pose> = {
 const TRAIL = 26
 const TRAIL_EVERY = 0.03
 const TRAIL_SPEED = 13
+/** Shorter than the camera distance, so a trail never crosses the view. */
+const TRAIL_LENGTH = 4.5
 const SCARF = 7
 const STREAKS = 16
 const STREAK_SPEED = 20
@@ -215,7 +217,8 @@ export function createFigure(world: World): Figure {
       for (let i = 0; i < TRAIL - 1; i++) {
         const a = ((trailAt - i + TRAIL) % TRAIL) * 4
         const c = ((trailAt - i - 1 + TRAIL) % TRAIL) * 4
-        const width = 0.055 * Math.min(trail[a + 3]!, trail[c + 3]!) * (1 - i / TRAIL)
+        const behind = Math.hypot(trail[c]! - x, trail[c + 1]! - y, trail[c + 2]! - z)
+        const width = 0.055 * Math.min(trail[a + 3]!, trail[c + 3]!) * (1 - behind / TRAIL_LENGTH)
         if (width < 0.004) continue
         for (const side of [-0.32, 0.32]) {
           b.beam(trail[a]! + rx * side, trail[a + 1]! + side * 0.3, trail[a + 2]! + rz * side, trail[c]! + rx * side, trail[c + 1]! + side * 0.3, trail[c + 2]! + rz * side, width, LOOK.ink, 0.2 + i * 0.02)

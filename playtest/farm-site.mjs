@@ -15,7 +15,7 @@ if (!existsSync(path.join(docs, 'farm', 'index.html'))) {
 }
 
 // Static checks, read with Node (ST-AC-1, ST-AC-7, ST-AC-10, FU-AC-23).
-for (const page of ['index.html', 'tet/index.html', 'farm/index.html']) {
+for (const page of ['index.html', 'tet/index.html', 'farm/index.html', 'gravity/index.html']) {
   check(`ST-AC-1 docs/${page} exists`, existsSync(path.join(docs, page)))
 }
 const files = walk(docs).filter((f) => /\.(js|html|css|json|svg|txt|map)$/i.test(f))
@@ -51,15 +51,15 @@ try {
   await page.goto(`${base}/`)
   await page.locator('a').first().waitFor({ timeout: 15_000 })
   const links = await page.evaluate(() => [...document.querySelectorAll('a')].map((a) => new URL(a.href).pathname))
-  const gameLinks = links.filter((p) => p === '/tet/' || p === '/farm/')
-  check('ST-AC-2 landing has exactly two game links, tet then farm', gameLinks.length === 2 && gameLinks[0] === '/tet/' && gameLinks[1] === '/farm/', JSON.stringify(links))
+  const gameLinks = links.filter((p) => p === '/tet/' || p === '/farm/' || p === '/gravity/')
+  check('ST-AC-2 landing has exactly three game links in order', gameLinks.join() === '/tet/,/farm/,/gravity/', JSON.stringify(links))
   check('landing has no canvas', (await page.locator('canvas').count()) === 0)
   await page.waitForLoadState('networkidle')
   check('ST-AC-3 landing requests no other host', hosts.size === 1 && hosts.has(`localhost:${port}`), JSON.stringify([...hosts]))
   const big = scripts.filter((s) => s.size > 5000)
   check('ST-AC-3 no script over 5 kB on the landing', big.length === 0, JSON.stringify(big))
-  const headingOk = (await page.getByRole('heading', { name: 'Two small games' }).count()) === 1
-  check('landing heading "Two small games"', headingOk)
+  const headingOk = (await page.getByRole('heading', { name: 'Three small games' }).count()) === 1
+  check('landing heading "Three small games"', headingOk)
   await shotTo(page, FOLDER, 'landing')
   await page.setViewportSize({ width: 800, height: 700 })
   const noHScroll = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)

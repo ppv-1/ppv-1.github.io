@@ -165,6 +165,28 @@ canvas {
   font-size: 13px;
 }
 
+.settings {
+  bottom: auto;
+  top: 50%;
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  transform: translateY(-50%);
+}
+
+.settings ul {
+  padding: 0;
+  list-style: none;
+}
+
+.settings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 4px;
+}
+
 button {
   display: block;
   width: 100%;
@@ -185,11 +207,35 @@ button.plain {
   color: var(--ink);
 }
 
+.settings li button {
+  flex: none;
+  width: 150px;
+  margin: 0;
+  padding: 3px 10px;
+  font-size: 14px;
+}
+
+.settings li button[data-waiting='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 button:hover {
   border-color: var(--accent);
 }
 
-button:focus-visible {
+.sheet a {
+  display: inline-block;
+  margin-top: 14px;
+  color: var(--ink);
+}
+
+.sheet a:hover {
+  color: var(--accent);
+}
+
+button:focus-visible,
+a:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;
 }

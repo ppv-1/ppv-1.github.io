@@ -2,6 +2,8 @@
 import { createCamera } from './camera.ts'
 import { createCourse, createPlayer, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
 import type { Input, Mode, RopeTarget } from './engine/index.ts'
+import { keyName, normalCode } from './keys.ts'
+import type { Action, Keys } from './keys.ts'
 import { createView } from './render/index.ts'
 
 export interface HudElements {
@@ -17,6 +19,7 @@ export interface HudElements {
 export interface Session {
   /** Call from a click: the browser grants mouse capture and full screen only then. */
   play(fullscreen: boolean): void
+  setKeys(keys: Keys): void
   destroy(): void
 }
 
@@ -28,8 +31,6 @@ const BAR_SPEED = 45
 const MODE_NAMES: Record<Mode, string> = {
   grounded: 'On foot', sliding: 'Slide', airborne: 'Air', wallrunning: 'Wall run', grappling: 'Grapple', diving: 'Dive',
 }
-const KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'ShiftLeft', 'ShiftRight', 'ControlLeft', 'ControlRight', 'KeyC', 'KeyE', 'KeyR']
-const MOUSE = 'Mouse0'
 
 /** Chromium's Keyboard Lock API: in full screen it keeps Ctrl+W from closing the tab. */
 interface LockableNavigator {
@@ -41,7 +42,7 @@ export function formatTime(ticks: number): string {
   return `${Math.floor(total / 60)}:${(total % 60).toFixed(2).padStart(5, '0')}`
 }
 
-export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPlaying: (playing: boolean) => void): Session {
+export function createSession(canvas: HTMLCanvasElement, hud: HudElements, keys: Keys, onPlaying: (playing: boolean) => void): Session {
   const world = createCourse()
   const view = createView(canvas, world)
   const camera = createCamera()
@@ -62,7 +63,8 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
   let frame = 0
   let hudWait = 0
 
-  const held = (code: string): boolean => down.has(code) || tapped.has(code)
+  const held = (action: Action): boolean => down.has(keys[action]) || tapped.has(keys[action])
+  const bound = (code: string): boolean => Object.values(keys).includes(code)
 
   function setPlaying(next: boolean): void {
     if (playing === next) return
@@ -83,14 +85,14 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
   }
 
   function readKeys(): void {
-    input.moveX = (held('KeyD') ? 1 : 0) - (held('KeyA') ? 1 : 0)
-    input.moveZ = (held('KeyW') ? 1 : 0) - (held('KeyS') ? 1 : 0)
-    input.jump = held('Space')
-    input.superJump = held('KeyE')
-    input.slide = held('ControlLeft') || held('ControlRight')
-    input.sprint = held('ShiftLeft') || held('ShiftRight')
-    input.dive = held('KeyC')
-    input.grapple = held(MOUSE)
+    input.moveX = (held('right') ? 1 : 0) - (held('left') ? 1 : 0)
+    input.moveZ = (held('forward') ? 1 : 0) - (held('back') ? 1 : 0)
+    input.jump = held('jump')
+    input.superJump = held('superJump')
+    input.slide = held('slide')
+    input.sprint = held('sprint')
+    input.dive = held('dive')
+    input.grapple = held('grapple')
     input.eyeX = camera.x
     input.eyeY = camera.y
     input.eyeZ = camera.z
@@ -113,7 +115,7 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
     const loose = playing && document.pointerLockElement === null
     hud.result.hidden = !done && !loose
     if (loose) hud.result.textContent = 'The browser has not captured the mouse. Click to capture it.'
-    else if (done) hud.result.textContent = `Finished in ${formatTime(player.finishTick - player.startTick)}. Press R to run it again.`
+    else if (done) hud.result.textContent = `Finished in ${formatTime(player.finishTick - player.startTick)}. Press ${keyName(keys.restart)} to run it again.`
   }
 
   function onFrame(now: number): void {
@@ -163,24 +165,30 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
 
   const events = new AbortController()
   const { signal } = events
+  function press(code: string): void {
+    if (code === keys.restart) restart()
+    down.add(code)
+    tapped.add(code)
+  }
   window.addEventListener('keydown', (e) => {
-    if (!playing || !KEYS.includes(e.code)) return
+    const code = normalCode(e.code)
+    if (!playing || !bound(code)) return
     e.preventDefault()
-    if (e.repeat) return
-    if (e.code === 'KeyR') restart()
-    down.add(e.code)
-    tapped.add(e.code)
+    if (!e.repeat) press(code)
   }, { signal })
-  window.addEventListener('keyup', (e) => down.delete(e.code), { signal })
+  window.addEventListener('keyup', (e) => down.delete(normalCode(e.code)), { signal })
   window.addEventListener('mousedown', (e) => {
-    if (!playing || e.button !== 0) return
+    if (!playing) return
     // The browser may have refused the first request, for example right after Esc.
     if (document.pointerLockElement === null) void capture()
-    down.add(MOUSE)
-    tapped.add(MOUSE)
+    if (!bound(`Mouse${e.button}`)) return
+    e.preventDefault()
+    press(`Mouse${e.button}`)
   }, { signal })
   window.addEventListener('mouseup', (e) => {
-    if (e.button === 0) down.delete(MOUSE)
+    // Side buttons would go back a page.
+    if (playing) e.preventDefault()
+    down.delete(`Mouse${e.button}`)
   }, { signal })
   window.addEventListener('mousemove', (e) => {
     if (!playing) return
@@ -210,11 +218,17 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
         if (fullscreen && document.fullscreenElement === null) {
           // Refused full screen still plays in the window.
           await document.documentElement.requestFullscreen().catch(() => undefined)
-          await (navigator as LockableNavigator).keyboard?.lock?.(KEYS).catch(() => undefined)
+        }
+        if (document.fullscreenElement !== null) {
+          const codes = Object.values(keys).filter((code) => !code.startsWith('Mouse'))
+          await (navigator as LockableNavigator).keyboard?.lock?.([...codes, 'ControlRight', 'ShiftRight']).catch(() => undefined)
         }
         if (!signal.aborted) setPlaying(true)
       }
       void start()
+    },
+    setKeys(next) {
+      keys = next
     },
     destroy() {
       cancelAnimationFrame(frame)
