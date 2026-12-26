@@ -43,16 +43,17 @@ describe('guide (FU-AC-56)', () => {
   it('builds its numbers and key names from the constants and bindings', () => {
     expect(section('The daily loop')?.text[0]).toBe('Use the item in hand: Space or left click. Harvest, open the shop or the bin, or sleep: E or right click. Bag: I.')
     expect(section('The daily loop')?.text[1]).toBe('Hold Space or E while you walk to keep working along a row.')
-    expect(section('The daily loop')?.steps[1]).toContain('from 09:00 to 18:00')
+    expect(section('The daily loop')?.steps[1]).toContain('from 07:00 to 18:00')
     expect(section('Energy')?.text[0]).toContain('You wake with 100 energy. Tilling costs 4, watering 2, planting 1 and harvesting 1.')
     expect(section('Energy')?.text[0]).toContain('Each cost is for one tile.')
     expect(section('Upgrades')?.text).toEqual([
-      'The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what Space works on or, on a ripe crop, what E harvests.',
+      'The shop sells better tools and a higher energy limit. One purchase improves them for everyone on the farm. The marked tiles show what Space works on or, on a ripe crop, what E harvests.',
       'Hoe: level 2 is 3 tiles wide, at most 8 energy, for 300 gold. Level 3 is 5 tiles wide, at most 10 energy, for 1500 gold.',
       'Watering can: level 2 is 3 tiles wide, at most 4 energy, for 500 gold. Level 3 is 5 tiles wide, at most 5 energy, for 2500 gold.',
       'Harvest basket: level 2 is 3 tiles wide, at most 2 energy, for 400 gold. Level 3 is 5 tiles wide, at most 3 energy, for 2000 gold.',
       'Tanglehook: level 2 is 3 tiles wide and clears stumps, at most 4 energy, for 250 gold, 10 wood and 10 fibre. Level 3 is 5 tiles wide, at most 5 energy, for 1200 gold, 40 wood and 30 fibre.',
       'Rubblemaul: level 2 is 3 tiles wide and clears boulders, at most 4 energy, for 250 gold, 10 wood and 10 stone. Level 3 is 5 tiles wide, at most 5 energy, for 1200 gold, 40 wood and 60 stone.',
+      'Energy limit: each level adds 50 to the energy you wake with, up to 200 before skills. Level 2 costs 1000 gold and level 3 costs 4000.',
     ])
     expect(section('Time and sleep')?.text[0]).toContain('from 06:00 to 02:00 and lasts 8 real minutes')
     expect(section('Time and sleep')?.text[0]).toContain('start the next day with 50 energy instead of 100')

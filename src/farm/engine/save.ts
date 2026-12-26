@@ -2,7 +2,7 @@
 // Depends on: constants, common (id and range guards, U32_MAX, copyRecord, getPlayer, getAbsent, setOwn), map
 // (tileAt for plot keys), crops (cropDef, growsIn, isRipe), inventory (maxStackOf), settings,
 // board (boardOf, progressLength), channels (canHoldChannel), caches (cacheAt), clock (farmMinute), fixtures (penCover, machineLimit), rarity,
-// skills (maxEnergy), year-goals (currentGoals).
+// skills (baseEnergy, maxEnergy), year-goals (currentGoals).
 import { boardOf, progressLength } from './board.ts'
 import { cacheAt } from './caches.ts'
 import { canHoldChannel } from './channels.ts'
@@ -79,7 +79,7 @@ import { maxStackOf } from './inventory.ts'
 import { tileAt } from './map.ts'
 import { rarityOf, withRarity } from './rarity.ts'
 import { copySettings, isWorldSettings, msPerDay } from './settings.ts'
-import { maxEnergy } from './skills.ts'
+import { baseEnergy, maxEnergy } from './skills.ts'
 import type {
   Animal,
   CompostKind,
@@ -630,13 +630,13 @@ function parseLedger(
   }
 }
 
-/** ledger.md rule 9.3f: energy up to `settings.energy + ENERGY_SLACK`, then cut to the farm's own maximum. */
-function parsePlayers(value: unknown, farm: Pick<FarmState, 'settings' | 'skills'>): Record<string, PlayerRecord> | null {
+/** ledger.md rule 9.3f: energy up to `baseEnergy + ENERGY_SLACK`, then cut to the farm's own maximum. */
+function parsePlayers(value: unknown, farm: Pick<FarmState, 'settings' | 'skills' | 'upgrades'>): Record<string, PlayerRecord> | null {
   if (!Array.isArray(value)) return null
   const records: PlayerRecord[] = []
   for (let i = 0; i < value.length; i++) {
     const record: unknown = value[i]
-    if (!isRecordUnsafe(record, farm.settings.energy + ENERGY_SLACK)) return null
+    if (!isRecordUnsafe(record, baseEnergy(farm) + ENERGY_SLACK)) return null
     if (records.some((r) => r.id === record.id)) return null
     records.push({ ...copyRecord(record), energy: Math.min(record.energy, maxEnergy(farm)) })
   }
@@ -678,11 +678,12 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (bin === null) return null
     const ledger = parseLedger(raw, { seed, year, settings })
     if (ledger === null) return null
-    const absent = parsePlayers(field(raw, 'players'), { settings, skills: ledger.skills })
+    const upgradesField = field(raw, 'upgrades')
+    if (!hasInts(upgradesField, UPGRADE_LINES, 1, MAX_UPGRADE_LEVEL)) return null
+    const { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul, energy } = upgradesField as FarmState['upgrades']
+    const upgrades = { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul, energy }
+    const absent = parsePlayers(field(raw, 'players'), { settings, skills: ledger.skills, upgrades })
     if (absent === null) return null
-    const upgrades = field(raw, 'upgrades')
-    if (!hasInts(upgrades, UPGRADE_LINES, 1, MAX_UPGRADE_LEVEL)) return null
-    const { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul } = upgrades as FarmState['upgrades']
     const ribbons = field(raw, 'ribbons')
     if (!hasInts(ribbons, SEASONS, 0, MAX_RIBBONS)) return null
     const { spring, summer, autumn, winter } = ribbons as FarmState['ribbons']
@@ -725,7 +726,7 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
       players: {},
       absent,
       settings,
-      upgrades: { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul },
+      upgrades,
       channels,
       orders,
       ribbons: { spring, summer, autumn, winter },

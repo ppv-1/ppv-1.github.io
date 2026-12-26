@@ -24,7 +24,7 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   noEnergy: 'Too tired. Sleep to get your energy back.',
   inventoryFull: 'Your bag is full.',
   notAtShop: 'Stand next to the counter to buy.',
-  shopClosed: 'The shop is open from 09:00 to 18:00.',
+  shopClosed: 'The shop is open from 07:00 to 18:00.',
   notInStock: 'The shop does not sell that this season.',
   notEnoughGold: 'Not enough gold.',
   notAtBin: 'Stand next to the bin to ship.',

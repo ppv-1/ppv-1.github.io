@@ -79,6 +79,8 @@ import {
   SLUICE_REACH,
   STORM_GROWTH_DAYS,
   UPGRADE_MATERIALS,
+  UPGRADE_ENERGY,
+  UPGRADE_ENERGY_CAP,
   UPGRADE_PRICES,
   WILD_CROPS,
   settingsLuck,
@@ -110,6 +112,7 @@ const LEDGER_KEY = keyLabel(DEFAULT_BINDINGS.ledger[0] ?? '')
 type Skills = FarmState['skills']
 /** A farm that does not exist yet, on the menu. */
 const NO_SKILLS: Skills = { field: 0, stock: 0, water: 0, workshop: 0 }
+const NO_UPGRADES: FarmState['upgrades'] = { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1 }
 
 export interface GuideSection {
   title: string
@@ -397,8 +400,8 @@ function coopSection({ recap }: WorldSettings): GuideSection {
   }
 }
 
-export function guideSections(settings: WorldSettings, coop = false, skills: Skills = NO_SKILLS): GuideSection[] {
-  const energy = maxEnergy({ settings, skills })
+export function guideSections(settings: WorldSettings, coop = false, skills: Skills = NO_SKILLS, upgrades = NO_UPGRADES): GuideSection[] {
+  const energy = maxEnergy({ settings, skills, upgrades })
   const seasons = SEASONS.join(', ').replace(/, (\w+)$/, ', then $1')
   return [
     {
@@ -458,8 +461,11 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
     {
       title: 'Upgrades',
       text: [
-        `The shop sells better tools. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
-        ...TOOL_LINES.filter((line) => line !== 'sluice').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${priceText(settings, UPGRADE_PRICES[line][0] ?? 0, UPGRADE_MATERIALS[line][0] ?? {})}. Level 3 is ${effectText(line, 3)}, for ${priceText(settings, UPGRADE_PRICES[line][1] ?? 0, UPGRADE_MATERIALS[line][1] ?? {})}.`),
+        `The shop sells better tools and a higher energy limit. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
+        ...TOOL_LINES.filter((line) => line !== 'sluice' && line !== 'energy').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${priceText(settings, UPGRADE_PRICES[line][0] ?? 0, UPGRADE_MATERIALS[line][0] ?? {})}. Level 3 is ${effectText(line, 3)}, for ${priceText(settings, UPGRADE_PRICES[line][1] ?? 0, UPGRADE_MATERIALS[line][1] ?? {})}.`),
+        ...(settings.energy >= UPGRADE_ENERGY_CAP
+          ? []
+          : [`${UPGRADE_NAMES.energy}: each level adds ${UPGRADE_ENERGY} to the energy you wake with, up to ${UPGRADE_ENERGY_CAP} before skills. Level 2 costs ${UPGRADE_PRICES.energy[0]} gold and level 3 costs ${UPGRADE_PRICES.energy[1]}.`]),
       ],
       steps: [],
     },

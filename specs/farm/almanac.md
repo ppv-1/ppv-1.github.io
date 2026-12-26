@@ -97,7 +97,7 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 ### 4. Upgrades
 
 1. Upgrades belong to **the farm, not to a player**. One purchase improves everyone's tools, also for players who join later. So four players never pay four times or argue over whose can is better.
-2. Four lines (six now: [clearing.md](clearing.md) rule 4 adds two), each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
+2. Four lines (seven now: [clearing.md](clearing.md) rule 4 adds two, rule 4.7 one), each at level 1 on a new farm, bought in order at the shop counter during opening hours with `upgrade { line, level }`. `level` is the one the button offered. If somebody else bought it first, the press is refused (`alreadyUpgraded`), so nobody pays a price they did not see:
 
 | Line | Level 1 | Level 2 | Price | Level 3 | Price |
 |---|---|---|---|---|---|
@@ -114,6 +114,11 @@ Changes to the engine, protocol, farm server, net client, renderer, UI, art and 
 4. **Energy.** `cost(n)` for `n` tiles is the lowest `min(n * base, the level's maximum)` among the levels the farm owns (its own and every lower one) whose width is at least `n`. So 3 tiles cost the same at level 3 as at level 2. If the player cannot pay for the whole swath, tiles are dropped from the end of the list until they can. `noEnergy` only when one tile is too much. So an upgrade never costs more than the old tool for the same tiles.
 5. **Wide harvest.** Tiles are taken in swath order, with one bonus draw per tile harvested. A side tile whose produce does not fit in the bag is skipped, makes no draw, and is not paid for. `inventoryFull` only when the target does not fit.
 6. One event per tile changed, with today's event types.
+7. **Energy limit** (line `energy`, 2026-12-26). Level 2 costs 1000 gold, level 3 costs 4000, no materials. `baseEnergy(state)` = `min(UPGRADE_ENERGY_CAP, settings.energy + UPGRADE_ENERGY * (level - 1))`, with the values 200 and 50: a Standard farm goes 100, 150, 200.
+   - a. Skills ([ledger.md](ledger.md) rule 2.2a) add to it, above the cap.
+   - b. A farm at the cap has no next level (`maxLevel`): a 150-energy farm buys one level, a 200-energy farm none.
+   - c. Buying raises the limit at once but gives no energy: players wake with the new amount the next morning.
+   - d. Save version 7 adds the line at level 1 to older saves.
 
 ### 5. Water channels
 
@@ -506,6 +511,7 @@ Interface:
 - AL-AC-37 [unit] Each preset fills the rows of rule 14.8b; changing a row gives "Custom"; `topOnly` hides only the lightest purse.
 - AL-AC-38 [playtest] New farm, Relaxed, create: the pause sheet lists those settings, gold is 500, energy 150, speed brisk, and a reload keeps them. With the keyboard only, New farm and Enter makes a Standard farm. 0 console errors.
 - AL-AC-46 [playtest] On a DEV seed with a known rare crop: the marker is on the field tile, the summary names it, the bag shows "Rare", and the bin pays its price. Screenshots in normal and reduced motion. 0 console errors.
+- AL-AC-56 [unit] The energy line gives 100, 150, 200 for 1000 and 4000 gold on a Standard farm, one level on a 150-energy farm and none on a 200-energy farm. A morning after the last level starts at 200, and that survives a save round trip.
 - AL-AC-55 [playtest] Buy a pack of 5 on a DEV seed: five packets turn over and match the bag order, the seeds are in the bag, the row says sold out, and the "left in this bag" counts drop by 5. Plant and harvest a zestroot and see energy rise. Keyboard only, and again with reduced motion. 0 console errors.
 - AL-AC-24 [unit] `recap`: top and lowest; ties; all equal; one row; a row of zeros is never the lightest purse; "Best at" ties follow the field order.
 - AL-AC-25 [unit] `summarize` puts rule 9.5's parts in order and leaves the recap out in solo.

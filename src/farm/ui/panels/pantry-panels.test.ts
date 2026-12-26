@@ -35,7 +35,7 @@ function farm(): FarmState {
 function shop(state: FarmState): string {
   const tabs = shopTabs(state, ME, {}).filter((tab) => tab.id === 'pantry')
   return renderToStaticMarkup(
-    createElement(SuppliesPanel, { tabs, hoursText: 'Open from 09:00 to 18:00.', gold: state.gold, result: null, packLeft: '', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
+    createElement(SuppliesPanel, { tabs, hoursText: 'Open from 07:00 to 18:00.', gold: state.gold, result: null, packLeft: '', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
   )
 }
 

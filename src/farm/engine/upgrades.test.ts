@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { endDay } from './day-end.ts'
 import { advance } from './farm.ts'
 import { COUNTER_TILE } from './map.ts'
+import { fromSave, toSave } from './save.ts'
+import { maxEnergy } from './skills.ts'
 import { addPlayer, clockMsAt, makeState, playerOf, setGold } from './test-helpers.ts'
 import type { FarmState, GameEvent, UpgradeIntent, UpgradeLevel, UpgradeLine } from './types.ts'
 import { applyUpgrade, checkUpgrade, upgradePrice } from './upgrades.ts'
@@ -41,6 +44,31 @@ describe('upgrades (almanac.md rule 4.2)', () => {
       expect(checkUpgrade(state, upgrade(line))).toBe('maxLevel')
     }
     expect(state.gold).toBe(0)
+  })
+
+  it('AL-AC-56 the energy line goes 100, 150, 200, never over 200, and a morning starts at the new limit', () => {
+    const state = shopState(5000)
+    const limits = [maxEnergy(state)]
+    for (const level of [2, 3] as const) {
+      expect(checkUpgrade(state, upgrade('energy', level))).toBeNull()
+      applyUpgrade(state, upgrade('energy', level), [])
+      limits.push(maxEnergy(state))
+    }
+    expect([limits, state.gold]).toEqual([[100, 150, 200], 0])
+    expect(checkUpgrade(state, upgrade('energy', 3))).toBe('maxLevel')
+    playerOf(state, 'p1').asleep = true
+    endDay(state, false, [])
+    expect(playerOf(state, 'p1').energy).toBe(200)
+    expect(fromSave(toSave(state))?.absent.p1?.energy).toBe(200)
+
+    const prices = ([100, 150, 200] as const).map((energy) => {
+      const other = shopState(9999)
+      other.settings.energy = energy
+      const before = upgradePrice(other, 'energy')
+      other.upgrades.energy = 2
+      return [before, upgradePrice(other, 'energy'), maxEnergy(other)]
+    })
+    expect(prices).toEqual([[1000, 4000, 150], [1000, null, 200], [null, null, 200]])
   })
 
   it('AL-AC-13 refusals in order: each fix uncovers the next reason', () => {

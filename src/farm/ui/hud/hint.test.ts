@@ -52,7 +52,7 @@ describe('hintFor (FU-AC-32)', () => {
   })
 
   it('the counter gives E: Open shop when open and the closed message when closed', () => {
-    const state = makeState({ clockMs: clockMsAt(7, 0) })
+    const state = makeState({ clockMs: clockMsAt(6, 0) })
     addPlayer(state, 'p1', { tile: { x: 14, y: 4 }, facing: 'up' })
     expect(hintFor(state, 'p1', { x: 14, y: 3 }, 'shop', MESSAGES)).toBe('msg:shopClosed')
     state.clockMs = clockMsAt(10, 0)

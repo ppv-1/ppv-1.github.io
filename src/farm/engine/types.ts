@@ -63,8 +63,8 @@ export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic'
 /** Weather of one day (almanac.md rule 2). Worked out from the seed, never stored. */
 export type Weather = 'clear' | 'rain' | 'storm' | 'bright' | 'frost'
 
-/** The six farm-wide upgrade lines (almanac.md rule 4, clearing.md rule 4.9). */
-export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice' | 'tanglehook' | 'rubblemaul'
+/** The seven farm-wide upgrade lines (almanac.md rule 4, clearing.md rule 4.9). */
+export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice' | 'tanglehook' | 'rubblemaul' | 'energy'
 
 /** Level of an upgrade line. */
 export type UpgradeLevel = 1 | 2 | 3
@@ -322,7 +322,7 @@ export interface PlayerRecord {
   /** Display name, 1..MAX_NAME_LENGTH characters. */ name: string
   /** Exactly INVENTORY_SLOTS slots; slots 0..HOTBAR_SLOTS-1 are the hotbar. */ inventory: InventorySlot[]
   /** Selected hotbar slot, 0..HOTBAR_SLOTS-1. */ selectedSlot: number
-  /** Energy, 0..the farm's `settings.energy`. */ energy: number
+  /** Energy, 0..`maxEnergy(state)`. */ energy: number
   /** Done today. */ today: Tally
   /** Done this season. */ thisSeason: Tally
   /** Casts today, 0..MAX_CASTS. */ casts: number
@@ -961,9 +961,9 @@ export type GameEvent =
 /** The discriminator values of GameEvent. */
 export type GameEventType = GameEvent['type']
 
-/** Version 6 save (rule 17, almanac.md rule 10, clearing.md rule 11, stock.md rule 11, pantry.md rule 9, ledger.md rule 9). Holds the farm and every player record; no transient fields. */
+/** Version 7 save (rule 17, almanac.md rule 10, clearing.md rule 11, stock.md rule 11, pantry.md rule 9, ledger.md rule 9). Holds the farm and every player record; no transient fields. */
 export interface FarmSave {
-  /** Save format version, SAVE_VERSION. */ version: 6
+  /** Save format version, SAVE_VERSION. */ version: 7
   /** FarmState.seed. */ seed: number
   /** FarmState.time. */ time: number
   /** FarmState.clockMs. */ clockMs: number

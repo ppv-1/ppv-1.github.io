@@ -384,17 +384,17 @@ async function corePass(browser, base) {
     const s = await farm(page, 'state')
     return s.plots[plotKey(5, 6)]
   }
-  // Shop closed at 06:00 (FU-AC-40, shop rules). On the morning of day 2: by now day 1 is long past 09:00.
-  check('the shop check starts before opening time', (await farm(page, 'clock')).dayMinute < 540, JSON.stringify(await farm(page, 'clock')))
+  // Shop closed at 06:00 (FU-AC-40, shop rules). On the morning of day 2: by now day 1 is long past 07:00.
+  check('the shop check starts before opening time', (await farm(page, 'clock')).dayMinute < 420, JSON.stringify(await farm(page, 'clock')))
   await walkTo(page, 14, 4)
   await face(page, 'up')
   await press(page, 'KeyE')
   await waitOverlay(page, 'shop')
   const shopClosedText = await dialog(page).innerText()
-  check('shop at 06:00 shows the opening hours and the closed reason', /09:00/.test(shopClosedText) && /18:00|closed|open from/i.test(shopClosedText), shopClosedText.replace(/\n/g, ' | ').slice(0, 200))
+  check('shop at 06:00 shows the opening hours and the closed reason', /07:00/.test(shopClosedText) && /18:00|closed|open from/i.test(shopClosedText), shopClosedText.replace(/\n/g, ' | ').slice(0, 200))
   await focusCycle(page, 'shop', 'KeyE')
 
-  // Advance to 09:00 (time scale), buy a seed.
+  // Advance to 07:00 (time scale), buy a seed.
   await runClockUntil(page, (c) => c && c.dayMinute >= 541, 'shop hours')
   await press(page, 'KeyE')
   await waitOverlay(page, 'shop')
@@ -652,7 +652,7 @@ async function guidancePass(browser, base, width, height, tag) {
   await waitUntil(async () => /Water Dewbulb, 3 days to ripe/.test(await bodyText(page)), { what: 'water hint' })
   check(`FU-AC-62 ${tag}: Watering can hint names the crop and days`, true)
 
-  // Shop facts (after 09:00).
+  // Shop facts (after 07:00).
   await walkTo(page, 14, 4)
   await face(page, 'up')
   await runClockUntil(page, (c) => c && c.dayMinute >= 541, 'shop hours')

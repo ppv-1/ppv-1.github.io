@@ -2,6 +2,7 @@
 import {
   isClearingTool,
   ITEM_NAMES,
+  maxEnergy,
   OBJECTS,
   SLUICE_REACH,
   SWATH_MAX_ENERGY,
@@ -26,6 +27,7 @@ export const UPGRADE_NAMES: Readonly<Record<UpgradeLine, string>> = {
   sluice: 'Sluice',
   tanglehook: ITEM_NAMES.tanglehook,
   rubblemaul: ITEM_NAMES.rubblemaul,
+  energy: 'Energy limit',
 }
 
 /** What this level is the first to clear: " and clears stumps". */
@@ -35,7 +37,7 @@ function opensText(line: UpgradeLine, level: UpgradeLevel): string {
 }
 
 /** "3 tiles wide, at most 8 energy". */
-export function effectText(line: UpgradeLine, level: UpgradeLevel): string {
+export function effectText(line: Exclude<UpgradeLine, 'energy'>, level: UpgradeLevel): string {
   if (line === 'sluice') return `water runs ${SLUICE_REACH[level - 1]} tiles`
   const width = SWATH_WIDTH[level - 1]
   const energy = SWATH_MAX_ENERGY[line][level - 1]
@@ -46,6 +48,17 @@ export function effectText(line: UpgradeLine, level: UpgradeLevel): string {
 export function itemFrame(item: ItemId, upgrades: FarmState['upgrades']): string {
   const level = item === 'hoe' || item === 'wateringCan' || isClearingTool(item) ? upgrades[item] : 1
   return level === 1 ? `item.${item}` : `item.${item}.${level}`
+}
+
+/** What the line does on this farm at `level`: "you wake with 150 energy", skills included. */
+function farmEffect(state: FarmState, line: UpgradeLine, level: UpgradeLevel): string {
+  if (line !== 'energy') return effectText(line, level)
+  return `you wake with ${maxEnergy({ ...state, upgrades: { ...state.upgrades, energy: level } })} energy`
+}
+
+function upgradeFrame(state: FarmState, line: UpgradeLine): string {
+  if (line === 'energy') return 'icon.energy'
+  return line === 'basket' || line === 'sluice' ? `icon.${line}.${state.upgrades[line]}` : itemFrame(line, state.upgrades)
 }
 
 export interface UpgradeRow {
@@ -69,9 +82,9 @@ export function upgradeRows(state: FarmState, playerId: string): UpgradeRow[] {
     return {
       line,
       name: UPGRADE_NAMES[line],
-      frame: line === 'basket' || line === 'sluice' ? `icon.${line}.${level}` : itemFrame(line, state.upgrades),
+      frame: upgradeFrame(state, line),
       level,
-      effect: price === null ? `Now: ${effectText(line, level)}` : `Next: ${effectText(line, next)}`,
+      effect: price === null ? `Now: ${farmEffect(state, line, level)}` : `Next: ${farmEffect(state, line, next)}`,
       price,
       materials: materialLines(state, playerId, upgradeMaterials(state, line)),
       disabledReason: reason,

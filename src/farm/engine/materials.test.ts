@@ -45,7 +45,7 @@ describe('takeMaterials (rules 5.3, 5.4)', () => {
 })
 
 describe('the two new upgrade lines (rule 4.9, CL-AC-26)', () => {
-  it('cost gold and materials at each level; all twelve upgrades cost 13400 gold', () => {
+  it('cost gold and materials at each level; all fourteen upgrades cost 18400 gold', () => {
     const state = shop(2900, { 0: { item: 'wood', count: 99 }, 1: { item: 'wood', count: 1 }, 2: { item: 'fibre', count: 40 }, 3: { item: 'stone', count: 70 } })
     for (const line of ['tanglehook', 'rubblemaul'] as const) {
       expect(act(state, upgrade(line, 2))).toMatchObject([{ type: 'upgraded', line, level: 2, cost: 250 }])
@@ -55,7 +55,7 @@ describe('the two new upgrade lines (rule 4.9, CL-AC-26)', () => {
     }
     expect(state.gold).toBe(0)
     expect(playerOf(state, 'p1').inventory).toEqual(slotsWith({}))
-    expect(Object.values(UPGRADE_PRICES).flat().reduce((a, b) => a + b, 0)).toBe(13400)
+    expect(Object.values(UPGRADE_PRICES).flat().reduce((a, b) => a + b, 0)).toBe(18400)
   })
 
   it('one item short is notEnoughItems, after notEnoughGold, and changes nothing', () => {

@@ -66,7 +66,7 @@ describe('buyPack', () => {
     const p1 = playerOf(state, 'p1')
     fillInventory(state, 'p1', { item: 'hoe', count: 1 })
     state.packBought = true
-    state.clockMs = clockMsAt(8, 59)
+    state.clockMs = clockMsAt(6, 59)
     p1.x = 500
     p1.asleep = true
     const reason = (): unknown => {

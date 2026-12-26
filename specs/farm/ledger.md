@@ -99,7 +99,7 @@ Checked against the **drafts** of [clearing.md](clearing.md), [stock.md](stock.m
 
    The constant `SKILL_PERKS` holds the kind of perk (`energy`, `rare`, `speed`, `machines`). `perkCount(state, perk)` counts the owned perks of one kind over all lines; with a line as third argument, only that line's.
 2. **Energy: +4 each**, 8 perks, so at most +32.
-   - a. `maxEnergy(state)` = `settings.energy + SKILL_ENERGY * perkCount(state, 'energy')`. It replaces `settings.energy` as the morning maximum everywhere: day end, passing out, a join, everything that gives energy back, the HUD and How to play.
+   - a. `maxEnergy(state)` = `baseEnergy(state) + SKILL_ENERGY * perkCount(state, 'energy')`. It replaces `settings.energy` as the morning maximum everywhere: day end, passing out, a join, everything that gives energy back, the HUD and How to play.
    - b. It is added, not multiplied, so 100 becomes at most 132 and 200 at most 232. That fits the `uint8` on the wire.
    - c. Passing out still gives half. 4 is even, so half is always a whole number. The low-energy sign stays at 20 % of the maximum.
    - d. No action gets cheaper. The upgrade costs of almanac.md rule 4.4 do not change.
@@ -346,7 +346,7 @@ export interface HousePaintedEvent extends EventBase { type: 'housePainted'; pla
    - c. `goals.size` 1 to 4; five integers from 0 to `MAX_TALLY`, each then cut to its goal's amount (0 on a farm without goals).
    - d. `stamps` 0 to `MAX_STAMPS`; `house` a listed colour. `coat` of every record a listed coat. A colour or coat whose stamps are missing is kept.
    - e. `thisYear` like the other tallies.
-   - f. `energy` up to `settings.energy + ENERGY_SLACK`, then cut to `maxEnergy`.
+   - f. `energy` up to `baseEnergy + ENERGY_SLACK` ([almanac.md](almanac.md) rule 4.7), then cut to `maxEnergy`.
 4. **Why "cut" and not "refuse".** A check that refuses progress above its amount makes the whole save unreadable. If a balance change lowers an amount, every farm in the middle of that season would be lost. So the season orders' progress is cut in the same way. That part is built already and replaces "from 0 to that order's amount" in almanac.md rule 10.3. A goal or order that ends up exactly at its new amount counts as done and pays nothing more. The save does not say whether it was paid, so **a PR that lowers an order or goal amount must carry a migration** that compares with the old amounts and gives the gold or the stamp to those that were still open (clearing.md, PR 6). If an amount is **raised**, a finished one opens again and can pay a second time, once; that is accepted, and B6 and B9 should lower amounts rather than raise them.
 5. **Size.** The log adds at most about 70 characters for each of its entries: about 29,000 for 415. `thisYear` and a coat add about 2,000 for all records. clearing.md, stock.md and pantry.md together estimate about 725,000, so this makes about 756,000 of the 917,504 allowed: it fits, with about 30,000 to spare. LG-AC-24 measures it.
 6. `isPlayerRecord` asks for `thisYear` and `coat` and allows energy up to the highest setting plus `ENERGY_SLACK`.

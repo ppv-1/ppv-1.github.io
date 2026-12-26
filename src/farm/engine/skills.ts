@@ -1,7 +1,7 @@
 // The four skill lines and their perks (specs/farm/ledger.md rules 1 and 2). Owner: LG1.
 // Every perk goes through `perkCount`, which is 0 while SKILLS_ON is off, so energy, speed, rarity and machine times are then as before.
 // Depends on: constants only. settings.ts imports this file, so it must not import settings.ts or anything that does.
-import { MACHINES, SKILL_ENERGY, SKILL_LEVELS, SKILL_LINES, SKILL_MACHINE_PERCENT, SKILL_PERKS, SKILL_RARE_PER_MILLE, SKILLS_ON, WORK } from './constants.ts'
+import { MACHINES, SKILL_ENERGY, SKILL_LEVELS, SKILL_LINES, SKILL_MACHINE_PERCENT, SKILL_PERKS, SKILL_RARE_PER_MILLE, SKILLS_ON, UPGRADE_ENERGY, UPGRADE_ENERGY_CAP, WORK } from './constants.ts'
 import type { SkillPerk } from './constants.ts'
 import type { FarmState, MachineId, SkillLevel, SkillLine, SkillUp, Tally } from './types.ts'
 
@@ -35,9 +35,14 @@ export function speedPerks(skills: Readonly<FarmState['skills']>): number {
   return speedCount
 }
 
+/** almanac.md rule 4.7: the setting plus the bought upgrades, before skills. Reads only. */
+export function baseEnergy({ settings, upgrades }: Pick<FarmState, 'settings' | 'upgrades'>): number {
+  return Math.min(UPGRADE_ENERGY_CAP, settings.energy + UPGRADE_ENERGY * (upgrades.energy - 1))
+}
+
 /** Rule 2.2a: the morning maximum. Use it wherever `settings.energy` was the limit. Reads only. */
-export function maxEnergy(state: Pick<FarmState, 'settings' | 'skills'>): number {
-  return state.settings.energy + SKILL_ENERGY * perkCount(state, 'energy')
+export function maxEnergy(state: Pick<FarmState, 'settings' | 'skills' | 'upgrades'>): number {
+  return baseEnergy(state) + SKILL_ENERGY * perkCount(state, 'energy')
 }
 
 /** Rule 2.3a: the `extra` of `rollRarity` and `rarityAt` for what this line makes. Reads only. */

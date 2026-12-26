@@ -180,7 +180,7 @@ describe('perks (rule 2)', () => {
     const broken: unknown[] = []
     for (const setting of settings) {
       for (const skills of ALL_SKILLS) {
-        const state = { settings: setting, skills }
+        const state = { settings: setting, skills, upgrades: farm({}).upgrades }
         const added = maxEnergy(state) - setting.energy
         const speeds = [false, true].map((run) => [(run ? RUN_SPEED_UNITS : MOVE_SPEED_UNITS)[setting.moveSpeed], moveSpeedUnits(setting, run, skills)] as const)
         const ok =

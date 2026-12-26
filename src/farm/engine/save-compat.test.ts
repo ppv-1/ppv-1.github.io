@@ -80,7 +80,7 @@ describe('CL-AC-38 a save from the 40 wide map', () => {
       channels: [tileIndex(14, 5), tileIndex(13, 6), tileIndex(14, 6)],
       players: old.players.map((p) => ({ ...p, today: { ...p.today, ...zeros }, thisSeason: { ...p.thisSeason, ...zeros }, casts: 0, thisYear: { ...p.thisSeason, ...zeros }, coat: 'own' })),
       settings: { ...old.settings, overgrowth: 'light' },
-      upgrades: { ...old.upgrades, tanglehook: 1, rubblemaul: 1 },
+      upgrades: { ...old.upgrades, tanglehook: 1, rubblemaul: 1, energy: 1 },
       objects: {},
       chests: {},
       clearHome: true,
@@ -106,7 +106,7 @@ describe('CL-AC-38 a save from the 40 wide map', () => {
 
 describe('SK-AC-1 a save from before the Stock update', () => {
   it('keeps everything it had; the new fields are empty', () => {
-    const old = JSON.parse(SAVED_V3) as { players: { today: object; thisSeason: object }[]; orders: object }
+    const old = JSON.parse(SAVED_V3) as { players: { today: object; thisSeason: object }[]; orders: object; upgrades: object }
     const state = fromSave(old)
     if (state === null) throw new Error('the version 3 save was refused')
     const zeros = { tended: 0, collected: 0, fished: 0, made: 0 }
@@ -114,6 +114,7 @@ describe('SK-AC-1 a save from before the Stock update', () => {
       ...old,
       version: SAVE_VERSION,
       ...emptyLedger(),
+      upgrades: { ...old.upgrades, energy: 1 },
       players: old.players.map((p) => ({ ...p, today: { ...p.today, ...zeros }, thisSeason: { ...p.thisSeason, ...zeros }, casts: 0, thisYear: { ...p.thisSeason, ...zeros }, coat: 'own' })),
       orders: { ...old.orders, animals: 0, extras: { catch: false, make: false } },
       pens: {},
@@ -128,7 +129,7 @@ describe('SK-AC-1 a save from before the Stock update', () => {
 
 describe('PP-AC-21 a save from before the Pond and pantry update', () => {
   it('keeps everything it had; the new fields are empty, and the most players are those of the season', () => {
-    const old = JSON.parse(SAVED_V4) as { players: { today: object; thisSeason: object }[]; orders: object }
+    const old = JSON.parse(SAVED_V4) as { players: { today: object; thisSeason: object }[]; orders: object; upgrades: object }
     const state = fromSave(old)
     if (state === null) throw new Error('the version 4 save was refused')
     const zeros = { fished: 0, made: 0 }
@@ -136,6 +137,7 @@ describe('PP-AC-21 a save from before the Pond and pantry update', () => {
       ...old,
       version: SAVE_VERSION,
       ...emptyLedger(),
+      upgrades: { ...old.upgrades, energy: 1 },
       players: old.players.map((p) => ({ ...p, today: { ...p.today, ...zeros }, thisSeason: { ...p.thisSeason, ...zeros }, casts: 0, thisYear: { ...p.thisSeason, ...zeros }, coat: 'own' })),
       orders: { ...old.orders, extras: { catch: false, make: false } },
       machines: {},
@@ -157,13 +159,14 @@ describe('PP-AC-21 a save from before the Pond and pantry update', () => {
 
 describe('LG-AC-20 a save from before the Ledger update', () => {
   it('keeps everything it had; no XP, an empty log, no stamps, the plain house, own coats, and the year so far is the season', () => {
-    const old = JSON.parse(SAVED_V5) as { players: { thisSeason: object }[] }
+    const old = JSON.parse(SAVED_V5) as { players: { thisSeason: object }[]; upgrades: object }
     const state = fromSave(old)
     if (state === null) throw new Error('the version 5 save was refused')
     const save = toSave(state)
     expect(save).toEqual({
       ...old,
       version: SAVE_VERSION,
+      upgrades: { ...old.upgrades, energy: 1 },
       players: old.players.map((p) => ({ ...p, thisYear: p.thisSeason, coat: 'own' })),
       skills: { field: 0, stock: 0, water: 0, workshop: 0 },
       log: [],

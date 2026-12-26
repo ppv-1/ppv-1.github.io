@@ -128,7 +128,7 @@ export function hhmm(dayMinute: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`
 }
 
-/** The opening hours line: "Open now, 09:00 to 18:00" or "Closed. Open 09:00 to 18:00". */
+/** The opening hours line: "Open now, 07:00 to 18:00" or "Closed. Open 07:00 to 18:00". */
 export function shopHoursText(state: FarmState): string {
   const hours = `${hhmm(SHOP_OPEN_MINUTE)} to ${hhmm(SHOP_CLOSE_MINUTE)}`
   return isShopOpen(state) ? `Open now, ${hours}` : `Closed. Open ${hours}`
