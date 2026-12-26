@@ -27,7 +27,7 @@ describe('stored sensitivity and shown times', () => {
   it('falls back to the standard speed outside the range', () => {
     expect([null, '0.5', '9', '', 'x'].map(parseLook)).toEqual([1, 0.5, 1, 1, 1])
   })
-  it('shows times to the millisecond', () => {
-    expect([0, 27_725, 59_999, 60_000, 600_010].map(formatTime)).toEqual(['0:00.000', '0:27.725', '0:59.999', '1:00.000', '10:00.010'])
+  it('shows times to the millisecond, with minutes only when there are any', () => {
+    expect([0, 27_725, 59_999, 60_000, 600_010].map(formatTime)).toEqual(['0.000', '27.725', '59.999', '1:00.000', '10:00.010'])
   })
 })
