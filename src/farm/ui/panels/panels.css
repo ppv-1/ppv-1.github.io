@@ -501,6 +501,11 @@
   cursor: pointer;
 }
 
+/* Same specificity as .pnl-slot and loaded later than style.css, so the paper fill would hide tw-selected's straw. */
+.pnl-slot.tw-selected {
+  background: var(--tw-straw);
+}
+
 .pnl-slot-count {
   position: absolute;
   right: 0;
@@ -525,6 +530,9 @@
 
 .pnl-slot-hand::after {
   position: absolute;
+  /* A picked in-hand slot also gets tw-selected's top and right, which would lift the bar to the top edge. */
+  top: auto;
+  right: auto;
   left: 2px;
   bottom: 2px;
 }
