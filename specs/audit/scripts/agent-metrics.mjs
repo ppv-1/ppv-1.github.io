@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global console, process */
 // Reads Claude Code transcripts (JSONL) and prints what they directly record: tokens, time, tools, skills, failures.
 // Usage: node agent-metrics.mjs [dir=~/.claude/projects] [--json]   |   node agent-metrics.mjs --selftest
 // Node built-ins only. Nothing here is an estimate: a field the transcript lacks is left out, not guessed.
