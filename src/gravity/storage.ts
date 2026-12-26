@@ -8,11 +8,14 @@ export function readStored(key: string): string | null {
   }
 }
 
-export function writeStored(key: string, value: string): void {
+/** Returns false when the browser did not keep it. */
+export function writeStored(key: string, value: string): boolean {
   try {
     localStorage.setItem(`gravity.${key}`, value)
+    return true
   } catch {
-    // Storage is blocked: the value still holds until the page closes.
+    // Storage is blocked or full: the value still holds until the page closes.
+    return false
   }
 }
 

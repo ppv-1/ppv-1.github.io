@@ -173,3 +173,33 @@ export function raycast(world: World, x: number, y: number, z: number, dx: numbe
   }
   return best
 }
+
+export interface Pick {
+  box: Box
+  /** Where the ray meets the box, and the outward normal there. */
+  x: number
+  y: number
+  z: number
+  nx: number
+  ny: number
+  nz: number
+}
+
+/** The first box along a ray, with the face it hits. For the editor; the game itself only needs the distance. */
+export function pick(world: World, x: number, y: number, z: number, dx: number, dy: number, dz: number, max: number): Pick | null {
+  const t = raycast(world, x, y, z, dx, dy, dz, max)
+  if (t >= max) return null
+  const at = { x: x + dx * t, y: y + dy * t, z: z + dz * t }
+  // Just before the hit the ray is outside the box, so the nearest face there is the one it meets.
+  const back = 1e-4
+  const c = createContact()
+  let found: Pick | null = null
+  let nearest = 1e-3
+  for (const box of world.solids) {
+    boxDistance(box, at.x - dx * back, at.y - dy * back, at.z - dz * back, c)
+    if (Math.abs(c.dist) >= nearest || c.nx * dx + c.ny * dy + c.nz * dz >= 0) continue
+    nearest = Math.abs(c.dist)
+    found = { box, ...at, nx: c.nx, ny: c.ny, nz: c.nz }
+  }
+  return found
+}

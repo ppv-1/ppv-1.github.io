@@ -1,6 +1,6 @@
 # Gravity Line
 
-Single-player 3D movement platformer. Page: `gravity/index.html`. Spec: `specs/gravity/game.md`.
+Single-player 3D movement platformer. Page: `gravity/index.html`. Specs: `specs/gravity/game.md`, `specs/gravity/editor.md`.
 
 | Where | Holds |
 |---|---|
@@ -10,10 +10,12 @@ Single-player 3D movement platformer. Page: `gravity/index.html`. Spec: `specs/g
 | `render/` | Raw WebGL2, no package |
 | `session.ts` | The loop: input, fixed steps, camera, drawing, HUD text |
 | `keys.ts`, `ghost.ts` | Bindings; recording and replaying the best run |
-| `leaderboard.ts` | The only file here that may import `firebase` |
+| `editor/`, `community/` | Level editor and community levels, off until released: switches in `flags.ts`, `?preview=1` shows them |
+| `leaderboard.ts`, `community/cloud.ts` | The only files here that may import `firebase` |
 
 - New map: a file in `engine/maps/`, a line in its `index.ts`. See "Adding a map" in the spec.
+- Every level from storage or the network goes through `parseLevel` in `engine/level-format.ts`.
 - Raise a map's `version` when a change makes old times unfair.
 - A change to `firestore.rules` is deployed by the user, together with the page.
 
-Test: `npx vitest run --project gravity`. It does not prove that a map can be finished: play it. Leaderboard: `node playtest/gravity/board.mjs` (Java 21+).
+Test: `npx vitest run --project gravity`. It does not prove that a map can be finished: play it. With Java 21+: `node playtest/gravity/board.mjs`, `node playtest/gravity/editor.mjs`.

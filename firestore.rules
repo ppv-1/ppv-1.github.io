@@ -51,6 +51,94 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Gravity Line's reviewers: accounts written here by hand, in the Firebase console.
+    function isAdmin() {
+      return request.auth != null && exists(/databases/$(database)/documents/gravityAdmins/$(request.auth.uid));
+    }
+    match /gravityAdmins/{admin} {
+      allow get: if request.auth != null && request.auth.uid == admin;
+      allow list, write: if false;
+    }
+
+    // Levels sent for approval (specs/gravity/editor.md rules 6, 7). `<uid>-<0..2>`: three slots for an account.
+    match /gravitySubmissions/{slot} {
+      function isMySlot() {
+        return request.auth != null && slot.matches('.+-[0-2]') && slot[0:slot.size() - 2] == request.auth.uid;
+      }
+      function isSubmission(doc) {
+        return doc.keys().hasOnly(['uid', 'draft', 'name', 'hint', 'closed', 'text', 'ms', 'recording', 'status', 'note', 'at'])
+          && doc.uid == request.auth.uid
+          && doc.draft is string && doc.draft.matches('[a-z0-9]{12}')
+          && doc.name is string && doc.name.size() >= 3 && doc.name.size() <= 24
+          && doc.name.matches('[A-Za-z0-9][A-Za-z0-9._-]*( [A-Za-z0-9._-]+)*')
+          && doc.hint is string && doc.hint.size() <= 120 && doc.hint.matches('[ -~]*')
+          && doc.closed is bool
+          && doc.text is string && doc.text.size() <= 30000
+          && doc.ms is int && doc.ms >= 5000 && doc.ms <= 300000
+          && doc.recording is string && doc.recording.size() <= 64000 && doc.recording.matches('[A-Za-z0-9+/]+={0,2}')
+          && doc.status == 'waiting' && doc.note == ''
+          && doc.at == request.time
+          && exists(/databases/$(database)/documents/gravityProfiles/$(request.auth.uid));
+      }
+      function isRejection() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'note'])
+          && request.resource.data.status == 'rejected'
+          && request.resource.data.note is string && request.resource.data.note.size() <= 200;
+      }
+      allow get: if isMySlot() || isAdmin();
+      allow list: if isAdmin() && request.query.limit <= 20;
+      allow create: if isMySlot() && isSubmission(request.resource.data);
+      allow update: if (isMySlot() && isSubmission(request.resource.data)) || (isAdmin() && isRejection());
+      allow delete: if isMySlot() || isAdmin();
+    }
+
+    // Approved levels. Made by a reviewer, and final: only `hidden` and the like count change. The text is apart, so lists stay small.
+    match /gravityLevels/{level} {
+      function isLevel(doc) {
+        return doc.keys().hasOnly(['uid', 'author', 'name', 'hint', 'closed', 'likes', 'hidden', 'at'])
+          && doc.uid is string && doc.author is string && doc.name is string && doc.hint is string && doc.closed is bool
+          && doc.likes == 0 && doc.hidden == false && doc.at == request.time
+          && existsAfter(/databases/$(database)/documents/gravityLevelData/$(level));
+      }
+      function likePath() {
+        return /databases/$(database)/documents/gravityLevels/$(level)/gravityLikes/$(request.auth.uid);
+      }
+      // One step up or down, together with the player's own like.
+      function isLike() {
+        return request.auth != null && !resource.data.hidden
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath()) && existsAfter(likePath()))
+            || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath()) && !existsAfter(likePath())));
+      }
+      allow get: if resource == null || !resource.data.hidden || isAdmin();
+      allow list: if request.query.limit <= 20 && !resource.data.hidden;
+      allow create: if isAdmin() && level.matches('[a-z0-9]{12}') && isLevel(request.resource.data);
+      allow update: if isLike() || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden']) && request.resource.data.hidden is bool);
+      allow delete: if false;
+
+      match /gravityLikes/{player} {
+        function isMine() {
+          return request.auth != null && request.auth.uid == player;
+        }
+        function likesMove() {
+          return getAfter(/databases/$(database)/documents/gravityLevels/$(level)).data.likes - get(/databases/$(database)/documents/gravityLevels/$(level)).data.likes;
+        }
+        allow get: if isMine();
+        allow create: if isMine() && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time && likesMove() == 1;
+        allow delete: if isMine() && likesMove() == -1;
+        allow list, update: if false;
+      }
+    }
+    match /gravityLevelData/{level} {
+      allow get: if isAdmin() || !get(/databases/$(database)/documents/gravityLevels/$(level)).data.hidden;
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['text'])
+        && request.resource.data.text is string && request.resource.data.text.size() <= 30000
+        && !exists(/databases/$(database)/documents/gravityLevels/$(level))
+        && existsAfter(/databases/$(database)/documents/gravityLevels/$(level));
+      allow list, update, delete: if false;
+    }
+
     // Gravity Line's names. An account has one, and nobody else can have the same letters in another case.
     // The two documents only change together: the profile holds the name, the lower-case name holds the account.
     function nameOf(player) {
@@ -69,7 +157,7 @@ service cloud.firestore {
           && doc.at == request.time
           && getAfter(/databases/$(database)/documents/gravityNames/$(doc.name.lower())).data.uid == player;
       }
-      allow get: if isMine();
+      allow get: if isMine() || isAdmin();
       allow create: if isMine() && isProfile(request.resource.data);
       // The old name has to be given up, so nobody collects names.
       allow update: if isMine() && isProfile(request.resource.data)
@@ -93,7 +181,18 @@ service cloud.firestore {
     // One document per account, so a player has one row on a board and at most ten times in it.
     match /gravityMaps/{board} {
       function isOwn(player) {
-        return request.auth != null && request.auth.uid == player && board.matches('[a-z0-9-]{1,40}');
+        return request.auth != null && request.auth.uid == player && board.matches('[a-z0-9-]{1,40}') && (!board.matches('u-.*') || isApproved());
+      }
+      // The board of a community level is `u-<level id>-1`, and opens when the level is approved.
+      function levelPath() {
+        return /databases/$(database)/documents/gravityLevels/$(board.split('-')[1]);
+      }
+      function isApproved() {
+        return board.matches('u-[a-z0-9]{12}-1') && exists(levelPath());
+      }
+      // The reviewer enters the creator's own run in the same step that approves the level.
+      function isApproving() {
+        return isAdmin() && board.matches('u-[a-z0-9]{12}-1') && !exists(levelPath()) && existsAfter(levelPath());
       }
       // Only the best time is public; the others are seen by their owner alone, so their values are not checked.
       function isTimes(doc, player) {
@@ -106,7 +205,7 @@ service cloud.firestore {
       }
       // A recording has to be of its player's best time.
       function isRecording(doc) {
-        return isOwn(doc.uid)
+        return (isOwn(doc.uid) || isApproving())
           && doc.keys().hasOnly(['uid', 'data', 'ms', 'at'])
           && doc.data is string
           && doc.data.size() <= 64000
@@ -117,7 +216,7 @@ service cloud.firestore {
       match /gravityPlayers/{player} {
         allow get: if isOwn(player);
         allow list: if request.query.limit <= 10;
-        allow create: if isOwn(player) && isTimes(request.resource.data, player);
+        allow create: if (isOwn(player) || isApproving()) && isTimes(request.resource.data, player);
         allow update: if isOwn(player) && isTimes(request.resource.data, player) && request.resource.data.best <= resource.data.best;
         allow delete: if false;
       }

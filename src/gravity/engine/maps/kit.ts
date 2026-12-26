@@ -86,15 +86,16 @@ export function arch(x0: number, x1: number, y: number, s: number, rise: number,
   ]
 }
 
-/** Drawn only: a line of unequal towers on both sides from one distance to another, too far out for anyone to reach. */
-export function skyline(from: number, to: number): BoxSpec[] {
+/** Drawn only: a line of unequal towers on both sides from one distance to another, too far out for anyone to reach.
+ * A wide course gives its `middle` and how far it `spread`s to each side. */
+export function skyline(from: number, to: number, middle = 0, spread = 0): BoxSpec[] {
   const out: BoxSpec[] = []
   for (let i = 0; from + i * 12 < to; i++) {
     const side = i % 2 === 0 ? 1 : -1
     // Fixed irrational steps give an uneven but repeatable spread.
     const a = (i * 0.618034) % 1
     const b = (i * 0.414214) % 1
-    const x = side * (62 + a * 90)
+    const x = middle + side * (62 + spread + a * 90)
     const w = 9 + b * 15
     const top = 8 + ((i * 0.732051) % 1) * 62
     const s = from + i * 12

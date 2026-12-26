@@ -47,4 +47,5 @@ Where two Tillwick specs differ, the later update wins (almanac, then clearing, 
 
 | File | AC | Covers |
 |---|---|---|
-| [game](gravity/game.md) | GL-AC | Everything: movement, maps (rule 19), leaderboard (17), ghost (18), "Adding a map" |
+| [game](gravity/game.md) | GL-AC | The game: movement, maps (rule 19), leaderboard (17), ghost (18), "Adding a map" |
+| [editor](gravity/editor.md) | GE-AC | Level editor and community levels, behind flags: 2 level text, 4 editor, 5 proof, 6 submission, 7 review, 9 community page |

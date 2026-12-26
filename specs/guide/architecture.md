@@ -17,7 +17,7 @@ Part of the [guide index](../../CLAUDE.md).
 | `src/farm/ui/`, `src/farm/main.tsx`, `src/farm/App.tsx`, `src/farm/style.css`, `farm/index.html` | Tillwick's React shell: screens, HUD, panels, input, camera, solo session, DEV handle, the bundled font (`ui/fonts/`) | anything under `src/farm/`, React |
 | `src/gravity/engine/` | Gravity Line's pure rules: 120 Hz movement simulation, box collision, the course as data | nothing outside itself, no package |
 | `src/gravity/render/` | Raw WebGL2 view (PixiJS is 2D): shaders, instanced boxes, the runner | gravity engine, no package |
-| `src/gravity/` (rest), `gravity/index.html` | React shell, session loop, input, camera, settings, leaderboard | anything under `src/gravity/`, React; `firebase` in `leaderboard.ts` only |
+| `src/gravity/` (rest), `gravity/index.html` | React shell, session loop, input, camera, settings, leaderboard, level editor (`editor/`), community levels (`community/`), feature flags (`flags.ts`) | anything under `src/gravity/`, React; `firebase` in `leaderboard.ts` and `community/cloud.ts` only |
 | `farm-server/` | Colyseus room and server, the path gateway, the production host, accounts and world saves (`src/accounts/`) | farm engine, protocol, `@colyseus/*`, `ws`; `server/src/relay.ts` (host only); `firebase-admin` in `src/accounts/firebase.ts` only |
 | `tools/farm-art/`, generated `src/farm/assets/` | Pixel art as data and the bake script | Node built-ins |
 | `index.html`, `src/site/`, `tet/index.html` | Landing page (static HTML and CSS, no script); tet's page | no code from either game; by URL only, each game's font files and `src/farm/assets/preview.png` |

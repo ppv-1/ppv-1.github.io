@@ -1,5 +1,5 @@
-// Accounts and the shared leaderboard (specs/gravity/game.md rule 17). The one file of this game that imports the provider
-// SDK; it is loaded only for the board and for the ghost, so with the ghost off nobody contacts Firebase by just playing.
+// Accounts and the shared leaderboard (specs/gravity/game.md rule 17). With community/cloud.ts the only files of this game
+// that import the provider SDK; it is loaded only for the board and for the ghost, so with the ghost off nobody contacts Firebase by just playing.
 // shortcut: times come from the player's own browser and can be forged; check runs on a server if the board has to be trusted.
 import { initializeApp } from 'firebase/app'
 import {
@@ -7,7 +7,7 @@ import {
   signInWithPopup, signOut as leave,
 } from 'firebase/auth'
 import {
-  collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, runTransaction, serverTimestamp,
+  collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, runTransaction, serverTimestamp, updateDoc,
 } from 'firebase/firestore/lite'
 import type { CollectionReference, DocumentReference } from 'firebase/firestore/lite'
 
@@ -40,15 +40,18 @@ const env = import.meta.env
 // The default app name, as in Tillwick, so one sign-in counts for both games.
 const app = initializeApp({ apiKey: env.VITE_FIREBASE_API_KEY, authDomain: env.VITE_FIREBASE_AUTH_DOMAIN, projectId: env.VITE_FIREBASE_PROJECT_ID })
 const auth = getAuth(app)
-const db = getFirestore(app)
+export const db = getFirestore(app)
 if (env.DEV && env.VITE_FIREBASE_EMULATORS) {
   const [authPort, firestorePort] = env.VITE_FIREBASE_EMULATORS.split(',').map(Number)
   connectAuthEmulator(auth, `http://127.0.0.1:${authPort}`, { disableWarnings: true })
   connectFirestoreEmulator(db, '127.0.0.1', firestorePort!)
 }
 
+/** Resolves once the provider knows whether this browser is signed in. */
+export const accountKnown = (): Promise<void> => withTimeout(auth.authStateReady())
+
 /** The name of each account, and the account of each name in lower case. */
-const profiles = collection(db, 'gravityProfiles')
+export const profiles = collection(db, 'gravityProfiles')
 const names = collection(db, 'gravityNames')
 
 /** One document per account. */
@@ -56,7 +59,7 @@ const playersOf = (board: string): CollectionReference => collection(db, `gravit
 /** The one recording of a board. A faster run overwrites it, so no older one is ever kept. */
 const ghostOf = (board: string): DocumentReference => doc(db, `gravityMaps/${board}/gravityGhosts/best`)
 
-function withTimeout<T>(work: Promise<T>): Promise<T> {
+export function withTimeout<T>(work: Promise<T>): Promise<T> {
   let timer: number
   const late = new Promise<never>((_, reject) => {
     timer = window.setTimeout(() => reject(new Error('timeout')), CALL_TIMEOUT_MS)
@@ -89,7 +92,10 @@ export async function topRuns(board: string): Promise<Entry[]> {
 /** The account's name and its times on this map. */
 export async function ownTimes(board: string, uid: string): Promise<OwnTimes> {
   const [profile, found] = await withTimeout(Promise.all([getDoc(doc(profiles, uid)), getDoc(doc(playersOf(board), uid))]))
-  return { name: profile.exists() ? String(profile.get('name')) : '', times: found.exists() ? (found.get('times') as number[]) : [] }
+  const name = profile.exists() ? String(profile.get('name')) : ''
+  // `claimName` renames rows on the built-in boards only; a community board catches up here.
+  if (found.exists() && found.get('name') !== name) await withTimeout(updateDoc(found.ref, { name, at: serverTimestamp() })).catch(() => undefined)
+  return { name, times: found.exists() ? (found.get('times') as number[]) : [] }
 }
 
 /**

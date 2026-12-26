@@ -1,5 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import type { Draft } from './editor/draft.ts'
 import { boardId, MAPS } from './engine/index.ts'
+import type { MapDef } from './engine/index.ts'
+import type { LevelInfo } from './community/cloud.ts'
+import { communityOn, editorOn } from './flags.ts'
 import { decodeGhost } from './ghost.ts'
 import { keyName, parseKeys } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
@@ -10,6 +14,24 @@ import type { Session } from './session.ts'
 import { Settings } from './Settings.tsx'
 import { parseLook, readStored, writeStored } from './storage.ts'
 import { formatTime } from './time.ts'
+
+// Loaded only when opened, so nobody downloads them by just playing.
+const Editor = lazy(() => import('./editor/Editor.tsx').then((m) => ({ default: m.Editor })))
+const Submit = lazy(() => import('./community/Submit.tsx').then((m) => ({ default: m.Submit })))
+const Community = lazy(() => import('./community/Community.tsx').then((m) => ({ default: m.Community })))
+const LevelActions = lazy(() => import('./community/LevelActions.tsx').then((m) => ({ default: m.LevelActions })))
+const Review = lazy(() => import('./community/Review.tsx').then((m) => ({ default: m.Review })))
+
+/** A map that is not in the list: a draft being tested, a submission under review, or a community level. */
+type Custom = { map: MapDef } & ({ kind: 'test'; draft: Draft } | { kind: 'review'; recording: string; ms: number } | { kind: 'community'; info: LevelInfo })
+
+/** Community levels need the cloud as well as the flag. */
+const community = communityOn && BOARD_ON
+/** `?level=` from the address, once: afterwards the page follows what is open. */
+const linked = community ? new URLSearchParams(window.location.search).get('level') : null
+
+/** What a proof may take: the leaderboard's lowest time, and as long as a recording lasts. */
+const MIN_PROOF_MS = 5000
 
 function controls(keys: Keys): [string, string][] {
   const name = (action: Action): string => keyName(keys[action][0])
@@ -39,8 +61,16 @@ export function App() {
   const session = useRef<Session | null>(null)
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
-  const [map, setMap] = useState(() => MAPS.find((m) => m.id === readStored('map')) ?? MAPS[0])
-  const [page, setPage] = useState<'menu' | 'settings' | 'board'>('menu')
+  const [listed, setListed] = useState(() => MAPS.find((m) => m.id === readStored('map')) ?? MAPS[0])
+  const [custom, setCustom] = useState<Custom | null>(null)
+  const map = custom?.map ?? listed
+  const [page, setPage] = useState<'menu' | 'settings' | 'board' | 'editor' | 'community' | 'review'>('menu')
+  const [communityNote, setCommunityNote] = useState('')
+  const building = page === 'editor'
+  /** The draft to open in the editor, and what its last test showed. */
+  const [editing, setEditing] = useState<{ id: string | null; note: string }>({ id: null, note: '' })
+  // Set by a click that starts a map at once; the new session then plays without another click.
+  const playNow = useRef(false)
   const [finished, setFinished] = useState<FinishedRun | null>(null)
   const [keys, setKeys] = useState(() => parseKeys(readStored('keys')))
   const [look, setLook] = useState(() => parseLook(readStored('look')))
@@ -57,6 +87,8 @@ export function App() {
   })
 
   useEffect(() => {
+    // The editor draws on the same canvas with a session of its own.
+    if (building) return undefined
     const surface = canvas.current!
     const lost = (): void => setError('The graphics context was lost. Reload the page.')
     surface.addEventListener('webglcontextlost', lost)
@@ -72,10 +104,14 @@ export function App() {
           if (next) setStarted(true)
         },
         (ms, recording) => {
+          if (custom?.kind === 'test') return finishTest(custom.draft, ms, recording)
+          if (custom?.kind === 'review') return leaveLevel('review')
           setFinished({ ms, recording })
           setPage('board')
         },
       )
+      if (playNow.current) session.current.play(document.fullscreenElement !== null)
+      playNow.current = false
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'The graphics could not start.')
     }
@@ -84,7 +120,7 @@ export function App() {
       session.current?.destroy()
       session.current = null
     }
-  }, [map])
+  }, [map, building, custom])
 
   useEffect(() => {
     let current = true
@@ -94,7 +130,8 @@ export function App() {
       setGhostNote(note)
     }
     async function load(): Promise<void> {
-      if (!ghostOn) return show(null, '')
+      if (custom?.kind === 'review') return show(decodeGhost(custom.recording), `Ghost: the creator, ${formatTime(custom.ms)}`)
+      if (!ghostOn || building || custom?.kind === 'test') return show(null, '')
       if (!BOARD_ON) return show(null, 'The leaderboard is not connected in this build.')
       try {
         const best = await (await import('./leaderboard.ts')).bestGhost(boardId(map))
@@ -109,7 +146,7 @@ export function App() {
     return () => {
       current = false
     }
-  }, [ghostOn, saves, map])
+  }, [ghostOn, saves, map, building, custom])
 
   const reloadGhost = useCallback((): void => setSaves((n) => n + 1), [])
   const changeKeys = useCallback((next: Keys): void => {
@@ -129,10 +166,48 @@ export function App() {
   const changeMap = (id: string): void => {
     const next = MAPS.find((m) => m.id === id)
     if (!next) return
-    setMap(next)
+    setListed(next)
     setStarted(false)
     setGhostNote('')
     writeStored('map', id)
+  }
+  /** Opens a community level; the address then is its link. */
+  function openLevel(info: LevelInfo, opened: MapDef): void {
+    setCustom({ kind: 'community', map: opened, info })
+    setStarted(false)
+    setPage('menu')
+    window.history.replaceState(null, '', `?level=${info.id}`)
+  }
+  /** Back to the built-in maps, on the given page. */
+  function leaveLevel(to: 'menu' | 'community' | 'review', note = ''): void {
+    setCustom(null)
+    setFinished(null)
+    setStarted(false)
+    setCommunityNote(note)
+    setPage(to)
+    if (community) window.history.replaceState(null, '', window.location.pathname)
+  }
+  useEffect(() => {
+    if (linked === null) return
+    const gone = (): void => leaveLevel('community', 'That level does not exist, or is not available any more.')
+    void import('./community/cloud.ts').then((cloud) => cloud.openLevel(linked)).then((found) => (found ? openLevel(found.info, found.map) : gone()), gone)
+    // Only the address the page was opened with.
+  }, [])
+
+  /** Back from a test to the draft it came from. */
+  function openEditor(id: string | null, note: string): void {
+    setEditing({ id, note })
+    setCustom(null)
+    setStarted(false)
+    setPage('editor')
+  }
+  /** A finished test proves the draft, as long as its text stays the same. */
+  function finishTest(draft: Draft, ms: number, recording: string | null): void {
+    const good = ms >= MIN_PROOF_MS && recording !== null
+    void import('./editor/draft.ts').then((drafts) => {
+      if (good) drafts.saveDraft({ ...draft, proof: { text: draft.text, ms, recording } })
+      openEditor(draft.id, good ? `Finished in ${formatTime(ms)}. The level can be finished.` : `Finished in ${formatTime(ms)}. A level to submit has to take between 5 seconds and 5 minutes.`)
+    })
   }
   const showMenu = (): void => {
     setFinished(null)
@@ -142,7 +217,7 @@ export function App() {
   return (
     <main>
       <canvas ref={canvas} aria-label="Gravity Line, a 3D course seen from behind the runner" />
-      <section className="readout" aria-label="Movement">
+      <section className="readout" aria-label="Movement" hidden={building}>
         <p className="speed">
           <span ref={speed}>0</span> m/s
         </p>
@@ -152,7 +227,7 @@ export function App() {
         <p className="mode" ref={mode} />
         <p className="leap" ref={leap} />
       </section>
-      <div className="clock">
+      <div className="clock" hidden={building}>
         <p className="time" ref={time} />
         {ghostNote.startsWith('Ghost') && <p>{ghostNote}</p>}
       </div>
@@ -160,7 +235,7 @@ export function App() {
       <p className="notice" ref={notice} role="status" hidden>
         The browser has not captured the mouse. Click to capture it.
       </p>
-      <dl className="controls">
+      <dl className="controls" hidden={building}>
         {controls(keys).map(([key, action]) => (
           <div key={key}>
             <dt>{key}</dt>
@@ -189,15 +264,51 @@ export function App() {
           }}
         />
       )}
+      {building && error === null && canvas.current && (
+        <Suspense fallback={null}>
+          <Editor
+            key={`${editing.id} ${editing.note}`}
+            canvas={canvas.current}
+            open={editing.id}
+            note={editing.note}
+            onTest={(draft, tested) => {
+              setCustom({ kind: 'test', map: tested, draft })
+              playNow.current = true
+              setStarted(false)
+              setPage('menu')
+            }}
+            onBack={showMenu}
+            submit={community ? (draft, ready) => <Submit draft={draft} ready={ready} /> : undefined}
+          />
+        </Suspense>
+      )}
+      {page === 'community' && error === null && (
+        <Suspense fallback={null}>
+          <Community note={communityNote} onPlay={openLevel} onReview={() => leaveLevel('review')} onBack={() => leaveLevel('menu')} />
+        </Suspense>
+      )}
+      {page === 'review' && error === null && (
+        <Suspense fallback={null}>
+          <Review
+            onPlay={(sent, opened) => {
+              setCustom({ kind: 'review', map: opened, recording: sent.recording, ms: sent.ms })
+              setStarted(false)
+              setPage('menu')
+            }}
+            onBack={() => leaveLevel('community')}
+          />
+        </Suspense>
+      )}
       {(error !== null || (!playing && page === 'menu')) && (
         <section className="sheet">
-          <h1>Gravity Line</h1>
+          <h1>{custom ? custom.map.name : 'Gravity Line'}</h1>
           {error !== null ? (
             <p role="alert">{error}</p>
           ) : (
             <>
+              {custom?.kind === 'community' && <p>By {custom.info.author}.</p>}
               <p>{started ? 'Paused. Your run waits where you left it.' : map.hint}</p>
-              {MAPS.length > 1 && (
+              {MAPS.length > 1 && !custom && (
                 <label className="map">
                   <span>Map</span>
                   <select value={map.id} onChange={(e) => changeMap(e.target.value)}>
@@ -222,9 +333,35 @@ export function App() {
               <button type="button" className="plain" onClick={() => setPage('settings')}>
                 Settings and controls
               </button>
-              <button type="button" className="plain" onClick={() => setPage('board')}>
-                Leaderboard
-              </button>
+              {custom?.kind === 'test' ? (
+                <button type="button" className="plain" onClick={() => openEditor(custom.draft.id, '')}>
+                  Back to building
+                </button>
+              ) : custom?.kind === 'review' ? null : (
+                <button type="button" className="plain" onClick={() => setPage('board')}>
+                  Leaderboard
+                </button>
+              )}
+              {custom && custom.kind !== 'test' && (
+                <button type="button" className="plain" onClick={() => leaveLevel(custom.kind)}>
+                  {custom.kind === 'review' ? 'Back to review' : 'Other levels'}
+                </button>
+              )}
+              {community && !custom && (
+                <button type="button" className="plain" onClick={() => leaveLevel('community')}>
+                  Community levels
+                </button>
+              )}
+              {editorOn && !custom && (
+                <button type="button" className="plain" onClick={() => openEditor(null, '')}>
+                  Build a level
+                </button>
+              )}
+              {custom?.kind === 'community' && (
+                <Suspense fallback={null}>
+                  <LevelActions info={custom.info} />
+                </Suspense>
+              )}
               <a href="../">All games</a>
               {keys.slide.includes('ControlLeft') && keys.forward.includes('KeyW') && (
                 <p className="note">In a window, slide with {keyName(keys.dive[0])}: the browser reads Ctrl and W together as “close tab”.</p>
