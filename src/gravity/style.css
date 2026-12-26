@@ -179,6 +179,24 @@ canvas {
   transform: translateY(-50%);
 }
 
+.map {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.map select {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px;
+}
+
 .look {
   display: flex;
   align-items: center;
@@ -342,6 +360,7 @@ button:disabled {
 
 button:focus-visible,
 input:focus-visible,
+select:focus-visible,
 a:focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 3px;

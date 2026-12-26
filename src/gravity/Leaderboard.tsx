@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { boardId } from './engine/index.ts'
+import type { MapDef } from './engine/index.ts'
 import type { Entry } from './leaderboard.ts'
 import { readStored, writeStored } from './storage.ts'
 import { formatTime } from './time.ts'
@@ -15,6 +17,7 @@ export interface FinishedRun {
 }
 
 interface LeaderboardProps {
+  map: MapDef
   /** Null when only looking. */
   run: FinishedRun | null
   onSaved: () => void
@@ -23,7 +26,7 @@ interface LeaderboardProps {
 }
 
 /** The board, and after a run the form that puts it there. */
-export function Leaderboard({ run, onSaved, onAgain, onBack }: LeaderboardProps) {
+export function Leaderboard({ map, run, onSaved, onAgain, onBack }: LeaderboardProps) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [name, setName] = useState(() => readStored('name') ?? '')
@@ -33,12 +36,12 @@ export function Leaderboard({ run, onSaved, onAgain, onBack }: LeaderboardProps)
   const load = useCallback(async (): Promise<void> => {
     try {
       const board = await import('./leaderboard.ts')
-      setEntries(await board.topRuns())
+      setEntries(await board.topRuns(boardId(map)))
       setFailed(null)
     } catch {
       setFailed('The leaderboard could not be loaded. Check your connection.')
     }
-  }, [])
+  }, [map])
   useEffect(() => {
     if (BOARD_ON) void load()
   }, [load])
@@ -52,7 +55,7 @@ export function Leaderboard({ run, onSaved, onAgain, onBack }: LeaderboardProps)
     writeStored('name', clean)
     try {
       const board = await import('./leaderboard.ts')
-      setSavedId(await board.saveRun(clean, run.ms, run.recording))
+      setSavedId(await board.saveRun(boardId(map), clean, run.ms, run.recording))
       onSaved()
       await load()
     } catch {
@@ -64,6 +67,7 @@ export function Leaderboard({ run, onSaved, onAgain, onBack }: LeaderboardProps)
   return (
     <section className="sheet board">
       <h1>{run === null ? 'Leaderboard' : `Finished in ${formatTime(run.ms)}`}</h1>
+      <p>Map: {map.name}</p>
       {BOARD_ON && run !== null && savedId === null && (
         <form onSubmit={(e) => void save(e)}>
           <label htmlFor="runner">Your name, shown to everyone</label>

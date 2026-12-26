@@ -16,12 +16,44 @@ A single-player 3D movement platformer at `/gravity/`. Requested by the user on 
 10. **Air.** Input adds acceleration along the held direction up to a small speed in that direction, so turning while strafing gains speed. Gain stops at a soft cap; turning does not.
 11. **Dive.** Turns velocity down and forward and falls faster. Releasing pulls out: downward speed turns back into forward speed. Landing a dive into a slide keeps part of the fall speed.
 12. **Super jump.** On the ground above a minimum speed: spends part of the horizontal speed for height. Holding back spends more (higher), forward spends less (further). It costs momentum and has a cooldown.
-13. **Course.** One course with a start, checkpoints, a finish and at least two routes through each section. A fall returns the player to the last checkpoint; R returns to the start and resets the clock.
+13. **Course.** Every map has a start, checkpoints, a finish and at least two routes through each section. A fall returns the player to the last checkpoint; R returns to the start and resets the clock.
 14. **Controls.** WASD, mouse, Space, Shift sprint, Ctrl or C slide, C dive in the air, left mouse grapple, E super jump, R reset. The settings page, open from the start and pause menu, has a mouse sensitivity slider (0.2 to 3 times, stored under `gravity.look`), lists every control and rebinds it to a key or mouse button; a key in use swaps, Esc cancels, and the choice is stored under `gravity.keys`. C also slides because Ctrl+W closes a browser tab; full screen locks those keys where the browser allows it, and leaving the page while playing asks first. The mouse is captured with raw movement where the system has it; if the browser refuses, the HUD says so and the next click tries again.
 15. **Look.** Drawn on paper: graphite hatching by light, ink edges, mist for depth, one vermilion accent for things to grapple, the scarf and the finish. No art files.
 16. **Feedback.** Field of view and trails grow with speed; small roll on walls and dip on landing. All three are off with `prefers-reduced-motion`. The HUD shows speed, state, super jump readiness, time and the controls.
 17. **Leaderboard.** Reaching the finish releases the mouse and asks for a name (1 to 16 characters, remembered in the browser). Saving adds `{ name, ms, at }` to the Firestore collection `gravityRuns`; the board shows the ten fastest and marks the new one. The start and pause menu opens it too. No sign-in: `firestore.rules` lets anyone read ten runs and add one between 10 s and 1 h, and nobody change or delete one. Times come from the browser, so they can be forged. Firebase is contacted only when the board opens or for the ghost. Without the `VITE_FIREBASE_*` values the board says it is not connected and the game works as before.
 18. **Ghost.** A run records the runner's position and state 20 times a second, up to 5 minutes. Saving the time also saves the recording as `gravityGhosts/<run id>`, in one step with its run. The game replays the fastest run of the board that has a recording as a pale, see-through runner, on the player's own clock: it starts when the player starts and waits in a pause. It has no collision, rope or shadow, and its name and time stand under the clock. A new best replaces it at once. "Race the ghost of the best run" in the settings turns it off (`gravity.ghost`, on at first); while it is off, playing contacts no Firebase.
+19. **Maps.** A map is one file in `src/gravity/engine/maps/`, listed in `maps/index.ts`. Nothing else changes: the menu shows a picker from two maps on, and each map has its own leaderboard and ghost. `maps.test.ts` checks every listed map. The menu remembers the chosen map (`gravity.map`); choosing another ends the current run. A board is named by map id and version, at `gravityMaps/<id>-<version>/gravityRuns` and `gravityGhosts`; First Line 1 keeps the older top-level collections. Raise `version` when a change makes old times unfair; the old board stays in the database.
+
+### Adding a map
+
+1. Write `src/gravity/engine/maps/<id>.ts`. The parts (`block`, `ramp`, `anchor`, `gallows`, `bridge`, `arch`, `piers`, `skyline`) are in `kit.ts`; `first-line.ts` shows them in use.
+
+   ```ts
+   import { arch, block, DEEP, ramp, skyline } from './kit.ts'
+   import type { MapDef } from './kit.ts'
+
+   export const LONG_FALL: MapDef = {
+     id: 'long-fall',
+     version: 1,
+     name: 'Long Fall',
+     hint: 'One slide, one jump.',
+     spawn: { x: 0, y: 60.2, s: 0, yaw: 0 },
+     killY: -16,
+     boxes: [
+       // x from -8 to 8, up from the mist to 60, along the course from -8 to 10.
+       block([-8, 8], [DEEP, 60], [-8, 10], { kind: 'tower', checkpoint: 0 }),
+       // Centre x 0, 12 wide, top edge from (10 along, 60 high) to (90 along, 24 high).
+       ramp(0, 12, [10, 60], [90, 24]),
+       block([-10, 10], [DEEP, 20], [106, 140], { kind: 'tower' }),
+       block([-3, 3], [19.5, 20.06], [125, 135], { kind: 'finish' }),
+       ...arch(-4, 4, 20, 130, 7),
+       ...skyline(-40, 200),
+     ],
+   }
+   ```
+
+2. Add `LONG_FALL` to the list in `maps/index.ts`.
+3. Run `npx vitest run src/gravity`. It proves the map is well formed, not that it can be finished: play it to the end. The leaderboard takes no time under 10 s.
 
 ## Acceptance criteria
 
@@ -31,6 +63,7 @@ A single-player 3D movement platformer at `/gravity/`. Requested by the user on 
 - GL-AC-4 [manual, not done yet] In a browser with real keys and mouse, every move works, the course can be finished, and there are 0 console errors.
 - GL-AC-6 [playtest] `node playtest/gravity-board.mjs` exits 0: the rules allow and deny as rule 17 says, and a finished run in the browser is saved and listed (Firestore emulator).
 - GL-AC-7 [unit, playtest] A replay stays within 0.6 m of the run it recorded; `gravity-board.mjs` saves a run, sees its ghost named in the next one, and turns it off.
+- GL-AC-8 [unit, playtest] Every listed map has a unique id, a finish, and solid ground at its start and checkpoints; `gravity-board.mjs` adds a map to the list and sees the picker, its own board and its own ghost.
 - GL-AC-5 [build] `docs/gravity/index.html` is built.
 
 ## Out of scope

@@ -1,5 +1,7 @@
 export { MAX_SPEED, DT, SUPER_COOLDOWN, SUPER_MIN_SPEED, TICK_RATE } from './constants.ts'
-export { createCourse } from './level.ts'
+export { MAPS } from './maps/index.ts'
+export { boardId, createWorld } from './maps/kit.ts'
+export type { MapDef } from './maps/kit.ts'
 export { CHEST, createPlayer, findRopeTarget, flatSpeed, heightOf, speedOf, step, superReady } from './player.ts'
 export type { Input, Mode, Player, RopeTarget } from './player.ts'
 export { raycast } from './world.ts'

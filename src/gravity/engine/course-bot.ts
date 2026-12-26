@@ -1,4 +1,4 @@
-// Test only: a scripted player that finishes the course through `Input` alone. Unit tests and the DEV handle use it.
+// Test only: a scripted player that finishes the map First Line through `Input` alone. Unit tests and the DEV handle use it.
 import { CHEST, flatSpeed } from './player.ts'
 import type { Input, Player } from './player.ts'
 

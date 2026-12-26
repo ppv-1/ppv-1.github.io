@@ -1,7 +1,7 @@
 // One play session: input capture, the fixed-step loop, camera, drawing and HUD text. React only mounts it.
 import { createCamera } from './camera.ts'
-import { createCourse, createPlayer, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
-import type { Input, Mode, RopeTarget } from './engine/index.ts'
+import { createPlayer, createWorld, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
+import type { Input, MapDef, Mode, RopeTarget } from './engine/index.ts'
 import { createGhost, createRecorder } from './ghost.ts'
 import type { Ghost } from './ghost.ts'
 import { normalCode } from './keys.ts'
@@ -50,12 +50,13 @@ const toMs = (ticks: number): number => Math.round((ticks * 1000) / TICK_RATE)
 export function createSession(
   canvas: HTMLCanvasElement,
   hud: HudElements,
+  map: MapDef,
   keys: Keys,
   look: number,
   onPlaying: (playing: boolean) => void,
   onFinish: (ms: number, recording: string | null) => void,
 ): Session {
-  const world = createCourse()
+  const world = createWorld(map)
   const view = createView(canvas, world)
   const camera = createCamera()
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')

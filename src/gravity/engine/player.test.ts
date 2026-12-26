@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import * as C from './constants.ts'
 import { courseBot, idleInput, lookAt } from './course-bot.ts'
-import { createCourse } from './level.ts'
+import { FIRST_LINE } from './maps/first-line.ts'
+import { createWorld } from './maps/kit.ts'
 import { createPlayer, flatSpeed, speedOf, step } from './player.ts'
 import type { Input, Mode, Player } from './player.ts'
 import { makeWorld, raycast } from './world.ts'
@@ -429,7 +430,7 @@ describe('collision (GL-AC-2)', () => {
 })
 
 describe('course (rule 13, GL-AC-3)', () => {
-  const course = createCourse()
+  const course = createWorld(FIRST_LINE)
   const play = (): { p: Player; modes: Set<Mode> } => {
     const p = createPlayer(course)
     const modes = new Set<Mode>()
