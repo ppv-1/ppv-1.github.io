@@ -1,6 +1,6 @@
 # Endless upgrade spec (Tillwick): the wickflame
 
-Status: **draft of 2026-12-26, for the owner to approve, with its change to the frozen [`types.ts`](../../src/farm/engine/types.ts) (rule 7). Nothing is built.** For an update after the release of pull request 41. Four designs were measured; the three that lost are in the [appendix](#appendix-the-designs-that-lost).
+Status: **approved by the user on 2026-12-26, with its change to the frozen [`types.ts`](../../src/farm/engine/types.ts) (rule 7). Not built yet.** For an update after the release of pull request 41. Four designs were measured; the three that lost are in the [appendix](#appendix-the-designs-that-lost).
 
 ## Purpose
 
@@ -102,7 +102,7 @@ Engine, protocol, UI, one icon and one playtest of Tillwick. It amends [game.md]
 | 4 | Mystery packs | The bag, its draws and its odds do not change. Pack crops roll like every crop. A charmwort doubles the settings' luck, not the glow |
 | 5 | Machines | No roll. Goods copy their input, so they carry the better rarities through |
 | 6 | Season orders, year goals | No amount changes. `fine` counts about 30 % more finds at level 40; the careful and greedy bots finish it nearly always already. `bigDay` and `earn` rise with income. Feeding is no order, goal, tally or XP |
-| 7 | `rarity` `off` | The wickflame would do nothing, so it is not sold (as rich compost, stock.md rule 7.2). **Such a farm gets no endless purchase** (open question 2) |
+| 7 | `rarity` `off` | The wickflame would do nothing, so it is not sold (as rich compost, stock.md rule 7.2). **Such a farm gets no endless purchase** (answer 2) |
 | 8 | Presets, `orders` `off` | Standard and Challenge: the `normal` columns of rule 3.6. Relaxed: the `lucky` ones. Farms without orders: no difference |
 | 9 | The log | Nothing is written for a level. Rare entries come sooner: about 218 in place of 209 entries after five years with four careful players |
 | 10 | Echopod | Its own roll has the glow. The rule "at least `rare`" stays |
@@ -116,7 +116,7 @@ Engine, protocol, UI, one icon and one playtest of Tillwick. It amends [game.md]
 
 No new step. Steps that roll read the level of that moment.
 
-### 7. Type and save changes (need the owner's approval)
+### 7. Type and save changes (approved 2026-12-26)
 
 1. This is the whole change to `types.ts`:
 
@@ -263,7 +263,7 @@ The bots of the balance report, 20 seeds, five years, `light`, solo and four pla
 | Price at level `n` | Level after 5 years: solo careful / four careful | Gold in hand, end of year 5: solo careful / four careful / four greedy | Longest wait, years 3 to 5: solo / four | Verdict |
 |---|---|---|---|---|
 | **3000 + 1000 n** | 24 / 50 | 17k / 42k / 57k | 8 to 11 / 7 to 9 days | Chosen |
-| 2000 + 500 n | 33 / 71 | 17k / 34k / 54k | 6 to 9 / 6 to 7 | Near tie (open question 5) |
+| 2000 + 500 n | 33 / 71 | 17k / 34k / 54k | 6 to 9 / 6 to 7 | Near tie (answer 5) |
 | 3000 + 2000 n | 17 / 36 | 23k / 48k / 72k | 10 to 13 / 9 to 10 | Waits too long |
 | 3000 + 100 n² | 20 / 34 | 33k / 69k / 105k | 11 to 13 / 11 to 12 | Waits grow with every year |
 | 3000 x 1.08^n | 30 / 47 | 21k / 69k / 97k | 8 to 11 / 10 to 11 | The same |
@@ -331,14 +331,17 @@ One pull request. The contract first; the others can then run side by side.
 
 Levels for one player, taking a level back, a flame on the map, rewards or colours at certain levels, a record of who fed it, materials in the price, a level in the status strip or the year recap, a second endless purchase, any change to today's prices, goals or skills.
 
-## Open questions for the owner
+## Answered by the user (2026-12-26)
 
-1. **Is the glow right at half a luck factor (`GLOW_MAX` 5000)?** Half of that brings 0 to 4 % more income in place of 0 to 8 %. Recommendation: keep 5000. At level 40 a player sees 28.8 % against 22 %; with 2500 it would be 25.4 %.
-2. **A farm with rare crops `off` gets no endless purchase. Accept that?** Recommendation: yes. No preset switches rarity off, and a second benefit for those farms would be a second feature.
-3. **Lock it until all six tools are at level 3?** This includes the sluice, which a farm without channels does not need (3,300 gold). Recommendation: yes, one simple rule that keeps newcomers from a 28 % loss.
-4. **Is "Wickflame" the name?** Recommendation: yes. Others in the same voice: "Deep loam" (fits crops only), "Long wick".
+1. The glow stays at half a luck factor (`GLOW_MAX` 5000). Half of that would bring 0 to 4 % more income in place of 0 to 8 %.
+2. A farm with rare crops `off` gets no endless purchase.
+3. It stays locked until all six tools are at level 3, the sluice included.
+4. The name is "Wickflame".
+5. Each level costs 1000 more, not 500.
 
-5. **1000 more a level, or 500?** With 2000 + 500 `n` levels come a day or two sooner, and four players stand at 71 after five years, not 50. Recommendation: 1000. Its levels are fewer and each one adds more, and 1000 is the easier number to remember.
+## Open questions for the user
+
+None.
 
 ## Risks
 
