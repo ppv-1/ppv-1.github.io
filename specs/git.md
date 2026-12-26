@@ -6,12 +6,13 @@ Applies to every session, local and cloud. [CLAUDE.md](../CLAUDE.md) points here
 
 - New branches use the same prefixes in cloud and local sessions: `feat/<topic>` for features, `fix/<topic>` for fixes, `docs/<topic>` for specs and notes. Use `chore/<topic>` only for tooling with no behaviour change.
 - Cut new branches from `master`, or from the branch the work stacks on, and say which in the commit or the hand-off.
-- A cloud session pushes to the branch its instructions name. A harness-assigned name (for example `claude/...`) is kept for that session and is not renamed. Any branch the session creates itself uses the prefixes above.
+- A cloud session pushes to the branch its instructions name. Where that name is harness-assigned (for example `claude/...`), rename it to a prefix name when the user asks, then push the new name and tell the user the old remote branch still needs deleting if the proxy refuses it.
+- Any branch a cloud session creates itself uses the prefixes above.
 - Never commit on `master`, never push `master`, and never force-push a branch that holds someone else's work.
 
 ## Push
 
-- Cloud: push the working branch when done, with `git push -u origin <branch>`. Retry network errors up to 4 times with backoff.
+- Cloud: push any `feat/`, `fix/` or `docs/` branch the session works on, with `git push -u origin <branch>`, when done. Retry network errors up to 4 times with backoff. Never push `master`.
 - Local: push only when the user asks.
 
 ## Rejected push
@@ -32,9 +33,11 @@ Restart the branch from the latest `master` under the same name. Use force-with-
 
 ## Pull requests
 
-- Open one only when the user asks.
+- Cloud sessions may open a PR into `master` from their `feat/`, `fix/` or `docs/` branch without asking first. Create it with `gh api -X POST repos/ppv-1/ppv-1.github.io/pulls`.
+- Local sessions open one only when the user asks.
 - Use the repo's PR template if it has one, and end the body with the attribution lines the session supplies.
 - After creating a PR, ask whether to watch it.
+- Never merge a PR, and never approve one.
 
 ## GitHub from cloud sessions
 

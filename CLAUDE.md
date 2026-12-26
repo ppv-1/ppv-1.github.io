@@ -96,9 +96,8 @@ Specs, tet: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs
 
 Full rules: [specs/git.md](specs/git.md). Read it before any branch, commit, push or PR.
 
-- Branches use `feat/`, `fix/` or `docs/` names in cloud and local sessions. A harness-assigned branch name stays as it is for that session.
-- Never commit or push `master`. Local sessions push only when the user asks; cloud sessions push their working branch when done.
-- No PR unless the user asks.
+- Branches use `feat/`, `fix/` or `docs/` names in cloud and local sessions.
+- Never commit, push or merge `master`. Cloud sessions may push their `feat/`, `fix/` or `docs/` branch and open a PR into `master` without asking. Local sessions push and open PRs only when the user asks.
 
 ## Model routing
 
@@ -238,4 +237,4 @@ One line per decision or gap, with its date.
 - 2026-12-26 DECISION (user): after three code reviews and two design critiques (all findings fixed, `specs/farm/PLAN.md` check log): overgrowth stands in patches on tall grass (clearing.md rule 3.4); a moved-in animal starts at 22 happiness and one tended today cannot be crated (stock.md rules 2.5, 3.3); a late co-op stop or turn takes back the step just begun (sync.md rules 9.7, 9.8), so the release is now protocol 53/54; the zoom cap follows the screen density (ui.md rule 4.2). The dead switched-off UI is deleted. Balance is measured in `specs/farm/balance-report.md` on the branch `docs/farm-balance-report`; no number is changed without the user's say.
 - 2026-12-26 DECISION (user): six balance numbers from `specs/farm/balance-report.md` are applied before the release, with no migration (machine materials halved, `SKILL_LEVELS` 100/350/1000/2200/4500, pulp press 150, `TREE_GROWTH_DAYS` 4, `HAPPY_LEFT_ALONE` -2, year-goal amounts). After the release each of these needs a migration or a protocol step. Repeatable purchases are later updates, specified but not approved: `spending.md` (branch `docs/farm-spending-spec`) and `endless.md` (branch `docs/farm-endless-upgrade`).
 - 2026-12-26 NOTE: multiplayer latency audit. Each farm step now sends its own patch (`patchRate` null, sync.md rule 13.1b; action to synced state on localhost 78 ms to 30 ms on average) and the gateway's upstream sockets set `noDelay` (stalls of up to 40 ms gone). No wire change, so no protocol step. Not changed because it measured under 1 ms or needs a decision: client CPU per patch, the 50 ms step, tet's 50 ms batch for the mini view.
-- 2026-12-26 DECISION (user): git conventions moved to [specs/git.md](specs/git.md), which CLAUDE.md points to. Cloud branches use the same `feat/`, `fix/`, `docs/` prefixes as local ones; `master` is never pushed; no PR without a request.
+- 2026-12-26 DECISION (user): git conventions moved to [specs/git.md](specs/git.md), which CLAUDE.md points to. Cloud branches use the same `feat/`, `fix/`, `docs/` prefixes as local ones; `master` is never pushed; cloud sessions may push and open PRs into `master` without asking, local ones only on request. The work branch was renamed to `docs/git-conventions`; the old `claude/youthful-gates-3nxlmj` remote branch could not be deleted (the proxy refuses ref deletes).
