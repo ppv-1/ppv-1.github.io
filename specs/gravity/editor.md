@@ -19,8 +19,8 @@ Approved by the user on 2026-12-26. Rules of the game itself: [game.md](game.md)
 
 - GE-AC-1 [unit] A level survives a round trip through its text. Damaged, oversized and hostile texts are refused.
 - GE-AC-2 [unit] Every edit can be undone and redone. `pick` finds the right part and face, turned boxes included.
-- GE-AC-3 [playtest] `node playtest/gravity-board.mjs`: the rules refuse approval by others, a fourth slot, any change to an approved level, times on a level that is not approved, and hidden levels in the list.
-- GE-AC-4 [playtest] `node playtest/gravity-editor.mjs`: a level is built, tested, submitted, approved, opened by its link and finished by a second account, with 0 console errors.
+- GE-AC-3 [playtest] `node playtest/gravity/board.mjs`: the rules refuse approval by others, a fourth slot, any change to an approved level, times on a level that is not approved, and hidden levels in the list.
+- GE-AC-4 [playtest] `node playtest/gravity/editor.mjs`: a level is built, tested, submitted, approved, opened by its link and finished by a second account, with 0 console errors.
 - GE-AC-5 [playtest] The same script on the production build: with the flags off nothing shows, loads or is requested; `?preview=1` and `?preview=0` switch.
 
 ## Out of scope

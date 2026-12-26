@@ -1,4 +1,4 @@
-// Cross-module scenarios through `advance`: the coverage list of CLAUDE.md verification item 6, one named test
+// Cross-module scenarios through `advance`: the coverage list of specs/guide/verification.md item 6, one named test
 // each, plus a performance guard over a full year.
 import { describe, expect, it } from 'vitest'
 import {
@@ -80,7 +80,7 @@ function toNextDay(state: FarmState, intents: Intent[] = []): void {
   advance(state, intents, state.time + (MS_PER_DAY - state.clockMs))
 }
 
-describe('required coverage (CLAUDE.md verification 6)', () => {
+describe('required coverage (specs/guide/verification.md 6)', () => {
   it('growth per day: a watered crop gains exactly one day at each day end until ripe', () => {
     const state = plantedFarm()
     const seen: number[] = []

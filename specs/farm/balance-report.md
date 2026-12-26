@@ -27,7 +27,7 @@ Measured again with the new numbers in the source (20 seeds, `light`, median day
 | The same, solo casual | 3.2 / 3.9 / 3.9 | 1.3 / 4.1 / 4.2 |
 | Days short of wood, solo careful | 45 | 32 |
 
-A casual solo player now finishes one or two year goals in year 1, below the target of 3 (B9). The rest of this report describes the farm **before** these changes, and the options in `farm-econ-options.mjs` were measured against it: run now, they come on top of the new numbers, so `P3` and `ALL` would halve the materials a second time.
+A casual solo player now finishes one or two year goals in year 1, below the target of 3 (B9). The rest of this report describes the farm **before** these changes, and the options in `farm/econ/options.mjs` were measured against it: run now, they come on top of the new numbers, so `P3` and `ALL` would halve the materials a second time.
 
 ## Summary
 
@@ -72,7 +72,7 @@ Together these help solo (careful: +15 % income in year 3, all owned on day 63) 
 
 ## How to read the numbers
 
-**The first measurement looked much poorer than it was.** `farm-measure.mjs` printed 750 to 3,100 gold after a solo year 1. That is gold in hand after shopping, from a bot that never plants more than 24 plots. The new bots also end year 1 with about 2,300 to 4,200 in hand (casual and careful), but they earned 13,000 to 27,000 and spent it.
+**The first measurement looked much poorer than it was.** `farm/measure.mjs` printed 750 to 3,100 gold after a solo year 1. That is gold in hand after shopping, from a bot that never plants more than 24 plots. The new bots also end year 1 with about 2,300 to 4,200 in hand (casual and careful), but they earned 13,000 to 27,000 and spent it.
 
 - **20 seeds, 3 years (84 days), `light` and `wild`, solo and four players.** Day 28 ends year 1, day 56 year 2.
 - Tables show the mean, then the lowest and highest seed in brackets. "Day" figures are medians. Tables here are `light` unless they say otherwise.
@@ -418,7 +418,7 @@ Everything is seeded: a second run writes the same files, byte for byte. Overrid
 
 | Command | What | Time on 4 cores |
 |---|---|---|
-| `node playtest/farm-econ-run.mjs`, then `node playtest/farm-econ-report.mjs` | All 12 farm types, every table of played farms, also `wild` | about 30 s |
-| `node playtest/farm-econ-tables.mjs [NAME=VALUE ...]` | The exact tables: energy, crops, animals, trees, fish, recipes, land | about 5 s |
-| `node playtest/farm-econ-run.mjs options [ID ...]`, then `node playtest/farm-econ-report.mjs options` | Every option (`farm-econ-options.mjs`) | about 5 min |
-| `node playtest/farm-econ-run.mjs try NAME=VALUE ...` | Your own numbers; the results are in `playtest/out/farm-econ/try-*.json` | about 13 s |
+| `node playtest/farm/econ/run.mjs`, then `node playtest/farm/econ/report.mjs` | All 12 farm types, every table of played farms, also `wild` | about 30 s |
+| `node playtest/farm/econ/tables.mjs [NAME=VALUE ...]` | The exact tables: energy, crops, animals, trees, fish, recipes, land | about 5 s |
+| `node playtest/farm/econ/run.mjs options [ID ...]`, then `node playtest/farm/econ/report.mjs options` | Every option (`farm/econ/options.mjs`) | about 5 min |
+| `node playtest/farm/econ/run.mjs try NAME=VALUE ...` | Your own numbers; the results are in `playtest/out/farm-econ/try-*.json` | about 13 s |

@@ -448,7 +448,7 @@ The reference is variant A "Ink Press": `playtest/out/farm-design/roadmap/ledger
 
 The last PR. It changes numbers only: no new rule, field or text. Every change goes into the constants and the spec that owns them, with the old value, the new one and the measurement. If it lowers an order or goal amount, it also carries the migration of rule 9.4, and the save version becomes 7.
 
-1. **Measure first.** `playtest/farm-measure.mjs` runs scripted farms through the engine in the page (as clearing.md CL-AC-8 does) and prints one table per farm: careful solo, four players, and solo on Relaxed, three game years each, seeds 1 to 5. The scripts send only legal intents. Then one spring, one autumn and one year's end are played by hand.
+1. **Measure first.** `playtest/farm/measure.mjs` runs scripted farms through the engine in the page (as clearing.md CL-AC-8 does) and prints one table per farm: careful solo, four players, and solo on Relaxed, three game years each, seeds 1 to 5. The scripts send only legal intents. Then one spring, one autumn and one year's end are played by hand.
 2. **Checklist.** A target that is missed is either tuned or written down as accepted.
 
 | # | Measure | Target | Tune with |
@@ -536,11 +536,11 @@ Stacked, one per row. LG-AC-34 holds for each. Engine, protocol, UI and art go t
 
 | PR | Content | Covers | Playtest |
 |---|---|---|---|
-| **0 Base** | Types, constants, migration, cutting instead of refusing, `thisYear`, schema, converters, all art. No visible change | LG-AC-3, 20, 21, 23 to 25, 29, 36, 39 | `farm-ledger-base.mjs` |
-| **1 Skills** | XP at night, perks in energy, rarity, speed and machines, prediction; the book with its tabs and the Skills chapter; the day summary as a book; How to play | LG-AC-1, 2, 4 to 10, 27 (ledger), 30 | `farm-skills.mjs` |
-| **2 Log** | `bookItem`, categories, completion, the log chapters, "New in the log" | LG-AC-11 to 13, 28 (log), 31, 38, 40 (log) | `farm-log.mjs` |
-| **3 Year goals** | Goals, stamps, year's end, year recap, house colours, farmer coats, notices, How to play, the help text for orders `off` | LG-AC-14 to 19, 22, 26, 27 (recap), 28 (year), 32, 35 to 37, 40 (year), 41 | `farm-year.mjs` |
-| **4 Balance** | The measuring script, rule 13, design critique of the book and the recap at both sizes | LG-AC-33 | `farm-measure.mjs` |
+| **0 Base** | Types, constants, migration, cutting instead of refusing, `thisYear`, schema, converters, all art. No visible change | LG-AC-3, 20, 21, 23 to 25, 29, 36, 39 | `farm/ledger-base.mjs` |
+| **1 Skills** | XP at night, perks in energy, rarity, speed and machines, prediction; the book with its tabs and the Skills chapter; the day summary as a book; How to play | LG-AC-1, 2, 4 to 10, 27 (ledger), 30 | `farm/skills.mjs` |
+| **2 Log** | `bookItem`, categories, completion, the log chapters, "New in the log" | LG-AC-11 to 13, 28 (log), 31, 38, 40 (log) | `farm/log.mjs` |
+| **3 Year goals** | Goals, stamps, year's end, year recap, house colours, farmer coats, notices, How to play, the help text for orders `off` | LG-AC-14 to 19, 22, 26, 27 (recap), 28 (year), 32, 35 to 37, 40 (year), 41 | `farm/year.mjs` |
+| **4 Balance** | The measuring script, rule 13, design critique of the book and the recap at both sizes | LG-AC-33 | `farm/measure.mjs` |
 
 Until PR 1 no XP is counted, until PR 2 the log stays empty and its five tabs are hidden, and until PR 3 no goal counts and the Year tab is hidden. A farm played between two releases misses only what was not there yet.
 

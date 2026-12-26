@@ -1,5 +1,7 @@
 # AM0 base integration
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 
 - The base changes nothing that a player can see or do on default settings.

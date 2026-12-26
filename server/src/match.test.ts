@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { createHarness } from './test-helpers.ts'
 import type { Harness, TestClient } from './test-helpers.ts'
-import type { HandlingSettings } from '../../src/engine/types.ts'
+import type { HandlingSettings } from '../../src/tet/engine/types.ts'
 
 let h: Harness | null = null
 afterEach(async () => {

@@ -1,6 +1,6 @@
 # Git conventions
 
-Applies to every session, local and cloud. [CLAUDE.md](../CLAUDE.md) points here; this file holds the detail.
+Applies to every session, local and cloud. [CLAUDE.md](../CLAUDE.md) links here; this file holds the detail.
 
 ## Branches
 

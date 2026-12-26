@@ -16,5 +16,5 @@
     "noFallthroughCasesInSwitch": true,
     "erasableSyntaxOnly": true
   },
-  "include": ["farm-art"]
+  "include": ["farm-art", "*.ts"]
 }

@@ -1,5 +1,7 @@
 # T2 co-op recap and pings, interface
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 
 - The morning summary shows the day recap. After the last day of a season it also shows the season recap. Both are in co-op only.

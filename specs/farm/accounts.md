@@ -139,8 +139,8 @@ Provider code lives in `src/farm/account/firebase.ts` and `farm-server/src/accou
 - W-AC-13 [unit] Solo sync: local first, states, one write in flight, retry, lost answer, conflict, both picks with the backup kept, co-op conversion.
 - W-AC-14 [unit] The SDK loader is not called for a guest. Worlds kept in the browser are listed and playable when the cloud is down.
 - W-AC-15 [unit] The co-op session opens a world, follows `worldOpen` to the code, retries `worldBusy`, and never calls `storeSave` for a world.
-- W-AC-16 [emulator] `node playtest/farm-rules.mjs`: every allow and deny of rule 9.
-- W-AC-17 [playtest] `node playtest/farm-accounts.mjs` against the emulators: sign in, play, save, and the same date, gold, plots and bag in a new browser context; two accounts, room closed, server restarted, the non-owner reopens with both bags; two members open at once and share one room; a world is deleted, and one that is left goes on for the other member while its maker can still make a new one; 0 console errors.
+- W-AC-16 [emulator] `node playtest/farm/rules.mjs`: every allow and deny of rule 9.
+- W-AC-17 [playtest] `node playtest/farm/accounts.mjs` against the emulators: sign in, play, save, and the same date, gold, plots and bag in a new browser context; two accounts, room closed, server restarted, the non-owner reopens with both bags; two members open at once and share one room; a world is deleted, and one that is left goes on for the other member while its maker can still make a new one; 0 console errors.
 - W-AC-18 [build] tet's bundle does not grow, the provider SDK is in its own chunk, no secret is in `docs/` or tracked files.
 
 ## Decisions

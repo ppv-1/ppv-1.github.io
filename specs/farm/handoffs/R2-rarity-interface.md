@@ -1,5 +1,7 @@
 # R2 rarity, interface
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 
 - A player sees the rarity of a crop in the field, the hotbar, the bag, the shipping bin, the order board, the toast and the day summary.

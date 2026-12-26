@@ -3,9 +3,9 @@ import { WebSocket } from 'ws'
 import type { ClientOptions } from 'ws'
 import { startRelay } from './relay.ts'
 import type { Relay, RelayOptions } from './relay.ts'
-import { parseServerMessage } from '../../src/net/protocol.ts'
-import type { RoomMsg, ServerMessage } from '../../src/net/protocol.ts'
-import type { HandlingSettings } from '../../src/engine/types.ts'
+import { parseServerMessage } from '../../src/tet/net/protocol.ts'
+import type { RoomMsg, ServerMessage } from '../../src/tet/net/protocol.ts'
+import type { HandlingSettings } from '../../src/tet/engine/types.ts'
 
 export const HANDLING: HandlingSettings = { das: 133, arr: 10, sdf: 20 }
 const WAIT_MS = 3000

@@ -34,7 +34,7 @@ Gives the empty field a start, an early goal, and materials the later updates sp
 
 Materials are **spent at the counter, never combined by the player** in this update (same idea as channels). Processing arrives in update 3.
 
-Critical files: `src/farm/engine/{types,constants,farm,actions,intents,day-end,save,movement,upgrades,settings}.ts` plus a new `objects.ts`; `src/farm/protocol/` schema and converters; `tools/farm-art/art/`; `src/farm/render/`; `src/farm/ui/{hud,panels,session}/`, new `src/farm/ui/audio/`; `src/farm/engine/map.ts` and `MAP_ROWS`; `src/farm/render/{terrain,field,encode,channels}.ts`; `src/farm/ui/camera.ts`; `farm-server/src/` validators; `playtest/farm-clearing.mjs`, `farm-storage.mjs`.
+Critical files: `src/farm/engine/{types,constants,farm,actions,intents,day-end,save,movement,upgrades,settings}.ts` plus a new `objects.ts`; `src/farm/protocol/` schema and converters; `tools/farm-art/art/`; `src/farm/render/`; `src/farm/ui/{hud,panels,session}/`, new `src/farm/ui/audio/`; `src/farm/engine/map.ts` and `MAP_ROWS`; `src/farm/render/{terrain,field,encode,channels}.ts`; `src/farm/ui/camera.ts`; `farm-server/src/` validators; `playtest/farm/clearing.mjs`, `farm/storage.mjs`.
 
 ## Larger map (update 1, PR 0)
 
@@ -57,7 +57,7 @@ Also in this PR: a map panel (M key) that draws the whole farm at 2 px a tile fr
 
 **Performance budget (acceptance criteria, measured, not guessed):**
 1. A unit benchmark: one full game day of `advance` on the big map with 500 plots takes no longer than on today's map with 500 plots, within 10%.
-2. A playtest (`playtest/farm-perf.mjs`) records frame times through the DEV handle while a farmer runs corner to corner on a DEV seed with 1,500 plots and full overgrowth: median frame ≤ 16.7 ms and 99th percentile ≤ 33 ms in headless Chromium at 1920×1080; the same script is run on today's build first and the new numbers may not be more than 10% worse.
+2. A playtest (`playtest/farm/perf.mjs`) records frame times through the DEV handle while a farmer runs corner to corner on a DEV seed with 1,500 plots and full overgrowth: median frame ≤ 16.7 ms and 99th percentile ≤ 33 ms in headless Chromium at 1920×1080; the same script is run on today's build first and the new numbers may not be more than 10% worse.
 3. Sprites alive ≤ what two screens of tiles need plus the plots in use; checked by a renderer unit test on sprite counts.
 4. The first state a co-op client receives for a new world is no larger than today's plus 1 kB.
 5. Scene build on load is no slower than today (chunks are lazy).
@@ -117,7 +117,7 @@ Wild seeds: four crops whose seeds are found only in seed caches in the new land
 
 - `npm run typecheck`, `npm run lint`, `npm test` (new rule tests beside each module; replay and hash determinism cover every new intent; `save-compat.test.ts` loads a save 2 fixture).
 - `npm run farm:art -- --check`; `npm run build` gives three pages and the name grep finds nothing.
-- The new feature's playtest plus `node playtest/farm-solo.mjs` and `farm-coop.mjs` exit 0 with 0 console errors; the four account playtests after any save or protocol change.
+- The new feature's playtest plus `node playtest/farm/solo.mjs` and `farm/coop.mjs` exit 0 with 0 console errors; the four account playtests after any save or protocol change.
 - Design critique (opus `design-critic`) on captures of each new panel at both sizes.
 
 ## Risks

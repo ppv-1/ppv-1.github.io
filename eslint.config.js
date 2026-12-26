@@ -4,47 +4,29 @@ import js from '@eslint/js'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import tseslint from 'typescript-eslint'
 
-// Enforces the rules in CLAUDE.md: no `any`, named exports, and the module dependency rules.
+// Enforces the rules in specs/guide/architecture.md and conventions.md: no `any`, named exports, and the module dependency rules.
 
 const NAMED_EXPORTS_ONLY = {
   selector: 'ExportDefaultDeclaration',
-  message: 'Use named exports (CLAUDE.md, code conventions).',
-}
-
-/**
- * @param {string} dirs Regex alternation of sibling module folders that must not be imported.
- * @param {string} packages Regex alternation of npm packages that must not be imported.
- * @param {string} message Shown when the rule fires.
- */
-function forbidImports(dirs, packages, message) {
-  return [
-    'error',
-    {
-      patterns: [
-        { regex: `(^|/)(${dirs})/`, message },
-        { regex: `^(${packages})(/|$)`, message },
-      ],
-    },
-  ]
+  message: 'Use named exports (specs/guide/conventions.md).',
 }
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 
 const FARM_SERVER_DIRS = ['farm-server/', 'src/farm/engine/', 'src/farm/protocol/', 'server/src/relay.ts']
-const SECOND_GAME_DIRS = ['src/farm/', 'src/gravity/', 'src/site/', 'farm-server/', 'tools/']
 
 /**
- * Import zones of the games (CLAUDE.md dependency rules; specs/farm/site.md rule 3). The first zone whose `dir`
- * prefixes the file wins. `allowDirs` and `allowPackages` are allow-lists; `forbidDirs` is a deny-list for tet's
- * shell, which keeps its older rule below. Test files may also import `vitest`.
+ * Import zones of the games (specs/guide/architecture.md; specs/farm/site.md rule 3). The first zone whose `dir`
+ * prefixes the file wins. `allowDirs` and `allowPackages` are allow-lists. Test files may also import `vitest`.
  */
 const ZONES = [
-  { dir: 'src/engine/', allowDirs: ['src/engine/'], allowPackages: [] },
-  { dir: 'src/render/', allowDirs: ['src/engine/', 'src/render/', 'assets/tetrimino.png'], allowPackages: ['pixi.js'] },
-  { dir: 'src/net/', allowDirs: ['src/engine/', 'src/net/'], allowPackages: [] },
+  { dir: 'src/tet/engine/', allowDirs: ['src/tet/engine/'], allowPackages: [] },
+  { dir: 'src/tet/render/', allowDirs: ['src/tet/engine/', 'src/tet/render/', 'assets/tetrimino.png'], allowPackages: ['pixi.js'] },
+  { dir: 'src/tet/net/', allowDirs: ['src/tet/engine/', 'src/tet/net/'], allowPackages: [] },
+  { dir: 'src/tet/', allowDirs: ['src/tet/'], allowPackages: ['react', 'react-dom'] },
   {
     dir: 'server/',
-    allowDirs: ['server/', 'src/net/protocol.ts', 'src/engine/'],
+    allowDirs: ['server/', 'src/tet/net/protocol.ts', 'src/tet/engine/'],
     allowPackages: ['ws'],
     allowNode: true,
   },
@@ -79,7 +61,6 @@ const ZONES = [
     allowNode: true,
   },
   { dir: 'tools/', allowDirs: ['tools/'], allowPackages: [], allowNode: true },
-  { dir: 'src/', forbidDirs: SECOND_GAME_DIRS },
 ]
 
 function packageName(source) {
@@ -93,8 +74,8 @@ const boundaries = {
     type: 'problem',
     schema: [],
     messages: {
-      dir: "'{{target}}' is outside the paths this directory may import (CLAUDE.md, dependency rules).",
-      pkg: "The package '{{pkg}}' may not be imported here (CLAUDE.md, dependency rules).",
+      dir: "'{{target}}' is outside the paths this directory may import (specs/guide/architecture.md).",
+      pkg: "The package '{{pkg}}' may not be imported here (specs/guide/architecture.md).",
     },
   },
   create(context) {
@@ -106,11 +87,10 @@ const boundaries = {
       if (typeof source !== 'string') return
       if (source.startsWith('.')) {
         const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), source))
-        const bad = zone.forbidDirs ? zone.forbidDirs.some((d) => target.startsWith(d)) : !zone.allowDirs.some((d) => target.startsWith(d))
-        if (bad) context.report({ node, messageId: 'dir', data: { target } })
+        const allowed = zone.allowDirs.some((d) => target.startsWith(d))
+        if (!allowed) context.report({ node, messageId: 'dir', data: { target } })
         return
       }
-      if (zone.forbidDirs) return
       if (source.startsWith('node:')) {
         if (!zone.allowNode) context.report({ node, messageId: 'pkg', data: { pkg: source } })
         return
@@ -179,18 +159,8 @@ export default defineConfig([
   },
   {
     // The engines are pure and deterministic: no clock, no DOM, no unseeded randomness.
-    files: ['src/engine/**/*.ts', 'src/farm/engine/**/*.ts', 'src/gravity/engine/**/*.ts'],
+    files: ['src/tet/engine/**/*.ts', 'src/farm/engine/**/*.ts', 'src/gravity/engine/**/*.ts'],
     rules: PURE_ENGINE_RULES,
-  },
-  {
-    files: ['src/ui/**/*.{ts,tsx}', 'src/*.{ts,tsx}'],
-    rules: {
-      'no-restricted-imports': forbidImports(
-        'server',
-        'pixi\\.js|ws',
-        'pixi.js is imported only under src/render; the client never imports server code.',
-      ),
-    },
   },
   {
     // Tool config files must use a default export.

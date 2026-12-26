@@ -1,5 +1,7 @@
 # AM4 art
 
+> History. Paths are as they were before 2026-12-27: tet's `src/{engine,render,net,ui}` is now in `src/tet/`, its specs in `specs/tet/`, `playtest/farm-x.mjs` is `playtest/farm/x.mjs`, and the rules of `CLAUDE.md` are in `specs/guide/`.
+
 ## Result
 The spritesheet holds the 76 new ids of almanac.md rule 13. The totals are 226 ids and 318 frames.
 

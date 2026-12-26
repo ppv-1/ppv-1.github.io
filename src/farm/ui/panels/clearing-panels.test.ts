@@ -1,5 +1,5 @@
 // The sheets of the Clearing update with every switch on (specs/farm/clearing.md rules 9 and 10), read from their markup. What needs a real focus
-// (keys, picking, the Tab trap) is checked in a browser by `playtest/farm-storage.mjs`.
+// (keys, picking, the Tab trap) is checked in a browser by `playtest/farm/storage.mjs`.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'

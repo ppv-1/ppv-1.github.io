@@ -64,9 +64,9 @@ A single-player 3D movement platformer at `/gravity/`. Requested by the user on 
 - GL-AC-2 [unit] No tunnelling at the speed cap; standing still on ground and slope does not drift.
 - GL-AC-3 [unit] A scripted player, using inputs only, finishes the course; the same inputs give the same final state.
 - GL-AC-4 [manual, not done yet] In a browser with real keys and mouse, every move works, the course can be finished, and there are 0 console errors.
-- GL-AC-6 [playtest] `node playtest/gravity-board.mjs` exits 0: the rules allow and deny as rule 17 says; in the browser a signed-out run offers sign-in, the same run is saved by itself after a name is chosen, a taken name is refused, a new name replaces the old one, and the board shows one row per player (Firebase emulators).
-- GL-AC-7 [unit, playtest] A replay stays within 0.6 m of the run it recorded; `gravity-board.mjs` saves a run, sees its ghost named in the next one, and turns it off.
-- GL-AC-8 [unit, playtest] Every listed map has a unique id, a finish, and solid ground at its start and checkpoints; `gravity-board.mjs` adds a map to the list and sees the picker, its own board and its own ghost.
+- GL-AC-6 [playtest] `node playtest/gravity/board.mjs` exits 0: the rules allow and deny as rule 17 says; in the browser a signed-out run offers sign-in, the same run is saved by itself after a name is chosen, a taken name is refused, a new name replaces the old one, and the board shows one row per player (Firebase emulators).
+- GL-AC-7 [unit, playtest] A replay stays within 0.6 m of the run it recorded; `gravity/board.mjs` saves a run, sees its ghost named in the next one, and turns it off.
+- GL-AC-8 [unit, playtest] Every listed map has a unique id, a finish, and solid ground at its start and checkpoints; `gravity/board.mjs` adds a map to the list and sees the picker, its own board and its own ghost.
 - GL-AC-5 [build] `docs/gravity/index.html` is built.
 
 ## Out of scope

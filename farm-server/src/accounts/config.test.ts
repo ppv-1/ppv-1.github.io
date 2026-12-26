@@ -7,6 +7,9 @@ afterEach(() => {
 
 const SECRET = 'super-secret-private-key-text'
 
+// The provider package is large; in a full run on a busy machine its import outlasts the default 5 s.
+const PROVIDER_IMPORT_TIMEOUT_MS = 30_000
+
 describe('loadAccountsBackend (accounts rule 10)', () => {
   it('is off without a project id, or without a credential or an emulator', async () => {
     expect(await loadAccountsBackend({})).toBeNull()
@@ -44,7 +47,7 @@ describe('loadAccountsBackend (accounts rule 10)', () => {
     })
     expect(backend).not.toBeNull()
     expect(typeof backend?.verify).toBe('function')
-  })
+  }, PROVIDER_IMPORT_TIMEOUT_MS)
 
   it('logs one line and runs with accounts off when the configuration fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)

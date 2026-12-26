@@ -1,5 +1,5 @@
 // The stock card and the two-key action line, read from their markup (specs/farm/stock.md rules 15.3 and 15.4). Its place needs a real layout
-// and is checked in a browser by `playtest/farm-pens.mjs`.
+// and is checked in a browser by `playtest/farm/pens.mjs`.
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'

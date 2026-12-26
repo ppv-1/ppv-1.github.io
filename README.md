@@ -1,69 +1,53 @@
-# React + TypeScript + Vite
+# tet, Tillwick and Gravity Line
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Three original browser games on one GitHub Pages site.
 
-Currently, two official plugins are available:
+| Game | Page | What it is |
+|---|---|---|
+| **tet** | `/tet/` | Block stacking: a 40-line sprint, or real-time 1v1 by room code |
+| **Tillwick** | `/farm/` | A farming sim, alone or with up to four players on one farm |
+| **Gravity Line** | `/gravity/` | A 3D movement platformer against the clock |
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+## Quick start
 
-## Expanding the ESLint configuration
+You need Node 24.
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      ...tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      ...tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      ...tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+npm install
+npm run dev
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+Open the address it prints. For online play, start a server in a second terminal: `npm run server` for tet, `npm run farm:server` for Tillwick.
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Find your way around
 
-export default tseslint.config([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
 ```
+index.html, tet/, farm/, gravity/   the four HTML pages
+src/tet/        tet: engine, render, net, ui
+src/farm/       Tillwick: engine, protocol, render, net, account, ui
+src/gravity/    Gravity Line: engine, render, React shell
+src/site/       landing page styles
+server/         tet's WebSocket relay
+farm-server/    Tillwick's server, and the host that runs both in production
+tools/          pixel-art bake, repo checks
+playtest/       browser playtests, by game
+specs/          what the games do and why; start at specs/README.md
+docs/           build output, do not edit
+```
+
+Each game keeps its rules in an `engine/` folder with no graphics, clock or network. That is the place to start reading.
+
+## Change something
+
+1. Find the rule in the [spec index](specs/README.md) and change the spec first.
+2. Write a failing test beside the code, then make it pass.
+3. Run `npm run verify`: types, lint, tests, art and doc links, for the games you changed (`npm run verify -- --all` for everything). Nothing runs them for you: the "Verify" workflow on GitHub does all the checks and the build, but only when you start it by hand.
+4. Play it, or run a script from `playtest/`.
+
+[Conventions](specs/guide/conventions.md), [who may import what](specs/guide/architecture.md) and [every command](specs/guide/commands.md) are in `specs/guide/`. Coding agents start at [CLAUDE.md](CLAUDE.md).
+
+## Deploy
+
+- **Pages:** run the "Deploy Pages" workflow by hand. It builds the site itself; the committed `docs/` is not used.
+- **Servers:** Render redeploys on every merge to `master` ([render.yaml](render.yaml)).
+- When a change raises Tillwick's protocol version, release both together.
