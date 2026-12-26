@@ -110,8 +110,10 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
     const done = player.finishTick >= 0
     hud.time.textContent = player.startTick < 0 ? '0:00.00' : formatTime((done ? player.finishTick : player.tick) - player.startTick)
     hud.cross.dataset.target = player.mode === 'grappling' ? 'held' : findRopeTarget(world, player, input, target) ? (target.anchor ? 'anchor' : 'surface') : 'none'
-    hud.result.hidden = !done
-    if (done) hud.result.textContent = `Finished in ${formatTime(player.finishTick - player.startTick)}. Press R to run it again.`
+    const loose = playing && document.pointerLockElement === null
+    hud.result.hidden = !done && !loose
+    if (loose) hud.result.textContent = 'The browser has not captured the mouse. Click to capture it.'
+    else if (done) hud.result.textContent = `Finished in ${formatTime(player.finishTick - player.startTick)}. Press R to run it again.`
   }
 
   function onFrame(now: number): void {
@@ -149,6 +151,16 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
     }
   }
 
+  /** Holds the mouse, so turning never ends at the screen edge. Raw movement skips the system's pointer acceleration. */
+  async function capture(): Promise<void> {
+    try {
+      await canvas.requestPointerLock({ unadjustedMovement: true })
+    } catch (reason) {
+      // Only a system without raw input is worth a second try.
+      if (reason instanceof DOMException && reason.name === 'NotSupportedError') await Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
+    }
+  }
+
   const events = new AbortController()
   const { signal } = events
   window.addEventListener('keydown', (e) => {
@@ -162,6 +174,8 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
   window.addEventListener('keyup', (e) => down.delete(e.code), { signal })
   window.addEventListener('mousedown', (e) => {
     if (!playing || e.button !== 0) return
+    // The browser may have refused the first request, for example right after Esc.
+    if (document.pointerLockElement === null) void capture()
     down.add(MOUSE)
     tapped.add(MOUSE)
   }, { signal })
@@ -191,13 +205,13 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, onPla
   return {
     play(fullscreen) {
       const start = async (): Promise<void> => {
+        // Mouse first: full screen uses up the click that both requests need.
+        await capture()
         if (fullscreen && document.fullscreenElement === null) {
           // Refused full screen still plays in the window.
           await document.documentElement.requestFullscreen().catch(() => undefined)
           await (navigator as LockableNavigator).keyboard?.lock?.(KEYS).catch(() => undefined)
         }
-        // Without mouse capture the camera still turns while the pointer moves.
-        await Promise.resolve(canvas.requestPointerLock()).catch(() => undefined)
         if (!signal.aborted) setPlaying(true)
       }
       void start()
