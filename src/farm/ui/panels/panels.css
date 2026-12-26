@@ -539,8 +539,7 @@
 
 .pnl-slot-hand::after {
   position: absolute;
-  /* A picked in-hand slot also gets tw-selected's top and right, which would lift the bar to the top edge. */
-  top: auto;
+  /* The bar runs along the top edge, clear of the rarity marker; a picked slot also gets tw-selected's right, which would stretch it. */
   right: auto;
   left: 2px;
   top: 2px;
