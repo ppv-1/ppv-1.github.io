@@ -31,7 +31,9 @@ export interface Figure {
   draw(batch: Batch, p: Player, x: number, y: number, z: number, dt: number, visible: boolean, effects: boolean): void
 }
 
-export function createFigure(world: World): Figure {
+/** A `ghost` is the bare figure in its own look: no rope, shadow, marks or trails. */
+export function createFigure(world: World, ghost = false): Figure {
+  const body = ghost ? LOOK.ghost : LOOK.ink
   const pose = Float32Array.from(POSES.grounded)
   const at = new Float32Array(JOINTS * 3)
   const trail = new Float32Array(TRAIL * 4)
@@ -57,8 +59,8 @@ export function createFigure(world: World): Figure {
     const mx = (x0 + x1) / 2 + bx
     const my = (y0 + y1) / 2 + by
     const mz = (z0 + z1) / 2 + bz
-    b.beam(x0, y0, z0, mx, my, mz, thick, LOOK.ink, 0.02)
-    b.beam(mx, my, mz, x1, y1, z1, thick * 0.8, LOOK.ink, 0.02)
+    b.beam(x0, y0, z0, mx, my, mz, thick, body, 0.02)
+    b.beam(mx, my, mz, x1, y1, z1, thick * 0.8, body, 0.02)
   }
 
   /** Short strokes flying outwards from a point: landings and rope hits. */
@@ -120,7 +122,7 @@ export function createFigure(world: World): Figure {
         at[i * 3 + 2] = z + rz * side + fz * ahead
       }
       // The rope hand holds the rope.
-      if (p.mode === 'grappling') {
+      if (p.mode === 'grappling' && !ghost) {
         const dx = p.ropeX - x
         const dy = p.ropeY - y - 1.35
         const dz = p.ropeZ - z
@@ -129,11 +131,11 @@ export function createFigure(world: World): Figure {
       }
 
       if (visible) {
-        b.beam(joint(HIP, 0), joint(HIP, 1), joint(HIP, 2), joint(NECK, 0), joint(NECK, 1), joint(NECK, 2), 0.27, LOOK.ink, 0.06)
+        b.beam(joint(HIP, 0), joint(HIP, 1), joint(HIP, 2), joint(NECK, 0), joint(NECK, 1), joint(NECK, 2), 0.27, body, 0.06)
         const hx = joint(HEAD, 0)
         const hy = joint(HEAD, 1)
         const hz = joint(HEAD, 2)
-        b.box(hx, hy, hz, rx * 0.12, 0, rz * 0.12, 0, 0.14, 0, -fx * 0.13, 0, -fz * 0.13, LOOK.stone, -0.2)
+        b.box(hx, hy, hz, rx * 0.12, 0, rz * 0.12, 0, 0.14, 0, -fx * 0.13, 0, -fz * 0.13, ghost ? body : LOOK.stone, -0.2)
         limb(b, NECK, HAND_L, -rx * 0.1 - fx * 0.12, -0.08, -rz * 0.1 - fz * 0.12, 0.11)
         limb(b, NECK, HAND_R, rx * 0.1 - fx * 0.12, -0.08, rz * 0.1 - fz * 0.12, 0.11)
         limb(b, HIP, FOOT_L, fx * 0.13, 0.05, fz * 0.13, 0.15)
@@ -154,8 +156,9 @@ export function createFigure(world: World): Figure {
         scarf[o] = scarf[o - 3]! + dx * k
         scarf[o + 1] = scarf[o - 2]! + dy * k
         scarf[o + 2] = scarf[o - 1]! + dz * k
-        if (visible) b.beam(scarf[o - 3]!, scarf[o - 2]!, scarf[o - 1]!, scarf[o]!, scarf[o + 1]!, scarf[o + 2]!, 0.15 - i * 0.012, LOOK.accent, 0)
+        if (visible) b.beam(scarf[o - 3]!, scarf[o - 2]!, scarf[o - 1]!, scarf[o]!, scarf[o + 1]!, scarf[o + 2]!, 0.15 - i * 0.012, ghost ? body : LOOK.accent, 0)
       }
+      if (ghost) return
 
       // A hatched blob on the ground below, so every landing can be judged.
       const drop = raycast(world, x, y + 0.5, z, 0, -1, 0, 60)

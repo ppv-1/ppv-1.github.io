@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { decodeGhost } from './ghost.ts'
 import { keyName, parseKeys } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
-import { Leaderboard } from './Leaderboard.tsx'
+import { BOARD_ON, Leaderboard } from './Leaderboard.tsx'
+import type { FinishedRun } from './Leaderboard.tsx'
 import { createSession } from './session.ts'
 import type { Session } from './session.ts'
 import { Settings } from './Settings.tsx'
 import { parseLook, readStored, writeStored } from './storage.ts'
+import { formatTime } from './time.ts'
 
 function controls(keys: Keys): [string, string][] {
   const name = (action: Action): string => keyName(keys[action])
@@ -35,9 +38,13 @@ export function App() {
   const [playing, setPlaying] = useState(false)
   const [started, setStarted] = useState(false)
   const [page, setPage] = useState<'menu' | 'settings' | 'board'>('menu')
-  const [finished, setFinished] = useState<number | null>(null)
+  const [finished, setFinished] = useState<FinishedRun | null>(null)
   const [keys, setKeys] = useState(() => parseKeys(readStored('keys')))
   const [look, setLook] = useState(() => parseLook(readStored('look')))
+  const [ghostOn, setGhostOn] = useState(() => readStored('ghost') !== 'off')
+  const [ghostNote, setGhostNote] = useState('')
+  // Raised after a save, which may have made a new best run.
+  const [saves, setSaves] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -54,8 +61,8 @@ export function App() {
           setPlaying(next)
           if (next) setStarted(true)
         },
-        (ms) => {
-          setFinished(ms)
+        (ms, recording) => {
+          setFinished({ ms, recording })
           setPage('board')
         },
       )
@@ -69,6 +76,31 @@ export function App() {
     }
   }, [])
 
+  useEffect(() => {
+    let current = true
+    const show = (data: Int16Array | null, note: string): void => {
+      if (!current) return
+      session.current?.setGhost(data)
+      setGhostNote(note)
+    }
+    async function load(): Promise<void> {
+      if (!ghostOn) return show(null, '')
+      if (!BOARD_ON) return show(null, 'The leaderboard is not connected in this build.')
+      try {
+        const best = await (await import('./leaderboard.ts')).bestGhost()
+        const data = best && decodeGhost(best.data)
+        if (best && data) show(data, `Ghost: ${best.entry.name}, ${formatTime(best.entry.ms)}`)
+        else show(null, 'No recorded run on the leaderboard yet.')
+      } catch {
+        show(null, 'The ghost could not be loaded.')
+      }
+    }
+    void load()
+    return () => {
+      current = false
+    }
+  }, [ghostOn, saves])
+
   const changeKeys = useCallback((next: Keys): void => {
     setKeys(next)
     writeStored('keys', JSON.stringify(next))
@@ -78,6 +110,10 @@ export function App() {
     setLook(next)
     writeStored('look', String(next))
     session.current?.setLook(next)
+  }
+  const changeGhost = (next: boolean): void => {
+    setGhostOn(next)
+    writeStored('ghost', next ? 'on' : 'off')
   }
   const showMenu = (): void => {
     setFinished(null)
@@ -97,7 +133,10 @@ export function App() {
         <p className="mode" ref={mode} />
         <p className="leap" ref={leap} />
       </section>
-      <p className="time" ref={time} />
+      <div className="clock">
+        <p className="time" ref={time} />
+        {ghostNote.startsWith('Ghost') && <p>{ghostNote}</p>}
+      </div>
       <div className="cross" ref={cross} aria-hidden="true" hidden={!playing} />
       <p className="notice" ref={notice} role="status" hidden>
         The browser has not captured the mouse. Click to capture it.
@@ -110,10 +149,11 @@ export function App() {
           </div>
         ))}
       </dl>
-      {page === 'settings' && error === null && !playing && <Settings keys={keys} onChange={changeKeys} look={look} onLook={changeLook} onBack={showMenu} />}
+      {page === 'settings' && error === null && !playing && <Settings keys={keys} onChange={changeKeys} look={look} onLook={changeLook} ghost={ghostOn} ghostNote={ghostNote} onGhost={changeGhost} onBack={showMenu} />}
       {page === 'board' && error === null && !playing && (
         <Leaderboard
-          ms={finished}
+          run={finished}
+          onSaved={() => setSaves((n) => n + 1)}
           onAgain={() => {
             showMenu()
             session.current?.restart()

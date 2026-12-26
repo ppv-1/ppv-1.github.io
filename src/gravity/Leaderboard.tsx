@@ -7,10 +7,23 @@ import { formatTime } from './time.ts'
 /** `firestore.rules` holds the same limit. */
 const NAME_MAX = 16
 /** Without the Firebase values (a local build), the game works and only the board is off. */
-const BOARD_ON = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID)
+export const BOARD_ON = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID)
 
-/** The board, and after a run the form that puts it there. `ms` is null when only looking. */
-export function Leaderboard({ ms, onAgain, onBack }: { ms: number | null; onAgain: () => void; onBack: () => void }) {
+export interface FinishedRun {
+  ms: number
+  recording: string | null
+}
+
+interface LeaderboardProps {
+  /** Null when only looking. */
+  run: FinishedRun | null
+  onSaved: () => void
+  onAgain: () => void
+  onBack: () => void
+}
+
+/** The board, and after a run the form that puts it there. */
+export function Leaderboard({ run, onSaved, onAgain, onBack }: LeaderboardProps) {
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [name, setName] = useState(() => readStored('name') ?? '')
@@ -34,12 +47,13 @@ export function Leaderboard({ ms, onAgain, onBack }: { ms: number | null; onAgai
     event.preventDefault()
     // The rules refuse invisible characters, which some keyboards and joined emoji add.
     const clean = name.replace(/\p{C}/gu, '').trim()
-    if (ms === null || clean === '' || saving) return
+    if (run === null || clean === '' || saving) return
     setSaving(true)
     writeStored('name', clean)
     try {
       const board = await import('./leaderboard.ts')
-      setSavedId(await board.saveRun(clean, ms))
+      setSavedId(await board.saveRun(clean, run.ms, run.recording))
+      onSaved()
       await load()
     } catch {
       setFailed('Your time was not saved. Try again.')
@@ -49,8 +63,8 @@ export function Leaderboard({ ms, onAgain, onBack }: { ms: number | null; onAgai
 
   return (
     <section className="sheet board">
-      <h1>{ms === null ? 'Leaderboard' : `Finished in ${formatTime(ms)}`}</h1>
-      {BOARD_ON && ms !== null && savedId === null && (
+      <h1>{run === null ? 'Leaderboard' : `Finished in ${formatTime(run.ms)}`}</h1>
+      {BOARD_ON && run !== null && savedId === null && (
         <form onSubmit={(e) => void save(e)}>
           <label htmlFor="runner">Your name, shown to everyone</label>
           <input id="runner" value={name} maxLength={NAME_MAX} autoComplete="nickname" required autoFocus onChange={(e) => setName(e.target.value)} />
@@ -76,7 +90,7 @@ export function Leaderboard({ ms, onAgain, onBack }: { ms: number | null; onAgai
           ))}
         </ol>
       )}
-      {ms !== null && (
+      {run !== null && (
         <button type="button" className={savedId === null && BOARD_ON ? 'plain' : undefined} onClick={onAgain}>
           Run again
         </button>

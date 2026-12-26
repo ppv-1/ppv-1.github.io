@@ -1,7 +1,7 @@
 // Gravity Line's leaderboard on the official Firestore emulator (specs/gravity/game.md rule 17, GL-AC-6): the rules, then a
 // finished run saved from the real page. Run: node playtest/gravity-board.mjs. Needs Java 21+. Exit 0 = pass.
 import { deleteApp, initializeApp, setLogLevel } from 'firebase/app'
-import { addDoc, collection, connectFirestoreEmulator, deleteDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore/lite'
+import { addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore/lite'
 import path from 'node:path'
 import { startEmulators } from './farm-emulators.mjs'
 import { createChecks } from './farm-helpers.mjs'
@@ -58,6 +58,19 @@ try {
   await denied('a run without a date', addDoc(runs, { name: 'Ada', ms: 30_000 }))
   await denied('a changed run', updateDoc(own, { ms: 11_000 }))
   await denied('a deleted run', deleteDoc(own))
+  const ghosts = collection(db, 'gravityGhosts')
+  const withGhost = (over = {}) => {
+    const ref = doc(runs)
+    return writeBatch(db).set(ref, run({ ms: 50_000 })).set(doc(ghosts, ref.id), { data: 'AAAA', at: serverTimestamp(), ...over }).commit()
+  }
+  await allowed('a run with its recording, at the largest size', withGhost({ data: 'A'.repeat(64_000) }))
+  await allowed('one recording', getDoc(doc(ghosts, own.id)))
+  await denied('a larger recording', withGhost({ data: 'A'.repeat(64_004) }))
+  await denied('a recording that is not base64', withGhost({ data: 'a b' }))
+  await denied('a recording with an extra field', withGhost({ extra: 1 }))
+  await denied('a recording without a run', setDoc(doc(ghosts, 'nobody'), { data: 'AAAA', at: serverTimestamp() }))
+  await denied('a recording added to an older run', setDoc(doc(ghosts, own.id), { data: 'AAAA', at: serverTimestamp() }))
+  await denied('the list of recordings', getDocs(query(ghosts, limit(1))))
 
   const port = await freePort()
   vite = await startAndWait([path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
@@ -68,6 +81,7 @@ try {
   const errors = []
   watchErrors(page, 'gravity', errors)
   let contacted = 0
+  await page.addInitScript(() => localStorage.getItem('gravity.ghost') ?? localStorage.setItem('gravity.ghost', 'off'))
   page.on('request', (r) => { if (r.url().includes(`:${emu.firestorePort}`)) contacted++ })
   // The run itself is covered by the engine tests, so this one starts just before the finish.
   await page.route('**/gravity/engine/level.ts*', async (route) => {
@@ -90,7 +104,7 @@ try {
   await sleep(500)
   await page.keyboard.press('KeyD')
   await sleep(10_500)
-  check('playing contacts no Firestore', contacted === 0, String(contacted))
+  check('playing with the ghost off contacts no Firestore', contacted === 0, String(contacted))
   await page.keyboard.down('KeyW')
   await page.getByRole('heading', { name: /^Finished in 0:1\d\.\d\d$/ }).waitFor({ timeout: 10_000 })
   await page.keyboard.up('KeyW')
@@ -100,12 +114,28 @@ try {
   await page.getByRole('button', { name: 'Save my time' }).click()
   await page.getByText('Saved. You are in the top ten.').waitFor({ timeout: 10_000 })
   const rows = await page.locator('.board li').allInnerTexts()
-  check('the board lists every run, fastest first', rows.length === 4 && rows[0].startsWith('B') && rows[1].startsWith('Wade R'), JSON.stringify(rows))
+  check('the board lists every run, fastest first', rows.length === 5 && rows[0].startsWith('B') && rows[1].startsWith('Wade R'), JSON.stringify(rows))
   check('the new run is marked', (await page.locator('.board li[data-own=true]').innerText()).startsWith('Wade R'))
   await shot(page, 'gravity-board.png')
   await page.getByRole('button', { name: 'Run again' }).click()
   await sleep(500)
   check('run again starts a fresh clock', (await page.locator('.time').innerText()) === '0:00.00' && (await page.locator('.sheet').count()) === 0)
+  check('no ghost while it is off', (await page.getByText(/^Ghost:/).count()) === 0)
+
+  // The ghost: race the run just saved.
+  await page.reload()
+  await page.getByRole('button', { name: 'Settings and controls' }).click()
+  await page.getByRole('checkbox', { name: 'Race the ghost of the best run' }).check()
+  await page.locator('.settings').getByText(/^Ghost: /).waitFor({ timeout: 10_000 })
+  await shot(page, 'gravity-ghost-setting.png')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Play in this window' }).click()
+  await sleep(500)
+  // The fastest run has no recording, so the ghost is the second one.
+  check('the ghost is the fastest recorded run', /^Ghost: Wade R, 0:1\d\.\d\d$/.test(await page.locator('.clock p').nth(1).innerText()))
+  await page.keyboard.press('KeyA')
+  await sleep(11_300)
+  await shot(page, 'gravity-ghost.png')
   check('0 console errors', errors.length === 0, errors.join(' | '))
 } catch (error) {
   console.error(error)

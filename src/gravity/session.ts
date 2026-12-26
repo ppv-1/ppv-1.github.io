@@ -2,6 +2,8 @@
 import { createCamera } from './camera.ts'
 import { createCourse, createPlayer, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
 import type { Input, Mode, RopeTarget } from './engine/index.ts'
+import { createGhost, createRecorder } from './ghost.ts'
+import type { Ghost } from './ghost.ts'
 import { normalCode } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
 import { createView } from './render/index.ts'
@@ -24,6 +26,8 @@ export interface Session {
   /** Mouse sensitivity as a factor. */
   setLook(look: number): void
   restart(): void
+  /** The recorded run to race, or null for none. */
+  setGhost(data: Int16Array | null): void
   destroy(): void
 }
 
@@ -49,7 +53,7 @@ export function createSession(
   keys: Keys,
   look: number,
   onPlaying: (playing: boolean) => void,
-  onFinish: (ms: number) => void,
+  onFinish: (ms: number, recording: string | null) => void,
 ): Session {
   const world = createCourse()
   const view = createView(canvas, world)
@@ -62,6 +66,8 @@ export function createSession(
   const down = new Set<string>()
   // Keys pressed since the last step, so a tap shorter than one frame still counts.
   const tapped = new Set<string>()
+  const recorder = createRecorder()
+  let ghost: Ghost | null = null
   let player = createPlayer(world)
   let playing = false
   let snap = true
@@ -85,6 +91,7 @@ export function createSession(
 
   function restart(): void {
     player = createPlayer(world)
+    recorder.clear()
     seenRespawns = 0
     input.yaw = world.spawn.yaw
     input.pitch = -0.12
@@ -135,13 +142,14 @@ export function createSession(
       const running = player.finishTick < 0
       while (rest >= DT) {
         step(world, player, input)
+        if (running) recorder.add(player)
         rest -= DT
       }
       if (running && player.finishTick >= 0) {
         // The name form needs the pointer and the keyboard back.
         document.exitPointerLock()
         setPlaying(false)
-        onFinish(toMs(player.finishTick - player.startTick))
+        onFinish(toMs(player.finishTick - player.startTick), recorder.encode())
       }
       if (player.respawns !== seenRespawns) {
         seenRespawns = player.respawns
@@ -158,7 +166,9 @@ export function createSession(
     const shown = playing ? dt : 0
     camera.follow(world, player, x, y, z, input.yaw, input.pitch, shown, effects, snap)
     snap = false
-    view.draw(player, x, y, z, camera, shown, effects)
+    // Drawn between the last two steps, like the player.
+    ghost?.seek(player.startTick < 0 ? 0 : player.tick - 1 + t - player.startTick)
+    view.draw(player, x, y, z, camera, shown, effects, ghost?.player ?? null)
     hudWait -= dt
     if (hudWait <= 0) {
       hudWait = 0.05
@@ -247,6 +257,9 @@ export function createSession(
       look = next
     },
     restart,
+    setGhost(data) {
+      ghost = data && createGhost(world, data)
+    },
     destroy() {
       cancelAnimationFrame(frame)
       events.abort()

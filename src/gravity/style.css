@@ -31,7 +31,7 @@ canvas {
 }
 
 .readout,
-.time,
+.clock,
 .controls,
 .notice {
   position: fixed;
@@ -76,9 +76,13 @@ canvas {
   font-weight: 700;
 }
 
-.time {
+.clock {
   top: 20px;
   right: 24px;
+  text-align: right;
+}
+
+.time {
   font-size: 28px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -192,6 +196,26 @@ canvas {
   width: 4ch;
   text-align: right;
   font-weight: 700;
+}
+
+.ghost {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ghost input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.settings .note {
+  margin: 2px 0 0 28px;
+}
+
+.ghost ~ p:not(.note) {
+  margin-top: 16px;
 }
 
 .board form {

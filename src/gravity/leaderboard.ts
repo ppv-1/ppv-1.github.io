@@ -1,8 +1,8 @@
 // The shared leaderboard (specs/gravity/game.md rule 17). The one file of this game that imports the provider SDK; it is
-// loaded only when the board is opened, so nobody contacts Firebase by just playing.
+// loaded only for the board and for the ghost, so with the ghost off nobody contacts Firebase by just playing.
 // shortcut: times come from the player's own browser and can be forged; check runs on a server if the board has to be trusted.
 import { initializeApp } from 'firebase/app'
-import { addDoc, collection, connectFirestoreEmulator, getDocs, getFirestore, limit, orderBy, query, serverTimestamp } from 'firebase/firestore/lite'
+import { collection, connectFirestoreEmulator, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, writeBatch } from 'firebase/firestore/lite'
 
 export interface Entry {
   id: string
@@ -17,6 +17,8 @@ const env = import.meta.env
 const db = getFirestore(initializeApp({ apiKey: env.VITE_FIREBASE_API_KEY, authDomain: env.VITE_FIREBASE_AUTH_DOMAIN, projectId: env.VITE_FIREBASE_PROJECT_ID }))
 if (env.DEV && env.VITE_FIREBASE_EMULATORS) connectFirestoreEmulator(db, '127.0.0.1', Number(env.VITE_FIREBASE_EMULATORS.split(',')[1]))
 const runs = collection(db, 'gravityRuns')
+/** A recording has the id of its run, apart from it so that listing the board stays small. */
+const ghosts = collection(db, 'gravityGhosts')
 
 function withTimeout<T>(work: Promise<T>): Promise<T> {
   let timer: number
@@ -31,7 +33,21 @@ export async function topRuns(): Promise<Entry[]> {
   return found.docs.map((d) => ({ id: d.id, name: String(d.get('name')), ms: Number(d.get('ms')) }))
 }
 
-/** Returns the id of the new entry. */
-export async function saveRun(name: string, ms: number): Promise<string> {
-  return (await withTimeout(addDoc(runs, { name, ms, at: serverTimestamp() }))).id
+/** Returns the id of the new entry. The run and its recording are saved together or not at all. */
+export async function saveRun(name: string, ms: number, recording: string | null): Promise<string> {
+  const run = doc(runs)
+  const batch = writeBatch(db)
+  batch.set(run, { name, ms, at: serverTimestamp() })
+  if (recording !== null) batch.set(doc(ghosts, run.id), { data: recording, at: serverTimestamp() })
+  await withTimeout(batch.commit())
+  return run.id
+}
+
+/** The fastest run of the board that has a recording: the first one, unless that is too long or older than ghosts. */
+export async function bestGhost(): Promise<{ entry: Entry; data: string } | null> {
+  for (const entry of await topRuns()) {
+    const found = await withTimeout(getDoc(doc(ghosts, entry.id)))
+    if (found.exists()) return { entry, data: String(found.get('data')) }
+  }
+  return null
 }

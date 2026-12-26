@@ -1,7 +1,8 @@
 rules_version = '2';
 // Tillwick's saved worlds (specs/farm/accounts.md rule 9). Deny by default. Co-op worlds, member lists and leases are
 // written only by the farm server, whose service account is not subject to these rules.
-// Gravity Line's leaderboard (specs/gravity/game.md rule 17) is open to everyone: read the top, add a run, change nothing.
+// Gravity Line's leaderboard (specs/gravity/game.md rule 17) is open to everyone: read the top, add a run with its recording,
+// change nothing.
 service cloud.firestore {
   match /databases/{database}/documents {
     match /worlds/{worldId} {
@@ -61,6 +62,19 @@ service cloud.firestore {
         && request.resource.data.ms >= 10000 && request.resource.data.ms <= 3600000
         && request.resource.data.at == request.time;
       allow get, update, delete: if false;
+    }
+
+    // The recording of a run, under the run's id. It is saved in one step with its run and never on its own.
+    match /gravityGhosts/{runId} {
+      allow get: if true;
+      allow create: if request.resource.data.keys().hasOnly(['data', 'at'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 64000
+        && request.resource.data.data.matches('[A-Za-z0-9+/]+={0,2}')
+        && request.resource.data.at == request.time
+        && !exists(/databases/$(database)/documents/gravityRuns/$(runId))
+        && existsAfter(/databases/$(database)/documents/gravityRuns/$(runId));
+      allow list, update, delete: if false;
     }
 
     match /{document=**} {

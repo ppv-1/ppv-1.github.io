@@ -49,7 +49,7 @@ void main() {
 }`
 
 /** Values of the first look channel. The second is extra tone, 0 to 1. */
-export const LOOK = { stone: 0, wall: 1, tower: 2, accent: 3, ink: 4, shadow: 5, finish: 6 } as const
+export const LOOK = { stone: 0, wall: 1, tower: 2, accent: 3, ink: 4, shadow: 5, finish: 6, ghost: 7 } as const
 
 export const BOX_FRAGMENT = `${COMMON}
 in vec3 vWorld;
@@ -80,6 +80,12 @@ float edge(float dist, float px, float width) { return 1.0 - smoothstep(width, w
 void main() {
   int look = int(vLook.x + 0.5);
   vec2 px = fwidth(vUv);
+  if (look == 7) {
+    // Every other pixel is left open, so the ghost never hides the course; close to the eye it is gone.
+    if (mod(floor(gl_FragCoord.x) + floor(gl_FragCoord.y), 2.0) > 0.5 || distance(vWorld, uEye) < 2.5) discard;
+    outColor = vec4(mix(ACCENT, INK, 0.25 + 0.2 * dot(vNormal, vec3(0.0, -1.0, 0.0))), 1.0);
+    return;
+  }
   if (look == 5) {
     float r = length(vUv / vSize);
     if (r > 1.0 || hatch(vWorld.xz, vec2(0.8, 0.6), 0.55) < 0.35) discard;

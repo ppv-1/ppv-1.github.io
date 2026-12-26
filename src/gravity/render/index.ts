@@ -18,7 +18,7 @@ export interface Camera {
 }
 
 export interface View {
-  draw(p: Player, x: number, y: number, z: number, camera: Camera, dt: number, effects: boolean): void
+  draw(p: Player, x: number, y: number, z: number, camera: Camera, dt: number, effects: boolean, ghost: Player | null): void
   destroy(): void
 }
 
@@ -112,6 +112,7 @@ export function createView(canvas: HTMLCanvasElement, world: World): View {
   const movingState = instances(moving.data, gl.DYNAMIC_DRAW)
   const skyState = gl.createVertexArray()
   const figure = createFigure(world)
+  const rival = createFigure(world, true)
   const viewProj = new Float32Array(16)
 
   gl.enable(gl.DEPTH_TEST)
@@ -129,7 +130,7 @@ export function createView(canvas: HTMLCanvasElement, world: World): View {
   }
 
   return {
-    draw(p, x, y, z, camera, dt, effects) {
+    draw(p, x, y, z, camera, dt, effects, ghost) {
       resize()
       const cp = Math.cos(camera.pitch)
       const sp = Math.sin(camera.pitch)
@@ -178,6 +179,7 @@ export function createView(canvas: HTMLCanvasElement, world: World): View {
 
       moving.clear()
       figure.draw(moving, p, x, y, z, dt, camera.distance > 1.1, effects)
+      if (ghost) rival.draw(moving, ghost, ghost.x, ghost.y, ghost.z, dt, true, false)
 
       gl.clear(gl.DEPTH_BUFFER_BIT)
       gl.useProgram(boxes)
