@@ -5,6 +5,7 @@ import type { Entry, OwnTimes, User } from './leaderboard.ts'
 import { NameForm } from './NameForm.tsx'
 import { SignIn } from './SignIn.tsx'
 import { formatTime } from './time.ts'
+import { Title } from './Title.tsx'
 
 /** Without the Firebase values (a local build), the game works and only the board is off. */
 export const BOARD_ON = Boolean(import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID)
@@ -109,7 +110,7 @@ export function Leaderboard({ map, run, onSaved, onAgain, onBack }: LeaderboardP
   const unsaved = BOARD_ON && run !== null && saved === null
   return (
     <section className="sheet board">
-      <h1>{run === null ? 'Leaderboard' : `Finished in ${formatTime(run.ms)}`}</h1>
+      <Title part={`${uid} ${signingIn} ${renaming} ${name}`}>{run === null ? 'Leaderboard' : `Finished in ${formatTime(run.ms)}`}</Title>
       <p>Map: {map.name}</p>
       {user && own !== null && (name === '' || renaming) && (
         <NameForm

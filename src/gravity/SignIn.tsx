@@ -44,7 +44,7 @@ export function SignIn() {
 
   return (
     <div className="signin">
-      <button type="button" onClick={() => void attempt((cloud) => cloud.signInGoogle())}>
+      <button type="button" autoFocus onClick={() => void attempt((cloud) => cloud.signInGoogle())}>
         Continue with Google
       </button>
       <form onSubmit={submit}>

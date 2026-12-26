@@ -38,10 +38,17 @@ canvas {
   pointer-events: none;
 }
 
+/* On translucent paper, so the drawing shows through but the text never sinks into the hatching. */
+.readout,
+.clock {
+  padding: 8px 10px;
+  background: rgb(241 239 233 / 0.8);
+}
+
 .readout {
-  top: 20px;
-  left: 24px;
-  width: 210px;
+  top: 12px;
+  left: 14px;
+  width: 230px;
 }
 
 .speed span {
@@ -72,13 +79,14 @@ canvas {
 }
 
 .leap[data-ready='true'] {
-  color: var(--accent);
+  /* The accent, darker: the plain one is too faint where dark hatching shows through. */
+  color: #7d2513;
   font-weight: 700;
 }
 
 .clock {
-  top: 20px;
-  right: 24px;
+  top: 12px;
+  right: 14px;
   text-align: right;
 }
 
@@ -148,9 +156,18 @@ canvas {
   right: 8vw;
   bottom: 12vh;
   width: min(380px, calc(100vw - 32px));
+  max-height: calc(88vh - 16px);
   padding: 24px;
+  overflow-y: auto;
   border: 2px solid var(--ink);
   background: var(--paper);
+}
+
+@media (max-height: 720px) {
+  .sheet {
+    bottom: 16px;
+    max-height: calc(100vh - 32px);
+  }
 }
 
 .sheet h1 {
@@ -159,8 +176,18 @@ canvas {
   line-height: 1.1;
 }
 
+/* Focused by script only, to say which panel is open. */
+.sheet h1:focus {
+  outline: none;
+}
+
 .sheet p {
   margin-bottom: 16px;
+}
+
+.sheet .needs {
+  margin-top: 16px;
+  font-weight: 700;
 }
 
 .sheet .note {

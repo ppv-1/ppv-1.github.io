@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { MapDef } from '../engine/index.ts'
+import { Title } from '../Title.tsx'
 import type { LevelInfo, LevelPage } from './cloud.ts'
 
 const FAILED = 'The levels could not be loaded. Check your connection.'
@@ -52,7 +53,7 @@ export function Community({ note, onPlay, onReview, onBack }: { note: string; on
 
   return (
     <section className="sheet board">
-      <h1>Community levels</h1>
+      <Title>Community levels</Title>
       <label className="map">
         <span>Show</span>
         <select value={order} onChange={(e) => setOrder(e.target.value === 'likes' ? 'likes' : 'at')}>

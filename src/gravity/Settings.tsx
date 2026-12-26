@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ACTIONS, DEFAULT_KEYS, keyName, normalCode, rebind } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
 import { MAX_LOOK, MIN_LOOK } from './storage.ts'
+import { Title } from './Title.tsx'
 
 interface SettingsProps {
   keys: Keys
@@ -58,7 +59,7 @@ export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGho
 
   return (
     <section className="sheet settings" onContextMenu={(e) => e.preventDefault()}>
-      <h1>Settings</h1>
+      <Title>Settings</Title>
       <label className="look">
         <span>Mouse sensitivity</span>
         <input type="range" min={MIN_LOOK} max={MAX_LOOK} step={0.05} value={look} aria-valuetext={`${look.toFixed(2)} times`} onChange={(e) => onLook(Number(e.target.value))} />
@@ -99,7 +100,7 @@ export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGho
           </li>
         ))}
       </ul>
-      <button type="button" autoFocus onClick={onBack}>
+      <button type="button" onClick={onBack}>
         Done
       </button>
       <button type="button" className="plain" onClick={() => onChange(DEFAULT_KEYS)}>
