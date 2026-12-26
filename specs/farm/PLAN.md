@@ -243,6 +243,75 @@ An agent that needs a change in a path it does not own writes it under "Open" an
 - [ ] PR 7 recap
 - [ ] PR 8 mystery seeds
 
+## Phases 10 to 13: roadmap ([roadmap.md](roadmap.md))
+
+Approved by the user on 2026-12-25. Each phase is built like phase 9: spec, sign-off of the spec and its `types.ts` change, a base PR, then one stacked PR per feature. Ownership is the table at the top of this file.
+
+- [x] Phase 10, "Clearing" (built and tested 2026-12-26; reviews and balance still open) ([clearing.md](clearing.md)): larger map and performance budget, overgrowth, clearing tools, storage and bag, audio, balance
+  - [x] Roadmap and scope change logged in CLAUDE.md
+  - [x] Spec drafted (opus); [x] `types.ts` diff of rule 11 approved by the user on 2026-12-25, with `cutsOff` added
+  - [ ] PRs as listed in clearing.md
+  - [ ] Built by the parallel plan below
+- [x] Phase 11, "Stock" (spec approved 2026-12-25): animals, orchard trees, compost, fence and gate. Art started; contract after the Clearing checkpoint
+- [x] Phase 12, "Pond and pantry" (spec approved 2026-12-25): fishing, processing machines. Art started; contract after Stock's
+- [x] Phase 13, "Ledger" (spec approved 2026-12-25): skills, collection log, year goals, coats. Art started; contract after Pantry's
+- [x] Draft specs for phases 11 to 13 (opus, one agent each): [stock.md](stock.md), [pantry.md](pantry.md), [ledger.md](ledger.md). Not signed off.
+- [x] Perf baseline of today's build: `playtest/farm-perf.mjs`, `playtest/farm-perf-baseline.json` (software rendering, median 50 ms; record again on a quiet machine before the base PR).
+- [x] Design proposals, three variants each, sprites and UI for all four updates (8 opus agents; skills game-ui-ux, game-visuals, procedural-gen, create-game-assets): `playtest/out/farm-design/roadmap/` (git-ignored). [x] The user chose (2026-12-25; table in roadmap.md). [ ] The choices, the gaps the designs found and the wild seeds feature go into the four specs (4 opus agents), then one cross-check of versions, codes and totals.
+
+### Phase 10 parallel plan (user, 2026-12-25: everything that can run in parallel does)
+
+The stacked PRs of clearing.md say in which order work is **released**. This plan says in which order it is **built**. The two differ: a small contract task lands first, then every path owner builds all seven PRs' worth of its own path at once, each feature behind the switch clearing.md's task breakdown names ("until PR n ..."). The main session then cuts the PR branches in stack order by turning the switches on.
+
+Rules that make it safe: one writer per path set; a lane writes only its own files; shared files are changed only in wave 1; every lane works against the signed `types.ts` and never changes it; each lane ends with typecheck, lint and its own tests.
+
+**Wave 0, needs no sign-off (running or done):** renderer performance on today's map (sonnet, `src/farm/render/**`); save loader cut (opus, done); perf baseline (done); reconciling the four specs (opus).
+
+**Gate:** the user signs clearing.md and its `types.ts` diff.
+
+**Wave 1, the contract (two agents, short, blocks everything else):**
+
+| Lane | Model | Writes | Result |
+|---|---|---|---|
+| C1 engine contract | opus | `src/farm/engine/{types,constants,index,intents,actions,day-end}.ts` | The signed types; every new constant, table row, item and crop code; `MAP_ROWS` 96x64; one empty module per feature (`objects.ts`, `caches.ts`, `clearing.ts`, `chest.ts`, `materials.ts`) with its exported signatures, already called from the shared dispatch files behind its switch. After this, no lane touches a shared engine file |
+| C2 protocol contract | opus | `src/farm/protocol/{constants,schema,messages}.ts` | New schema fields and codes, message names, version numbers, validators as stubs that refuse |
+
+**Wave 2, all at once (17 lanes, disjoint paths):**
+
+| Lane | Model | Writes | Builds |
+|---|---|---|---|
+| E1 map and save | opus | engine `map.ts`, `save.ts`, `movement.ts`, `channels.ts`, `rarity.ts` and tests | Save 3 migration, index move, blocking, recounted reach numbers |
+| E2 overgrowth | opus | engine `objects.ts`, `settings.ts` and tests | `objectAt`, deviations, regrowth, the setting |
+| E3 tools and materials | opus | engine `clearing.ts`, `materials.ts`, `upgrades.ts`, `swath.ts`, `economy.ts`, `tallies.ts` and tests | Hits, drops, two upgrade lines, counter prices, `grantTools` |
+| E4 wild seeds | opus | engine `caches.ts`, `crops.ts` and tests | Caches, rings, four crops, seed back |
+| E5 storage | opus | engine `chest.ts`, `inventory.ts` and tests | Chest, `store`, `sortBag`, the cut-off rule |
+| P protocol | opus | the rest of `src/farm/protocol/**` | Converters, real validators, save size |
+| S server | sonnet | `farm-server/src/**` | Room rules, rate limits, account save size; the `firestore.rules` number goes to the main session |
+| N net | sonnet | `src/farm/net/**` | Prediction with blocking objects, chests, fences later |
+| A1 art, objects and items | opus | `tools/farm-art/art/{objects,items-clearing}.ts` (new) | Variant A objects, tools, materials, chest, mound |
+| A2 art, crops and scenes | opus | `tools/farm-art/art/{crops-wild,scenes}.ts` (new) | Four wild crops, the three Overgrowth pictures |
+| R render | sonnet | `src/farm/render/**` (after wave 0 ends) | Object and chest layers in the chunk containers, hit shake |
+| U1 ui session | opus | `src/farm/ui/session/**`, `ui/storage.ts`, `ui/dev.ts` | Session plumbing, DEV seeds for the playtests |
+| U2 ui input and camera | opus | `src/farm/ui/input/**`, `ui/camera.ts`, `ui/target.ts` | Hold to clear, M key, camera on the big map |
+| U3 ui logic | opus | `ui/{nav,messages}.ts`, pure modules in `ui/hud/`, `ui/panels/` | Texts, notices, shop tabs model, map panel model |
+| U4 ui panels | opus | components and CSS in `ui/hud/**`, `ui/panels/**` | Chest sheet, "Farm supplies" with tabs, map panel, world settings cards, sound controls, the picked-slot fix |
+| U5 audio | opus | `src/farm/ui/audio/**` (new) | `soundsFor`, synthesis, mute and volume |
+| T playtests | sonnet x2 | `playtest/farm-{overgrowth,clearing,wild}.mjs`; `playtest/farm-{storage,audio,balance,perf}.mjs` | One script per PR, written against the spec, run in wave 3 |
+
+The manifest and index of the art tools, `src/farm/{App,main}.tsx` and root config are the main session's during this wave; lanes send it the lines they need added.
+
+**Release plan, final (user, 2026-12-25): ONE release for all four updates**, from the tip of the build branch, at the protocol numbers the code has then (51/52 now). The paragraph below describes the earlier choice of one release per update, which the user replaced the same day because cutting four release branches out of history carried more risk. Integration is still done update by update (Clearing, then Stock, then Pond and pantry, then Ledger), so a failure points at one update, but only the last state is released, with every switch on.
+
+**Earlier plan, replaced: one release per update.** The four updates were all built before any was released, so the PR tables in the specs are a description of the parts, not a release order, and their per-PR protocol numbers are void. Each update is one release with all of its switches on and one protocol step: Clearing 25/26, Stock 37/38, Pond and pantry 49/50, Ledger 51/52. Integration is therefore done update by update: switch on, run every playtest of that update and of the ones before it, review, cut one branch.
+
+**Wave 3, integration (main session; originally planned PR by PR, now update by update, see above):** switch on, bake art, full typecheck, lint, tests, build, that PR's playtest plus `farm-solo`, `farm-coop` and `farm-perf`; cut the branch. A failure goes back to the lane that owns the file.
+
+**Wave 4, all at once after PR 5:** three opus code reviews (engine and protocol; server and net; render and UI), two opus design critiques at both sizes (the five mixes nobody drew come first), then the balance PR.
+
+**Alongside waves 1 to 4, not blocked by them:** the user's sign-off of stock.md, pantry.md and ledger.md, and the art of updates 2 to 4 (three opus art agents, new files under `tools/farm-art/art/`), since art needs only names and sizes. Their code waits: each update migrates the save once, on top of the one before.
+
+Phases 11 to 13 use the same waves: contract, lanes by path, integration in PR order, reviews.
+
 ## Check log
 
 - 2026-12-19 engine, protocol, server, net: `npx vitest run farm-server src/farm/net src/farm/engine src/farm/protocol` gave `Test Files 36 passed (36)`, `Tests 506 passed (506)`; `npx tsc --noEmit -p farm-server` exit 0; `npx eslint farm-server src/farm/net src/farm/engine src/farm/protocol` exit 0.
@@ -262,6 +331,10 @@ An agent that needs a change in a path it does not own writes it under "Open" an
 
 - 2026-12-19 Phase 9, PR 0 base, main session: `npm run typecheck` exit 0; `npm run lint` exit 0; `npx vitest run` gave `Test Files 147 passed (147)`, `Tests 1486 passed (1486)`; the build (outside `docs/`) gave the three pages and the name search found nothing; `bake.ts --check` up to date, 318 frames; `node playtest/farm-solo.mjs` and `node playtest/farm-coop.mjs` RESULT: PASS with 0 unexpected console errors. Opus review: no blocking finding, 2 small ones fixed. Found on the way: the dev server watched every worktree under `.claude/`, so the first load took over 25 s; `vite.config.ts` skips that folder now. Not run: the account playtests.
 - 2026-12-20 Phase 9, last branch (all eight specs together), main session: typecheck, lint and `bake.ts --check` exit 0; `npx vitest run` gave 1766 passed; the build gave three pages and the name search found nothing; `farm-mystery`, `farm-recap`, `farm-rarity`, `farm-channels`, `farm-settings`, `farm-orders`, `farm-weather`, `farm-upgrades`, `farm-solo`, `farm-coop`, `farm-site`, `production` and the four account playtests RESULT: PASS. Found on the way and fixed: the co-op strip was up to 36 px too wide with a room code of wide letters (short forms now start below 1260 px, words from 1410 px). Not verified: a screen reader, windows under 800 px, three or four players in a browser, a slow connection, the recap modes "top earner only" and "off" in a browser.
+
+- 2026-12-26 Roadmap build, all four updates (clearing.md, stock.md, pantry.md, ledger.md), every switch on, main session, on a quiet machine: `npm run typecheck` exit 0; `npm run lint` exit 0; `npx vitest run` gave `Test Files 250 passed (250)`, `Tests 2911 passed (2911)`; `npm run farm:art -- --check` up to date, 735 frames; the build (outside `docs/`) gave the three pages, and neither the name search nor a search for the DEV handle found anything. Browser playtests on the installed Chromium (the Edge launch path points at it; Edge itself not run): all 35 of `sprint`, `versus`, `settings`, the ten older farm scripts and the 22 new ones RESULT: PASS in one run in order. Account playtests on the Firebase emulators: `farm-rules` 77 checks, `farm-accounts-server` 60, `farm-account-client` 26, `farm-accounts` 52, all PASS. `farm-perf` against a baseline re-recorded from 0a54d10 in the same sitting (software rendering): home lap median 33.4 ms in three runs against 50 ms; engine day 5.9, 6.1, 5.9 ms against 5 ms and a limit of 6.0, so at the limit, not clearly inside it; full farm (1,500 plots, `wild`) median 50, 50, 67 ms. Found on the way and fixed: the co-op local player was drawn up to a tile behind at low frame rates (sync.md rule 13.4); a speed-perk lookup made the engine day three times slower; no focus ring on the Overgrowth pictures; How to play named rarity on a `rarity` off farm; the cut-off message was over the 60-character limit; the emulator helper left emulators running on Linux. Not done: code reviews, design critiques and the balance pass of wave 4; Edge; a real GPU; anyone hearing the sounds or judging the fishing timing; `production.mjs` and `farm-site.mjs`, which need a build into `docs/`.
+- 2026-12-26 Wave 4 (reviews and critiques), after the build. Three opus code reviews found 12 defects (1 critical: a `requestSave` flood on the shared server; 1 exploit: tend, crate, move in, tend again), all fixed, most test-first. Two opus design critiques (349 captures at 1280x720 and 800x700) gave 5 must-fix and about 23 should-fix items; all must-fix and all but three should-fix are done (left: Spruce and Dusk coats, the name plate over the trough in solo, the rarity marker on the hotbar label). User decisions built the same day: overgrowth in patches on tall grass, a moved-in animal starts at 22 happiness, a late co-op stop takes back the step (protocol 53/54), the zoom cap follows screen density, engine day 4.9 ms. The dead switched-off UI is deleted (918 lines). Final run on `cb4b07e`, quiet machine, Chromium through the Edge path: typecheck and lint clean; 2,971 tests in 256 files; art up to date, 743 frames; 36 of 36 browser playtests exit 0 before the clean-up merge and the 12 that cover its screens again after it; `farm-perf` 9 of 9 (home lap median 33.4 ms, engine day 4.9 ms, load 1,041 ms, full farm median 50 ms, first frame 940 ms); the four account playtests pass (77, 60, 26, 52 checks) and leave no emulator running. Not verified: Edge, a GPU, real network latency and the Render server, a real four-player recap (simulated), a screen reader, the end-of-day freeze and the chest's lost answer in a browser (unit tests only), `production.mjs` and `farm-site.mjs`. Open: the balance decisions (`docs/farm-balance-report`), running with a round trip above about 140 ms can still walk one tile on, crating an animal below 22 raises it to 22, name plates are 6.5 CSS px on a 2x screen, an older playtest helper ignores `PW_CHROMIUM`.
+- 2026-12-26 Balance, after wave 4. Six numbers of `balance-report.md` applied before the release (`7b1a0c6`): 2,971 tests, 36 of 36 browser playtests, `farm-perf` with engine day 4.2 ms, the account playtests (one `farm-accounts` run timed out on a walk and passed three reruns; cause not found). TODO, user decision 2026-12-26, both left for a later update: (1) the year goal "earn gold" (`YEAR_EARN` 25,000) is too high for a casual solo player, who finishes 1.3 goals in year 1 against a target of 3 to 4 (careful solo 3.1, four players 4.5): lower it for a farm of size 1 only; (2) check whether the rare-items goal (`YEAR_FINE` 70) also blocks that player, and lower it for size 1 if so. After the release a goal amount must change from the next year on or with a protocol step, because a farm in mid-year would see its goal move. Later updates, specified and not approved: `spending.md` (branch `docs/farm-spending-spec`), `endless.md` (branch `docs/farm-endless-upgrade`).
 
 ## Escalations
 

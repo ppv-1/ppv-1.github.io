@@ -92,12 +92,15 @@ describe('repeater on a fast farm (AL-AC-45)', () => {
     const state = createFarm(1, { ...DEFAULT_SETTINGS, moveSpeed: 'fast', energy: 200 })
     const p = addPlayer(state, 'p', { tile: { x: soil.x, y: soil.y }, facing: 'right', selectedSlot: 0 })
     p.energy = 200
+    // A row of the new land is longer than one day's energy, and later has objects: neither is what this measures.
+    for (let i = 0; i < soil.n; i++) state.objects[String(soil.y * MAP_W + soil.x + i)] = null
     const pending: LocalAction[] = [{ type: 'move', dx: 1, dy: 0, run: false }]
     const repeater = createRepeater((a) => pending.push(a))
     repeater.start('use', 0, state, 'p', null)
     pending.push({ type: 'useItem', tx: soil.x + 1, ty: soil.y })
     for (let i = 1; i * frameMs < soil.n * 130 + 500; i++) {
       const now = i * frameMs + (i % 3)
+      p.energy = 200
       const intents = pending.splice(0).map((a) => ({ ...a, t: state.time, playerId: 'p' }) as Intent)
       advance(state, intents, Math.floor(now / 10) * 10)
       repeater.frame(now, state, 'p', null)

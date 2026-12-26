@@ -1,10 +1,18 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, SEASONS, rarityOf } from '../../engine/index.ts'
+import { CROPS, machineState, maxEnergy, SEASONS, rarityOf, SKILL_PERKS } from '../../engine/index.ts'
 import { shownRecap, type Recap } from './recap.ts'
+import { goalLine } from '../messages.ts'
 import { weatherNote } from '../hud/weather-text.ts'
-import type { CropState, FarmState, GameEvent, ProduceId, Rarity, Season } from '../../engine/index.ts'
+import type { CropState, FarmState, GameEvent, ProduceId, Rarity, Season, SkillLine, SkillUp, YearEnd } from '../../engine/index.ts'
+import { itemIcon } from './pantry-text.ts'
+import type { Icon } from './pantry-text.ts'
 import { stackName } from './rarity-text.ts'
+import { perkReason, perkText, plantedRow, SKILL_NAMES, skillIcon } from './skills-model.ts'
+import { goalsBefore } from './year-model.ts'
+
+/** On the left of `machinesText`. */
+export const MACHINES_LABEL = 'In the machines'
 
 export type DateLabel = (season: Season, day: number, year: number) => string
 
@@ -19,8 +27,10 @@ export interface SummaryLine {
 
 /** Everything the summary overlay shows, as text and numbers. */
 export interface DaySummary {
+  /** "2 animals went hungry. Fill the trough." Goes first: the one line that asks for something (stock.md rule 15.7). Null when all ate. */ hungryText: string | null
   /** The bin payout, in bin order. Empty: nothing was shipped. */ lines: SummaryLine[]
   /** Earnings total (gold the bin paid). */ total: number
+  /** "3 machines are done.", under the total; null when none is (pantry.md rule 7.7a). */ machinesText: string | null
   /** The order finished that night, then the ribbon (almanac.md rule 9.5a). */ orderLines: { text: string; gold: number | null }[]
   /** Who earned and did what today; null in solo, with one row or when the farm's setting is off. */ recap: Recap | null
   /** "Spring recap" after a season's last day, else null. */ seasonRecap: { heading: string; recap: Recap } | null
@@ -38,7 +48,10 @@ export interface DaySummary {
   /** "Rain today. Every plot is watered." for the new day; null with weather off. */ weatherNote: string | null
   /** Withered crops at the season change, 0 when none. */ witheredCount: number
   /** The new day of season. */ day: number
-  /** "Start Spring 3", "Start Summer 1". */ buttonText: string
+  /** "Year goal done: ship 12 Flarecurls." for each year goal finished that night (ledger.md rule 8.6). */ goalLines: string[]
+  /** The levels gained that night (ledger.md rule 1.7). */ skillUps: SkillUp[]
+  /** The year that ended: its recap opens after the summary (ledger.md rule 8.7). Null on every other night. */ yearEnd: YearEnd | null
+  /** "Start Spring 3", "Start Summer 1", or "See the year". */ buttonText: string
 }
 
 function seasonName(season: Season): string {
@@ -89,7 +102,9 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   // Only the shipping order can finish at night, and its event comes before `dayEnded` (almanac.md rule 3.6).
   const endedSeason = seasonName(seasonChanged ? (SEASONS.at(SEASONS.indexOf(ended.season) - 1) ?? ended.season) : ended.season)
   const orderLines: DaySummary['orderLines'] = []
+  const goalLines: string[] = []
   for (const event of events.slice(0, at)) {
+    if (event.type === 'goalDone' && event.t === ended.t) goalLines.push(goalLine(goalsBefore(state, ended.yearEnd), event.goal, state.settings))
     if (event.type !== 'orderDone' || event.t !== ended.t) continue
     orderLines.push({ text: 'Order done: big shipping day', gold: event.reward })
     if (event.ribbon) orderLines.push({ text: `All orders done. ${endedSeason} ribbon earned.`, gold: null })
@@ -98,10 +113,12 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   const season = shownRecap(ended.seasonTallies ?? [], setting, 'Took the season off')
 
   const passedOut: string[] = []
-  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${state.settings.energy / 2} energy.`)
+  if (ended.passedOut.includes(me)) passedOut.push(`You passed out. You start with ${maxEnergy(state) / 2} energy.`)
   for (const id of ended.passedOut) {
     if (id !== me) passedOut.push(`${nameOf(state, id)} passed out.`)
   }
+
+  const doneMachines = Object.values(state.machines).filter((machine) => machineState(state, machine) === 'done').length
 
   let seasonNote: string | null = null
   if (seasonChanged) {
@@ -119,11 +136,13 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   }
 
   return {
+    hungryText: ended.unfed > 0 ? `${ended.unfed} ${ended.unfed === 1 ? 'animal' : 'animals'} went hungry. Fill the trough.` : null,
     lines: ended.breakdown.map((line) => {
       const rarity = rarityOf(line)
       return { item: line.item, rarity, name: stackName(line.item, rarity), count: line.count, gold: line.gold }
     }),
     total: ended.earnings,
+    machinesText: doneMachines === 0 ? null : doneMachines === 1 ? '1 machine is done.' : `${doneMachines} machines are done.`,
     orderLines,
     recap: shownRecap(ended.tallies, setting),
     seasonRecap: season === null ? null : { heading: `${endedSeason} recap`, recap: season },
@@ -136,6 +155,47 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     weatherNote: state.settings.weather === 'off' ? null : weatherNote(ended.weather, ended.season),
     witheredCount,
     day: ended.day,
-    buttonText: `Start ${seasonName(ended.season)} ${ended.day}`,
+    goalLines,
+    skillUps: ended.skillUps,
+    yearEnd: ended.yearEnd,
+    buttonText: ended.yearEnd === null ? `Start ${seasonName(ended.season)} ${ended.day}` : 'See the year',
+  }
+}
+
+export interface NightPage {
+  heading: string
+  /** The year goals finished, first of all. */ goals: string[]
+  /** One for each level gained. */
+  levels: { line: SkillLine; icon: string; /** "Workshop is now level 2". */ title: string; perk: string; /** Why it does nothing on this farm, or null. */ reason: string | null; beds: (string | null)[] }[]
+  /** The first LOGGED_SHOWN new entries of the log. */ logged: { icon: Icon; name: string; text: string }[]
+  /** "and 2 more", or null. */ more: string | null
+  /** "Nothing new tonight." when there is nothing else, else null. */ empty: string | null
+}
+
+const LOGGED_SHOWN = 3
+
+/** The right page of the summary (ledger.md rule 8.6). `state` is read when the book draws, so a co-op state that lands late still counts. */
+export function nightPage({ goalLines, skillUps, lines }: Pick<DaySummary, 'goalLines' | 'skillUps' | 'lines'>, state: Pick<FarmState, 'skills' | 'log' | 'settings'>): NightPage {
+  const levels = skillUps.flatMap(({ line, level }) => {
+    const perk = SKILL_PERKS[line][level - 1]
+    if (perk === undefined) return []
+    return [{
+      line,
+      icon: skillIcon(line),
+      title: `${SKILL_NAMES[line]} is now level ${level}`,
+      perk: `${perkText(line, perk)}.`,
+      reason: perkReason(state.settings, line, perk),
+      beds: plantedRow(line, level, state.skills[line]),
+    }]
+  })
+  // An entry is new when all it holds was booked tonight.
+  const fresh = lines.filter((line) => state.log.some((entry) => entry.item === line.item && rarityOf(entry) === line.rarity && entry.count === line.count))
+  return {
+    heading: 'Written down tonight',
+    goals: goalLines,
+    levels,
+    logged: fresh.slice(0, LOGGED_SHOWN).map(({ item, rarity, name }) => ({ icon: itemIcon(item, rarity), name, text: 'New in the log.' })),
+    more: fresh.length > LOGGED_SHOWN ? `and ${fresh.length - LOGGED_SHOWN} more` : null,
+    empty: goalLines.length === 0 && levels.length === 0 && fresh.length === 0 ? 'Nothing new tonight.' : null,
   }
 }

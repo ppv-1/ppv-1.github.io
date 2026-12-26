@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -24,7 +25,7 @@ import {
 const FOLDER = 'farm-rarity'
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 const oneLine = (text) => text.replace(/\s+/g, ' ')
 const ripe = (rarity) => ({ watered: false, crop: { kind: 'dewbulb', days: 3, withered: false, ...(rarity === undefined ? {} : { rarity }) } })
@@ -116,6 +117,7 @@ async function openGuide(page) {
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
   await waitOverlay(page, 'guide')
+  await openTopics(page)
   await sleep(150)
   return oneLine(await dialog(page).innerText())
 }
@@ -208,6 +210,8 @@ async function mainPass(browser, base) {
   await press(page, 'KeyE')
   await waitOverlay(page, 'board')
   await sleep(150)
+  // pantry.md rule 7.13: the board is an index with one open order, so the 7-Dewbulb order has to be opened.
+  await dialog(page).getByRole('button', { name: /^Deliver 7 Dewbulbs/ }).click()
   const button = dialog(page).getByRole('button', { name: 'Deliver 7, with 1 epic' })
   check('the Deliver button reads "Deliver 7, with 1 epic"', (await button.count()) === 1, oneLine(await dialog(page).innerText()))
   await shot(page, 'board-1280x720')
@@ -234,8 +238,12 @@ async function mainPass(browser, base) {
   await face(page, 'up')
   await press(page, 'KeyE')
   await waitOverlay(page, 'board')
-  const spill = await dialog(page).locator('.pnl-order').evaluateAll((cards) => cards.filter((c) => c.scrollWidth > c.clientWidth || [...c.querySelectorAll('button')].some((b) => b.getBoundingClientRect().right > c.getBoundingClientRect().right)).length)
-  check('800x700: no Deliver button runs out of its card', spill === 0, `${spill} cards`)
+  await dialog(page).getByRole('button', { name: /^Deliver 10 Dewbulbs/ }).click() // an unfinished order, so the open card has a button
+  const spill = await dialog(page).locator('.pnl-order-open').evaluate((c) => {
+    const buttons = [...c.querySelectorAll('button')]
+    return { buttons: buttons.length, out: c.scrollWidth > c.clientWidth || buttons.some((b) => b.getBoundingClientRect().right > c.getBoundingClientRect().right) }
+  })
+  check('800x700: no Deliver button runs out of its card', spill.buttons > 0 && !spill.out, JSON.stringify(spill))
   check('800x700: the board fits', await fits(page))
   await shot(page, 'board-800x700')
   await closeOverlays(page)
@@ -278,7 +286,7 @@ async function settingPass(browser, base, rarity) {
     await dialog(page).getByRole('heading', { name: 'Rare crops' }).evaluate((el) => el.scrollIntoView())
     await shot(page, 'guide-lucky')
   } else {
-    check('off: no rarity text in How to play', !/Rare crops|Epic|Legendary|Mythic/.test(guide), guide.slice(0, 300))
+    check('off: no rarity text in How to play', !/Rare crops|Epic|Legendary|Mythic/.test(guide), guide.match(/.{0,80}(Rare crops|Epic|Legendary|Mythic).{0,40}/)?.[0])
   }
   await closeOverlays(page)
   const summary = await sleepAtDoor(page)

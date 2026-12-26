@@ -177,6 +177,31 @@ describe('tick order (rule 1.1)', () => {
     expect(events).toEqual(whole.events)
   })
 
+  it('a walk gives the same state and events as `runTick` on every tick, also over a kept turn, a sleeper and the day end', () => {
+    const move = (t: number, playerId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1): Intent => ({ type: 'move', run: false, t, playerId, dx, dy })
+    const log: Intent[] = [
+      joinIntent(0, 'p1'),
+      joinIntent(0, 'p2'),
+      move(100, 'p1', 1, 0),
+      move(110, 'p1', 1, 0),
+      move(700, 'p1', 0, 1),
+      move(730, 'p1', 0, 0), // let go during the step: the turn is kept for its end
+      { type: 'sleep', t: 2000, playerId: 'p2' },
+      move(3000, 'p1', 0, 1),
+      move(3010, 'p1', 0, 1), // holds on into a wall and over midnight
+      move(MS_PER_DAY + 500, 'p1', 1, 0),
+      move(MS_PER_DAY + 510, 'p1', 1, 0),
+    ]
+    const until = MS_PER_DAY + 3000
+    const whole = replay(1, log, until)
+    expect(eventTypes(whole.events)).toContain('dayEnded')
+    const ticked = createFarm(1)
+    const events: GameEvent[] = []
+    while (ticked.time < until) runTick(ticked, log.filter((i) => applyTime(i.t) === ticked.time), events)
+    expect(JSON.stringify(ticked)).toBe(JSON.stringify(whole.state))
+    expect(events).toEqual(whole.events)
+  })
+
   it('a long idle stretch is fast (rule 1.5 skip)', () => {
     const state = createFarm(1)
     advance(state, [joinIntent(0, 'p1')], 10)
@@ -191,7 +216,7 @@ describe('dispatcher (rule 15.3)', () => {
     const state = soloFarm()
     const before = JSON.stringify({ ...state, time: 0, clockMs: 0 })
     const events: GameEvent[] = []
-    applyIntent(state, { type: 'moveItem', t: 10, playerId: 'p1', from: 3, to: 4 }, events)
+    applyIntent(state, { type: 'moveItem', t: 10, playerId: 'p1', from: 5, to: 6 }, events)
     expect(events).toEqual([{ type: 'rejected', t: 10, playerId: 'p1', intent: 'moveItem', reason: 'emptySlot' }])
     expect(JSON.stringify({ ...state, time: 0, clockMs: 0 })).toBe(before)
   })
@@ -230,14 +255,14 @@ describe('dispatcher (rule 15.3)', () => {
 })
 
 describe('isIntent (rule 15.1)', () => {
-  const record = { id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally() }
+  const record = { id: 'p1', name: 'Ann', inventory: starterSlots(), selectedSlot: 0, energy: 100, today: zeroTally(), thisSeason: zeroTally(), casts: 0, thisYear: zeroTally(), coat: 'own' }
   const valid: Intent[] = [
     { type: 'join', t: 0, playerId: 'p1', name: 'Ann', record: null },
     { type: 'leave', t: 5, playerId: 'p1' },
     { type: 'move', run: false, t: 5, playerId: 'p1', dx: -1, dy: 1 },
     { type: 'selectSlot', t: 5, playerId: 'p1', slot: 7 },
     { type: 'moveItem', t: 5, playerId: 'p1', from: 0, to: 23 },
-    { type: 'useItem', t: 5, playerId: 'p1', tx: 39, ty: 27 },
+    { type: 'useItem', t: 5, playerId: 'p1', tx: 95, ty: 63 },
     { type: 'harvest', t: 5, playerId: 'p1', tx: 0, ty: 0 },
     { type: 'buy', t: 5, playerId: 'p1', item: 'snowknotSeed', count: 99 },
     { type: 'ship', t: 5, playerId: 'p1', slot: 23, count: 1 },
@@ -246,7 +271,7 @@ describe('isIntent (rule 15.1)', () => {
     { type: 'deliver', t: 5, playerId: 'p1', order: 4, slot: 23, count: 99 },
     { type: 'upgrade', t: 5, playerId: 'p1', line: 'sluice', level: 3 },
     { type: 'buyPack', t: 5, playerId: 'p1', size: 10 },
-    { type: 'ping', t: 5, playerId: 'p1', kind: 'cheer', tx: 39, ty: 27 },
+    { type: 'ping', t: 5, playerId: 'p1', kind: 'cheer', tx: 95, ty: 63 },
   ]
 
   it('G-AC-43 accepts one valid example of each of the 15 types, with extra fields ignored', () => {
@@ -289,10 +314,10 @@ describe('isIntent (rule 15.1)', () => {
     ['selectSlot 8', { ...base, type: 'selectSlot', slot: 8 }],
     ['moveItem from 24', { ...base, type: 'moveItem', from: 24, to: 0 }],
     ['moveItem to -1', { ...base, type: 'moveItem', from: 0, to: -1 }],
-    ['useItem tx 40', { ...base, type: 'useItem', tx: 40, ty: 0 }],
-    ['useItem ty 28', { ...base, type: 'useItem', tx: 0, ty: 28 }],
+    ['useItem tx 96', { ...base, type: 'useItem', tx: 96, ty: 0 }],
+    ['useItem ty 64', { ...base, type: 'useItem', tx: 0, ty: 64 }],
     ['useItem tx -1', { ...base, type: 'useItem', tx: -1, ty: 0 }],
-    ['harvest tx 40', { ...base, type: 'harvest', tx: 40, ty: 0 }],
+    ['harvest tx 96', { ...base, type: 'harvest', tx: 96, ty: 0 }],
     ['harvest ty 1.5', { ...base, type: 'harvest', tx: 0, ty: 1.5 }],
     ['buy produce', { ...base, type: 'buy', item: 'dewbulb', count: 1 }],
     ['buy count 0', { ...base, type: 'buy', item: 'dewbulbSeed', count: 0 }],
@@ -300,7 +325,7 @@ describe('isIntent (rule 15.1)', () => {
     ['ship slot 24', { ...base, type: 'ship', slot: 24, count: 1 }],
     ['ship count 0', { ...base, type: 'ship', slot: 0, count: 0 }],
     ['ship count 100', { ...base, type: 'ship', slot: 0, count: 100 }],
-    ['join record above every farm energy', { ...base, type: 'join', name: 'Ann', record: { ...record, energy: 201 } }],
+    ['join record above every farm energy', { ...base, type: 'join', name: 'Ann', record: { ...record, energy: 241 } }],
     ['join record without a tally', { ...base, type: 'join', name: 'Ann', record: { ...record, today: undefined } }],
     ['deliver order 5', { ...base, type: 'deliver', order: 5, slot: 0, count: 1 }],
     ['deliver order -1', { ...base, type: 'deliver', order: -1, slot: 0, count: 1 }],
@@ -313,8 +338,8 @@ describe('isIntent (rule 15.1)', () => {
     ['buyPack size 4', { ...base, type: 'buyPack', size: 4 }],
     ['buyPack size as text', { ...base, type: 'buyPack', size: '3' }],
     ['ping unknown kind', { ...base, type: 'ping', kind: 'wave', tx: 0, ty: 0 }],
-    ['ping tx 40', { ...base, type: 'ping', kind: 'look', tx: 40, ty: 0 }],
-    ['ping ty 28', { ...base, type: 'ping', kind: 'look', tx: 0, ty: 28 }],
+    ['ping tx 96', { ...base, type: 'ping', kind: 'look', tx: 96, ty: 0 }],
+    ['ping ty 64', { ...base, type: 'ping', kind: 'look', tx: 0, ty: 64 }],
   ]
   for (const [name, value] of invalid) {
     it(`G-AC-43 rejects ${name}`, () => {

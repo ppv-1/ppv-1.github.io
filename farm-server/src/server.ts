@@ -2,7 +2,6 @@
 import type { AddressInfo } from 'node:net'
 import { Server, matchMaker } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
-import type { FarmState, Intent } from '../../src/farm/engine/index.ts'
 import {
   MAX_MESSAGE_BYTES,
   RECONNECT_WINDOW_S,
@@ -36,7 +35,7 @@ export interface FarmServer {
   port: number
   /** gracefullyShutdown(false): clients are closed with 4001. */
   close(): Promise<void>
-  inspect(code: string): { state: FarmState; log: readonly Intent[]; hostId: string; lastSeenCount: number } | null
+  inspect(code: string): ReturnType<FarmRoom['inspect']> | null
 }
 
 export async function startFarmServer(options: FarmServerOptions): Promise<FarmServer> {

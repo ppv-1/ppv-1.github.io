@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as constants from './constants.ts'
 import { CROPS, DEFAULT_SETTINGS, SEASONS } from './constants.ts'
 import { boardOf } from './board.ts'
+import { fnv1a } from './hash.ts'
 import type { Order, WorldSettings } from './types.ts'
+
+afterEach(() => {
+  vi.doUnmock('./constants.ts')
+  vi.resetModules()
+})
 
 const S = DEFAULT_SETTINGS
 const shape = (o: Order[]) => o.map((x) => (x.kind === 'deliver' ? `${x.amount} ${x.crop}` : `${x.amount}`))
@@ -41,4 +48,26 @@ describe('boardOf', () => {
     expect(at({ seasonDays: 14 })).toEqual([10, 14, 20, 30, 250])
     expect(at({ orders: 'off' })).toEqual([])
   })
+  it('with the Stock orders off, gives the boards from before the Stock update, whatever the animals', async () => {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, STOCK_ORDERS_ON: false }))
+    const { boardOf } = await import('./board.ts')
+    const levels = ['easy', 'normal', 'hard'] as const
+    const parts: string[] = []
+    for (let seed = 0; seed < 1000; seed++) {
+      const settings = { orders: levels[seed % 3] ?? 'normal', seasonDays: seed % 2 === 0 ? 7 : 14 } as const
+      for (const season of SEASONS) parts.push(JSON.stringify(boardOf(seed, 1 + (seed % 7), season, 1 + (seed % 4), settings, seed % 13)))
+    }
+    // Computed with the board.ts of the commit before the Stock update.
+    expect(fnv1a(parts.join(''))).toBe('5fa30064')
+  })
+})
+
+it('PANTRY_ORDERS_ON off: the extras of pantry.md rule 8.3 add no order', async () => {
+  vi.resetModules()
+  vi.doMock('./constants.ts', () => ({ ...constants, PANTRY_ORDERS_ON: false }))
+  const { boardOf } = await import('./board.ts')
+  for (const season of SEASONS) {
+    expect(boardOf(1, 1, season, 1, DEFAULT_SETTINGS, 0, { catch: true, make: true })).toEqual(boardOf(1, 1, season, 1, DEFAULT_SETTINGS))
+  }
 })

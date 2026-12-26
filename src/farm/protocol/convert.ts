@@ -1,11 +1,14 @@
 // Engine state <-> synced schema (specs/farm/sync.md rule 7).
-import { DEFAULT_SETTINGS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, zeroTally } from '../engine/index.ts'
+import { CHEST_SLOTS, COAT_COLOURS, DEFAULT_SETTINGS, GOALS_PER_YEAR, HOUSE_COLOURS, INVENTORY_SLOTS, UPGRADE_LINES, MAP_H, MAP_W, MAX_PLAYERS, ORDERS_PER_SEASON, SEASONS, SETTING_VALUES, SKILL_LINES, isRawId, zeroTally } from '../engine/index.ts'
 import type {
   Axis,
   CropState,
   FarmState,
   InventorySlot,
   ItemStack,
+  Machine,
+  OrchardTree,
+  Pen,
   Player,
   Plot,
   Rarity,
@@ -14,19 +17,30 @@ import type {
   WorldSettings,
 } from '../engine/index.ts'
 import {
+  COMPOST_CODES,
+  DECOR_CODES,
+  MACHINE_CODES,
+  SPECIES_CODES,
+  TREE_CODES,
+  codeOf,
   decodeCrop,
   decodeFacing,
   decodeItem,
+  decodeObject,
+  decodeProduct,
   decodeRarity,
   decodeSeason,
   encodeCrop,
   encodeFacing,
   encodeItem,
+  encodeObject,
+  encodeProduct,
   encodeRarity,
   encodeSeason,
+  entryAt,
 } from './codes.ts'
-import { BinEntrySchema, PlayerSchema, PlotSchema } from './schema.ts'
-import type { FarmRoomStateType, PlayerSchemaType, PlotSchemaType } from './schema.ts'
+import { BinEntrySchema, ChestSchema, MachineSchema, NO_LINE, PenSchema, PlayerSchema, PlotSchema, TreeSchema } from './schema.ts'
+import type { FarmRoomStateType, MachineSchemaType, PenSchemaType, PlayerSchemaType, PlotSchemaType, TreeSchemaType } from './schema.ts'
 
 /** Per-member connection data the engine does not hold. */
 export interface MemberMeta {
@@ -77,7 +91,24 @@ function syncArray(target: SchemaArray, values: readonly number[]): void {
   if (target.length > values.length) target.splice(values.length)
 }
 
+/** Makes `target` hold exactly `stacks` (the bin or the log), replacing only the entries that differ. */
+function syncStacks(target: FarmRoomStateType['bin'], stacks: readonly ItemStack[]): void {
+  stacks.forEach((stack, i) => {
+    const fields = { item: encodeItem(stack.item), count: stack.count, rarity: encodeRarity(stack.rarity) }
+    const entry = i < target.length ? target[i] : undefined
+    if (entry === undefined) target.push(new BinEntrySchema(fields))
+    else if (entry.item !== fields.item || entry.count !== fields.count || entry.rarity !== fields.rarity) {
+      target[i] = new BinEntrySchema(fields)
+    }
+  })
+  if (target.length > stacks.length) target.splice(stacks.length)
+}
+
 const SETTING_KEYS = Object.keys(SETTING_VALUES) as (keyof WorldSettings)[]
+
+/** Bits of `orderExtras` (pantry.md rule 10.4). */
+const EXTRA_CATCH = 1
+const EXTRA_MAKE = 2
 
 /** Writes one plot. A plot without a crop syncs crop 0, days 0, withered false, rarity 0. */
 function writePlot(plot: Plot, target: PlotSchemaType): void {
@@ -86,6 +117,36 @@ function writePlot(plot: Plot, target: PlotSchemaType): void {
   put(target, 'days', plot.crop === null ? 0 : plot.crop.days)
   put(target, 'withered', plot.crop === null ? false : plot.crop.withered)
   put(target, 'rarity', plot.crop === null ? 0 : encodeRarity(plot.crop.rarity))
+  put(target, 'compost', codeOf(COMPOST_CODES, plot.compost ?? null))
+}
+
+function writePen(pen: Pen, target: PenSchemaType): void {
+  put(target, 'species', codeOf(SPECIES_CODES, pen.species))
+  put(target, 'trough', pen.trough)
+  syncArray(target.happiness, pen.animals.map((animal) => animal.happiness))
+  syncArray(target.tended, pen.animals.map((animal) => Number(animal.tended)))
+  syncArray(target.product, pen.animals.map((animal) => encodeProduct(animal.product)))
+}
+
+function writeTree(tree: OrchardTree, target: TreeSchemaType): void {
+  put(target, 'kind', codeOf(TREE_CODES, tree.kind))
+  put(target, 'days', tree.days)
+  put(target, 'rarity', encodeRarity(tree.rarity))
+}
+
+function writeMachine({ kind, load }: Machine, target: MachineSchemaType): void {
+  put(target, 'kind', codeOf(MACHINE_CODES, kind))
+  put(target, 'item', encodeItem(load?.item ?? null))
+  put(target, 'rarity', encodeRarity(load?.rarity))
+  put(target, 'readyAt', load?.readyAt ?? 0)
+}
+
+/** Writes a bag or a chest into its three arrays, each exactly `size` long. */
+function writeSlots(source: readonly InventorySlot[], size: number, item: SchemaArray, count: SchemaArray, rarity: SchemaArray): void {
+  const slots = Array.from({ length: size }, (_, i) => source[i] ?? null)
+  syncArray(item, slots.map((slot) => encodeItem(slot === null ? null : slot.item)))
+  syncArray(count, slots.map((slot) => (slot === null ? 0 : slot.count)))
+  syncArray(rarity, slots.map((slot) => (slot === null ? 0 : encodeRarity(slot.rarity))))
 }
 
 /** Writes one present player, its inventory arrays (exactly INVENTORY_SLOTS long) and its member meta. */
@@ -101,17 +162,18 @@ function writePlayer(player: Player, member: MemberMeta, target: PlayerSchemaTyp
   put(target, 'energy', player.energy)
   put(target, 'selectedSlot', player.selectedSlot)
   put(target, 'spawnIndex', player.spawnIndex)
-  const slots = Array.from({ length: INVENTORY_SLOTS }, (_, i) => player.inventory[i] ?? null)
-  syncArray(target.invItem, slots.map((slot) => encodeItem(slot === null ? null : slot.item)))
-  syncArray(target.invCount, slots.map((slot) => (slot === null ? 0 : slot.count)))
-  syncArray(target.invRarity, slots.map((slot) => (slot === null ? 0 : encodeRarity(slot.rarity))))
+  writeSlots(player.inventory, INVENTORY_SLOTS, target.invItem, target.invCount, target.invRarity)
+  put(target, 'lineX', player.line?.tx ?? NO_LINE)
+  put(target, 'lineY', player.line?.ty ?? 0)
+  put(target, 'biteAt', player.line?.biteAt ?? 0)
+  put(target, 'coat', codeOf(COAT_COLOURS, player.coat))
   put(target, 'connected', member.connected)
   put(target, 'lastSeq', member.lastSeq)
 }
 
 /**
  * Rule 7.1. Writes `state` and `meta` into `target`, assigning a field only when it differs; adds
- * and deletes plot and player entries to match; replaces differing bin entries, then trims or extends.
+ * and deletes plot, object, chest, fixture and player entries to match; replaces differing bin and log entries, then trims or extends.
  * A player missing from meta.members gets connected true, lastSeq 0.
  */
 export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoomStateType): void {
@@ -125,25 +187,35 @@ export function applyToSchema(state: FarmState, meta: RoomMeta, target: FarmRoom
   put(target, 'timeScale', meta.timeScale)
   put(target, 'hostId', meta.hostId)
   put(target, 'orderSize', state.orders.size)
+  put(target, 'orderAnimals', state.orders.animals)
+  put(target, 'orderExtras', (state.orders.extras.catch ? EXTRA_CATCH : 0) | (state.orders.extras.make ? EXTRA_MAKE : 0))
+  put(target, 'mostPlayers', state.mostPlayers)
   put(target, 'packDraws', state.packDraws)
   put(target, 'packBought', state.packBought)
+  put(target, 'clearHome', state.clearHome)
   syncArray(target.upgrades, UPGRADE_LINES.map((line) => state.upgrades[line]))
   syncArray(target.orderProgress, state.orders.progress)
   syncArray(target.ribbons, SEASONS.map((season) => state.ribbons[season]))
   syncArray(target.settings, SETTING_KEYS.map((key) => (SETTING_VALUES[key] as readonly unknown[]).indexOf(state.settings[key])))
   syncMap(target.channels, Object.fromEntries(state.channels.map((tile) => [String(tile), 1])), () => 1, () => {})
 
-  state.bin.forEach((stack, i) => {
-    const fields = { item: encodeItem(stack.item), count: stack.count, rarity: encodeRarity(stack.rarity) }
-    const entry = i < target.bin.length ? target.bin[i] : undefined
-    if (entry === undefined) target.bin.push(new BinEntrySchema(fields))
-    else if (entry.item !== fields.item || entry.count !== fields.count || entry.rarity !== fields.rarity) {
-      target.bin[i] = new BinEntrySchema(fields)
-    }
-  })
-  if (target.bin.length > state.bin.length) target.bin.splice(state.bin.length)
+  syncArray(target.skills, SKILL_LINES.map((line) => state.skills[line]))
+  put(target, 'goalSize', state.goals.size)
+  syncArray(target.goalProgress, state.goals.progress)
+  put(target, 'stamps', state.stamps)
+  put(target, 'house', codeOf(HOUSE_COLOURS, state.house))
+  syncStacks(target.bin, state.bin)
+  syncStacks(target.log, state.log)
 
   syncMap(target.plots, state.plots, () => new PlotSchema(), writePlot)
+  syncCodes(target.objects, state.objects, encodeObject)
+  syncMap(target.chests, state.chests, () => new ChestSchema(), (slots, entry) =>
+    writeSlots(slots, CHEST_SLOTS, entry.item, entry.count, entry.rarity),
+  )
+  syncMap(target.pens, state.pens, () => new PenSchema(), writePen)
+  syncMap(target.trees, state.trees, () => new TreeSchema(), writeTree)
+  syncCodes(target.decor, state.decor, (decor) => codeOf(DECOR_CODES, decor))
+  syncMap(target.machines, state.machines, () => new MachineSchema(), writeMachine)
   syncMap(
     target.players,
     state.players,
@@ -160,6 +232,24 @@ interface SchemaMap<V> {
   forEach(callback: (value: V, key: string) => void): void
 }
 
+/** Deletes entries whose key is not in `source`. */
+function deleteStale<V>(target: SchemaMap<V>, source: Readonly<Record<string, unknown>>): void {
+  const stale: string[] = []
+  target.forEach((_, key) => {
+    if (!Object.hasOwn(source, key)) stale.push(key)
+  })
+  for (const key of stale) target.delete(key)
+}
+
+/** syncMap for a map of plain numbers, which cannot be written in place. */
+function syncCodes<S>(target: SchemaMap<number>, source: Readonly<Record<string, S>>, encode: (value: S) => number): void {
+  deleteStale(target, source)
+  for (const [key, value] of Object.entries(source)) {
+    const code = encode(value)
+    if (target.get(key) !== code) target.set(key, code)
+  }
+}
+
 /** Deletes entries whose key is not in `source`, then writes every source value (adding new entries). */
 function syncMap<S, V>(
   target: SchemaMap<V>,
@@ -167,11 +257,7 @@ function syncMap<S, V>(
   create: () => V,
   write: (value: S, entry: V) => void,
 ): void {
-  const stale: string[] = []
-  target.forEach((_, key) => {
-    if (!Object.hasOwn(source, key)) stale.push(key)
-  })
-  for (const key of stale) target.delete(key)
+  deleteStale(target, source)
   for (const [key, value] of Object.entries(source)) {
     const existing = target.get(key)
     if (existing !== undefined) {
@@ -188,6 +274,11 @@ function syncMap<S, V>(
 /** An integer from a decoded field; anything else (undefined from a missing default, NaN) is 0. */
 function int(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) ? Math.trunc(v) : 0
+}
+
+/** A number of players, 1..MAX_PLAYERS. */
+function clampPlayers(v: unknown): number {
+  return Math.min(MAX_PLAYERS, Math.max(1, int(v)))
 }
 
 /** An upgrade level 1..3; a wire value outside it reads as level 1. */
@@ -212,7 +303,22 @@ function readPlot(entry: PlotSchemaType): Plot {
     kind === null || kind === undefined
       ? null
       : { kind, days: int(entry.days), withered: entry.withered === true, ...rarityKey(entry.rarity) }
-  return { watered: entry.watered === true, crop }
+  const compost = entryAt(COMPOST_CODES, int(entry.compost)) ?? null
+  return { watered: entry.watered === true, crop, ...(compost === null ? {} : { compost }) }
+}
+
+/** An unknown species reads as an empty pen, because `species` is null exactly when there is no animal. */
+function readPen(entry: PenSchemaType): Pen {
+  const species = entryAt(SPECIES_CODES, int(entry.species)) ?? null
+  const animals =
+    species === null
+      ? []
+      : Array.from({ length: entry.happiness.length }, (_, i) => ({
+          happiness: int(entry.happiness.at(i)),
+          tended: entry.tended.at(i) === 1,
+          product: decodeProduct(int(entry.product.at(i))),
+        }))
+  return { species: animals.length === 0 ? null : species, trough: int(entry.trough), animals }
 }
 
 /** Each setting is its wire position in its list; a missing or unknown position reads as the default. */
@@ -236,18 +342,24 @@ function readChannels(source: FarmRoomStateType): number[] {
   return [...tiles].sort((a, b) => a - b)
 }
 
+/** The slice of ArraySchema that readSlots uses. */
+interface ReadableArray {
+  at(i: number): number | undefined
+}
+
+/** `size` slots of a bag or a chest from its three arrays; an empty, unknown or missing item code is an empty slot. */
+function readSlots(size: number, items: ReadableArray, counts: ReadableArray, rarities: ReadableArray): InventorySlot[] {
+  return Array.from({ length: size }, (_, i) => {
+    const item = decodeItem(int(items.at(i)))
+    return item === null || item === undefined ? null : { item, count: int(counts.at(i)), ...rarityKey(rarities.at(i)) }
+  })
+}
+
 function readPlayer(id: string, entry: PlayerSchemaType): Player {
-  const inventory: InventorySlot[] = []
-  for (let i = 0; i < INVENTORY_SLOTS; i++) {
-    const item = decodeItem(int(entry.invItem.at(i)))
-    inventory.push(
-      item === null || item === undefined ? null : { item, count: int(entry.invCount.at(i)), ...rarityKey(entry.invRarity.at(i)) },
-    )
-  }
   return {
     id,
     name: typeof entry.name === 'string' ? entry.name : '',
-    inventory,
+    inventory: readSlots(INVENTORY_SLOTS, entry.invItem, entry.invCount, entry.invRarity),
     selectedSlot: int(entry.selectedSlot),
     energy: int(entry.energy),
     x: int(entry.x),
@@ -258,29 +370,66 @@ function readPlayer(id: string, entry: PlayerSchemaType): Player {
     run: entry.run === true,
     asleep: entry.asleep === true,
     spawnIndex: int(entry.spawnIndex),
+    line: int(entry.lineX) === NO_LINE ? null : { tx: int(entry.lineX), ty: int(entry.lineY), biteAt: int(entry.biteAt) },
+    // Not synced, so a page cannot show a catch before it is made (pantry.md rule 10.5).
+    casts: 0,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    thisYear: zeroTally(),
+    coat: entryAt(COAT_COLOURS, int(entry.coat)) ?? 'own',
   }
+}
+
+/** An entry with an unknown or empty item has nothing to show; dropping it keeps the bin and the log well-formed. */
+function readStacks(source: FarmRoomStateType['bin']): ItemStack[] {
+  const stacks: ItemStack[] = []
+  source.forEach((entry) => {
+    const item = decodeItem(int(entry.item))
+    if (item !== null && item !== undefined) stacks.push({ item, count: int(entry.count), ...rarityKey(entry.rarity) })
+  })
+  return stacks
 }
 
 /**
  * Rule 7.2. A new plain FarmState from the synced state: rng 0, absent {}, unknown codes decoded
- * defensively (slot null, crop null, facing 'down', season 'spring').
+ * defensively (slot null, crop null, object cleared, pen and machine empty, tree, decor and machine kind left out, facing 'down', season 'spring', coat 'own', house 'plain').
  */
 export function buildFarmState(source: FarmRoomStateType): FarmState {
   const plots: Record<string, Plot> = {}
   source.plots.forEach((entry, key) => {
     plots[key] = readPlot(entry)
   })
+  const objects: FarmState['objects'] = {}
+  source.objects.forEach((code, key) => {
+    objects[key] = decodeObject(int(code))
+  })
+  const chests: FarmState['chests'] = {}
+  source.chests.forEach((entry, key) => {
+    chests[key] = readSlots(CHEST_SLOTS, entry.item, entry.count, entry.rarity)
+  })
+  const pens: FarmState['pens'] = {}
+  source.pens.forEach((entry, key) => {
+    pens[key] = readPen(entry)
+  })
+  const trees: FarmState['trees'] = {}
+  source.trees.forEach((entry, key) => {
+    const kind = entryAt(TREE_CODES, int(entry.kind))
+    if (kind) trees[key] = { kind, days: int(entry.days), ...rarityKey(entry.rarity) }
+  })
+  const decor: FarmState['decor'] = {}
+  source.decor.forEach((code, key) => {
+    const kind = entryAt(DECOR_CODES, int(code))
+    if (kind) decor[key] = kind
+  })
+  const machines: FarmState['machines'] = {}
+  source.machines.forEach((entry, key) => {
+    const kind = entryAt(MACHINE_CODES, int(entry.kind))
+    const item = decodeItem(int(entry.item))
+    if (kind) machines[key] = { kind, load: isRawId(item) ? { item, ...rarityKey(entry.rarity), readyAt: int(entry.readyAt) } : null }
+  })
   const players: Record<string, Player> = {}
   source.players.forEach((entry, key) => {
     players[key] = readPlayer(key, entry)
-  })
-  const bin: ItemStack[] = []
-  source.bin.forEach((entry) => {
-    const item = decodeItem(int(entry.item))
-    // An entry with an unknown or empty item has nothing to show; dropping it keeps the bin well-formed.
-    if (item !== null && item !== undefined) bin.push({ item, count: int(entry.count), ...rarityKey(entry.rarity) })
   })
   return {
     seed: int(source.seed),
@@ -292,7 +441,7 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     gold: int(source.gold),
     rng: 0,
     plots,
-    bin,
+    bin: readStacks(source.bin),
     players,
     absent: {},
     settings: readSettings(source),
@@ -301,12 +450,27 @@ export function buildFarmState(source: FarmRoomStateType): FarmState {
     ) as Record<UpgradeLine, UpgradeLevel>,
     channels: readChannels(source),
     orders: {
-      size: Math.min(MAX_PLAYERS, Math.max(1, int(source.orderSize))),
-      progress: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => int(source.orderProgress.at(i))),
+      size: clampPlayers(source.orderSize),
+      progress: Array.from({ length: Math.max(ORDERS_PER_SEASON, source.orderProgress.length) }, (_, i) => int(source.orderProgress.at(i))),
+      animals: int(source.orderAnimals),
+      extras: { catch: (int(source.orderExtras) & EXTRA_CATCH) !== 0, make: (int(source.orderExtras) & EXTRA_MAKE) !== 0 },
     },
     ribbons: Object.fromEntries(SEASONS.map((season, i) => [season, int(source.ribbons.at(i))])) as FarmState['ribbons'],
     packDraws: int(source.packDraws),
     packBought: source.packBought === true,
+    clearHome: source.clearHome === true,
+    objects,
+    chests,
+    pens,
+    trees,
+    decor,
+    machines,
+    mostPlayers: clampPlayers(source.mostPlayers),
+    skills: Object.fromEntries(SKILL_LINES.map((line, i) => [line, int(source.skills.at(i))])) as FarmState['skills'],
+    log: readStacks(source.log),
+    goals: { size: clampPlayers(source.goalSize), progress: Array.from({ length: GOALS_PER_YEAR }, (_, i) => int(source.goalProgress.at(i))) },
+    stamps: int(source.stamps),
+    house: entryAt(HOUSE_COLOURS, int(source.house)) ?? 'plain',
   }
 }
 

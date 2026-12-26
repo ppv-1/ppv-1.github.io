@@ -7,7 +7,16 @@ export type OverlayId =
   | 'shop'
   | 'shipping'
   | 'board'
+  | 'chest'
+  | 'map'
+  /** The book (ledger.md rule 8.1); `yearEnd` is the one after winter's last summary (rule 8.7). */
+  | 'ledger'
+  /** The question before a pen or tree is lifted (stock.md rule 15.5). */
+  | 'lift'
+  /** The question on the card of a busy machine (pantry.md rule 7.2e). */
+  | 'liftMachine'
   | 'summary'
+  | 'yearEnd'
   | 'pause'
   | 'controls'
   | 'guide'
@@ -33,20 +42,21 @@ export type NavAction =
   | { type: 'play' }
   | { type: 'open'; overlay: OverlayId }
   | { type: 'back' }
-  | { type: 'close' }
+  /** `only` closes nothing but that overlay: for effects and frame loops, whose view of what is open can be old. */
+  | { type: 'close'; only?: OverlayId }
   | { type: 'toMenu' }
 
 /** Rule 8.1: the app starts on the menu with nothing open. */
 export const NAV_START: NavState = Object.freeze({ screen: 'menu', overlay: null, returnTo: null })
 
 /** Overlays the play screen opens only over an empty screen (rule 8.2). */
-const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'board', 'pause', 'sleep']
+const PLAY_PLAIN_OVERLAYS: readonly OverlayId[] = ['inventory', 'shop', 'shipping', 'board', 'chest', 'map', 'ledger', 'lift', 'liftMachine', 'pause', 'sleep']
 const MENU_OVERLAYS: readonly OverlayId[] = ['controls', 'guide', 'confirmNew', 'newFarm', 'signIn', 'account', 'newWorld', 'openFriends', 'deleteWorld', 'upload', 'conflict']
 /** These need their own button; Escape does not close them (rule 8.3). */
-const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'ended']
+const BUTTON_ONLY_OVERLAYS: readonly OverlayId[] = ['summary', 'yearEnd', 'ended']
 
 /** The key that opened an overlay also closes it (rule 8.3). */
-export const OWN_KEY: Readonly<Partial<Record<OverlayId, string>>> = { inventory: 'KeyI', shop: 'KeyE', shipping: 'KeyE', board: 'KeyE' }
+export const OWN_KEY: Readonly<Partial<Record<OverlayId, string>>> = { inventory: 'KeyI', shop: 'KeyE', shipping: 'KeyE', board: 'KeyE', chest: 'KeyE', map: 'KeyM', ledger: 'KeyL' }
 
 function to(screen: ScreenId, overlay: OverlayId | null = null, returnTo: OverlayId | null = null): NavState {
   return { screen, overlay, returnTo }
@@ -61,15 +71,17 @@ function open(state: NavState, overlay: OverlayId): NavState {
   }
   if (state.screen !== 'play') return state
   if (overlay === 'summary' || overlay === 'ended') return to('play', overlay)
-  // A conflict opens by itself, but never over the day summary: the shell asks again until it is open (rule 16.2).
-  if (overlay === 'conflict') return state.overlay === 'summary' || state.overlay === 'conflict' ? state : to('play', 'conflict')
+  if (overlay === 'yearEnd') return state.overlay === 'summary' ? to('play', overlay) : state
+  // A conflict opens by itself, but never over the day summary or the year recap: the shell asks again until it is open (rule 16.2).
+  if (overlay === 'conflict') return state.overlay === 'summary' || state.overlay === 'yearEnd' || state.overlay === 'conflict' ? state : to('play', 'conflict')
   if (overlay === 'controls' || overlay === 'guide') return state.overlay === 'pause' ? to('play', overlay, 'pause') : state
+  if (overlay === 'ledger' && state.overlay === 'pause') return to('play', overlay, 'pause')
   return state.overlay === null && PLAY_PLAIN_OVERLAYS.includes(overlay) ? to('play', overlay) : state
 }
 
 function back(state: NavState): NavState {
   const { overlay } = state
-  if (overlay === 'controls' || overlay === 'guide' || overlay === 'deleteAccount') return to(state.screen, state.returnTo)
+  if (overlay === 'controls' || overlay === 'guide' || overlay === 'ledger' || overlay === 'deleteAccount') return to(state.screen, state.returnTo)
   // Before play a conflict can be left for later; over play the farm cannot go on without an answer.
   if (overlay === 'conflict' && state.screen === 'play') return state
   if (overlay !== null) return BUTTON_ONLY_OVERLAYS.includes(overlay) ? state : to(state.screen)
@@ -92,7 +104,7 @@ export function navReduce(state: NavState, action: NavAction): NavState {
     case 'back':
       return back(state)
     case 'close':
-      return state.overlay === null ? state : to(state.screen)
+      return state.overlay === null || (action.only !== undefined && action.only !== state.overlay) ? state : to(state.screen)
     default:
       return state
   }
@@ -101,5 +113,7 @@ export function navReduce(state: NavState, action: NavAction): NavState {
 /** Rule 8.4: the shell's `menu` pause reason. `summary` is set by the session itself, `hidden` by visibility. */
 export function pausesSolo(state: NavState): PauseReason | null {
   if (state.screen !== 'play') return null
+  // Opened with its key the book does not pause (ledger.md rule 8.1b).
+  if (state.overlay === 'ledger') return state.returnTo === 'pause' ? 'menu' : null
   return state.overlay === 'pause' || state.overlay === 'controls' || state.overlay === 'guide' || state.overlay === 'conflict' ? 'menu' : null
 }

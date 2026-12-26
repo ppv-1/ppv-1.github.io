@@ -202,7 +202,7 @@ describe('harvest (G-AC-20, G-AC-21, G-AC-22)', () => {
     expect(p.inventory[3]).toEqual({ item: 'dewbulb', count: 1 })
     expect(p.energy).toBe(100 - ENERGY_HARVEST)
     expect(events).toEqual([
-      { type: 'harvested', t: 0, playerId: 'p1', tx: 11, ty: 10, crop: 'dewbulb', count: 1, bonus: false, regrows: false },
+      { type: 'harvested', t: 0, playerId: 'p1', tx: 11, ty: 10, crop: 'dewbulb', count: 1, bonus: false, regrows: false, seedBack: false },
     ])
   })
 

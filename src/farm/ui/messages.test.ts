@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { RejectReason } from '../engine/index.ts'
-import { REJECT_MESSAGES } from './messages.ts'
+import { counterText, REJECT_MESSAGES, rejectText } from './messages.ts'
 
 // The closed set of engine/types.ts, listed here so a new reason fails this test until it has a message.
 const REASONS: readonly RejectReason[] = [
@@ -9,11 +9,14 @@ const REASONS: readonly RejectReason[] = [
   'nothingToHarvest', 'noEnergy', 'inventoryFull', 'notAtShop', 'shopClosed', 'notInStock', 'notEnoughGold',
   'notAtBin', 'cannotShip', 'notEnoughItems', 'notAtBed',
   'notAtBoard', 'orderDone', 'wrongItem', 'cannotPlace', 'maxLevel', 'alreadyUpgraded', 'packSoldOut',
+  'overgrown', 'nothingToClear', 'wrongTool', 'toolTooWeak', 'chestLimit', 'cutsOff', 'chestNotEmpty', 'notAtChest', 'chestFull', 'cannotStore',
+  'limitReached', 'penFull', 'troughFull', 'nothingToTend', 'alreadyComposted',
+  'alreadyOwned', 'notWater', 'lineOut', 'noLine', 'noBite', 'machineBusy', 'notReady', 'colourLocked',
 ]
 
 describe('REJECT_MESSAGES (FU-AC-3)', () => {
-  it('has exactly the 33 reject reasons', () => {
-    expect(REASONS).toHaveLength(33)
+  it('has exactly the 56 reject reasons', () => {
+    expect(REASONS).toHaveLength(56)
     expect(Object.keys(REJECT_MESSAGES).sort()).toEqual([...REASONS].sort())
   })
 
@@ -30,5 +33,13 @@ describe('REJECT_MESSAGES (FU-AC-3)', () => {
     expect(REJECT_MESSAGES.noEnergy).toBe('Too tired. Sleep to get your energy back.')
     expect(REJECT_MESSAGES.shopClosed).toBe('The shop is open from 09:00 to 18:00.')
     expect(REJECT_MESSAGES.notUsable).toBe('That does nothing on the ground. Ship it instead.')
+  })
+  it('names the chest and the materials where the reason is about them', () => {
+    expect(rejectText('cannotPlace', 'chest')).toBe('A chest needs free soil.')
+    expect(rejectText('cannotPlace', 'channel')).toBe(REJECT_MESSAGES.cannotPlace)
+    // stock.md rule 15.13: with gates in the shop the message names one; ui.md FU-AC-3 keeps it at 60 characters.
+    expect(rejectText('cutsOff', 'chest')).toBe('That would close off part of the farm. Leave a gap or gate.')
+    expect(counterText('notEnoughItems')).toBe('You need more materials.')
+    expect(counterText('notEnoughGold')).toBe(REJECT_MESSAGES.notEnoughGold)
   })
 })

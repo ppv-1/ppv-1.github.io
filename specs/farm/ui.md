@@ -2,7 +2,7 @@
 
 Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
 
-Status: signed off by the main session on 2026-12-19, with the visual direction (rule 15). Engine: [game.md](game.md) (public API rule 19), types [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts). Session and wire: [sync.md](sync.md). Art: [art.md](art.md). Pages: [site.md](site.md). Look: [design-brief.md](design-brief.md), applied later as rule 15.
+Status: signed off by the main session on 2026-12-19, with the visual direction (rule 15). Engine: [game.md](game.md) (public API rule 19), types [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts). Session and wire: [sync.md](sync.md). Art: [art.md](art.md). Pages: [site.md](site.md). Look: [design-brief.md](design-brief.md), applied later as rule 15. The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -43,7 +43,7 @@ Each constant is exported by the one module that uses it (named below), so no gr
 | `WHEEL_STEP_MS` | 80 | `ui/input/mouse.ts` | minimum gap between two wheel hotbar steps |
 | `ACTION_REPEAT_MIN_MS` | 90 | `ui/input/repeater.ts` | minimum real ms between two sends of one held action (rule 7.9) |
 | `MIN_VIEW_TILES_W`, `MIN_VIEW_TILES_H` | 24, 14 | `ui/camera.ts` | tiles always visible at the chosen zoom |
-| `MAX_ZOOM` | 4 | `ui/camera.ts` | |
+| `MAX_ZOOM` | 4 | `ui/camera.ts` | in CSS px for one art px: a tile is at most 64 CSS px at any screen density |
 | `LOW_ENERGY_PERCENT` | 20 | `ui/hud/snapshot.ts` | energy at or under this share of the farm's maximum, in percent, is the low state |
 | `EFFECT_MS`, `MAX_EFFECTS` | 400, 40 | `render/effects.ts` | life of a tile effect; pooled effect records |
 | `WALK_FRAME_MS`, `USE_FRAME_MS` | 120, [90, 120, 150] | `render/effects.ts` | art.md manifest timings |
@@ -118,26 +118,28 @@ export function createSoloSession(options: SoloOptions): SoloSession
 
 ```ts
 export interface CameraView { zoom: number; offsetX: number; offsetY: number; widthPx: number; heightPx: number }
-export function zoomFor(widthPx: number, heightPx: number): number
-export function computeCamera(widthPx: number, heightPx: number, focus: { x: number; y: number } | null): CameraView
+export function zoomFor(widthPx: number, heightPx: number, scale = 1): number
+export function computeCamera(widthPx: number, heightPx: number, focus: { x: number; y: number } | null, scale = 1): CameraView
 export function artPos(units: number): number                    // round(units * TILE_PX / UNITS_PER_TILE)
 export function screenToTile(camera: CameraView, px: number, py: number): TileXY | null
 ```
 
 1. Sizes are canvas backing px: `widthPx = round(cssWidth * dpr)`, same for height. The canvas fills the play screen; HUD sits over it.
-2. `zoomFor = clamp(floor(min(W / (MIN_VIEW_TILES_W * TILE_PX), H / (MIN_VIEW_TILES_H * TILE_PX))), 1, MAX_ZOOM)`.
+2. `zoomFor(W, H, scale = 1) = clamp(floor(min(W / (MIN_VIEW_TILES_W * TILE_PX), H / (MIN_VIEW_TILES_H * TILE_PX))), 1, max(1, floor(MAX_ZOOM * scale)))`, where `scale` is the canvas backing px in one CSS px. The zoom is always an integer. So a tile has about the same size on screen at any density, and a large monitor still shows more of the farm (user decision, 2026-12-26).
 3. Map size in backing px: `MW = MAP_W * TILE_PX * zoom`, `MH = MAP_H * TILE_PX * zoom`. Focus = the local player's feet in art px (`artPos(x)`, `artPos(y)`); null (player absent) focuses the map centre.
 4. Per axis: if `MW >= W`, `offsetX = clamp(fx * zoom - floor(W / 2), 0, MW - W)`; else `offsetX = -floor((W - MW) / 2)` (map centred). Same for y, except that its lower bound is `-TOP_OVERSCAN_ROWS * TILE_PX * zoom` and not 0 (`TOP_OVERSCAN_ROWS = 2`, exported by `src/farm/render/camera-type.ts`): the renderer draws that many decorative tree rows above row 0, so at the top of the map the HUD strip lies over them and not over the map (added 2026-12-19 after the second critique). A screen point is `artX * zoom - offsetX`. Every value is an integer; there is no smoothing, so a day-end respawn is a hard cut.
 5. `screenToTile`: `tx = floor((px + offsetX) / (zoom * TILE_PX))`, same for y; null outside the map (the overscan rows are outside it).
 
 | Viewport (dpr 1) | zoom | map px | Player at spawn 0 (4500, 5500) = art (72, 88) | Player at (20000, 14000) = art (320, 224) | Player at (38500, 26500) |
 |---|---|---|---|---|---|
-| 1440 x 900 | min(3.75, 4.01) → 3 | 1920 x 1344 | offset (0, -96) (216-720 clamps to 0; 264-450 clamps to -96) | (240, 222) | (480, 444) (clamped max) |
-| 800 x 700 | min(2.08, 3.12) → 2 | 1280 x 896 | (0, -64) | (240, 98) | (480, 196) |
-| 1000 x 1000 | 2 | 1280 x 896 | x 0; y centred: -52 | (140, -52) | (280, -52) |
-| 1440 x 900 at dpr 1.25 = 1800 x 1125 | min(4.69, 5.02) → 4 | 2560 x 1792 | (0, -128) | (380, 334) | (760, 667) |
+| 1440 x 900 | min(3.75, 4.01) → 3 | 4608 x 3072 | offset (0, -96) (216-720 clamps to 0; 264-450 clamps to -96) | (240, 222) | (1128, 822) |
+| 800 x 700 | min(2.08, 3.12) → 2 | 3072 x 2048 | (0, -64) | (240, 98) | (832, 498) |
+| 1000 x 1000 | 2 | 3072 x 2048 | (0, -64) | (140, -52) | (732, 348) |
+| 1440 x 900 at dpr 1.25 = 1800 x 1125 | min(4.69, 5.02) → 4 | 6144 x 4096 | (0, -128) | (380, 334) | (1564, 1134) |
 
 ### 5. Renderer (`src/farm/render/`)
+
+The 40 x 28 numbers below (the terrain bake, one sprite per soil tile) are replaced by the chunks of [clearing.md](clearing.md) rule 2.
 
 ```ts
 import type { FarmState, GameEvent, TileXY } from '../engine/index.ts'
@@ -206,6 +208,8 @@ export function compareSorted(a: SortKey, b: SortKey): number
 | `slot1`..`slot8` | `Digit1`..`Digit8`, `Numpad1`..`Numpad8` | Click a hotbar slot |
 | `slotPrev` / `slotNext` | `KeyQ` / `KeyR` | Wheel up / down over the canvas |
 | `inventory` | `KeyI` | |
+| `map` ([clearing.md](clearing.md) rule 9) | `KeyM` | |
+| `ledger` ([ledger.md](ledger.md) rule 8.1; bound only when its features are on) | `KeyL` | |
 | `pause` | `Escape` (also "back" on every overlay and screen) | |
 | `ping` (co-op: point out a tile) | `KeyF` | The tile under the pointer, else the faced one |
 | `cheer` (co-op) | `KeyC` | |
@@ -222,7 +226,7 @@ export function compareSorted(a: SortKey, b: SortKey): number
    - b. Only a direction whose key is down is ever repeated, so a stop always follows it. The walker is fed the local player once per frame by the play loop. Falling asleep clears it.
 4. Window `blur`, `visibilitychange` to hidden, and disabling the router release every held code; if the last `move` was non-zero, exactly one `move(0, 0)` is emitted, and if an action key was held, exactly one `actionUp` (rule 7.2a). The router is enabled only on the play screen with no overlay open. While the local player is asleep only `pause` and `interact` pass.
 5. **Target** `chooseTarget(state, playerId, hovered)`: `hovered` when it is non-null and `inReach`; else `targetTile` (the faced tile). `hovered` is set by `mousemove` on the canvas, cleared on `mouseleave` and on any movement key down.
-6. **Context action** `export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'` (in `ui/target.ts`). `contextAction(state, playerId, target): ContextAction` returns `harvest` (target holds a ripe crop), `sleep` (target is the door), `shop` (counter), `ship` (bin), else the first of door, counter, bin that is in reach, else `none`. `interact` then sends `harvest { tx, ty }`, opens the sleep prompt, the shop or shipping overlay; when the local player is asleep it sends `wake`.
+6. **Context action** `export type ContextAction = 'harvest' | 'sleep' | 'shop' | 'ship' | 'none'` (in `ui/target.ts`). `contextAction(state, playerId, target): ContextAction` returns `harvest` (target holds a ripe crop), `sleep` (target is the door), `shop` (counter), `ship` (bin), else the first of door, counter, bin that is in reach, else `none`. `interact` then sends `harvest { tx, ty }`, opens the sleep prompt, the shop or shipping overlay; when the local player is asleep it sends `wake`. `ContextAction` now also has `collect`, `tend`, `orders` and `chest` (the board of [almanac.md](almanac.md), the chest of [clearing.md](clearing.md) rule 10.4, pens, trees and machines of [stock.md](stock.md) and [pantry.md](pantry.md)).
 7. `use` sends `useItem` at the target. Slot commands send `selectSlot`; `cycle` sends `selectSlot((selected + dir + 8) % 8)`.
 8. **Mouse** (`mouse.ts`): left button on a tile in reach → `useItem` there; right button → context action on that tile; a click on a tile out of reach sends nothing and shows the `outOfReach` message; `contextmenu` is prevented on the canvas only. Wheel: one `cycle` per event with `deltaY != 0`, then ignored for `WHEEL_STEP_MS`; the wheel is prevented on the canvas (non-passive listener).
 9. **Held action** (`src/farm/ui/input/repeater.ts`, pure, built like the walker: `createRepeater(send)` with `start(action, nowMs, state, playerId, hovered)`, `frame(nowMs, state, playerId, hovered)`, `end()`). Holding Space or E keeps acting on each new tile, so a row can be tilled, planted, watered or harvested by walking with the key held.
@@ -239,16 +243,18 @@ export type ScreenId = 'menu' | 'coop' | 'play'
 export type OverlayId = 'inventory' | 'shop' | 'shipping' | 'summary' | 'pause' | 'controls' | 'guide' | 'sleep' | 'confirmNew' | 'ended'
   | 'signIn' | 'account' | 'deleteAccount' | 'newWorld' | 'openFriends' | 'upload' | 'conflict'   // rule 16.2
 export interface NavState { screen: ScreenId; overlay: OverlayId | null; returnTo: OverlayId | null }
-export type NavAction = { type: 'openCoop' } | { type: 'play' } | { type: 'open'; overlay: OverlayId } | { type: 'back' } | { type: 'close' } | { type: 'toMenu' }
+export type NavAction = { type: 'openCoop' } | { type: 'play' } | { type: 'open'; overlay: OverlayId } | { type: 'back' } | { type: 'close'; only?: OverlayId } | { type: 'toMenu' }
 export function navReduce(state: NavState, action: NavAction): NavState
 export function pausesSolo(state: NavState): PauseReason | null
 ```
 
+`OverlayId` in `nav.ts` has more overlays now (the board, chest, map, book, year end and others).
+
 1. Start `{ menu, null, null }`. `openCoop`: menu → coop. `play`: menu or coop → play, overlay null. `toMenu`: from play or coop → menu, overlay null. Unknown transitions return the same object.
 2. `open`: on menu only `controls`, `guide` and `confirmNew`; on play `inventory`, `shop`, `shipping`, `pause`, `sleep` only when no overlay is open; `controls` and `guide` from `pause` (set `returnTo: 'pause'`); `summary` and `ended` from any play state, replacing the open overlay.
-3. `back` (Escape): closes `controls` and `guide` to `returnTo`; closes any other overlay except `summary` and `ended` (which need their button); on play with no overlay opens `pause`; on coop goes to menu. `close` closes any overlay. The overlay's own key also closes it: `KeyI` inventory, `KeyE` shop and shipping.
+3. `back` (Escape): closes `controls` and `guide` to `returnTo`; closes any other overlay except `summary` and `ended` (which need their button); on play with no overlay opens `pause`; on coop goes to menu. `close` closes any overlay; a `close` from an effect or the frame loop names the overlay it closes (`only`), so a late close cannot dismiss a sheet that opened in between. The overlay's own key also closes it: `KeyI` inventory, `KeyE` shop and shipping.
 4. `pausesSolo` = `menu` for `pause`, `controls` and `guide` on play, else null (`summary` is set by the session).
-5. On entering a screen, focus moves to its heading. When an overlay opens, focus moves to its first control and is trapped inside. The two overlays that open by themselves during play, `summary` and `ended`, put focus on the sheet itself (`tabindex="-1"`), and their button ignores activation for `SUMMARY_GUARD_MS` = 600 after opening, so a key press meant for the game cannot dismiss them; after the guard, a fresh (non-repeat) press of Enter or E while focus is on the sheet presses that button. When an account overlay (rule 16), or any overlay of the signed-in menu, closes on the menu, focus returns to the control that opened it, or to the heading when that is gone. Otherwise it goes to `document.body`, so Space and Enter never press a button during play; the hotbar buttons are not in the Tab order while no overlay is open (`tabindex="-1"`; they stay clickable). Every overlay is a labelled dialog (`role="dialog"`, `aria-modal`).
+5. On entering a screen, focus moves to its heading. When an overlay opens, focus moves to its first control and is trapped inside: Tab and Shift+Tab wrap, also from the sheet itself and from any radio of a group. The two overlays that open by themselves during play, `summary` and `ended`, put focus on the sheet itself (`tabindex="-1"`), and their button ignores activation for `SUMMARY_GUARD_MS` = 600 after opening, so a key press meant for the game cannot dismiss them; after the guard, a fresh (non-repeat) press of Enter or E while focus is on the sheet presses that button. When an account overlay (rule 16), or any overlay of the signed-in menu, closes on the menu, focus returns to the control that opened it, or to the heading when that is gone. Otherwise it goes to `document.body`, so Space and Enter never press a button during play; the hotbar buttons are not in the Tab order while no overlay is open (`tabindex="-1"`; they stay clickable). Every overlay is a labelled dialog (`role="dialog"`, `aria-modal`).
 
 | Screen / overlay | Content (structure only) |
 |---|---|
@@ -256,7 +262,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 | confirmNew | Shown by New farm when `farm.save` holds anything. "Start a new farm? The current farm (date label, or 'unreadable') is replaced and kept as a backup." Buttons Replace farm (opens the World settings sheet, almanac.md rule 14.8, which repeats the sentence; its Create farm calls `replace`), Cancel (focused) |
 | coop | Name field (1..16, prefilled from `farm.name`, written on Host or Join); Host: "Host my farm (date)" when a save loads `ok`, "Host a new farm" otherwise or by choice, which opens the World settings sheet; when `farm.save` holds anything, read again at that press, the sheet says "The current farm (date label, or 'unreadable') is replaced and kept as a backup."; Join: code field (6 characters, upper-cased, spaces removed, Join enabled at 6 valid characters per sync.md's alphabet; while it is disabled the reason "Enter the 6-character code." shows above it); one fixed-height status row, the only place a connection state is shown: `connecting` "Connecting" (plain text, no warning mark), `waking` "Waking the farm server. This can take up to a minute." plus elapsed `m:ss` updated each second, `error` the message with Retry (repeats the last attempt) ; Back. `running` → `play`. Signed in, or opening a saved world: rule 16.6 |
 | play | Canvas (FarmView), HUD (rule 9) with the room code in co-op, toast line, overlays. If graphics fail to start, the error text shows in place of the canvas and Escape still opens `pause`, so Save and quit or Leave farm stay reachable |
-| inventory | 24 slots, hotbar row first. Pick a slot (click, or Enter/Space on the focused slot), then a second slot sends `moveItem { from, to }` (the engine moves, merges or swaps); the same slot or Escape cancels the pick. Arrow keys move focus across slots |
+| inventory | 24 slots, hotbar row first. Pick a slot (click, or Enter/Space on the focused slot), then a second slot sends `moveItem { from, to }` (the engine moves, merges or swaps); the same slot or Escape cancels the pick. Arrow keys move focus across slots. The rarity marker of a bag or chest slot stands in the slot's margin at the lower left, and the "in hand" bar runs along the slot's top edge. |
 | shop | `shopStock` rows: item name, price, quantity 1..99 (stepper and number field), total, Buy. Opening hours line. Buy is disabled with the reason as text when `validateIntent` of that `buy` gives `shopClosed`, `notEnoughGold` or `inventoryFull`. A reason that applies to every row (`shopClosed`) shows once, as the opening hours line under the head with the `tw-warn` mark, not on each row, and opening the sheet shows no toast. Result line: "Bought 3 Dewbulb seeds for 60 gold." or the reject message |
 | shipping | Inventory slots holding produce: name, count, value each, quantity, Ship and Ship all; bin contents with value and `binValue` total; "The bin pays at the end of the day."; empty state when the bin is empty. A reason that applies to every row (for example `notAtBin`) shows once under the sheet head, not on each row |
 | summary | From `dayEnded` (and `seasonChanged`, `withered` of the same frame): breakdown lines (name, count, gold), earnings total, who passed out ("You passed out. You start with 50 energy." for the local player, names for others), new date label, season note "Summer begins. N crops withered." Button "Start <Season> <day>" (for example "Start Spring 2", "Start Summer 1"). Co-op adds the recaps of [almanac.md](almanac.md) rule 9.5 |
@@ -285,7 +291,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 
 ### 10. Messages (`src/farm/ui/messages.ts`)
 
-`REJECT_MESSAGES: Record<RejectReason, string>`. Shown in the toast line above the hotbar for `TOAST_MS` (a new one replaces it) for `rejected` events of the local player, and inline in the shop or shipping panel when the intent came from there.
+`REJECT_MESSAGES: Record<RejectReason, string>` (later reasons are in `messages.ts`). Shown in the toast line above the hotbar for `TOAST_MS` (a new one replaces it) for `rejected` events of the local player, and inline in the shop or shipping panel when the intent came from there.
 
 | Reason | Message | Reason | Message |
 |---|---|---|---|
@@ -311,7 +317,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 
 ### 12. DEV handle (`src/farm/ui/dev.ts`, `src/farm/ui/session/probe.ts`)
 
-`src/farm/main.tsx`: `if (import.meta.env.DEV) { void import('./ui/dev.ts') }`. `probe.ts` holds a mutable record `{ screen, overlay, session, renderer, camera, target }` that `App` and the loop update. `window.__farm` is non-writable, non-configurable, frozen, with getters returning copies:
+`src/farm/main.tsx`: `if (import.meta.env.DEV) { void import('./ui/dev.ts') }`. `probe.ts` holds a mutable record `{ screen, overlay, session, renderer, camera, target }` that `App` and the loop update. `window.__farm` is non-writable, non-configurable, frozen, with getters returning copies. The table is the first set; `src/farm/ui/dev.ts` has many more getters and methods.
 
 | Getter | Value |
 |---|---|
@@ -326,7 +332,7 @@ export function pausesSolo(state: NavState): PauseReason | null
 | `backend`, `renderCounts` | `renderer.backend`, `renderer.debugCounts()`, or null |
 | `hudCommits` | count of HUD React commits since load |
 
-The one control, `setTimeScale(n)`: throws `RangeError` unless `n` is an integer 1..1000; on a solo session calls `session.setTimeScale(n)` and returns true; with no session or in co-op it changes nothing and returns false. A new session starts at 1.
+The first control, `setTimeScale(n)`: throws `RangeError` unless `n` is an integer 1..1000; on a solo session calls `session.setTimeScale(n)` and returns true; with no session or in co-op it changes nothing and returns false. A new session starts at 1.
 
 ### 13. Module ownership
 
@@ -389,12 +395,12 @@ Chosen from three built directions (A carved wood frames, B seed packet, C no fr
 5. **Focus.** `:focus-visible` is `outline: 2px solid var(--tw-sun); outline-offset: 2px` plus `box-shadow: 0 0 0 6px var(--tw-ink)` outside it (a sun ring inside an ink ring), the same on every control. It never doubles as the selected state.
 6. **Play screen.** The canvas covers the whole screen. Two HUD groups float over it (revised 2026-12-19 after the first critique of the built game: a taller status card covered the house, its door and the player at the spawn point).
    - **Status strip, top-left, one row at every width**, so that only the map's tree line and roof tops lie under it and the house door, the shipping bin and the shop counter stay clear. One `tw-card` as wide as its content, in this order: the clock, the date label, the weather (almanac.md rule 9.3), gold with its icon, energy (`n/max` and a horizontal bar of 10 notched cells: filled cells ink, empty cells paper with an ink outline; at or under `LOW_ENERGY_PERCENT` the word "Tired" with the `tw-warn` mark), then in co-op the room code and "N/4", then, while a save has failed, a `tw-warn` chip "Not saved". At 900 px and more: inset 16 px, 52 px tall, the clock at 28 px weight 800, the full date ("Spring 3, year 1") from 940 px (from 1260 px in co-op, with Copy beside the room code; below that the short date and a narrower energy bar). Nothing else is placed along the top edge.
-   - **Hotbar strip, bottom-centre:** 8 slots of 52 px (paper, ink border, 48 px icon = 16 art px x 3, slot number top-left at 11 px, count bottom-right at 13 px weight 700). The selected slot is raised 6 px and carries a straw band with its number along the top edge (and `aria-pressed`). Joined to the strip's left end, the **in-hand card**: label "In hand" and the item name (or "Empty hand"). Directly above the strip, the **action line**: one `tw-card` holding a `tw-kbd` key cap and the hint text. The toast line replaces the action line for `TOAST_MS`.
+   - **Hotbar strip, bottom-centre:** 8 slots of 52 px (paper, ink border, 48 px icon = 16 art px x 3, slot number top-left at 11 px, count bottom-right at 13 px weight 700). The selected slot is 13 px taller, and its straw band with the number stands above the picture, so the whole 16 px picture shows (and `aria-pressed`). Joined to the strip's left end, the **in-hand card**: label "In hand" and the item name (or "Empty hand"). Directly above the strip, the **action line**: one `tw-card` holding a `tw-kbd` key cap and the hint text. The toast line replaces the action line for `TOAST_MS`.
    - **Banners** (waiting for others to sleep, reconnecting) are one `tw-card` directly above the action line, never along the top.
 7. **Play screen, under 900 px of width.** The same two groups, smaller: the strip is inset 8 px with the clock at 20 px and the short date ("Spr 3, Y1"), and has no Copy button. Hotbar slots are 40 px (32 px icon = 16 art px x 2) and their count is 11 px text set 2 px outside the icon's bottom-right corner, so it covers at most a quarter of the icon; the in-hand card is not shown (the hint names the item).
 8. **Overlays.** Every overlay of rule 8 is one `tw-sheet` with a `tw-sheet-head`; the play screen behind stays visible through the scrim. One primary button per sheet, at most. A refused action shows its reason as `tw-warn` text above the disabled button (rule 15.4), and the shop and shipping sheets keep one result line, not a log. A row keeps its height when a reason appears (the reason line's height is reserved in every row). Lists (stock, inventory slots, bin lines) are rows with an ink rule between them; the picked or chosen row is `tw-selected`.
 9. **Menu and co-op screens.** `--tw-field` page; one centred packet: a `tw-card` 420 px wide (full width minus 32 px under 900) whose top edge is a crimped strip (an 8 px band of repeating 2 px ink ticks on paper), then the title, one line of text, a rule, and the buttons stacked full width, the first one primary (Continue when a save loads, else New farm). "All games" is a plain underlined link under the card in paper colour.
-10. **Sheet icons in the DOM.** Item and HUD icons come from `src/farm/assets/sheet.png` with the frames of `atlas.json`, drawn with `image-rendering: pixelated` at whole multiples of 16 px only (48, 32 or 16).
+10. **Sheet icons in the DOM.** Item and HUD icons come from `src/farm/assets/sheet.png` with the frames of `atlas.json`, drawn with `image-rendering: pixelated` at whole multiples of 16 px only (96, 48, 32 or 16).
 11. **Canvas.** Name labels are paper text on an opaque ink plate (alpha 1). When two plates would overlap, the plate of the player higher on the screen (smaller y; ties by player id) moves up until it is 2 px clear of the other; applied in y order for more players. Rows `-TOP_OVERSCAN_ROWS` to -1 repeat the border tree tiles of row 0 (decoration only). The night layer is the `night` role `#2e3a4f`, normal blend, `NIGHT_MAX_ALPHA = 0.6` (raised from 0.45 on 2026-12-19: late night read as dusk). Shadows use alpha 0.35.
 12. **CSS ownership.** `src/farm/style.css` (shell): the font face, tokens, base, the shared classes, screens. `src/farm/ui/hud/hud.css` and `src/farm/ui/panels/panels.css` (hud group): layout of their own components, using only the tokens and shared classes. Nothing from tet's stylesheet, colours or font is used.
 
@@ -424,13 +430,13 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    ```
    The almanac update adds, between "Seasons" and "Crops" and with the farm's own numbers: "Season orders", "Weather" (absent when it is off), "Upgrades", "Mystery seeds" (with a table of the six pack crops) and, on a co-op farm and on the menu, "Playing together".
 
-   Sections, in order (each an `h3` with the `pnl-sub` class, then its paragraphs; `steps` as an `ol`):
+   Sections, in order (each a `<details>` with its `h3` in the `<summary>`, then its paragraphs; `steps` as an `ol`). "Goal" and "The daily loop" are open at first. The first focus is the first summary, and the title with Close stays in view:
    - "Goal": "Grow crops and ship them for gold. There is no end and no score: the farm goes on season after season, at your own pace."
    - "The daily loop", steps: "Till bare ground with the Hoe." / "Plant seeds on the tilled soil. The shop sells this season's seeds from 09:00 to 18:00." / "Water each crop with the Watering can. A crop grows one day each night, but only if it was watered that day." / "Harvest a ripe crop." / "Ship produce at the bin. The bin pays at the end of the day." Then the text: "Use the item in hand: Space or left click. Harvest, open the shop or the bin, or sleep: E or right click. Bag: I." / "Hold Space or E while you walk to keep working along a row." (rule 7.9) (Tool names from `ITEM_NAMES`; hours from `SHOP_OPEN_MINUTE`, `SHOP_CLOSE_MINUTE`.)
+   - "Crops": a table like the Controls table (`pnl-table`), columns "Crop", "Seasons", "Seed", "Ripe in", "Regrows", "Sells for"; per row the name, the seasons ("Spring, summer"), `seedPrice`, "3 days" (`growthDays`), "No" or "In 2 days" (`regrowDays`), `sellPrice`. Under it: "Days count only the days a crop was watered. Prices are in gold."
    - "Energy": "You wake with 100 energy. Tilling costs 4, watering 2, planting 1 and harvesting 1. Walking, running, buying, shipping and sleeping cost nothing, so at 0 you can still finish the day." (`MAX_ENERGY`, `ENERGY_HOE`, `ENERGY_WATER`, `ENERGY_PLANT`, `ENERGY_HARVEST`.)
    - "Time and sleep": "A day runs from 06:00 to 02:00 and lasts 8 real minutes. Sleep at your front door with E to end the day; in co-op the day ends when everyone is asleep. Still awake at 02:00, you pass out and start the next day with 50 energy instead of 100." (`DAY_START_MINUTE`, `DAY_START_MINUTE + DAY_LENGTH_MINUTES`, `MS_PER_DAY / 60000`, `PASS_OUT_ENERGY`, `MAX_ENERGY`.)
    - "Seasons": "Each season lasts 7 days: spring, summer, autumn, then winter. When a season ends, every crop that does not grow in the new season withers. A withered crop never grows again; clear it with the Hoe. A crop that is not watered only waits; it never dies." (`DAYS_PER_SEASON`, `SEASONS`.)
-   - "Crops": a table like the Controls table (`pnl-table`), columns "Crop", "Seasons", "Seed", "Ripe in", "Regrows", "Sells for"; per row the name, the seasons ("Spring, summer"), `seedPrice`, "3 days" (`growthDays`), "No" or "In 2 days" (`regrowDays`), `sellPrice`. Under it: "Days count only the days a crop was watered. Prices are in gold."
    - Last, the tips control: the text "A short first-steps card shows above the hotbar while you play." and one `tw-btn` labelled `tipsToggleLabel(tips)`, which calls `onTips(toggleTips(tips))` (rule 17.4).
 2. **Crop facts** (`panels/rows.ts`): `cropFacts(item: ItemId): string | null` gives null for tools; for a seed or the produce of crop `c`: "Ripe in 3 days. Spring. Sells for 50 gold." and, for a regrowing crop, "Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold." (`growthDays`, `regrowDays`, `seasons` with the first letter upper-cased, or "Every season" for all four, `sellPrice`). `ShopRow` gains `facts: string`, shown as one `tw-label` line under the price line of each shop row. `InventorySlotView` gains `facts: string | null`; the bag's status line without a pick becomes "Slot 3: Dewbulb seeds, 9. Ripe in 3 days. Spring. Sells for 50 gold. Pick a slot, then pick where it goes." (the facts sentence only when `facts` is non-null; the line keeps its other cases).
 3. **Planted-tile hints** (`hud/hint.ts`). `n = growthDays - days`, "1 day" or "n days". With a crop on the target:
@@ -457,7 +463,7 @@ New players learn the rules from the game itself: one reference sheet, facts whe
    - `currentTip` is the first step of `TIP_STEPS` not in `done`; unknown strings in `done` are ignored. `toggleTips`: while a tip shows, `hidden` becomes true; otherwise `hidden` becomes false, and `done` is emptied when every step was done (so Show tips starts again). `tipsToggleLabel` is "Hide tips" while a tip shows, else "Show tips".
    - Texts: till "Select the Hoe, face bare ground and press Space to till it."; plant "Select a seed and press Space on the tilled soil to plant it."; water "Select the Watering can and press Space on the seeds. Crops grow only on watered days."; sleep "Go to your front door and press E to sleep and end the day."; harvest "When a crop is ripe, face it and press E to harvest it."; ship "Take produce to the bin and press E to ship it. The bin pays overnight."
    - On a day with rain, snow or storm, while no plot is dry (`wetToday(state)`), the water text is "Rain today, so every plot is watered already. When you are done, go to your front door and press E to sleep." ("Snow today", "Storm today"). With a dry plot, as after opening a version 1 save on a wet day, it is the usual text.
-   - The card is one `tw-card` in the bottom group directly above the action line (the banner slot, rule 15.6): a `tw-label` line "First steps 1 of 6" (numbers `tw-num`), the text, and a `tw-btn` "Hide tips" (not in the Tab order during play, blurred after a click, like the banner button). The action line stays visible under it. It is not drawn while a banner shows or an overlay is open. Its width is at most the hotbar strip's, so it covers neither the player at the screen centre nor the hotbar.
+   - The card is one `tw-card` in the bottom group directly above the action line (the banner slot, rule 15.6): a `tw-label` "First steps 1 of 6" (numbers `tw-num`) and a `tw-btn` "Hide tips" share the first line, and the text stands under them; the button is not in the Tab order during play and is blurred after a click, like the banner button. The action line stays visible under it. It is not drawn while a banner shows or an overlay is open. Its width is at most the hotbar strip's, so it covers neither the player at the screen centre nor the hotbar.
    - The play screen loads the memory once with `loadTips` when it mounts, runs `tipsAfter` on each frame's events and, when the result is a new object, keeps it and calls `saveTips`. The guide's button saves the same way, on the menu and over play. The guide never opens by itself, also not on a new farm.
 5. **Notices**:
    - Midnight (`screens/play-loop.ts`): `MIDNIGHT_MINUTE = HOURS_PER_DAY * MINUTES_PER_HOUR` (1440) and `crossedMidnight(prev: number | null, now: number): boolean`, true only when `prev !== null && prev < MIDNIGHT_MINUTE && now >= MIDNIGHT_MINUTE` (day minutes of `clockOf`). The play screen keeps the last frame's day minute and, when it crosses, shows the toast "Midnight. Sleep before 02:00 or you pass out." (`MIDNIGHT_TEXT`; 02:00 from `DAY_START_MINUTE + DAY_LENGTH_MINUTES`) unless the local player is asleep. So it shows once per night, also at a high time scale, and not after loading a save past midnight.
@@ -506,7 +512,7 @@ Input and target
 - FU-AC-54 [playtest] Solo: Space and ArrowRight held for 1.5 s from a soil tile make at least 4 tilled plots in a row; holding Space next to the bin leaves no overlay open. Co-op: the guest sees the plots of the host's held row.
 
 Camera
-- FU-AC-10 [unit] `zoomFor` gives 3 (1440x900), 2 (800x700), 4 (1800x1125), 1 (300x200), 4 (3840x2160).
+- FU-AC-10 [unit] `zoomFor` gives 3 (1440x900), 2 (800x700), 4 (1800x1125), 1 (300x200), 4 (3840x2160); with a scale: 3 (1280x720 at 1), 6 (2560x1440 at 2), 4 (3840x2160 at 1), 4 (1600x900 at 1.25).
 - FU-AC-11 [unit] `computeCamera` matches every cell of the rule 4 table; offsets are integers and the view never shows outside the map on an axis where the map is larger.
 - FU-AC-12 [unit] `screenToTile` of each tile centre's screen point gives that tile at every table viewport; points outside the map give null.
 
@@ -602,6 +608,8 @@ farm-ui-shell (opus)
 9. Asleep players are drawn hidden (they are inside the house).
 
 ## Out of scope
+
+Audio and the map panel are now in: [clearing.md](clearing.md) rules 8 and 9.
 
 Rebinding, gamepad, touch, audio, settings screen, multiple save slots, save export or import, zoom setting, chat, emotes, minimap, tooltips beyond the hint line, localisation, analytics.
 

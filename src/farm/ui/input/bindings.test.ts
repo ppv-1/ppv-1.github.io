@@ -22,11 +22,14 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
       slotPrev: ['KeyQ'],
       slotNext: ['KeyR'],
       inventory: ['KeyI'],
+      map: ['KeyM'],
+      ledger: ['KeyL'],
       pause: ['Escape'],
       ping: ['KeyF'],
       cheer: ['KeyC'],
     })
     expect([...FARM_ACTIONS].sort()).toEqual(Object.keys(DEFAULT_BINDINGS).sort())
+    expect(actionOf('KeyL')).toBe('ledger')
   })
 
   it('puts no code in two actions, and actionOf maps each code back', () => {

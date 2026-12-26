@@ -24,6 +24,8 @@ export type InputCommand =
   | { kind: 'slot'; slot: number }
   | { kind: 'cycle'; dir: -1 | 1 }
   | { kind: 'inventory' }
+  | { kind: 'map' }
+  | { kind: 'ledger' }
   | { kind: 'pause' }
   | { kind: 'ping'; ping: PingIntent['kind'] }
 
@@ -67,6 +69,10 @@ function commandOf(action: FarmAction): InputCommand | null {
       return { kind: 'cycle', dir: 1 }
     case 'inventory':
       return { kind: 'inventory' }
+    case 'map':
+      return { kind: 'map' }
+    case 'ledger':
+      return { kind: 'ledger' }
     case 'pause':
       return { kind: 'pause' }
     case 'ping':

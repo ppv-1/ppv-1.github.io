@@ -1,12 +1,18 @@
 // "World settings" (specs/farm/almanac.md rule 14.8): the one sheet behind every way of making a farm. The create button
-// has the focus on open, so one key makes a Standard farm.
+// has the focus on open; with the Overgrowth choice it is two cards and opens on Preset (clearing.md rule 10.7). The sheet is one form with
+// Create as its submit button, so Enter on a choice or in the name field makes the farm, and one key makes a Standard farm either way.
 import { useId, useState } from 'react'
+import type { SyntheticEvent } from 'react'
+import lightScene from '../../assets/overgrowth-light.png'
+import offScene from '../../assets/overgrowth-off.png'
+import wildScene from '../../assets/overgrowth-wild.png'
 import { cleanWorldName } from '../../protocol/index.ts'
 import { useEscape } from '../screens/dom.ts'
 import { WORLD_NAME_RULE_TEXT } from '../screens/worlds-view.ts'
-import { applyPreset, choiceRows, CUSTOM_HELP, DEFAULT_CHOICE, presetOf, PRESETS, setChoice } from './farm-settings.ts'
-import type { NewFarmChoice } from './farm-settings.ts'
-import { Sheet } from './Sheet.tsx'
+import { applyPreset, choiceRows, CUSTOM_HELP, DEFAULT_CHOICE, overgrowthChoices, presetOf, PRESETS, setChoice } from './farm-settings.ts'
+import type { NewFarmChoice, OvergrowthChoice } from './farm-settings.ts'
+import { stopHeldEnter } from './press-guard.ts'
+import { CardPair } from './Sheet.tsx'
 import { ErrorLine, useAction } from './WorldSheets.tsx'
 
 export interface SettingsSheetProps {
@@ -24,10 +30,11 @@ interface ChoiceProps<T extends string> {
   label: string
   help: string
   options: readonly { value: T; label: string; checked: boolean }[]
+  /** The checked option has the focus on open. */ autoFocus?: boolean
   onPick(value: T): void
 }
 
-function Choice<T extends string>({ label, help, options, onPick }: ChoiceProps<T>) {
+function Choice<T extends string>({ label, help, options, autoFocus = false, onPick }: ChoiceProps<T>) {
   const id = useId()
   return (
     <fieldset className="pnl-choice" aria-describedby={id}>
@@ -35,7 +42,7 @@ function Choice<T extends string>({ label, help, options, onPick }: ChoiceProps<
       <div className="pnl-options">
         {options.map((o) => (
           <label key={o.value} className={o.checked ? 'pnl-option tw-selected' : 'pnl-option'}>
-            <input type="radio" className="tw-visually-hidden" name={`${id}-choice`} value={o.value} checked={o.checked} onChange={() => onPick(o.value)} />
+            <input type="radio" className="tw-visually-hidden" name={`${id}-choice`} value={o.value} checked={o.checked} data-autofocus={(autoFocus && o.checked) || undefined} onChange={() => onPick(o.value)} />
             {o.label}
           </label>
         ))}
@@ -43,6 +50,26 @@ function Choice<T extends string>({ label, help, options, onPick }: ChoiceProps<
       <p id={id} className="tw-help">
         {help}
       </p>
+    </fieldset>
+  )
+}
+
+const SCENES: Readonly<Record<OvergrowthChoice['value'], string>> = { off: offScene, light: lightScene, wild: wildScene }
+
+/** Rule 10.7b of clearing.md: three pictures, one above the other, as one radio group. */
+function OvergrowthPictures({ options, onPick }: { options: readonly OvergrowthChoice[]; onPick(value: OvergrowthChoice['value']): void }) {
+  const id = useId()
+  return (
+    <fieldset className="pnl-choice pnl-scenes">
+      <legend className="pnl-ticket-name">Overgrowth</legend>
+      {options.map((o) => (
+        <label key={o.value} className={o.checked ? 'pnl-scene tw-selected' : 'pnl-scene'}>
+          <input type="radio" className="tw-visually-hidden" name={id} value={o.value} checked={o.checked} onChange={() => onPick(o.value)} />
+          <span className="pnl-scene-picture" style={{ backgroundImage: `url("${SCENES[o.value]}")` }} aria-hidden="true" />
+          <span className="pnl-scene-name">{o.label}</span>
+          <span className="tw-help">{o.text}</span>
+        </label>
+      ))}
     </fieldset>
   )
 }
@@ -56,13 +83,15 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
   const named = initialName !== undefined
   const clean = named ? cleanWorldName(name) : ''
   const preset = presetOf(choice)
+  const overgrowth = overgrowthChoices(choice)
 
-  const create = (): void => {
+  const create = (event: SyntheticEvent): void => {
+    event.preventDefault()
     if (clean !== null) run(() => onCreate(choice, clean))
   }
 
-  return (
-    <Sheet title="World settings" onClose={onClose} closeDisabled={busy} className="pnl-settings">
+  const rows = (
+    <>
       {named ? (
         <div className="tw-field">
           <label className="tw-label" htmlFor="tw-world-name">
@@ -77,9 +106,6 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
             aria-invalid={clean === null}
             aria-describedby="tw-world-name-rule"
             onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.repeat) create()
-            }}
           />
           <p id="tw-world-name-rule" className={clean === null ? 'tw-help tw-warn' : 'tw-help'}>
             {clean === null ? WORLD_NAME_RULE_TEXT : 'You play it alone, and can open it to friends later.'}
@@ -90,6 +116,7 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
         label="Preset"
         help={PRESETS.find((p) => p.id === preset)?.help ?? CUSTOM_HELP}
         options={PRESETS.map((p) => ({ value: p.id, label: p.label, checked: p.id === preset }))}
+        autoFocus
         onPick={(id) => setChosen((c) => applyPreset(c, id))}
       />
       <div className="pnl-choices">
@@ -97,31 +124,44 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
           <Choice key={row.key} label={row.label} help={row.help} options={row.options} onPick={(value) => setChosen((c) => setChoice(c, row.key, value))} />
         ))}
       </div>
-      <div className="pnl-foot">
-        <ErrorLine text={error} />
-        <p id="pnl-settings-final">
-          {replaces} <span className="pnl-strong">These cannot be changed later.</span>
-        </p>
-        <div className="pnl-pair">
-          <button
-            type="button"
-            className="tw-btn tw-btn-primary"
-            data-autofocus
-            aria-describedby="pnl-settings-final"
-            aria-disabled={busy || clean === null}
-            onClick={create}
-            onKeyDown={(e) => {
-              // This button takes the focus on open, so the Enter that opened the sheet, still held, must not press it.
-              if (e.repeat) e.preventDefault()
-            }}
-          >
-            {busy ? busyLabel : createLabel}
-          </button>
-          <button type="button" className="tw-btn" aria-disabled={busy} onClick={busy ? undefined : onClose}>
-            Cancel
-          </button>
-        </div>
+    </>
+  )
+  const foot = (
+    <div className="pnl-foot">
+      <ErrorLine text={error} />
+      <p id="pnl-settings-final">
+        {replaces} <span className="pnl-strong">These cannot be changed later.</span>
+      </p>
+      <div className="pnl-pair">
+        <button
+          type="submit"
+          className="tw-btn tw-btn-primary"
+          aria-describedby="pnl-settings-final"
+          aria-disabled={busy || clean === null}
+        >
+          {busy ? busyLabel : createLabel}
+        </button>
+        <button type="button" className="tw-btn" aria-disabled={busy} onClick={busy ? undefined : onClose}>
+          Cancel
+        </button>
       </div>
-    </Sheet>
+    </div>
+  )
+
+  // The form has no box of its own, so it adds no gap to the screen behind. The Enter that opened the sheet, still held, must not submit it.
+  return (
+    <form style={{ display: 'contents' }} onSubmit={create} onKeyDown={stopHeldEnter}>
+      <CardPair
+        title="World settings"
+        className="pnl-world"
+        shelf={rows}
+        ticket={
+          <>
+            <OvergrowthPictures options={overgrowth} onPick={(value) => setChosen((c) => setChoice(c, 'overgrowth', value))} />
+            {foot}
+          </>
+        }
+      />
+    </form>
   )
 }

@@ -2,7 +2,7 @@
 
 Amended by the almanac update: where [almanac.md](almanac.md) differs, it wins.
 
-Status: signed off by the main session on 2026-12-19. Engine contract: [game.md](game.md), [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts) (frozen). Hosting: [site.md](site.md) rule 5. Rules: [CLAUDE.md](../../CLAUDE.md).
+Status: signed off by the main session on 2026-12-19. Engine contract: [game.md](game.md), [`src/farm/engine/types.ts`](../../src/farm/engine/types.ts) (frozen). Hosting: [site.md](site.md) rule 5. Rules: [CLAUDE.md](../../CLAUDE.md). The roadmap updates [clearing.md](clearing.md), [stock.md](stock.md), [pantry.md](pantry.md) and [ledger.md](ledger.md) amend this spec (where they differ, they win), and all four are released together in one release (user decision, 2026-12-25).
 
 ## Purpose
 
@@ -43,7 +43,9 @@ The wire contract (room options, messages, synced schema, code tables), the auth
 
 | Name | Value | Note |
 |---|---|---|
-| `PROTOCOL_VERSION` | 5 | rule 11; 5 since running (3 was grid movement, 4 is an older `ACCOUNT_PROTOCOL_VERSION`) |
+| `PROTOCOL_VERSION` | 53 | rule 11 |
+| `STEP_BACK_MS` | 200 | rule 9.8 |
+| `STEP_BACK_AGAIN_MS` | 500 | rule 9.8 |
 | `ROOM_NAME` | `'farm'` | |
 | `ROOM_CODE_ALPHABET` | `'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'` | 32 symbols, no I, O, 0, 1 |
 | `ROOM_CODE_LENGTH`, `MAX_CODE_TRIES` | 6, 20 | |
@@ -52,7 +54,7 @@ The wire contract (room options, messages, synced schema, code tables), the auth
 | `MAX_CATCHUP_MS` | 250 | game ms one step may advance (scaled by time scale) |
 | `MAX_TIME_SCALE` | 1000 | test only; default 1 |
 | `MAX_MESSAGE_BYTES` | 4096 | `maxPayload`; bigger frames close with 1009 |
-| `MAX_SAVE_CHARS` | 262144 | `JSON.stringify(options.save).length` limit |
+| `MAX_SAVE_CHARS` | 917504 | `JSON.stringify(options.save).length` limit |
 | `MAX_SEQ` | 2147483647 | |
 | `RATE_LIMIT_MESSAGES`, `RATE_WINDOW_MS` | 30, 1000 | fixed window per connection |
 | `RECONNECT_WINDOW_S` | 30 | |
@@ -90,9 +92,13 @@ The wire contract (room options, messages, synced schema, code tables), the auth
 | `SEASON_CODES` | 0 spring; 1 summer; 2 autumn; 3 winter (`SEASONS` order) |
 | `FACING_CODES` | 0 up; 1 down; 2 left; 3 right |
 
+The table above is the first version. Later updates appended codes and added more tables: `codes.ts` is the full list ([almanac.md](almanac.md) rule 11.2, [clearing.md](clearing.md) rule 12, [stock.md](stock.md) rule 12, [pantry.md](pantry.md) rule 10).
+
 Functions: `encodeItem(ItemId | null): number`, `decodeItem(n): ItemId | null | undefined` (undefined for an unknown code), and the same pairs for crop, season, facing. Decoders never throw.
 
 ### 6. Synced schema (`src/farm/protocol/schema.ts`)
+
+The block is the first version. `schema.ts` has more fields and schemas now ([almanac.md](almanac.md) rule 11.3, [clearing.md](clearing.md) rule 12, [stock.md](stock.md) rule 12, [pantry.md](pantry.md) rule 10, [ledger.md](ledger.md) rule 10).
 
 ```ts
 export const PlotSchema = schema({
@@ -104,7 +110,7 @@ export const PlotSchema = schema({
 export const BinEntrySchema = schema({ item: t.uint8().default(0), count: t.uint32().default(0) }, 'FarmBinEntry')
 export const PlayerSchema = schema({
   name: t.string().default(''),
-  x: t.uint16().default(0), y: t.uint16().default(0),
+  x: t.uint32().default(0), y: t.uint32().default(0),
   facing: t.uint8().default(1),          // FACING_CODES
   moveX: t.int8().default(0), moveY: t.int8().default(0), run: t.boolean().default(false),
   asleep: t.boolean().default(false),
@@ -162,15 +168,17 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 
 | Type | Payload | Who | Server action |
 |---|---|---|---|
-| `act` | `{ seq: number; action: LocalAction }` | any member | rule 9.2 |
+| `act` | `{ seq: number; action: LocalAction; tile?: number }` | any member | rule 9.2 |
 | `requestSave` | `{}` (ignored) | host | reply `snapshot` with reason `request`; ignored from a guest |
 
-1. `parseActMessage(v: unknown): ActMessage | null`: object; `seq` safe integer 1..`MAX_SEQ`; `action` object whose `type` is one of `LOCAL_ACTION_TYPES` = `move, selectSlot, moveItem, useItem, harvest, buy, ship, sleep, wake` and whose fields are in the game.md rule 15.1 ranges (`move` dx, dy ∈ {-1,0,1} and `run` a boolean; `selectSlot` slot 0..7; `moveItem` from, to 0..23; `useItem`, `harvest` tx 0..39, ty 0..27; `buy` item a `SeedId`, count 1..99; `ship` slot 0..23, count 1..99; all integers). Returns a fresh object with only the known fields (any `t`, `playerId` or extra field is dropped).
+1. `parseActMessage(v: unknown): ActMessage | null`: object; `seq` safe integer 1..`MAX_SEQ`; `action` object whose `type` is one of `LOCAL_ACTION_TYPES` = `move, selectSlot, moveItem, useItem, harvest, buy, ship, sleep, wake` and whose fields are in the game.md rule 15.1 ranges (`move` dx, dy ∈ {-1,0,1} and `run` a boolean; `selectSlot` slot 0..7; `moveItem` from, to 0..23; `useItem`, `harvest` tx 0..39, ty 0..27; `buy` item a `SeedId`, count 1..99; `ship` slot 0..23, count 1..99; all integers; `tx` is now 0..95 and `ty` 0..63, and the action types and their fields have grown: `LOCAL_ACTION_TYPES` and `parseAction` in `messages.ts`). Returns a fresh object with only the known fields (any `t`, `playerId` or extra field is dropped).
 2. Per message, in order: (a) the connection's rate limiter (rule 9.4) refuses → drop; (b) `parseActMessage` null → drop; (c) `seq` ≤ the connection's last received seq → drop; (d) build `toIntent(action, playerId, t)` and queue it. Dropped messages with a readable integer `seq` above the last received are still queued as `{ seq, intent: null }` so the ack passes them. A queue entry is `{ seq, intent }`.
 3. The server registers `onMessage('*', ...)` so unknown types are dropped quietly and count toward the rate limit.
 4. Rate limiter (pure, `farm-server/src/rate-limit.ts`): `allow(limiter, nowMs): boolean`, fixed windows of `RATE_WINDOW_MS` starting at the first message; the 31st message inside one window is refused. No disconnect.
 5. Rejections by the engine (reach, energy, gold, ...) come back only to the sender as a `rejected` event (rule 10.1). A rejected or dropped act still counts as processed for the ack.
 6. **The last move wins.** A `move` is state, not an event, so the limiter must not lose the newest one. When the limiter refuses a message of type `act` that `parseActMessage` accepts as a `move` whose `seq` is above the connection's last received, the room keeps that vector as the connection's deferred move; it replaces an older deferred move, and the `{ seq, intent: null }` entry of rule 9.2 is still queued. An accepted `move` on that connection clears the deferred move; so do a drop, a takeover and a leave of that member. At the start of every step call, each deferred move is appended to the queue as a server-made entry `{ seq: 0, intent }` (a `move` intent for that player) and cleared; the room adds at most one such entry per connection per step call. So within one step after a burst, the player's move vector on the server equals the last vector that client sent. Reason: without this a refused `move { dx: 0, dy: 0 }` left the player walking until the next key press (found in the Chrome review, 2026-12-19).
+7. **The tile of a move.** With a `move` the client also sends `tile`: the index of the tile its own predicted player stands on or is stepping to at that moment. `parseActMessage` keeps it for a `move` only, and refuses the message if it is not an integer 0..`MAP_W * MAP_H - 1`. It is a claim, used only by rule 9.8; without it the move works as before. A deferred move (rule 9.6) carries no tile.
+8. **A late stop or turn** (user decision, 2026-12-26). A `move` reaches the server a round trip after the moment the player saw, so the player may have begun a step the move was meant to prevent. Before the intents of game time `t` run, a `move` with a `tile` that stops the player or points another way than the step takes that step back (`stepBack`, game.md rule 6.12) if: the step in progress left exactly `tile`; it has run for at most `STEP_BACK_MS` game ms at the player's pace; the tile is not blocked (game.md rule 6.3, objects and fixtures included); the player made no intent other than a move since the step began; and the player's last step taken back was not from the same tile less than `STEP_BACK_AGAIN_MS` ago. The move then applies at `t`. Otherwise the step is finished. A step's `backs` (`{ t, playerId, tile }`) and its intents together replay to the same state. The prediction (rule 13.3) keeps the `tile` of a pending move and takes the step back by the same function, so patches between the key release and its ack show no correction. A client that lies gains only the stop a perfectly timed client gets, never distance. N-AC-37 [unit, playtest]: a stop or turn that arrives 60, 150 or 200 ms after the centre ends on the tile the client predicted, with no correction; later than `STEP_BACK_MS` it walks one more tile; a false `tile`, a tile taken since, or an action in between takes nothing back; in the browser with a 100 ms round trip, a stop near a centre ends there on both pages.
 
 ### 10. Server to client messages
 
@@ -178,14 +186,14 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 |---|---|---|
 | `events` | `{ t: number; events: GameEvent[] }` | each connected member, after each step with events for it |
 | `snapshot` | `{ reason: 'dayEnd' \| 'interval' \| 'request' \| 'reconnect'; save: FarmSave }` | host only |
-| `ended` | `{ reason: 'hostLeft' \| 'serverError' }` | everyone, just before the room disconnects |
+| `ended` | `{ reason: 'hostLeft' \| 'serverError' \| 'worldLost' }` | everyone, just before the room disconnects |
 
 1. `events`: `t` is the server time after the step; `events` is the step's engine events in order, minus `rejected` events whose `playerId` is not the receiver's key. An empty list is not sent.
 2. Client validators: `parseEventsMessage`, `parseSnapshotMessage`, `parseEndedMessage` return null on a wrong shape. A snapshot is stored only if `fromSave(save)` is non-null.
 
 ### 11. Protocol version
 
-`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 6, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement and running did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
+`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 54, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement and running did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
 
 ### 12. Session interface (`src/farm/protocol/session.ts`, types only)
 
@@ -255,8 +263,8 @@ Co-op behaviour:
 
 1. **Server step** (pure core in `farm-server/src/step.ts`). The room keeps `baseReal` (real ms at create), `baseGame` (`state.time` at create) and `timeScale`. Each step at real `now`: `target = baseGame + floorTick((now - baseReal) * timeScale)`; if `target - state.time > MAX_CATCHUP_MS * timeScale`, set `target = state.time + MAX_CATCHUP_MS * timeScale` and re-base (`baseReal = now`, `baseGame = target`). If `target <= state.time`, keep the queue and stop. Otherwise drain the queue; every non-null intent gets `t` = the game time at which its message arrived (the same mapping, floored to a tick), kept in queue order and inside `state.time .. target - TICK_MS`; an intent the server made itself gets the `t` of the one before it, or `state.time`; keep those that pass `isIntent`; `events = advance(state, intents, target)`; set each member's `lastSeq` to the highest drained seq of its connection; `applyToSchema`; send `events` (rule 10.1); if `events` holds `dayEnded`, send `snapshot` `dayEnd`; if `now - lastSnapshot >= SNAPSHOT_INTERVAL_MS`, send `snapshot` `interval`. If `advance` throws: broadcast `ended { reason: 'serverError' }` and disconnect. `timeScale` = option, else env `FARM_TIME_SCALE` (integer 1..`MAX_TIME_SCALE`), else 1; it is synced as `timeScale`.
 2. **Server clock (client)** (`src/farm/net/clock.ts`): `observe(clock, serverTime, nowMs)` stores the latest pair; `serverNow(clock, nowMs) = max(lastReturned, floorTick(serverTime + min((nowMs - receivedAt) * timeScale, MAX_EXTRAPOLATE_MS * timeScale)))`; never decreases.
-3. **Prediction** (`src/farm/net/predict.ts`): `predictLocal(base: Player, pending: readonly PendingMove[], fromTime: number, toTime: number, others: readonly Player[] = []): Player`. `others` are the other players at their last synced (not interpolated) state: they are copied into the scratch state and keep walking there, so blocking is predicted too. If `base.asleep`, return a copy of `base`. Else build the scratch state `{ seed: 0, time: fromTime, clockMs: 0, year: 1, season: 'spring', day: 1, gold: 0, rng: 0, plots: {}, bin: [], players: { [base.id]: copy(base) }, absent: {} }`; turn each pending move (seq order) into `move { t_i, playerId: base.id, dx, dy }` with `t_i = max(ct_i, t_(i-1), fromTime)`; `until = max(toTime, applyTime(t_last) + TICK_MS)`; if `until > fromTime`, call the engine `advance(scratch, moves, until)`; return the scratch player. On each patch: `base` = the server's local player, `fromTime` = `time`; pending moves with `seq <= lastSeq`, or older than `PENDING_TTL_MS` real ms, are removed. Every frame: `predicted = predictLocal(base, pending, fromTime, serverNow(now))`.
-4. **Correction**: on each patch, `offset = displayed - predicted` per axis (displayed = the position shown last frame). If `max(|ox|, |oy|) > SNAP_UNITS`, the offset is 0 (snap). Otherwise it decays: `decay(o, elapsed) = sign(o) * Math.floor(|o| * max(0, CORRECTION_MS - elapsed) / CORRECTION_MS)` (0, never -0). Displayed = predicted + decayed offset, never past the predicted claimed centre in the facing direction, so the target tile does not jump ahead. A step the server refused (another player claimed the tile first) is pulled back this way.
+3. **Prediction** (`src/farm/net/predict.ts`): `predictLocal(base: Player, pending: readonly PendingMove[], fromTime: number, toTime: number, others: readonly Player[] = []): Player`. `others` are the other players at their last synced (not interpolated) state: they are copied into the scratch state and keep walking there, so blocking is predicted too. If `base.asleep`, return a copy of `base`. Else build the scratch state `{ seed: 0, time: fromTime, clockMs: 0, year: 1, season: 'spring', day: 1, gold: 0, rng: 0, plots: {}, bin: [], players: { [base.id]: copy(base) }, absent: {} }`; turn each pending move (seq order) into `move { t_i, playerId: base.id, dx, dy }` with `t_i = max(ct_i, t_(i-1), fromTime)`; `until = max(toTime, applyTime(t_last) + TICK_MS)`; if `until > fromTime`, call the engine `advance(scratch, moves, until)`; return the scratch player. On each patch: `base` = the server's local player, `fromTime` = `time`; pending moves with `seq <= lastSeq`, or older than `PENDING_TTL_MS` real ms, are removed. Every frame: `predicted = predictLocal(base, pending, fromTime, serverNow(now))`. The scratch state now also takes the parts of the farm that block or change movement (`PredictFarm` in `predict.ts`).
+4. **Correction**: on each patch, `offset = displayed - predicted` per axis, both taken **at the patch's arrival**: `displayed` is what a frame drawn at that moment, before the patch is applied, would show (the old prediction plus what is left of the old offset), and `predicted` is the new prediction. If `max(|ox|, |oy|) > SNAP_UNITS`, the offset is 0 (snap). Otherwise it decays, with `elapsed` counted from the patch's arrival (changed 2026-12-25: measured from the position of the last frame, the walk since that frame counted as an error on every patch, so at a low frame rate the player was shown up to a tile behind and crept for seconds after stopping): `decay(o, elapsed) = sign(o) * Math.floor(|o| * max(0, CORRECTION_MS - elapsed) / CORRECTION_MS)` (0, never -0). Displayed = predicted + decayed offset, never past the predicted claimed centre in the facing direction, so the target tile does not jump ahead. Because of that limit, a step the server refused (another player claimed the tile first) or never received (lost in a reconnect) does not ease along the facing direction: on that patch the player is drawn on the predicted claimed centre at once.
 5. **Interpolation** (`src/farm/net/interpolate.ts`): per remote player a buffer of samples `{ time, x, y, facing }` pushed on each patch (`time` = synced `time`), keeping the last `INTERP_BUFFER_MS` of server time and at most `MAX_INTERP_SAMPLES`. `sampleAt(buffer, renderTime)` with `renderTime = serverNow(now) - INTERP_DELAY_MS * timeScale`: before the first sample → first; at or after the last → last; else between `a.time <= renderTime < b.time`: if `max(|b.x-a.x|, |b.y-a.y|) > TELEPORT_UNITS` → `b`; else `x = a.x + Math.trunc((b.x - a.x) * (renderTime - a.time) / (b.time - a.time))`, same for y, `facing = a.facing`. A player who leaves loses its buffer.
 
 Worked examples (spawn 0 is (4500, 5500); row 5 is path, so moving right is free):
@@ -359,7 +367,7 @@ Protocol (pure)
 - N-AC-2 [unit] `makeRoomCode` with a fixed `randomInt` gives the expected code; 10000 draws match `^[A-HJ-NP-Z2-9]{6}$`; `normalizeRoomCode` matches the rule-4.2 examples and rejects I, O, 0, 1, length 5 and 7, and non-strings.
 - N-AC-3 [unit] `makePlayerKey`, `isPlayerKey` and `loadOrCreatePlayerKey` keep a stored key, replace a malformed one, and survive a throwing storage; `cleanName` matches every rule-3.3 example.
 - N-AC-4 [unit] `parseCreateOptions` and `parseJoinOptions` return `version` for v 0 and 2, `badOptions` for a non-object, a bad key, an empty or whitespace name, and `badSave` for a save that `fromSave` refuses or one over `MAX_SAVE_CHARS`; a valid one returns the cleaned name.
-- N-AC-5 [unit] `parseActMessage` accepts one example of each of the 9 action types, rejects `join` and `leave`, each out-of-range or non-integer field, seq 0, `MAX_SEQ + 1`, 1.5, and strips `t`, `playerId` and extra fields.
+- N-AC-5 [unit] `parseActMessage` accepts one example of each action type (`LOCAL_ACTION_TYPES`), rejects `join` and `leave`, each out-of-range or non-integer field, seq 0, `MAX_SEQ + 1`, 1.5, and strips `t`, `playerId` and extra fields.
 - N-AC-6 [unit] `toIntent` of every parsed action passes the engine `isIntent`.
 - N-AC-7 [unit] Converter round trip of rule 7.3 for a state with 3 players, 20 plots (each crop, withered, watered), a 3-entry bin and a full inventory; a second `applyToSchema` of the same state records no change; a removed player and a removed bin entry are deleted.
 - N-AC-8 [unit] `pruneSave` keeps present players and the host, then the most recently seen, up to 8, in id order; the result passes `fromSave`.
@@ -372,7 +380,7 @@ Server
 - N-AC-13 [unit] Room code: the created room id matches the code regex; with `randomInt` forced to repeat a live code, the server redraws; after 20 collisions create fails with 4104; a private room is joinable by `joinById`.
 - N-AC-14 [unit] Four clients join; a 5th gets 4106; `joinById('ZZZZZZ')` gets 522 with `not found`; a second connection with a connected key gets 4103. With 3 players, a guest drops and takes over, then a 4th key joins inside the window. A guest reloads (drop and takeover) 3 times inside the window. With 4 players, a dropped one takes over, and is still a connected member after the old window ends.
 - N-AC-15 [unit] An `act` with a bad field, an unknown message type and the 31st message in a window change nothing; `lastSeq` still passes their seq; a guest's `requestSave` gets no reply.
-- N-AC-16 [unit] Two SDK clients in one room: B sees A's `x` change after A sends `move { dx: 1, dy: 0 }`; after A hoes (4,6), selects slot 2 and uses it on (4,6), B's state has plot `'244'` with crop code 1; A's out-of-reach `useItem` gives A a `rejected` event and B none.
+- N-AC-16 [unit] Two SDK clients in one room: B sees A's `x` change after A sends `move { dx: 1, dy: 0 }`; after A hoes (4,6), selects slot 2 and uses it on (4,6), B's state has plot `'580'` with crop code 1; A's out-of-reach `useItem` gives A a `rejected` event and B none.
 - N-AC-17 [unit] With `recordLog`, after a session with two players, at least one day end and every action type, `hashState(replay(seed, log, state.time).state)` equals `hashState(inspect(code).state)`.
 - N-AC-18 [unit] Day-end snapshot: host and guest sleep at the door; the host gets `snapshot` `dayEnd` with day 2; `fromSave` of it is non-null and `toSave(fromSave(s))` deep-equals `s`; an interval snapshot arrives after `snapshotIntervalMs`; `requestSave` replies `request`.
 - N-AC-19 [unit] Reconnect inside the window (socket terminated, `client.reconnect(token)` within `reconnectWindowS`): the session id and the engine player are kept, `connected` goes false then true, the player stopped moving.

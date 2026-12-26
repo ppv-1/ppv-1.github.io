@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -17,7 +18,8 @@ import {
   startViteDev,
   waitOverlay,
   waitUntil,
-  walkTo,
+  standStill,
+  tileOf,
   watchErrors,
 } from './farm-helpers.mjs'
 
@@ -25,10 +27,27 @@ const FOLDER = 'farm-recap'
 const NARROW = { width: 800, height: 700 }
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 const oneLine = (text) => text.replace(/\s+/g, ' ')
 const closed = (page) => waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'overlay closed' })
+
+/** walkTo for two pages: one short tap a step. Two software-rendered pages run at about 12 fps, where letting go of a
+ * held key reaches the server later than the 250 ms of a step, so the helpers' walkTo ends one tile too far. */
+async function walkTo(page, tx, ty) {
+  const at = async () => tileOf(await farm(page, 'player'))
+  const axes = (await at()).y < ty ? ['y', 'x', 'y'] : ['x', 'y'] // going down, leave row 4 first
+  await standStill(page)
+  for (const axis of axes) {
+    const goal = axis === 'x' ? tx : ty
+    for (let taps = 0, here = (await at())[axis]; here !== goal; here = (await at())[axis], taps++) {
+      if (taps > 80) throw new Error(`walkTo(${tx},${ty}) is stuck at (${(await at()).x},${(await at()).y})`)
+      await page.keyboard.press(axis === 'x' ? (goal > here ? 'ArrowRight' : 'ArrowLeft') : goal > here ? 'ArrowDown' : 'ArrowUp', { delay: 30 })
+      await sleep(400)
+      await standStill(page)
+    }
+  }
+}
 
 async function openPage(browser, base, label) {
   const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
@@ -112,12 +131,9 @@ const fitsWidth = (page) =>
     const r = sheet.getBoundingClientRect()
     return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && sheet.scrollWidth <= sheet.clientWidth
   })
-/** The text from a heading of the summary to the next one, on one line. */
+/** The rows of one recap table of the summary (pantry.md rule 7.7b), on one line. */
 const part = (page, heading) =>
-  page.evaluate((h) => {
-    const at = [...document.querySelectorAll('[role=dialog] h3')].find((el) => el.textContent === h)
-    return at === undefined ? null : at.nextElementSibling.innerText.replace(/\s+/g, ' ')
-  }, heading)
+  page.evaluate((h) => document.querySelector(`[role=dialog] table[aria-label="${h}"] tbody`)?.innerText.replace(/\s+/g, ' ').trim() ?? null, heading)
 
 const farmPort = await freePort()
 const vitePort = await freePort()
@@ -278,6 +294,7 @@ try {
   await press(A, 'Escape')
   await waitOverlay(A, 'pause')
   await dialog(A).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(A)
   await dialog(A).getByRole('heading', { name: 'Playing together' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
   await shot(A, '800x700-guide')
   check('How to play explains pings and the recap', /Cheer with C\./.test(await dialog(A).innerText()))

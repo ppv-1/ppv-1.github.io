@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { createFarm, toSave } from '../../engine/index.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { createFarm, tileIndex, toSave } from '../../engine/index.ts'
+import type { TileXY } from '../../engine/index.ts'
 import type { RenderFrame } from '../../render/index.ts'
 import type { ClockWriter } from '../hud/clock-writer.ts'
 import { createSnapshotGate, HUD_SNAPSHOT_MS, type HudSnapshot } from '../hud/snapshot.ts'
@@ -9,9 +10,11 @@ import { createSoloSession } from '../session/solo.ts'
 import { memoryStore } from '../session/test-store.ts'
 import { clockText, crossedMidnight, MIDNIGHT_MINUTE, MIDNIGHT_TEXT, shortDateLabel, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 
+vi.mock('../../engine/constants.ts', async (original) => ({ ...(await original<object>()), MACHINES_ON: true }))
+
 const ME = '0123456789abcdef0123456789abcdef'
 
-function harness() {
+function harness(askedMachine?: () => TileXY | null) {
   const session = createSoloSession({ playerId: ME, name: 'Ada', save: toSave(createFarm(1)), store: memoryStore(), nowMs: 0 })
   const queue: ((time: number) => void)[] = []
   let time = 0
@@ -34,6 +37,8 @@ function harness() {
     gate: createSnapshotGate(HUD_SNAPSHOT_MS),
     messages: REJECT_MESSAGES,
     saveFailed: () => false,
+    askedMachine,
+    perCssPx: () => 2,
     onSnapshot: (s) => snapshots.push(s),
     onFrame: (info) => infos.push(info),
     requestFrame: (cb) => queue.push(cb),
@@ -51,6 +56,24 @@ function harness() {
 }
 
 describe('play loop', () => {
+  it('puts the machine card, or the question, beside its tile in CSS px', () => {
+    let asked: TileXY | null = null
+    const h = harness(() => asked)
+    h.run(3, 16)
+    const target = h.renders.at(-1)?.frame.target
+    const player = h.session.state().players[ME]
+    if (target === null || target === undefined || player === undefined) throw new Error('no target')
+    h.session.state().machines[String(tileIndex(target.x, target.y))] = { kind: 'sunRack', load: { item: 'dewbulb', readyAt: 720 } }
+    h.run(2, HUD_SNAPSHOT_MS)
+    const card = h.snapshots.at(-1)?.machine
+    // 1440 canvas px at zoom 3 on a screen of density 2.
+    expect(card).toMatchObject({ name: 'Sun rack', question: null, anchor: { artPx: 1.5, view: { width: 720, height: 450 }, tile: { width: 24 } } })
+    player.inventory[player.selectedSlot] = { item: 'hoe', count: 1 }
+    asked = target
+    h.run(2, HUD_SNAPSHOT_MS)
+    expect(h.snapshots.at(-1)?.machine).toMatchObject({ name: 'Lift the busy rack?', anchor: card?.anchor })
+  })
+
   it('renders the map centre before the join, then follows the joined player', () => {
     const h = harness()
     h.run(1, 0)

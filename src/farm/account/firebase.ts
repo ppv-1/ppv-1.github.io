@@ -153,14 +153,6 @@ export function createFirebaseProvider(config: FirebaseProviderConfig): AccountP
     return snap.exists() ? parseWorldDoc(id, normalise(snap.data())) : null
   }
 
-  async function updatedAtOf(id: string): Promise<number> {
-    try {
-      return (await readDoc(id))?.updatedAt ?? Date.now()
-    } catch {
-      return Date.now()
-    }
-  }
-
   async function signedIn<T>(op: () => Promise<T>, popup = false): Promise<T> {
     const result = await (popup ? op().catch((e: unknown) => Promise.reject(mapFirebaseError(e))) : withTimeout(op()))
     emit(auth.currentUser)
@@ -283,7 +275,8 @@ export function createFirebaseProvider(config: FirebaseProviderConfig): AccountP
         }
         throw error
       }
-      return { kind: 'ok', rev: input.expectedRev + 1, updatedAt: await updatedAtOf(input.id) }
+      // This clock, not the server's: it only dates the "saved" line, and asking would download the whole save again.
+      return { kind: 'ok', rev: input.expectedRev + 1, updatedAt: Date.now() }
     },
   }
 }

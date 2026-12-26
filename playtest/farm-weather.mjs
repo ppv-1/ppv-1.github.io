@@ -8,6 +8,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -173,6 +174,7 @@ async function soloPass(browser, base) {
       await press(page, 'Escape')
       await waitOverlay(page, 'pause')
       await dialog(page).getByRole('button', { name: 'How to play' }).click()
+      await openTopics(page)
       const heading = dialog(page).getByRole('heading', { name: 'Weather' })
       await heading.evaluate((el) => el.scrollIntoView())
       await shot(page, 'guide')

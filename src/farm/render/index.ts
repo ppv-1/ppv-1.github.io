@@ -13,6 +13,7 @@ import { createField } from './field.ts'
 import { LAYERS } from './layers.ts'
 import { createEffectSprites, createHighlights, createNight, createWeather } from './overlay.ts'
 import { createPingLayer } from './ping-layer.ts'
+import { createStock } from './stock.ts'
 import { countNodes } from './pool.ts'
 import { createOverscanGround, createTerrainLayer, createWaterLayer } from './terrain.ts'
 import { buildTables } from './textures.ts'
@@ -44,6 +45,8 @@ export interface RenderFrame {
   aura: readonly TileXY[]
   /** Drawn with highlight.far when not in `reach`. */
   hovered: TileXY | null
+  /** Drawn with highlight.far: every tile of a refused placement, such as a pen's 9 (stock.md rule 15.2). */
+  refused?: readonly TileXY[]
   /** Ids of the players who wear the pennant (almanac.md rule 7.4). */
   pennants: ReadonlySet<string>
   /** Real now. */
@@ -55,6 +58,10 @@ export interface RenderFrame {
 export interface RenderCounts {
   displayObjects: number
   textures: number
+  /** Chunks whose field sprites exist now. */
+  liveChunks?: number
+  /** Field sprites made so far, the free list included (CL-AC-10). */
+  fieldSprites?: number
 }
 
 export interface FarmRenderer {
@@ -91,6 +98,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     const channels = createChannels(tables)
     const highlights = createHighlights(tables)
     const actors = createActors(tables)
+    const stock = createStock(tables, actors.sorted)
     const pings = createPingLayer(tables)
     actors.labels.addChild(pings.container)
     const effectSprites = createEffectSprites(tables)
@@ -99,7 +107,7 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
     const fx = createEffects()
     // LAYERS order, bottom to top; labels live outside the world so their text is not scaled.
     const layerNodes: Record<(typeof LAYERS)[number], Container> = {
-      terrain: terrain.sprite,
+      terrain: terrain.container,
       water: water.container,
       plots: field.plots,
       crops: field.crops,
@@ -146,15 +154,16 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
         const { state, camera, nowMs } = frame
         world.scale.set(camera.zoom)
         world.position.set(-camera.offsetX, -camera.offsetY)
-        overscan.update(state.season)
-        terrain.update(state.season)
-        water.update(state.season, nowMs, reduced)
-        field.update(state)
+        overscan.update(state.season, camera)
+        water.update(state.season, nowMs, reduced, camera)
+        terrain.update(state, camera, field.update(state, camera, reduced))
         field.twinkle(nowMs, reduced)
-        channels.update(state)
-        ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs })
-        highlights.update(frame.reach, frame.aura, frame.hovered)
-        actors.update(state, camera, nowMs, fx, frame.pennants)
+        channels.update(state, camera)
+        ingestEvents(fx, frame.events, { localPlayerId: frame.localPlayerId, target: frame.target, nowMs, seed: state.seed })
+        field.shake(fx, nowMs, reduced)
+        highlights.update(frame.reach, frame.aura, frame.hovered, frame.refused)
+        stock.update(state, field.isLive, nowMs, reduced)
+        actors.update(state, camera, nowMs, fx, frame.pennants, stock.props, reduced)
         pings.update(state, frame.events, camera, nowMs, reduced, actors.heads)
         effectSprites.update(fx, nowMs, reduced)
         weather.update(state, nowMs, reduced, camera)
@@ -164,7 +173,8 @@ export async function createFarmRenderer(options: FarmRendererOptions): Promise<
       debugCounts() {
         return {
           displayObjects: countNodes(app.stage) + countNodes(terrain.bakeRoot),
-          textures: frameCount + (terrain.hasTexture() ? 1 : 0),
+          textures: frameCount + terrain.textureCount(),
+          ...field.counts(),
         }
       },
       destroy() {

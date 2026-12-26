@@ -6,7 +6,9 @@
 import { copyStack, getPlayer, isToolId, zeroTally } from './common.ts'
 import {
   INVENTORY_SLOTS,
+  ITEM_NAMES,
   MAX_STACK,
+  RARITIES,
   STARTER_SEED,
   STARTER_SEED_COUNT,
   TOOL_STACK,
@@ -47,6 +49,9 @@ export function starterRecord(playerId: string, name: string, energy: number): P
     energy,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    casts: 0,
+    thisYear: zeroTally(),
+    coat: 'own',
   }
 }
 
@@ -127,6 +132,21 @@ export function moveStack(inventory: InventorySlot[], from: number, to: number):
   }
   inventory[from] = dst
   inventory[to] = src
+}
+
+/** Every item id in the order of a sorted bag. */
+const ITEM_ORDER = Object.keys(ITEM_NAMES) as ItemId[]
+
+/**
+ * clearing.md rule 7.1: merges equal stacks of the slots `first` and up, then orders them by ITEM_NAMES and rarity, highest
+ * first, empty slots last. The slots before `first` stay as they are. MUTATES `inventory`.
+ */
+export function sortSlots(inventory: InventorySlot[], first: number): void {
+  const stacks = inventory.slice(first).filter((slot) => slot !== null)
+  stacks.sort((a, b) => ITEM_ORDER.indexOf(a.item) - ITEM_ORDER.indexOf(b.item) || RARITIES.indexOf(rarityOf(b)) - RARITIES.indexOf(rarityOf(a)))
+  const sorted = inventory.slice(first).fill(null)
+  for (const { item, count, rarity } of stacks) addItems(sorted, item, count, rarity)
+  inventory.splice(first, sorted.length, ...sorted)
 }
 
 /**

@@ -1,12 +1,20 @@
 // Timing, pooling and event intake of tile effects and tool-use frames (ui.md rule 5.5). Pure: no Pixi, no clock;
 // `nowMs` always comes from the caller.
-import { MAX_PLAYERS, SWATH_WIDTH } from '../engine/index.ts'
+import { cacheAt, MAP_W, MAX_PLAYERS, OBJECTS, SWATH_WIDTH } from '../engine/index.ts'
 import type { GameEvent, TileXY } from '../engine/index.ts'
 
 export const EFFECT_MS = 400
 /** Four players with the widest basket, each harvesting twice within EFFECT_MS. */
 export const MAX_EFFECTS = 2 * MAX_PLAYERS * Math.max(...SWATH_WIDTH)
 export const WALK_FRAME_MS = 120
+/** A hit object jumps 1 art px to one side and back every step (clearing.md rule 10.3). */
+export const SHAKE_STEP_MS = 50
+/** The seed a wild crop gives back rises this many art px beside its produce. */
+export const SEED_BACK_DX = 8
+
+export function shakeOffset(ageMs: number): number {
+  return Math.floor(ageMs / SHAKE_STEP_MS) % 2 === 0 ? 1 : -1
+}
 /** Wind-up, strike, settle (art.md manifest). */
 export const USE_FRAME_MS: readonly number[] = [90, 120, 150]
 const WALK_FRAMES = 4
@@ -32,12 +40,15 @@ export interface EffectRecord {
   ty: number
   /** Item id for a harvest pop, '' for a reject. */ item: string
   startMs: number
+  /** Art px to the right of the tile centre. */ dx: number
 }
 
 export interface Effects {
   readonly records: EffectRecord[]
   /** Real ms at which each player's current tool-use animation began. */
   readonly useStarts: Map<string, number>
+  /** Real ms at which the object on a tile index was last hit. */
+  readonly shakes: Map<number, number>
 }
 
 export function createEffects(): Effects {
@@ -49,8 +60,10 @@ export function createEffects(): Effects {
       ty: 0,
       item: '',
       startMs: 0,
+      dx: 0,
     })),
     useStarts: new Map(),
+    shakes: new Map(),
   }
 }
 
@@ -109,11 +122,25 @@ export interface IngestContext {
   /** The rejected event carries no tile (a gap in the engine types); the tile the player aimed at stands in. */
   target: TileXY | null
   nowMs: number
+  /** The farm's seed: it says what a seed cache drops. */
+  seed: number
+}
+
+/** An item icon rising from a tile. */
+function pop(fx: Effects, nowMs: number, tx: number, ty: number, item: string, dx = 0): void {
+  const r = spawn(fx, nowMs)
+  r.kind = 'harvest'
+  r.tx = tx
+  r.ty = ty
+  r.item = item
+  r.startMs = nowMs
+  r.dx = dx
 }
 
 /**
- * Reads the events since the last render. Only `harvested` and a local `rejected` useItem/harvest create effect
- * records; tilled, watered, planted, cleared and harvested start the use animation of their player.
+ * Reads the events since the last render. Only `harvested`, `collected`, a `reeled` with a fish, a removing `objectHit` and a local `rejected`
+ * useItem/harvest create effect records; an `objectHit` that leaves the object shakes it. Tool events start the
+ * use animation of their player.
  */
 export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: IngestContext): void {
   for (const e of events) {
@@ -124,18 +151,42 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
       case 'cleared':
       case 'channelLaid':
       case 'channelLifted':
+      case 'chestPlaced':
+      case 'chestLifted':
+      case 'placed':
+      case 'lifted':
+      case 'fed':
+      case 'tended':
+      case 'composted':
+      case 'lineCast':
+      case 'machineLoaded':
         fx.useStarts.set(e.playerId, ctx.nowMs)
         break
-      case 'harvested': {
+      case 'objectHit': {
         fx.useStarts.set(e.playerId, ctx.nowMs)
-        const r = spawn(fx, ctx.nowMs)
-        r.kind = 'harvest'
-        r.tx = e.tx
-        r.ty = e.ty
-        r.item = `item.${e.crop}`
-        r.startMs = ctx.nowMs
+        const tile = e.ty * MAP_W + e.tx
+        if (e.left > 0) {
+          fx.shakes.set(tile, ctx.nowMs)
+          break
+        }
+        fx.shakes.delete(tile)
+        const cache = e.kind === 'cache' ? cacheAt(ctx.seed, tile) : null
+        const drop = cache ? `${cache.crop}Seed` : OBJECTS[e.kind].drop
+        if (drop) pop(fx, ctx.nowMs, e.tx, e.ty, `item.${drop}`)
         break
       }
+      case 'harvested':
+        fx.useStarts.set(e.playerId, ctx.nowMs)
+        pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.crop}`)
+        if (e.seedBack) pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.crop}Seed`, SEED_BACK_DX)
+        break
+      case 'collected':
+        fx.useStarts.set(e.playerId, ctx.nowMs)
+        pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.item}`)
+        break
+      case 'reeled':
+        if (e.fish) pop(fx, ctx.nowMs, e.tx, e.ty, `item.${e.fish}`)
+        break
       case 'rejected':
         if (e.playerId === ctx.localPlayerId && (e.intent === 'useItem' || e.intent === 'harvest') && ctx.target) {
           const r = spawn(fx, ctx.nowMs)
@@ -144,6 +195,7 @@ export function ingestEvents(fx: Effects, events: readonly GameEvent[], ctx: Ing
           r.ty = ctx.target.y
           r.item = ''
           r.startMs = ctx.nowMs
+          r.dx = 0
         }
         break
       default:

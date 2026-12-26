@@ -5,7 +5,7 @@ import { CHANNEL_NONE, channelCode, encodeChannels } from './channels.ts'
 function run(laid: number[], fed: number[], frozen = false) {
   const codes = new Uint8Array(MAP_W * MAP_H)
   const changed = new Uint16Array(MAP_W * MAP_H)
-  const n = encodeChannels(new Set(laid), new Set(fed), frozen, codes, changed)
+  const n = encodeChannels(new Set(laid), new Set(fed), frozen, codes, changed, new Set())
   return { codes, changed, n }
 }
 
@@ -60,9 +60,28 @@ describe('encodeChannels (almanac.md rule 5, art.md rule 10)', () => {
     const a = tileIndex(x, y)
     const codes = new Uint8Array(MAP_W * MAP_H)
     const changed = new Uint16Array(MAP_W * MAP_H)
-    expect(encodeChannels(new Set([a]), new Set(), false, codes, changed)).toBe(1)
-    expect(encodeChannels(new Set([a]), new Set(), false, codes, changed)).toBe(0)
-    expect(encodeChannels(new Set(), new Set(), false, codes, changed)).toBe(1)
+    const used = new Set<number>()
+    expect(encodeChannels(new Set([a]), new Set(), false, codes, changed, used)).toBe(1)
+    expect(encodeChannels(new Set([a]), new Set(), false, codes, changed, used)).toBe(0)
+    expect(encodeChannels(new Set(), new Set(), false, codes, changed, used)).toBe(1)
     expect(codes[a]).toBe(CHANNEL_NONE)
+  })
+
+  it('gives the codes and changed tiles of a full scan over 200 random edits (CL-AC-7)', () => {
+    const codes = new Uint8Array(MAP_W * MAP_H)
+    const changed = new Uint16Array(MAP_W * MAP_H)
+    const used = new Set<number>()
+    const laid = new Set<number>()
+    let r = 1
+    for (let edit = 0; edit < 200; edit++) {
+      r = (r * 48271) % 2147483647
+      const i = tileIndex(r % 8, 8 + ((r >> 8) % 8))
+      if (!laid.delete(i)) laid.add(i)
+      const prev = codes.slice()
+      const n = encodeChannels(laid, new Set(), false, codes, changed, used)
+      const fresh = run([...laid], []).codes
+      expect(codes).toEqual(fresh)
+      expect(Array.from(changed.subarray(0, n))).toEqual([...fresh.keys()].filter((t) => fresh[t] !== prev[t]))
+    }
   })
 })

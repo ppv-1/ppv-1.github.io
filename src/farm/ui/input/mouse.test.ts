@@ -88,6 +88,7 @@ describe('resolveCommand', () => {
     expect(resolveCommand(s, 'p', { kind: 'use' }, { x: 23, y: 15 })).toEqual({ kind: 'send', action: { type: 'useItem', tx: 20, ty: 16 } })
     expect(resolveCommand(s, 'p', { kind: 'interact' }, null)).toEqual({ kind: 'none' })
     expect(resolveCommand(s, 'p', { kind: 'inventory' }, null)).toEqual({ kind: 'ui', command: 'inventory' })
+    expect(resolveCommand(s, 'p', { kind: 'map' }, null)).toEqual({ kind: 'ui', command: 'map' })
     expect(resolveCommand(s, 'p', { kind: 'pause' }, null)).toEqual({ kind: 'ui', command: 'pause' })
     expect(resolveCommand(makeState(), 'p', { kind: 'use' }, null)).toEqual({ kind: 'none' })
   })

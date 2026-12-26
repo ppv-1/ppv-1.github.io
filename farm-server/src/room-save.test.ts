@@ -1,6 +1,8 @@
+import { matchMaker } from '@colyseus/core'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { fromSave, toSave } from '../../src/farm/engine/index.ts'
-import { MSG } from '../../src/farm/protocol/index.ts'
+import { MAX_SAVE_CHARS, MSG } from '../../src/farm/protocol/index.ts'
+import { SAVE_REQUEST_COOLDOWN_MS } from './room.ts'
 import {
   Harness,
   TEST_TIMEOUT_MS,
@@ -10,6 +12,7 @@ import {
   failure,
   joinOptions,
   pkey,
+  sleep,
   waitFor,
   waitForPlayer,
   watchEnd,
@@ -48,6 +51,33 @@ describe('snapshots (N-AC-18)', () => {
     host.send(MSG.requestSave, {})
     await waitFor('a request snapshot', () => snaps.some((s) => s.reason === 'request'))
     expect(fromSave(snaps.find((s) => s.reason === 'request')?.save)).not.toBeNull()
+  }, TEST_TIMEOUT_MS)
+
+  it('serves one requestSave per cooldown, however many arrive', async () => {
+    const host = await h.create(1)
+    await waitForPlayer(host, 1)
+    const snaps = collectSnapshots(host)
+    const served = () => snaps.filter((s) => s.reason === 'request').length
+    for (let i = 0; i < 10; i++) host.send(MSG.requestSave, {})
+    await sleep(400)
+    expect(served()).toBe(1)
+    await sleep(SAVE_REQUEST_COOLDOWN_MS)
+    host.send(MSG.requestSave, {})
+    await waitFor('the second request snapshot', () => served() === 2)
+  }, TEST_TIMEOUT_MS)
+
+  it('queues no snapshot for a host that has a whole save still unsent', async () => {
+    const host = await h.create(1)
+    await waitForPlayer(host, 1)
+    const snaps = collectSnapshots(host)
+    const socket = matchMaker.getLocalRoomById(host.roomId)?.clients.getById(host.sessionId)?.ref
+    if (socket === undefined) throw new Error('no server socket')
+    Object.defineProperty(socket, 'bufferedAmount', { configurable: true, get: () => MAX_SAVE_CHARS + 1 })
+    host.send(MSG.requestSave, {})
+    await sleep(900) // past one snapshot interval as well
+    expect(snaps).toHaveLength(0)
+    delete (socket as { bufferedAmount?: number }).bufferedAmount
+    await waitFor('the interval snapshot, once the socket drained', () => snaps.length > 0)
   }, TEST_TIMEOUT_MS)
 
   it('keeps a departed guest record in later snapshots', async () => {

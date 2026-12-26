@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { createFarm, toSave } from '../../src/farm/engine/index.ts'
+import { SAVE_VERSION, advance, createFarm, tileIndex, toSave } from '../../src/farm/engine/index.ts'
 import { ERR, worldSlotIds } from '../../src/farm/protocol/index.ts'
 import type { WorldDoc } from '../../src/farm/protocol/index.ts'
 import type { OpenResult } from './accounts/types.ts'
@@ -146,6 +146,163 @@ describe('opening a world', () => {
       // Not changed at all: not its lease, not its kind, not its revision.
       expect(JSON.stringify(backend.worldOf(id))).toBe(before)
     }
+  }, TEST_TIMEOUT_MS)
+})
+
+/** Takes the fields of the Ledger update out of a save, all but `version`. */
+function dropLedgerFields(save: Record<string, unknown>): void {
+  for (const key of ['skills', 'log', 'goals', 'stamps', 'house']) delete save[key]
+  for (const player of save.players as Record<string, unknown>[]) {
+    delete player.thisYear
+    delete player.coat
+  }
+}
+
+/** Takes the fields of the Pond and pantry update and the one after it out of a save, all but `version`. */
+function dropPantryFields(save: Record<string, unknown>): void {
+  dropLedgerFields(save)
+  for (const key of ['machines', 'mostPlayers']) delete save[key]
+  delete (save.orders as Record<string, unknown>).extras
+  for (const player of save.players as (Record<'today' | 'thisSeason', Record<string, unknown>> & { casts?: unknown })[]) {
+    delete player.casts
+    for (const tally of [player.today, player.thisSeason]) {
+      delete tally.fished
+      delete tally.made
+    }
+  }
+}
+
+/** Takes the fields of the Stock update out of a save, all but `version`. */
+function dropStockFields(save: Record<string, unknown>): void {
+  for (const key of ['pens', 'trees', 'decor']) delete save[key]
+  delete (save.orders as Record<string, unknown>).animals
+  for (const player of save.players as Record<'today' | 'thisSeason', Record<string, unknown>>[]) {
+    for (const tally of [player.today, player.thisSeason]) {
+      delete tally.tended
+      delete tally.collected
+    }
+  }
+}
+
+describe('a world saved before the Ledger update', () => {
+  it('LG-AC-20 opens a version 5 save and writes it back as version 6, with the season so far as the year so far', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    const farm = createFarm(5)
+    advance(farm, [{ type: 'join', t: 0, playerId: a.playerId, name: a.name, record: null }], 10)
+    const old = JSON.parse(JSON.stringify(toSave(farm))) as Record<string, unknown> & { players: Record<'thisSeason', Record<string, unknown>>[] }
+    old.version = 5
+    old.gold = 4321
+    dropLedgerFields(old)
+    Object.assign(old.players[0]?.thisSeason ?? {}, { harvested: 12 })
+    backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })
+    harness = await startWith(backend)
+    const room = await openWorld(harness, a, id)
+    await expect.poll(() => room.state?.gold, { timeout: 5000 }).toBe(4321)
+    expect([[...room.state.skills], room.state.log.length, [...room.state.goalProgress], room.state.stamps, room.state.house]).toEqual([[0, 0, 0, 0], 0, [0, 0, 0, 0, 0], 0, 0])
+    await room.leave(true)
+    await expect.poll(() => JSON.parse(backend.worldOf(id)?.doc.save ?? '{}') as unknown, { timeout: 5000 }).toMatchObject({
+      version: 6,
+      gold: 4321,
+      skills: { field: 0, stock: 0, water: 0, workshop: 0 },
+      log: [],
+      goals: { size: 1, progress: [0, 0, 0, 0, 0] },
+      stamps: 0,
+      house: 'plain',
+      players: [{ coat: 'own', thisSeason: { harvested: 12 }, thisYear: { harvested: 12 } }],
+    })
+  }, TEST_TIMEOUT_MS)
+})
+
+describe('a world saved before the Pond and pantry update', () => {
+  it('PP-AC-21 opens a version 4 save and writes it back as the current version, with mostPlayers from the season\'s first morning', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    const old = JSON.parse(stored.doc.save) as Record<string, unknown> & { orders: Record<string, unknown> }
+    old.version = 4
+    old.gold = 4321
+    old.orders.size = 3
+    dropPantryFields(old)
+    backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })
+    harness = await startWith(backend)
+    const room = await openWorld(harness, a, id)
+    await expect.poll(() => room.state?.gold, { timeout: 5000 }).toBe(4321)
+    expect([room.state.machines.size, room.state.orderExtras, room.state.mostPlayers]).toEqual([0, 0, 3])
+    await room.leave(true)
+    await expect.poll(() => JSON.parse(backend.worldOf(id)?.doc.save ?? '{}') as unknown, { timeout: 5000 }).toMatchObject({
+      version: SAVE_VERSION,
+      gold: 4321,
+      machines: {},
+      mostPlayers: 3,
+      orders: { size: 3, extras: { catch: false, make: false } },
+      players: [{ casts: 0, today: { fished: 0, made: 0 } }],
+    })
+  }, TEST_TIMEOUT_MS)
+})
+
+describe('a world saved before the Stock update', () => {
+  it('SK-AC-1 opens a version 3 save and writes it back as the current version', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    const old = JSON.parse(stored.doc.save) as Record<string, unknown>
+    old.version = 3
+    old.gold = 4321
+    dropPantryFields(old)
+    dropStockFields(old)
+    backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })
+    harness = await startWith(backend)
+    const room = await openWorld(harness, a, id)
+    await expect.poll(() => room.state?.gold, { timeout: 5000 }).toBe(4321)
+    expect([room.state.pens.size, room.state.trees.size, room.state.decor.size, room.state.orderAnimals]).toEqual([0, 0, 0, 0])
+    await room.leave(true)
+    await expect.poll(() => JSON.parse(backend.worldOf(id)?.doc.save ?? '{}') as unknown, { timeout: 5000 }).toMatchObject({
+      version: SAVE_VERSION,
+      gold: 4321,
+      pens: {},
+      trees: {},
+      decor: {},
+      orders: { animals: 0 },
+    })
+  }, TEST_TIMEOUT_MS)
+})
+
+describe('a world saved before the Clearing update', () => {
+  it('opens a version 2 save and migrates it (clearing.md rule 11.3)', async () => {
+    const backend = new MemoryAccounts()
+    const a = await makeUser(backend, 1)
+    const id = worldSlotIds(a.uid)[0] ?? ''
+    seed(backend, id, [a])
+    const stored = backend.worldOf(id)
+    if (stored === undefined) throw new Error('not seeded')
+    const old = JSON.parse(stored.doc.save) as Record<string, Record<string, unknown>> & { version: unknown }
+    old.version = 2
+    delete old.objects
+    delete old.chests
+    delete old.clearHome
+    delete old.settings?.overgrowth
+    delete old.upgrades?.tanglehook
+    delete old.upgrades?.rubblemaul
+    dropPantryFields(old)
+    dropStockFields(old)
+    // Plot 244 of the 40-wide map is tile (4, 6).
+    old.plots = { '244': { watered: false, crop: null } }
+    backend.putWorld({ ...stored.doc, save: JSON.stringify(old) })
+    harness = await startWith(backend)
+    const room = await openWorld(harness, a, id)
+    await expect.poll(() => room.state?.plots?.has(String(tileIndex(4, 6))), { timeout: 5000 }).toBe(true)
+    expect(room.state.clearHome).toBe(true)
   }, TEST_TIMEOUT_MS)
 })
 

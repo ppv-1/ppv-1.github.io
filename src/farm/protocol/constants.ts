@@ -1,9 +1,9 @@
 // Protocol constants: specs/farm/sync.md rule 2 (the rows not marked "net") and ERR (rule 8).
 
-/** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 23: almanac update. */
-export const PROTOCOL_VERSION = 23
+/** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 53: `tile` in ActMessage (rule 9.7). */
+export const PROTOCOL_VERSION = 53
 /** Sent instead by a signed-in client, so a server without accounts refuses it (specs/farm/accounts.md rule 4.1). */
-export const ACCOUNT_PROTOCOL_VERSION = 24
+export const ACCOUNT_PROTOCOL_VERSION = 54
 /** The one Colyseus room type. */
 export const ROOM_NAME = 'farm'
 
@@ -22,13 +22,17 @@ export const SIM_INTERVAL_MS = 50
 export const PATCH_RATE_MS = 50
 /** Game ms one step may advance, scaled by the time scale. */
 export const MAX_CATCHUP_MS = 250
+/** A late stop or turn takes back a step begun at most this many game ms ago (rule 13.1a): the round trip it hides. */
+export const STEP_BACK_MS = 200
+/** Game ms before one player may take back a step from the same tile again. */
+export const STEP_BACK_AGAIN_MS = 500
 /** Test only; the default time scale is 1. */
 export const MAX_TIME_SCALE = 1000
 
 /** WebSocket `maxPayload`; bigger frames close with 1009. */
 export const MAX_MESSAGE_BYTES = 4096
-/** Limit on `JSON.stringify(options.save).length`. */
-export const MAX_SAVE_CHARS = 262144
+/** Limit on `JSON.stringify(options.save).length`; firestore.rules holds the same number (clearing.md rule 11.5). */
+export const MAX_SAVE_CHARS = 917504
 export const MAX_SEQ = 2147483647
 
 /** Fixed window per connection (rule 9.4): the 31st message in a window is refused. */

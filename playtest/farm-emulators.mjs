@@ -36,10 +36,26 @@ export function findJava() {
   throw new Error('Firebase emulators need Java 21 or newer. Set JAVA_HOME to a JDK 21+, or install one (Eclipse Adoptium).')
 }
 
-function killTree(child) {
-  if (child.exitCode !== null || child.signalCode !== null) return
-  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
-  else child.kill('SIGTERM')
+/** Every process below `pid`. */
+function descendants(pid) {
+  const rows = (spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '').trim().split('\n')
+  const pairs = rows.map((row) => row.trim().split(/\s+/).map(Number))
+  const found = [pid]
+  for (const parent of found) for (const [child, ppid] of pairs) if (ppid === parent) found.push(child)
+  return found.slice(1)
+}
+
+function killTree(child, signal = 'SIGTERM') {
+  if (process.platform === 'win32') {
+    if (child.exitCode === null && child.signalCode === null) spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+    return
+  }
+  // The child leads its own process group (detached, below), which reaches npx and the Firebase CLI, also once npx has
+  // exited. Java runs in a group of its own: the CLI stops it on SIGTERM, but a SIGKILL has to be sent to it directly.
+  const pids = [-child.pid, ...(signal === 'SIGKILL' ? descendants(child.pid) : [])]
+  for (const pid of pids) {
+    try { process.kill(pid, signal) } catch { /* already gone */ }
+  }
 }
 
 /** @returns {Promise<{authPort:number, firestorePort:number, projectId:string, env:Record<string,string>, stop():Promise<void>}>} */
@@ -72,7 +88,11 @@ export async function startEmulators({ timeoutMs = 300_000 } = {}) {
   // Run npm's own npx script with node: no shell, so the pid is the root of the tree that stop() kills.
   const npxCli = path.join(path.dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npx-cli.js')
   const [cmd, cmdArgs, shell] = existsSync(npxCli) ? [process.execPath, [npxCli, ...args], false] : ['npx', args, true]
-  const child = spawn(cmd, cmdArgs, { cwd: ROOT, env, shell, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = spawn(cmd, cmdArgs, { cwd: ROOT, env, shell, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' })
+  // In its own group the child no longer gets the terminal's Ctrl-C or a CI's SIGTERM, so pass both on by exiting.
+  process.once('exit', () => killTree(child))
+  process.once('SIGINT', () => process.exit(130))
+  process.once('SIGTERM', () => process.exit(143))
   let log = ''
   const keep = (c) => {
     log += String(c)
@@ -83,7 +103,8 @@ export async function startEmulators({ timeoutMs = 300_000 } = {}) {
   const exited = new Promise((resolve) => child.once('exit', resolve))
   const stop = async () => {
     killTree(child)
-    await Promise.race([exited, sleep(8000)])
+    const gone = await Promise.race([exited.then(() => true), sleep(8000)])
+    if (!gone) killTree(child, 'SIGKILL')
   }
   try {
     const early = exited.then(() => {
@@ -120,11 +141,5 @@ export async function startEmulators({ timeoutMs = 300_000 } = {}) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const emu = await startEmulators()
   console.log(`emulators up: auth ${emu.authPort}, firestore ${emu.firestorePort}, project ${emu.projectId}. Ctrl-C stops them.`)
-  const bye = async () => {
-    await emu.stop()
-    process.exit(0)
-  }
-  process.on('SIGINT', bye)
-  process.on('SIGTERM', bye)
   await new Promise(() => {})
 }

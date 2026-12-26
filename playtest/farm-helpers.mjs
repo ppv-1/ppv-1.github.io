@@ -157,6 +157,20 @@ export async function walkTo(page, tx, ty) {
   if (t.x !== tx || t.y !== ty) throw new Error(`walkTo(${tx},${ty}) ended on tile (${t.x},${t.y})`)
 }
 
+/** Along the row to tile x in single taps: with two pages on one machine a held key can be let go a step late. */
+export async function stepTo(page, x) {
+  for (let i = 0; i < 30; i += 1) {
+    await standStill(page)
+    const at = tileOf(await farm(page, 'player')).x
+    if (at === x) return
+    const key = at < x ? 'ArrowRight' : 'ArrowLeft'
+    await page.keyboard.down(key)
+    await sleep(35)
+    await page.keyboard.up(key)
+  }
+  throw new Error(`stepTo(${x}) did not arrive`)
+}
+
 /** Face a direction with a short real tap: from standing it only turns. A tap in the faced direction would walk. */
 export async function face(page, dir) {
   await standStill(page)
@@ -176,6 +190,8 @@ export const press = async (page, code) => {
   await sleep(60)
 }
 export const dialog = (page) => page.getByRole('dialog')
+/** How to play: opens every topic, so that `innerText` holds them all. */
+export const openTopics = (page) => dialog(page).locator('details').evaluateAll((all) => all.forEach((topic) => { topic.open = true }))
 export const waitOverlay = (page, id, timeoutMs = 10_000) => waitUntil(async () => (await farm(page, 'overlay')) === id, { timeoutMs, what: `overlay ${id}` })
 
 /** The World settings sheet is open: press its create button, which makes a Standard farm. */

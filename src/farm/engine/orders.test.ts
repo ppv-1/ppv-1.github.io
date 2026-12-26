@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as constants from './constants.ts'
 import { MAX_GOLD, MAX_RIBBONS, TICK_MS } from './constants.ts'
 import { endDay } from './day-end.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
+import { tileIndex } from './map.ts'
 import { checkDeliver, currentBoard, deliverStacks } from './orders.ts'
 import { replay } from './replay.ts'
 import { addPlayer, eventsOfType, eventTypes, joinIntent, makeState, playerOf, setCrop, setSlot } from './test-helpers.ts'
@@ -155,14 +157,14 @@ describe('season end (almanac.md rule 3.9)', () => {
     const events = night(state)
     expect(eventsOfType(events, 'dayEnded')[0]?.paidBack).toBe(150)
     expect(state.gold).toBe(150 + 150)
-    expect(state.orders).toEqual({ size: 3, progress: [0, 0, 0, 0, 0] })
+    expect(state.orders).toEqual({ size: 3, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
   })
 
   it('keeps the board mid-season, and uses size 1 with nobody present', () => {
     const state = makeState({ day: 6 })
-    state.orders = { size: 2, progress: [0, 3, 0, 0, 0] }
+    state.orders = { size: 2, progress: [0, 3, 0, 0, 0], animals: 0, extras: { catch: false, make: false } }
     expect(eventsOfType(night(state), 'dayEnded')[0]?.paidBack).toBe(0)
-    expect(state.orders).toEqual({ size: 2, progress: [0, 3, 0, 0, 0] })
+    expect(state.orders).toEqual({ size: 2, progress: [0, 3, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
     night(state)
     expect(state.orders.size).toBe(1)
   })
@@ -178,8 +180,28 @@ describe('orders off (almanac.md rule 14.3)', () => {
     const events = night(state)
     expect(eventTypes(events)).toEqual(['dayEnded', 'seasonChanged'])
     expect(eventsOfType(events, 'dayEnded')[0]?.paidBack).toBe(0)
-    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0] })
+    expect(state.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
     expect(state.ribbons.spring).toBe(0)
+  })
+})
+
+describe('Stock orders switched off (stock.md rule 10)', () => {
+  afterEach(() => {
+    vi.doUnmock('./constants.ts')
+    vi.resetModules()
+  })
+
+  it('tending and collecting change nothing', async () => {
+    vi.resetModules()
+    vi.doMock('./constants.ts', () => ({ ...constants, STOCK_ORDERS_ON: false }))
+    const { countCollected, countTend } = await import('./orders.ts')
+    const state = atBoard()
+    const before = structuredClone(state)
+    const events: GameEvent[] = []
+    countTend(state, playerOf(state, 'p1'), events)
+    countCollected(state, playerOf(state, 'p1'), 3, 'pen', events)
+    countCollected(state, playerOf(state, 'p1'), 3, 'tree', events)
+    expect([state, events]).toEqual([before, []])
   })
 })
 
@@ -259,7 +281,7 @@ describe('the first spring (almanac.md rule 3.12)', () => {
     const dewbulbOrder = 1 - sunpodOrder
     // 20 plots in columns 8 to 14, rows 6 to 8: 3 sunpod, then 17 dewbulb.
     const field = Array.from({ length: 20 }, (_, i) => ({ x: 8 + Math.floor(i / 3), y: 6 + (i % 3) }))
-    const plotAtTile = ({ x, y }: { x: number; y: number }) => state.plots[String(y * 40 + x)]
+    const plotAtTile = ({ x, y }: { x: number; y: number }) => state.plots[String(tileIndex(x, y))]
     const work = (from: number, to: number, action: (tile: { x: number; y: number }) => void): void => {
       for (const tile of field.slice(from, to)) {
         farmer.goTo(tile.x, 7)

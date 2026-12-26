@@ -14,6 +14,9 @@ function doc(uids: string[], save?: string): WorldDoc {
     energy: 50,
     today: zeroTally(),
     thisSeason: zeroTally(),
+    casts: 0,
+    thisYear: zeroTally(),
+    coat: 'own',
   }))
   const members: WorldDoc['members'] = {}
   uids.forEach((u, i) => {

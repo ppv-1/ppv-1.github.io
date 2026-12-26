@@ -14,7 +14,6 @@ export function TipsCard({ step, total, text, onHide }: TipsCardProps) {
       <span className="tw-label">
         First steps <span className="tw-num">{step}</span> of <span className="tw-num">{total}</span>
       </span>
-      <span className="hud-tips-text">{text}</span>
       {/* Out of the Tab order and blurred after a click, so Space and E keep going to the game (like the banner). */}
       <button
         type="button"
@@ -27,6 +26,7 @@ export function TipsCard({ step, total, text, onHide }: TipsCardProps) {
       >
         Hide tips
       </button>
+      <span className="hud-tips-text">{text}</span>
     </div>
   )
 }

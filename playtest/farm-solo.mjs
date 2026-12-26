@@ -83,7 +83,7 @@ async function newFarm(page) {
 }
 
 const slotCount = (state, player, item) => player.inventory.reduce((n, s) => n + (s && s.item === item ? s.count : 0), 0)
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 
 /** Raise the time scale until `pred(clock)` holds, then put it back to 1. */
 async function runClockUntil(page, pred, what) {
@@ -278,9 +278,13 @@ async function corePass(browser, base) {
   const walked = await pace(['ArrowRight'])
   check('FU-AC-64 holding Shift runs at about 7 tiles/s', ran.run && ran.tilesPerS > 6.4 && ran.tilesPerS < 7.8, JSON.stringify(ran))
   check('FU-AC-64 without Shift the farmer walks at 4 tiles/s', !walked.run && walked.tilesPerS > 3.5 && walked.tilesPerS < 4.5, JSON.stringify(walked))
-  const clkState = await farm(page, 'clock')
-  const clockText = await clockNode.innerText()
-  check('clock text equals the state clock', clockText === `${String(clkState.hour).padStart(2, '0')}:${String(clkState.minute).padStart(2, '0')}`, `${clockText} vs ${clkState.hour}:${clkState.minute}`)
+  // One task for both reads: a farm minute is 0.4 s, so it can pass between two round trips. The HUD writes the text in the frame that moves the clock.
+  const shown = await page.evaluate(() => {
+    const c = window.__farm.clock
+    const text = [...document.querySelectorAll('.hud-status *')].map((n) => n.textContent).find((t) => /^\d\d:\d\d$/.test(t))
+    return { text, want: [c.hour, c.minute].map((n) => String(n).padStart(2, '0')).join(':') }
+  })
+  check('clock text equals the state clock', shown.text === shown.want, JSON.stringify(shown))
 
   // Inventory (FU-AC-40, screenshot).
   await walkTo(page, 5, 5)
@@ -303,7 +307,7 @@ async function corePass(browser, base) {
   await page.keyboard.up('ArrowRight')
   await page.keyboard.up('Space')
   await standStill(page)
-  const rowPlots = Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 40) === 8).map((k) => k % 40).sort((m, n) => m - n)
+  const rowPlots = Object.keys((await farm(page, 'state')).plots).map(Number).filter((k) => Math.floor(k / 96) === 8).map((k) => k % 96).sort((m, n) => m - n)
   let run = 0
   for (let i = 0, cur = 0; i < rowPlots.length; i += 1) {
     cur = i > 0 && rowPlots[i] === rowPlots[i - 1] + 1 ? cur + 1 : 1
@@ -334,30 +338,6 @@ async function corePass(browser, base) {
   await sleep(100)
   check('watering twice is refused with a message', /Already watered today/.test(await bodyText(page)))
   await snap(page, SIZE, 'planted')
-
-  // Shop closed at 06:00 (FU-AC-40, shop rules).
-  await walkTo(page, 14, 4)
-  await face(page, 'up')
-  await press(page, 'KeyE')
-  await waitOverlay(page, 'shop')
-  const shopClosedText = await dialog(page).innerText()
-  check('shop at 06:00 shows the opening hours and the closed reason', /09:00/.test(shopClosedText) && /18:00|closed|open from/i.test(shopClosedText), shopClosedText.replace(/\n/g, ' | ').slice(0, 200))
-  await focusCycle(page, 'shop', 'KeyE')
-
-  // Advance to 09:00 (time scale), buy a seed.
-  await runClockUntil(page, (c) => c && c.dayMinute >= 541, 'shop hours')
-  await press(page, 'KeyE')
-  await waitOverlay(page, 'shop')
-  const goldBefore = (await farm(page, 'state')).gold
-  await dialog(page).getByRole('button', { name: /^Buy for/ }).first().click()
-  await sleep(200)
-  const afterBuy = await farm(page, 'state')
-  check('buy 1 dewbulb seed during shop hours', afterBuy.gold === goldBefore - 20 && slotCount(afterBuy, afterBuy.players[Object.keys(afterBuy.players)[0]], 'dewbulbSeed') === 9, `gold ${goldBefore} -> ${afterBuy.gold}`)
-  check('shop result line names the purchase', /Bought 1 .*for 20 gold/.test(await dialog(page).innerText()), (await dialog(page).innerText()).replace(/\n/g, ' | ').slice(-120))
-  await snap(page, SIZE, 'shop')
-  await press(page, 'Escape')
-  await waitOverlay(page, 'inventory').catch(() => {})
-  await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'shop closed' })
 
   // Shipping panel (empty), then sleep.
   await walkTo(page, 21, 5)
@@ -404,6 +384,31 @@ async function corePass(browser, base) {
     const s = await farm(page, 'state')
     return s.plots[plotKey(5, 6)]
   }
+  // Shop closed at 06:00 (FU-AC-40, shop rules). On the morning of day 2: by now day 1 is long past 09:00.
+  check('the shop check starts before opening time', (await farm(page, 'clock')).dayMinute < 540, JSON.stringify(await farm(page, 'clock')))
+  await walkTo(page, 14, 4)
+  await face(page, 'up')
+  await press(page, 'KeyE')
+  await waitOverlay(page, 'shop')
+  const shopClosedText = await dialog(page).innerText()
+  check('shop at 06:00 shows the opening hours and the closed reason', /09:00/.test(shopClosedText) && /18:00|closed|open from/i.test(shopClosedText), shopClosedText.replace(/\n/g, ' | ').slice(0, 200))
+  await focusCycle(page, 'shop', 'KeyE')
+
+  // Advance to 09:00 (time scale), buy a seed.
+  await runClockUntil(page, (c) => c && c.dayMinute >= 541, 'shop hours')
+  await press(page, 'KeyE')
+  await waitOverlay(page, 'shop')
+  const goldBefore = (await farm(page, 'state')).gold
+  await dialog(page).getByRole('button', { name: 'Buy 1 for 20' }).click()
+  await sleep(200)
+  const afterBuy = await farm(page, 'state')
+  check('buy 1 dewbulb seed during shop hours', afterBuy.gold === goldBefore - 20 && slotCount(afterBuy, afterBuy.players[Object.keys(afterBuy.players)[0]], 'dewbulbSeed') === 9, `gold ${goldBefore} -> ${afterBuy.gold}`)
+  check('shop result line names the purchase', /Bought 1 .*for 20 gold/.test(await dialog(page).innerText()), (await dialog(page).innerText()).replace(/\n/g, ' | ').slice(-120))
+  await snap(page, SIZE, 'shop')
+  await press(page, 'Escape')
+  await waitOverlay(page, 'inventory').catch(() => {})
+  await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'shop closed' })
+
   let plot = await waterMorning()
   check('day 2: crop grew one day and is watered again', plot?.crop?.days === 1 && plot.watered === true, JSON.stringify(plot))
   const s2 = await sleepAtDoor(page)
@@ -441,8 +446,9 @@ async function corePass(browser, base) {
   await press(page, 'Escape')
   await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'shipping closed' })
   const s4 = await sleepAtDoor(page)
-  const earned = produce * 50
-  check('day 4 summary lists the shipped Dewbulb and the earnings', /Dewbulb/.test(s4) && new RegExp(`${earned}\\s*gold`).test(s4), s4.replace(/\n/g, ' | ').slice(0, 260))
+  // clearing.md rule 1.9: the rarity roll is keyed by the map size. This seed's tile (5,6) now rolls rare: 150% of 50 gold.
+  const earned = produce * 75
+  check('day 4 summary lists the shipped Dewbulb and the earnings', new RegExp(`Rare Dewbulb x ${produce}`).test(s4) && new RegExp(`${earned}\\s*gold`).test(s4), s4.replace(/\n/g, ' | ').slice(0, 260))
   await startNextDay(page)
   const gold5 = (await farm(page, 'state')).gold
   check('FU-AC-38 gold is above 150 after the day', gold5 > 150, String(gold5))
@@ -502,7 +508,10 @@ async function corePass(browser, base) {
   await startNextDay(page)
   await sleep(1200)
   const counts2 = await farm(page, 'renderCounts')
-  check('FU-AC-30 render counts are the same after a season change', JSON.stringify(counts1) === JSON.stringify(counts2), `${JSON.stringify(counts1)} vs ${JSON.stringify(counts2)}`)
+  // clearing.md rule 2.3 replaces ui.md rule 5.8: field sprites follow what shows (weeds regrow), within CL-AC-10. All else is as before.
+  const fixed = (c) => JSON.stringify([c.displayObjects - c.fieldSprites, c.textures])
+  const plotCount = Object.keys((await farm(page, 'state')).plots).length
+  check('FU-AC-30 after a season change only the field sprites differ, within their bound', fixed(counts1) === fixed(counts2) && counts2.fieldSprites <= 256 * counts2.liveChunks + 2 * plotCount, `${JSON.stringify(counts1)} vs ${JSON.stringify(counts2)}`)
   const bmp = await page.evaluate(() => {
     const c = document.querySelector('canvas')
     const r = c.getBoundingClientRect()
@@ -619,7 +628,7 @@ async function guidancePass(browser, base, width, height, tag) {
   // Guide from the menu.
   await page.getByRole('button', { name: 'How to play' }).click()
   await waitOverlay(page, 'guide')
-  check(`FU-AC-62 ${tag}: guide opens from the menu with a 6-row crops table`, (await dialog(page).getByRole('heading', { name: 'How to play' }).count()) === 1 && (await dialog(page).locator('table:not(.pnl-rarity-table, .pnl-pack-table) tbody tr').count()) === 6)
+  check(`FU-AC-62 ${tag}: guide opens from the menu with a 6-row crops table`, (await dialog(page).getByRole('heading', { name: 'How to play' }).count()) === 1 && (await dialog(page).locator('details', { has: page.getByRole('heading', { name: 'Crops', exact: true }) }).locator(':scope > table:first-of-type tbody tr').count()) === 6)
   await shotRoot(`farm-guide-sheet-${tag}`)
   await page.keyboard.press('Escape')
   await waitUntil(async () => (await farm(page, 'overlay')) === null, { what: 'guide closed' })

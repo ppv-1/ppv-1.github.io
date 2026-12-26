@@ -55,6 +55,7 @@ describe('router filters (FU-AC-5)', () => {
     expect(r.key(down('KeyQ')).commands).toEqual([{ kind: 'cycle', dir: -1 }])
     expect(r.key(down('KeyR')).commands).toEqual([{ kind: 'cycle', dir: 1 }])
     expect(r.key(down('KeyI')).commands).toEqual([{ kind: 'inventory' }])
+    expect(r.key(down('KeyM'))).toEqual({ commands: [{ kind: 'map' }], preventDefault: true, movementDown: false })
     expect(r.key(down('Escape')).commands).toEqual([{ kind: 'pause' }])
   })
 
@@ -65,6 +66,7 @@ describe('router filters (FU-AC-5)', () => {
     expect(r.key(down('KeyW')).movementDown).toBe(true)
     expect(r.key(down('Space')).commands).toEqual([])
     expect(r.key(down('Digit2')).commands).toEqual([])
+    expect(r.key(down('KeyM')).commands).toEqual([])
     expect(r.key(down('KeyE')).commands).toEqual([{ kind: 'interact' }])
     expect(r.key(down('Escape')).commands).toEqual([{ kind: 'pause' }])
     r.setAsleep(false)

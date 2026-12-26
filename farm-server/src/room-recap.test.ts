@@ -1,6 +1,6 @@
 // almanac.md rules 6.4 and 7 against a real room: live tallies stay secret until the morning, pings reach everyone.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { PING_COOLDOWN_MS } from '../../src/farm/engine/index.ts'
+import { PING_COOLDOWN_MS, MAP_H, MAP_W, zeroTally } from '../../src/farm/engine/index.ts'
 import type { GameEvent } from '../../src/farm/engine/index.ts'
 import { MSG } from '../../src/farm/protocol/index.ts'
 import { Harness, TEST_TIMEOUT_MS, act, collectEvents, collectSnapshots, pkey, sleep, waitFor, waitForPlayer } from './test-helpers.ts'
@@ -10,8 +10,8 @@ beforeAll(() => h.start(), TEST_TIMEOUT_MS)
 afterEach(() => h.leaveAll())
 afterAll(() => h.stop(), TEST_TIMEOUT_MS)
 
-/** Field names of the five tally numbers and their two holders. `watered` is left out: a plot has a field of that name. */
-const TALLY_KEYS = ['earned', 'tilled', 'planted', 'harvested', 'today', 'thisSeason', 'tallies']
+/** Field names of the tally numbers and their two holders. `watered` and `tended` are left out: a plot and a pen have fields of those names. */
+const TALLY_KEYS = ['earned', 'tilled', 'planted', 'harvested', 'collected', 'fished', 'made', 'casts', 'today', 'thisSeason', 'thisYear', 'tallies']
 
 describe('live tallies are secret (rule 6.4)', () => {
   it('reach no client in the state, the events or a snapshot before the morning, then arrive in dayEnded', async () => {
@@ -38,8 +38,9 @@ describe('live tallies are secret (rule 6.4)', () => {
     await waitFor('a snapshot', () => snaps.length > 0)
     for (const snap of snaps) {
       for (const record of snap.save.players) {
-        expect(record.today).toEqual({ earned: 0, tilled: 0, planted: 0, watered: 0, harvested: 0 })
+        expect(record.today).toEqual(zeroTally())
         expect(record.thisSeason).toEqual(record.today)
+        expect(record.thisYear).toEqual(record.today)
       }
     }
 
@@ -73,11 +74,11 @@ describe('pings (rule 7.1 and 7.2)', () => {
     const bEvents = collectEvents(b)
     const pings = (events: GameEvent[]): GameEvent[] => events.filter((e) => e.type === 'pinged')
 
-    act(a, 1, { type: 'ping', kind: 'look', tx: 39, ty: 27 })
+    act(a, 1, { type: 'ping', kind: 'look', tx: MAP_W - 1, ty: MAP_H - 1 })
     act(a, 2, { type: 'ping', kind: 'cheer', tx: 0, ty: 0 }) // too soon
     await waitFor('B got a ping', () => pings(bEvents).length > 0)
     await waitFor('both pings acked', () => a.state.players.get(pkey(1))?.lastSeq === 2)
-    const expected = { type: 'pinged', playerId: pkey(1), kind: 'look', tx: 39, ty: 27 }
+    const expected = { type: 'pinged', playerId: pkey(1), kind: 'look', tx: MAP_W - 1, ty: MAP_H - 1 }
     expect(pings(bEvents)).toMatchObject([expected])
     expect(pings(aEvents)).toMatchObject([expected])
 
@@ -94,7 +95,7 @@ describe('pings (rule 7.1 and 7.2)', () => {
     const aEvents = collectEvents(a)
     const bEvents = collectEvents(b)
     act(a, 1, { type: 'ping', kind: 'shout', tx: 1, ty: 1 })
-    act(a, 2, { type: 'ping', kind: 'look', tx: 40, ty: 1 })
+    act(a, 2, { type: 'ping', kind: 'look', tx: MAP_W, ty: 1 })
     act(a, 3, { type: 'sleep' })
     await waitFor('A is asleep', () => a.state.players.get(pkey(1))?.asleep === true)
     act(a, 4, { type: 'ping', kind: 'look', tx: 1, ty: 1 })

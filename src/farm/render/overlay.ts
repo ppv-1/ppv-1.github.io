@@ -1,6 +1,6 @@
 // The layers weather, highlight, effects and night (ui.md rule 5.4).
 import { Container, Sprite, Texture } from 'pixi.js'
-import { SWATH_WIDTH, weatherToday } from '../engine/index.ts'
+import { PEN_SIZE, SWATH_WIDTH, weatherToday } from '../engine/index.ts'
 import type { FarmState, TileXY, Weather } from '../engine/index.ts'
 import { MAX_EFFECTS, effectProgress } from './effects.ts'
 import type { Effects } from './effects.ts'
@@ -16,11 +16,14 @@ export const HARVEST_RISE_PX = 8
 
 /** A mistcup helps its own tile and the 8 around it. */
 const MAX_AURA = 9
+/** The most tiles one action can mark: the widest swath, or a pen's footprint (stock.md rule 15.2). */
+const MAX_MARKED = Math.max(...SWATH_WIDTH, PEN_SIZE * PEN_SIZE)
 
 export interface Highlights {
   readonly container: Container
   /** `reach`: the tiles one action would change. `aura`: the tiles a pack crop helps, drawn under it. `hovered` draws the far marker when it is not one of them. */
-  update(reach: readonly TileXY[], aura: readonly TileXY[], hovered: TileXY | null): void
+  /** `refused` tiles get the far marker too: a pen that cannot stand here. */
+  update(reach: readonly TileXY[], aura: readonly TileXY[], hovered: TileXY | null, refused?: readonly TileXY[]): void
 }
 
 function place(sprites: readonly Sprite[], tiles: readonly TileXY[]): void {
@@ -34,13 +37,15 @@ function place(sprites: readonly Sprite[], tiles: readonly TileXY[]): void {
 export function createHighlights(tables: Tables): Highlights {
   const container = new Container()
   const aura = Array.from({ length: MAX_AURA }, () => makeSprite(container, tables.aura))
-  const reach = Array.from({ length: Math.max(...SWATH_WIDTH) }, () => makeSprite(container, tables.reach))
+  const reach = Array.from({ length: MAX_MARKED }, () => makeSprite(container, tables.reach))
+  const out = Array.from({ length: MAX_MARKED }, () => makeSprite(container, tables.far))
   const far = makeSprite(container, tables.far)
-  for (const s of [...aura, ...reach]) s.visible = false
+  for (const s of [...aura, ...reach, ...out]) s.visible = false
   far.visible = false
   return {
     container,
-    update(tiles, ring, hovered) {
+    update(tiles, ring, hovered, refused = []) {
+      place(out, refused)
       place(aura, ring)
       place(reach, tiles)
       const farShown = hovered !== null && !tiles.some((t) => t.x === hovered.x && t.y === hovered.y)
@@ -79,7 +84,7 @@ export function createEffectSprites(tables: Tables): EffectSprites {
         if (rec.kind === 'harvest') {
           setTexture(s, tables.item(rec.item))
           const rise = reduced ? 0 : Math.round(HARVEST_RISE_PX * p)
-          s.position.set(tileCentreX(rec.tx), tileCentreY(rec.ty) - rise)
+          s.position.set(tileCentreX(rec.tx) + rec.dx, tileCentreY(rec.ty) - rise)
         } else {
           setTexture(s, tables.far)
           s.position.set(tileFootX(rec.tx), tileFootY(rec.ty))

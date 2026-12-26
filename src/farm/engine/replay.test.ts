@@ -5,6 +5,8 @@ import { DEFAULT_SETTINGS, MS_PER_DAY, TICK_MS } from './constants.ts'
 import { advance, createFarm } from './farm.ts'
 import { hashState } from './hash.ts'
 import { applyTime } from './intents.ts'
+import { tileIndex } from './map.ts'
+import { rollRarity } from './rarity.ts'
 import { replay } from './replay.ts'
 import { cloneState, eventsOfType, eventTypes, joinIntent } from './test-helpers.ts'
 import type { FarmState, GameEvent, Intent, IntentType, WorldSettings } from './types.ts'
@@ -15,6 +17,8 @@ const B = 'bo' // spawn 1, (6,5): reaches the door and the soil (6,6)
 const HOE = 0
 const CAN = 1
 const SEEDS = 2
+/** The first free slot of the starter bag, after the two clearing tools (clearing.md rule 4.2). */
+const FREE = 5
 
 /** The day-end tick runs at the sleep time, so the next day starts one tick later. */
 const DAY2 = 90000 + TICK_MS
@@ -56,8 +60,8 @@ function coopLog(): Intent[] {
     select(40, B, CAN),
     use(50, A, 4, 6),
     use(50, B, 6, 6),
-    { type: 'moveItem', t: 60, playerId: A, from: SEEDS, to: 3 },
-    { type: 'moveItem', t: 70, playerId: A, from: 3, to: SEEDS },
+    { type: 'moveItem', t: 60, playerId: A, from: SEEDS, to: FREE },
+    { type: 'moveItem', t: 70, playerId: A, from: FREE, to: SEEDS },
     { type: 'wake', t: 80, playerId: B },
     move(100, B, 1, 0),
     move(110, B, 1, 0), // 8 tiles: (6,5) to (14,5)
@@ -93,13 +97,13 @@ function coopLog(): Intent[] {
     move(DAY4 + 20, A, 1, 0),
     move(DAY4 + 30, A, 1, 0), // 17 tiles: spawn (4,5) to (21,5), below the bin
     move(DAY4 + 4200, A, 0, 0),
-    { type: 'ship', t: DAY4 + 4350, playerId: A, slot: 3, count: 1 },
+    { type: 'ship', t: DAY4 + 4350, playerId: A, slot: FREE, count: 1 },
     select(DAY4 + 4360, A, HOE),
     move(DAY4 + 5000, B, 1, 0),
     move(DAY4 + 5010, B, 1, 0), // 9 tiles: (6,6) to (15,6)
     move(DAY4 + 7200, B, 0, -1), // up at the next centre, to (15,5), below the quest board
     move(DAY4 + 7500, B, 0, 0),
-    { type: 'deliver', t: DAY4 + 8000, playerId: B, order: 1, slot: 4, count: 1 },
+    { type: 'deliver', t: DAY4 + 8000, playerId: B, order: 1, slot: FREE + 1, count: 1 },
     { type: 'ping', t: DAY4 + 9000, playerId: B, kind: 'look', tx: 21, ty: 4 },
   ]
 }
@@ -134,23 +138,25 @@ describe('the co-op log', () => {
       [4, false],
       [5, true],
     ])
-    expect(days[3]?.earnings).toBe(50)
+    // On the wide map ana's dewbulb ripens rare in the night of day 3 and bo's common: 75 gold, not 50.
+    expect([4, 6].map((x) => rollRarity(SEED, 2, tileIndex(x, 6), 1))).toEqual(['rare', 'common'])
+    expect(days[3]?.earnings).toBe(75)
     expect(eventsOfType(events, 'bought')).toEqual([{ type: 'bought', t: 80000, playerId: B, item: 'sunpodSeed', count: 2, cost: 80 }])
     expect(eventsOfType(events, 'harvested').map((e) => [e.playerId, e.crop])).toEqual([
       [A, 'dewbulb'],
       [B, 'dewbulb'],
     ])
     expect(days[0]?.tallies.map((r) => [r.playerId, r.tilled, r.planted, r.watered])).toEqual([[A, 1, 1, 1], [B, 1, 1, 1]])
-    expect(days[3]?.tallies.map((r) => [r.playerId, r.earned, r.harvested])).toEqual([[A, 50, 1], [B, 50, 2]]) // ship, deliver
+    expect(days[3]?.tallies.map((r) => [r.playerId, r.earned, r.harvested])).toEqual([[A, 75, 1], [B, 50, 2]]) // ship, deliver
     expect(days[3]?.seasonTallies).toBeNull()
     expect(eventsOfType(events, 'pinged')).toEqual([{ type: 'pinged', t: DAY4 + 9000, playerId: B, kind: 'look', tx: 21, ty: 4 }])
     expect(eventsOfType(events, 'delivered').map((e) => [e.playerId, e.order, e.count])).toEqual([[B, 1, 1]])
-    expect(state.orders.progress).toEqual([0, 1, 0, 3, 50]) // three harvested: one was a bonus
-    expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([50])
+    expect(state.orders.progress).toEqual([0, 1, 0, 3, 75]) // three harvested, one of them a bonus; the big day earned 75
+    expect(eventsOfType(events, 'shipped').map((e) => e.value)).toEqual([75])
     expect(eventsOfType(events, 'playerJoined').map((e) => e.restored)).toEqual([false, false, true])
     expect(eventTypes(events).filter((t) => t === 'woke')).toHaveLength(1)
     expect(state.day).toBe(5)
-    expect(state.gold).toBe(150 - 80 + 50)
+    expect(state.gold).toBe(150 - 80 + 75)
     expect(Object.keys(state.players).sort()).toEqual([A, B])
   })
 })
@@ -242,19 +248,19 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     expect(eventsOfType(whole.events, 'rejected').map((e) => e.reason)).toEqual(['notAsleep', 'notEnoughGold'])
     expect(eventsOfType(whole.events, 'tilled').slice(2).map((e) => [e.tx, e.ty])).toEqual([[3, 6], [2, 6]])
     expect(eventsOfType(whole.events, 'harvested').map((e) => [e.playerId, e.tx])).toEqual([[A, 4], [A, 3], [B, 6]])
-    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1 })
+    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1, tanglehook: 1, rubblemaul: 1 })
     expect(replay(SEED, log, UNTIL, dry, 1500)).toEqual(whole)
     for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500, dry)).toEqual(whole)
   })
 
   it('AL-AC-19 a log that buys, lays and lifts channels replays equally, in one call and in chunks', () => {
     const extra: Intent[] = [
-      { type: 'buy', t: 80000, playerId: B, item: 'channel', count: 2 }, // slot 4, after the sunpod seeds
-      select(80001, B, 4),
+      { type: 'buy', t: 80000, playerId: B, item: 'channel', count: 2 }, // slot FREE + 1, after the sunpod seeds
+      select(80001, B, FREE + 1),
       use(80011, B, 14, 5),
       select(80100, B, HOE),
       use(80110, B, 14, 5),
-      select(80120, B, 4),
+      select(80120, B, FREE + 1),
       use(80130, B, 13, 5),
     ]
     const log = [...coopLog(), ...extra].sort((a, b) => a.t - b.t)
@@ -267,11 +273,11 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
 
   it('AL-AC-19 a log that buys a mystery pack and plants from it replays equally, in one call and in chunks', () => {
     const extra: Intent[] = [
-      { type: 'buyPack', t: 80000, playerId: B, size: 3 }, // slots 4 to 6, after the sunpod seeds
+      { type: 'buyPack', t: 80000, playerId: B, size: 3 }, // slots FREE + 1 to FREE + 3, after the sunpod seeds
       { type: 'buyPack', t: 80005, playerId: B, size: 3 },
       select(DAY2 + 1, B, HOE),
       use(DAY2 + 2, B, 5, 6),
-      select(DAY2 + 11, B, 5), // the mistcup of rule 17.12
+      select(DAY2 + 11, B, FREE + 2), // the mistcup of rule 17.12
       use(DAY2 + 12, B, 5, 6),
       select(DAY2 + 13, B, CAN),
     ]

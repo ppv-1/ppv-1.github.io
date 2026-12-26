@@ -2,6 +2,7 @@
 // through the tick loop. Tests only: nothing under src/ outside *.test.ts imports this file.
 // Depends on: constants, common (getPlayer, setOwn).
 import { getPlayer, setOwn, zeroTally } from './common.ts'
+import * as constants from './constants.ts'
 import {
   DAY_START_MINUTE,
   DEFAULT_SETTINGS,
@@ -41,6 +42,11 @@ const SPAWN_TILES: readonly TileXY[] = [
   { x: 7, y: 5 },
 ]
 
+/** Every feature switch at false, for `vi.doMock('./constants.ts', () => ({ ...constants, ...SWITCHES_OFF }))`: the engine without the four updates. */
+export const SWITCHES_OFF: Readonly<Record<string, false>> = Object.fromEntries(
+  Object.keys(constants).filter((name) => name.endsWith('_ON')).map((name) => [name, false]),
+)
+
 /** Options of `makeState`. Every field defaults to what `createFarm` would set (rule 18.1). */
 export interface StateOptions {
   /** u32 seed; `rng` starts at `seed >>> 0`. Default 1. */ seed?: number
@@ -70,12 +76,25 @@ export function makeState(options: StateOptions = {}): FarmState {
     players: {},
     absent: {},
     settings: { ...DEFAULT_SETTINGS, ...options.settings },
-    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1 },
+    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
-    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
+    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0), animals: 0, extras: { catch: false, make: false } },
     ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
     packDraws: 0,
     packBought: false,
+    objects: {},
+    chests: {},
+    clearHome: false,
+    pens: {},
+    trees: {},
+    decor: {},
+    machines: {},
+    mostPlayers: 1,
+    skills: { field: 0, stock: 0, water: 0, workshop: 0 },
+    log: [],
+    goals: { size: 1, progress: [0, 0, 0, 0, 0] },
+    stamps: 0,
+    house: 'plain',
   }
 }
 
@@ -126,6 +145,7 @@ export interface PlayerOptions {
   /** Default false. */ asleep?: boolean
   /** Merged over zeros. */ today?: Partial<Tally>
   /** Merged over zeros. */ thisSeason?: Partial<Tally>
+  /** Merged over zeros. */ thisYear?: Partial<Tally>
 }
 
 /**
@@ -145,6 +165,9 @@ export function addPlayer(state: FarmState, playerId: string, options: PlayerOpt
     energy: options.energy ?? state.settings.energy,
     today: { ...zeroTally(), ...options.today },
     thisSeason: { ...zeroTally(), ...options.thisSeason },
+    casts: 0,
+    thisYear: { ...zeroTally(), ...options.thisYear },
+    coat: 'own',
     x: at.x,
     y: at.y,
     facing: options.facing ?? 'down',
@@ -153,6 +176,7 @@ export function addPlayer(state: FarmState, playerId: string, options: PlayerOpt
     run: false,
     asleep: options.asleep ?? false,
     spawnIndex,
+    line: null,
   }
   setOwn(state.players, playerId, player)
   return player
@@ -168,6 +192,9 @@ export function addAbsent(state: FarmState, playerId: string, overrides: Partial
     energy: overrides.energy ?? state.settings.energy,
     today: overrides.today ?? zeroTally(),
     thisSeason: overrides.thisSeason ?? zeroTally(),
+    casts: overrides.casts ?? 0,
+    thisYear: overrides.thisYear ?? zeroTally(),
+    coat: overrides.coat ?? 'own',
   }
   setOwn(state.absent, playerId, record)
   return record
@@ -182,7 +209,7 @@ export function playerOf(state: FarmState, playerId: string): Player {
 
 /** Sets the plot at tile (x, y), key `String(y * MAP_W + x)`. Default: tilled, unwatered, no crop. Returns it. */
 export function setPlot(state: FarmState, x: number, y: number, plot: Plot = { watered: false, crop: null }): Plot {
-  const copy: Plot = { watered: plot.watered, crop: plot.crop === null ? null : { ...plot.crop } }
+  const copy: Plot = { ...plot, crop: plot.crop === null ? null : { ...plot.crop } }
   setOwn(state.plots, String(y * MAP_W + x), copy)
   return copy
 }

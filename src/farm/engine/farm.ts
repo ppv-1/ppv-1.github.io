@@ -8,18 +8,26 @@
 // step of a tick.
 import { applyHarvest, applyUseItem, checkHarvest, checkUseItem } from './actions.ts'
 import { isIntIn, sortedKeys, U32_MAX } from './common.ts'
+import { applySortBag, applyStore, checkSortBag, checkStore } from './chest.ts'
+import { applyPaintHouse, applyWearCoat, checkPaintHouse, checkWearCoat } from './colours.ts'
 import {
   DEFAULT_SETTINGS,
   FIRST_YEAR,
+  FISHING_ON,
   MAX_GOLD,
   MAX_TIME,
   ORDERS_PER_SEASON,
+  PENS_ON,
   STARTING_GOLD,
+  STORAGE_ON,
   TICK_MS,
+  YEAR_GOALS_ON,
 } from './constants.ts'
 import { applySleep, applyWake, checkSleep, checkWake, endDay } from './day-end.ts'
 import { applyBuy, applyShip, checkBuy, checkShip } from './economy.ts'
+import { applyCast, applyReel, checkCast, checkReel } from './fishing.ts'
 import { applyTime, isIntent } from './intents.ts'
+import { emptyLedger } from './ledger.ts'
 import { anyoneMoving, applyMove, checkMove, movePlayers } from './movement.ts'
 import { applyDeliver, checkDeliver } from './orders.ts'
 import { applyBuyPack, checkBuyPack } from './pack-shop.ts'
@@ -35,15 +43,18 @@ import {
 } from './players.ts'
 import { copySettings, isWorldSettings, msPerDay } from './settings.ts'
 import { applyPing, checkPing } from './signals.ts'
+import { applyTend, checkTend } from './stock.ts'
 import type { FarmState, GameEvent, Intent, RejectReason, WorldSettings } from './types.ts'
 import { applyUpgrade, checkUpgrade } from './upgrades.ts'
 
 const NO_INTENTS: readonly Intent[] = []
+/** Ticks of a walk before `advance` looks again whether anyone still moves (`movePlayers` needs neither clock). */
+const WALK_TICKS = 100
 
 /**
  * Rule 18.1 and almanac.md rule 14.10: a new farm. `seed` must be an integer 0..2^32-1, `settings` valid and
  * `startingGold` 0..MAX_GOLD, else RangeError. time 0, clockMs 0, FIRST_YEAR, spring, day 1, `rng = seed >>> 0`, empty
- * plots, bin, players, absent and channels, every upgrade at level 1, a size-1 board without progress. Pure.
+ * plots, bin, players, absent, channels, objects, chests, pens, trees, decor and machines, every upgrade at level 1, a size-1 board without progress, and `emptyLedger()`. Pure.
  */
 export function createFarm(
   seed: number,
@@ -71,12 +82,21 @@ export function createFarm(
     players: {},
     absent: {},
     settings: copySettings(settings),
-    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1 },
+    upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 },
     channels: [],
-    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0) },
+    orders: { size: 1, progress: Array.from({ length: ORDERS_PER_SEASON }, () => 0), animals: 0, extras: { catch: false, make: false } },
     ribbons: { spring: 0, summer: 0, autumn: 0, winter: 0 },
     packDraws: 0,
     packBought: false,
+    objects: {},
+    chests: {},
+    clearHome: false,
+    pens: {},
+    trees: {},
+    decor: {},
+    machines: {},
+    mostPlayers: 1,
+    ...emptyLedger(),
   }
 }
 
@@ -113,14 +133,18 @@ export function advance(state: FarmState, intents: readonly Intent[], untilMs: n
     }
     // Rule 1.5: a tick with no due intent, no moving player and no pending day end only adds TICK_MS to the
     // clock, so a run of them collapses into one addition. The tick that ends the day still runs in full.
-    if (!anyoneMoving(state) && !everyoneAsleep(state)) {
+    // While someone moves, such a tick only moves players: nobody falls asleep without an intent.
+    if (!everyoneAsleep(state)) {
       const toUntil = Math.ceil((end - state.time) / TICK_MS)
       const toIntent = next < intents.length ? (applyTime((intents[next] as Intent).t) - state.time) / TICK_MS : toUntil
       const beforeDayEnd = Math.ceil((msPerDay(state.settings) - state.clockMs) / TICK_MS) - 1
       const skip = Math.min(toUntil, toIntent, beforeDayEnd)
       if (skip > 0) {
-        state.clockMs += skip * TICK_MS
-        state.time += skip * TICK_MS
+        const moving = anyoneMoving(state)
+        const ticks = moving ? Math.min(skip, WALK_TICKS) : skip
+        if (moving) for (let i = 0; i < ticks; i++) movePlayers(state)
+        state.clockMs += ticks * TICK_MS
+        state.time += ticks * TICK_MS
         continue
       }
     }
@@ -208,6 +232,20 @@ export function applyIntent(state: FarmState, intent: Intent, events: GameEvent[
       return applyBuyPack(state, intent, events)
     case 'ping':
       return applyPing(state, intent, events)
+    case 'store':
+      return applyStore(state, intent, events)
+    case 'sortBag':
+      return applySortBag(state, intent, events)
+    case 'tend':
+      return applyTend(state, intent, events)
+    case 'cast':
+      return applyCast(state, intent, events)
+    case 'reel':
+      return applyReel(state, intent, events)
+    case 'paintHouse':
+      return applyPaintHouse(state, intent, events)
+    case 'wearCoat':
+      return applyWearCoat(state, intent)
   }
 }
 
@@ -215,7 +253,7 @@ export function applyIntent(state: FarmState, intent: Intent, events: GameEvent[
  * Rule 15.3: the reason `advance` would give at the current state, or null. Dispatches on `intent.type` to the one
  * check<X> per type: join/leave/selectSlot/moveItem (players.ts), move (movement.ts), useItem/harvest
  * (actions.ts), buy/ship (economy.ts), sleep/wake (day-end.ts), deliver (orders.ts), upgrade (upgrades.ts), buyPack
- * (pack-shop.ts), ping (signals.ts). Reads only. Assumes `isIntent(intent)`.
+ * (pack-shop.ts), ping (signals.ts), store/sortBag (chest.ts), tend (stock.ts), cast/reel (fishing.ts), paintHouse/wearCoat (colours.ts). Reads only. Assumes `isIntent(intent)`.
  */
 export function validateIntent(state: FarmState, intent: Intent): RejectReason | null {
   switch (intent.type) {
@@ -249,6 +287,20 @@ export function validateIntent(state: FarmState, intent: Intent): RejectReason |
       return checkBuyPack(state, intent)
     case 'ping':
       return checkPing(state, intent)
+    case 'store':
+      return STORAGE_ON ? checkStore(state, intent) : 'notUsable'
+    case 'sortBag':
+      return STORAGE_ON ? checkSortBag(state, intent) : 'notUsable'
+    case 'tend':
+      return PENS_ON ? checkTend(state, intent) : 'notUsable'
+    case 'cast':
+      return FISHING_ON ? checkCast(state, intent) : 'notUsable'
+    case 'reel':
+      return FISHING_ON ? checkReel(state, intent) : 'notUsable'
+    case 'paintHouse':
+      return YEAR_GOALS_ON ? checkPaintHouse(state, intent) : 'notUsable'
+    case 'wearCoat':
+      return YEAR_GOALS_ON ? checkWearCoat(state, intent) : 'notUsable'
   }
 }
 

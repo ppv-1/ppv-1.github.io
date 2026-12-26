@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -32,7 +33,7 @@ const GROWTH = { mistcup: 5, zestroot: 3, hastebloom: 3, charmwort: 6, echopod: 
 const FULL = 'Left in this bag: 4 Mistcup, 4 Zestroot, 4 Hastebloom, 3 Charmwort, 3 Echopod, 2 Gildplum.'
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 const oneLine = (text) => text.replace(/\s+/g, ' ')
 const text = async (page) => oneLine(await dialog(page).innerText())
@@ -101,6 +102,12 @@ async function openShop(page) {
   await sleep(150)
 }
 
+/** clearing.md rule 10.6b: the packs are the three tiles of the Packs tab; the one button is on the ticket. */
+async function openPacks(page) {
+  await openShop(page)
+  await dialog(page).getByRole('tab', { name: 'Packs' }).click()
+}
+
 async function nextDay(page) {
   await walkTo(page, 14, 5)
   await walkTo(page, 5, 5)
@@ -114,20 +121,30 @@ async function nextDay(page) {
   await closed(page)
 }
 
-const buyButton = (page, size) => dialog(page).getByRole('button', { name: `Buy a pack of ${size} for` })
+const buyButton = (page) => dialog(page).locator('.pnl-ticket-act')
+/** Pick the tile of a pack; its button is then on the ticket. */
+const pick = async (page, size) => {
+  await dialog(page).getByRole('button', { name: new RegExp(`^Pack of ${size} seeds`) }).click()
+  return buyButton(page)
+}
 const openCount = (page) => page.locator('.pnl-packet-open').count()
 const names = (page) => page.locator('.pnl-packet-open .pnl-strong').allInnerTexts()
 const drawn = (from, size) => BAG.slice(from, from + size).map((name) => `${name} seeds`)
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
 const seedsHeld = async (page) => (await farm(page, 'player')).inventory.reduce((n, s) => (s !== null && CROPS.some((c) => s.item === `${c}Seed`) ? n + s.count : n), 0)
 
-/** Reach the button of a pack with Tab only. */
+const focused = (page) => page.evaluate(() => `${document.activeElement?.getAttribute('role') ?? ''}|${document.activeElement?.textContent ?? ''}`)
+
+/** Reach the button of a pack with keys only: back to the tabs, the Packs tab, its tile, Enter puts the focus on the ticket. */
 async function tabTo(page, size) {
-  for (let i = 0; i < 40; i++) {
-    if ((await page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? '')).startsWith(`Buy a pack of ${size} for`)) return
-    await page.keyboard.press('Tab')
-  }
-  throw new Error(`Tab never reached the pack of ${size}`)
+  for (let i = 0; i < 40 && !(await focused(page)).startsWith('tab|'); i++) await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowRight') // Seeds, Packs
+  for (let i = 0; i < 10 && !(await focused(page)).includes('Pack of'); i++) await page.keyboard.press('Tab')
+  for (let i = 0; i < [3, 5, 10].indexOf(size); i++) await page.keyboard.press('ArrowRight')
+  await press(page, 'Enter')
+  const at = await focused(page)
+  if (at !== `|Buy for ${size * 50}`) throw new Error(`the keys never reached the pack of ${size}: ${at}`)
 }
 
 /** Record how many packets are open, with the time, every 10 ms. */
@@ -142,7 +159,7 @@ const record = (page) =>
       const n = document.querySelectorAll('.pnl-packet-open').length
       if (n !== last && document.querySelector('.pnl-packet') !== null) window.__turns.push([n, Math.round(performance.now() - from)])
       if (document.querySelector('.pnl-packet') !== null) last = n
-      const result = document.querySelector('.pnl-result')?.textContent ?? ''
+      const result = document.querySelector('.pnl-ticket-result')?.textContent ?? ''
       if (result !== said && result !== '') window.__said.push([n, result])
       said = result
     }, 10)
@@ -173,17 +190,26 @@ async function shopPass(page) {
     save.gold = 200
     save.clockMs = TEN_O_CLOCK
   })
-  await openShop(page)
+  await openPacks(page)
   const poor = await text(page)
-  check('the shop has the heading, the warning and the full bag', poor.includes('Mystery seeds') && poor.includes('Can sell for less than it costs.') && poor.includes(FULL), poor)
-  check('three packs with their prices', /Pack of 3 seeds.*Buy for 150.*Pack of 5 seeds.*Buy for 250.*Pack of 10 seeds.*Buy for 500/.test(poor), poor)
-  check('no warning mark on the row that can be bought', (await dialog(page).locator('.pnl-mystery .tw-warn').count()) === 2)
-  const states = async () => Promise.all([3, 5, 10].map((n) => buyButton(page, n).getAttribute('aria-disabled')))
-  check('with 200 gold only the small pack can be bought', same(await states(), ['false', 'true', 'true']), JSON.stringify(await states()))
-  check('the two others say why', (poor.match(/You do not have enough gold|not enough gold/gi) ?? []).length >= 2, poor)
-  await buyButton(page, 10).scrollIntoViewIfNeeded()
+  check('the Packs tab has its name, the warning and the full bag', (await dialog(page).getByRole('tab', { name: 'Packs' }).getAttribute('aria-selected')) === 'true' && poor.includes('Can sell for less than it costs.') && poor.includes(FULL), poor)
+  check('three packs with their prices', /Pack of 3 seeds 150 gold.*Pack of 5 seeds 250 gold.*Pack of 10 seeds 500 gold/.test(poor), poor)
+  check('no warning mark on the pack that can be bought', (await dialog(page).locator('.pnl-tile .tw-warn').count()) === 2 && (await dialog(page).locator('.pnl-tile').first().locator('.tw-warn').count()) === 0)
+  /** Each pack's button, and what the ticket says about it. */
+  const tickets = async () => {
+    const out = []
+    for (const n of [3, 5, 10]) {
+      const button = await pick(page, n)
+      out.push({ label: await button.innerText(), disabled: await button.getAttribute('aria-disabled'), says: await dialog(page).locator('.pnl-ticket-result').innerText() })
+    }
+    return out
+  }
+  const states = async () => (await tickets()).map((t) => t.disabled)
+  const broke = await tickets()
+  check('with 200 gold only the small pack can be bought', same(broke.map((t) => t.disabled), ['false', 'true', 'true']) && same(broke.map((t) => t.label), ['Buy for 150', 'Buy for 250', 'Buy for 500']), JSON.stringify(broke))
+  check('the two others say why', broke.slice(1).every((t) => /not enough gold/i.test(t.says)) && broke[0].says === '', JSON.stringify(broke))
   await shot(page, 'shop-not-enough-gold')
-  await buyButton(page, 5).click({ force: true })
+  await (await pick(page, 5)).click({ force: true })
   await sleep(200)
   check('a disabled pack does nothing', (await farm(page, 'state')).gold === 200 && (await openCount(page)) === 0)
   await close(page)
@@ -214,15 +240,15 @@ async function shopPass(page) {
   check('the packets turn one by one, about 250 ms apart, with Enter held', same(run.turns.map(([n]) => n), [0, 1, 2, 3]) && times.slice(1).every((t, i) => t - times[i] > 180 && t - times[i] < 600), JSON.stringify(run.turns))
   check('the result is said once, after the last packet', run.said.length === 1 && run.said[0][0] === 3 && run.said[0][1] === 'You opened a mystery pack: 1 Mistcup, 1 Hastebloom, 1 Charmwort.', JSON.stringify(run.said))
   check('the packets are the first three of the bag, in order', same(await names(page), drawn(0, 3)), JSON.stringify(await names(page)))
+  check('the focus stayed on the pressed button', (await focused(page)) === '|Buy for 150', await focused(page))
   const after = await text(page)
   check('sold out until tomorrow', after.includes('Sold out until tomorrow') && same(await states(), ['true', 'true', 'true']), after)
   check('the bag line counts down by three', after.includes('Left in this bag: 3 Mistcup, 4 Zestroot, 3 Hastebloom, 2 Charmwort, 3 Echopod, 2 Gildplum.'), after)
   check('gold and seeds changed once', (await farm(page, 'state')).gold === 850 && (await seedsHeld(page)) === 3)
-  check('the focus stayed on the pressed button', (await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) === 'Buy a pack of 3 for 150 gold')
   check('1280x720: the sheet fits', await fits(page))
   await shot(page, 'reveal-3-done')
   await close(page)
-  await openShop(page)
+  await openPacks(page)
   check('opening the shop again: still sold out, no old packets', (await text(page)).includes('Sold out until tomorrow') && (await page.locator('.pnl-packet').count()) === 0)
   await close(page)
   await nextDay(page)
@@ -254,9 +280,10 @@ async function shopPass(page) {
     save.clockMs = TEN_O_CLOCK
   })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await openShop(page)
+  await openPacks(page)
+  await pick(page, 10)
   await record(page)
-  await buyButton(page, 10).click()
+  await buyButton(page).click()
   await waitUntil(async () => (await page.locator('.pnl-packet').count()) === 10, { everyMs: 10, what: 'ten packets' })
   await sleep(300)
   const still = await recorded(page)
@@ -386,6 +413,7 @@ async function guidePass(page) {
     await waitOverlay(page, 'pause')
     await dialog(page).getByRole('button', { name: 'How to play' }).click()
     await waitOverlay(page, 'guide')
+    await openTopics(page)
     await dialog(page).getByRole('heading', { name: 'Mystery seeds' }).evaluate((el) => el.scrollIntoView())
     await sleep(150)
     return text(page)
@@ -439,8 +467,8 @@ async function coopPass(browser, base) {
     })
   }
   await walkTo(B, 10, 7) // out of Ada's way: farmers block each other
-  await openShop(A)
-  await buyButton(A, 10).dblclick()
+  await openPacks(A)
+  await (await pick(A, 10)).dblclick()
   await waitUntil(async () => (await A.locator('.pnl-packet').count()) === 10, { everyMs: 10, what: "Ada's packets" })
   check('a double click on Buy does not skip the reveal', (await openCount(A)) < 10, String(await openCount(A)))
   await waitUntil(async () => (await openCount(A)) >= 2, { everyMs: 10, what: 'two packets' })
@@ -460,7 +488,7 @@ async function coopPass(browser, base) {
   check('the seeds are in her bag only', (await seedsHeld(A)) === 10 && (await seedsHeld(B)) === 0)
   await walkTo(A, 14, 5)
   await walkTo(A, 17, 5)
-  await openShop(B)
+  await openPacks(B)
   check('the pack is sold out for Bo too', (await text(B)).includes('Sold out until tomorrow'))
   await close(B)
 }

@@ -1,23 +1,29 @@
 // almanac.md rule 15 across the engine: the night roll, harvest, stacks, prices, orders, saves, and a random farm that
 // loses and invents nothing.
 import { describe, expect, it } from 'vitest'
-import { CROP_IDS, sortedKeys } from './common.ts'
+import { CROP_IDS, isToolId, seedOf, sortedKeys } from './common.ts'
 import { CROPS, MAP_W, MAX_STACK, RARITIES, RARITY_PER_MILLE, RARITY_PRICE_PERCENT, TICK_MS } from './constants.ts'
 import { bestRipe, growCrop, growsIn, sellPrice } from './crops.ts'
 import { endDay } from './day-end.ts'
 import { binValue } from './economy.ts'
 import { advance } from './farm.ts'
 import { addItems, canAdd, emptyInventory, moveStack } from './inventory.ts'
-import { BIN_TILE, BOARD_TILE } from './map.ts'
+import { BIN_TILE, BOARD_TILE, tileIndex } from './map.ts'
 import { currentBoard, deliverStacks } from './orders.ts'
 import { rarityOf, rollRarity, withRarity } from './rarity.ts'
 import { nextInt } from './rng.ts'
 import { fromSave, toSave } from './save.ts'
 import { addPlayer, centreOf, eventsOfType, fillInventory, makeState, playerOf, setCrop, setPlot, setSlot, slotsWith } from './test-helpers.ts'
-import type { CropId, CropState, FarmState, GameEvent, Intent, ItemStack, OrderIndex, Rarity, TileXY } from './types.ts'
+import type { CropId, CropState, FarmState, GameEvent, Intent, ItemId, ItemStack, OrderIndex, ProduceId, Rarity, TileXY } from './types.ts'
 
 const HOME: TileXY = { x: 10, y: 10 }
 const BAG = 3
+
+/** Tiles of the vector table of clearing.md rule 1.9 (seed 1, the night of day 3), by what they roll on `normal`. */
+const RARE = tileIndex(2, 7)
+const LEGENDARY = tileIndex(8, 7)
+/** Common on `normal`, rare on `lucky`. */
+const COMMON = tileIndex(9, 7)
 
 function night(state: FarmState): GameEvent[] {
   const events: GameEvent[] = []
@@ -37,7 +43,7 @@ function cropAt(state: FarmState, tile: number): CropState | null {
   return state.plots[String(tile)]?.crop ?? null
 }
 
-/** The tile a vector of rule 15.14 names. */
+/** A watered crop on a tile given by its index. */
 function plant(state: FarmState, tile: number, crop: Pick<CropState, 'kind'> & Partial<CropState>): void {
   setCrop(state, tile % MAP_W, Math.floor(tile / MAP_W), crop, true)
 }
@@ -50,88 +56,89 @@ function expectSaves(state: FarmState): void {
 }
 
 describe('the night roll (rules 15.2 to 15.4, 15.9)', () => {
-  it('AL-AC-40 a crop rolls with the ending day and its tile; normal, lucky and off give the vectors of rule 15.14', () => {
+  it('AL-AC-40 a crop rolls with the ending day and its tile; normal, lucky and off give the vectors of clearing.md rule 1.9', () => {
     const ripened = (rarity: 'off' | 'normal' | 'lucky'): string[] => {
       const state = makeState({ day: 3, settings: { rarity } })
-      for (const tile of [285, 287, 293]) plant(state, tile, { kind: 'dewbulb', days: 2 })
+      for (const tile of [RARE, LEGENDARY, COMMON]) plant(state, tile, { kind: 'dewbulb', days: 2 })
       night(state)
-      return [285, 287, 293].map((tile) => rarityOf(cropAt(state, tile) ?? {}))
+      return [RARE, LEGENDARY, COMMON].map((tile) => rarityOf(cropAt(state, tile) ?? {}))
     }
-    expect(ripened('normal')).toEqual(['rare', 'rare', 'common'])
+    expect(ripened('normal')).toEqual(['rare', 'legendary', 'common'])
     expect(ripened('lucky').at(-1)).toBe('rare')
     expect(ripened('off')).toEqual(['common', 'common', 'common'])
   })
 
   it('AL-AC-40 a growing or dry crop does not roll, and a ripe one keeps its rarity on later nights', () => {
     const state = makeState({ day: 3 })
-    plant(state, 285, { kind: 'dewbulb', days: 1 })
-    setCrop(state, 7, 7, { kind: 'dewbulb', days: 2 })
-    plant(state, 293, { kind: 'dewbulb', days: 3, rarity: 'epic' })
-    plant(state, 294, { kind: 'dewbulb', days: 3 })
+    plant(state, RARE, { kind: 'dewbulb', days: 1 })
+    setCrop(state, 8, 7, { kind: 'dewbulb', days: 2 }) // LEGENDARY, but dry
+    plant(state, COMMON, { kind: 'dewbulb', days: 3, rarity: 'epic' })
+    plant(state, COMMON + 1, { kind: 'dewbulb', days: 3 })
     night(state)
-    expect(cropAt(state, 285)).toEqual({ kind: 'dewbulb', days: 2, withered: false })
-    expect(cropAt(state, 287)).toEqual({ kind: 'dewbulb', days: 2, withered: false })
+    expect(cropAt(state, RARE)).toEqual({ kind: 'dewbulb', days: 2, withered: false })
+    expect(cropAt(state, LEGENDARY)).toEqual({ kind: 'dewbulb', days: 2, withered: false })
     for (let i = 0; i < 3; i++) {
-      for (const tile of [293, 294]) plant(state, tile, cropAt(state, tile) as CropState)
+      for (const tile of [COMMON, COMMON + 1]) plant(state, tile, cropAt(state, tile) as CropState)
       night(state)
     }
-    expect(cropAt(state, 293)).toEqual({ kind: 'dewbulb', days: 3, withered: false, rarity: 'epic' })
-    expect(cropAt(state, 294)).toEqual({ kind: 'dewbulb', days: 3, withered: false })
+    expect(cropAt(state, COMMON)).toEqual({ kind: 'dewbulb', days: 3, withered: false, rarity: 'epic' })
+    expect(cropAt(state, COMMON + 1)).toEqual({ kind: 'dewbulb', days: 3, withered: false })
   })
 
   it('AL-AC-40 growing 2 days at once rolls once, when ripe, and never passes ripe', () => {
     const state = makeState({ day: 3 })
     for (const [from, to, rarity] of [[0, 2, 'common'], [1, 3, 'rare'], [2, 3, 'rare']] as const) {
       const crop: CropState = { kind: 'dewbulb', days: from, withered: false }
-      growCrop(state, 285, crop, 2)
+      growCrop(state, RARE, crop, 2)
       expect([crop.days, rarityOf(crop)]).toEqual([to, rarity])
     }
     const ripe: CropState = { kind: 'dewbulb', days: 3, withered: false, rarity: 'mythic' }
-    growCrop(state, 285, ripe, 2)
+    growCrop(state, RARE, ripe, 2)
     expect(ripe.rarity).toBe('mythic')
   })
 
   it('AL-AC-40 a regrowing crop is common after its harvest and rolls again', () => {
     const state = makeState({ day: 3 })
-    addPlayer(state, 'p1', { tile: { x: 5, y: 8 } })
-    plant(state, 285, { kind: 'sunpod', days: 4, rarity: 'epic' })
-    const events = run(state, harvest(5, 7))
+    addPlayer(state, 'p1', { tile: { x: 2, y: 8 } })
+    plant(state, RARE, { kind: 'sunpod', days: 4, rarity: 'epic' })
+    const events = run(state, harvest(2, 7))
     expect(eventsOfType(events, 'harvested')[0]).toMatchObject({ count: 2, rarity: 'epic', regrows: true })
-    expect(cropAt(state, 285)).toEqual({ kind: 'sunpod', days: 2, withered: false })
+    expect(cropAt(state, RARE)).toEqual({ kind: 'sunpod', days: 2, withered: false })
     expectSaves(state)
-    plant(state, 285, { kind: 'sunpod', days: 3 })
+    plant(state, RARE, { kind: 'sunpod', days: 3 })
     night(state)
-    expect(cropAt(state, 285)).toEqual({ kind: 'sunpod', days: 4, withered: false, rarity: 'rare' })
+    expect(cropAt(state, RARE)).toEqual({ kind: 'sunpod', days: 4, withered: false, rarity: 'rare' })
   })
 
   it('a crop that withers loses its rarity, also one that ripened that night, and the save loads', () => {
     const state = makeState({ day: 7 })
     const tile = Array.from({ length: 20 }, (_, i) => 10 * MAP_W + 5 + i).find((i) => rollRarity(1, 6, i, 1) !== 'common') ?? -1
     plant(state, tile, { kind: 'dewbulb', days: 2 })
-    plant(state, 285, { kind: 'dewbulb', days: 3, rarity: 'mythic' })
-    plant(state, 293, { kind: 'sunpod', days: 4, rarity: 'legendary' })
+    plant(state, RARE, { kind: 'dewbulb', days: 3, rarity: 'mythic' })
+    plant(state, COMMON, { kind: 'sunpod', days: 4, rarity: 'legendary' })
     night(state)
-    for (const i of [tile, 285]) expect(cropAt(state, i)).toEqual({ kind: 'dewbulb', days: 3, withered: true })
-    expect(cropAt(state, 293)?.rarity).toBe('legendary')
+    for (const i of [tile, RARE]) expect(cropAt(state, i)).toEqual({ kind: 'dewbulb', days: 3, withered: true })
+    expect(cropAt(state, COMMON)?.rarity).toBe('legendary')
     expectSaves(state)
   })
 
   it('never draws from state.rng', () => {
     const state = makeState({ day: 3 })
-    plant(state, 285, { kind: 'dewbulb', days: 2 })
+    plant(state, RARE, { kind: 'dewbulb', days: 2 })
     night(state)
     expect(state.rng).toBe(1)
   })
 
   it('rule 15.12 bestRipe is the rarest ripe crop, then the dearest, then the lowest tile; null when all are common', () => {
     const state = makeState()
-    plant(state, 285, { kind: 'dewbulb', days: 3 })
+    const row = (x: number): number => tileIndex(x, 7)
+    plant(state, row(5), { kind: 'dewbulb', days: 3 })
     expect(bestRipe(state)).toBeNull()
-    plant(state, 290, { kind: 'dewbulb', days: 3, rarity: 'epic' })
-    plant(state, 291, { kind: 'duskgourd', days: 6, rarity: 'epic' })
-    plant(state, 292, { kind: 'duskgourd', days: 6, rarity: 'epic' })
-    plant(state, 286, { kind: 'gildplum', days: 8, rarity: 'rare' })
-    expect(bestRipe(state)).toEqual({ tile: 291, crop: 'duskgourd', rarity: 'epic' })
+    plant(state, row(10), { kind: 'dewbulb', days: 3, rarity: 'epic' })
+    plant(state, row(11), { kind: 'duskgourd', days: 6, rarity: 'epic' })
+    plant(state, row(12), { kind: 'duskgourd', days: 6, rarity: 'epic' })
+    plant(state, row(6), { kind: 'gildplum', days: 8, rarity: 'rare' })
+    expect(bestRipe(state)).toEqual({ tile: row(11), crop: 'duskgourd', rarity: 'epic' })
   })
 })
 
@@ -147,7 +154,7 @@ describe('harvest (rules 15.1, 15.5, 15.6)', () => {
   it('AL-AC-41 a mythic dewbulb gives 3 items, or 4 with the bonus, with one draw each; 3 sell for 1,050', () => {
     const state = mythicFarm()
     expect(run(state, harvest(11, 10))[0]).toEqual(
-      { type: 'harvested', t: 0, playerId: 'p1', tx: 11, ty: 10, crop: 'dewbulb', count: 3, rarity: 'mythic', bonus: false, regrows: false },
+      { type: 'harvested', t: 0, playerId: 'p1', tx: 11, ty: 10, crop: 'dewbulb', count: 3, rarity: 'mythic', bonus: false, regrows: false, seedBack: false },
     )
     expect(playerOf(state, 'p1').inventory[BAG]).toEqual({ item: 'dewbulb', count: 3, rarity: 'mythic' })
     expect(3 * (sellPrice('dewbulb', 'mythic') ?? 0)).toBe(1050)
@@ -165,7 +172,7 @@ describe('harvest (rules 15.1, 15.5, 15.6)', () => {
     setSlot(state, 'p1', BAG, { item: 'dewbulb', count: MAX_STACK - 2, rarity: 'mythic' })
     expect(eventsOfType(run(state, harvest(11, 10)), 'rejected')[0]?.reason).toBe('inventoryFull')
     expect(state.rng).toBe(1)
-    expect(cropAt(state, 411)?.rarity).toBe('mythic')
+    expect(cropAt(state, tileIndex(11, 10))?.rarity).toBe('mythic')
     setSlot(state, 'p1', BAG, { item: 'dewbulb', count: MAX_STACK - 3, rarity: 'mythic' })
     expect(eventsOfType(run(state, harvest(11, 10)), 'harvested')[0]?.count).toBe(3)
   })
@@ -304,18 +311,19 @@ describe('orders (rule 15.8)', () => {
 
 describe('a random farm (rules 15.1 to 15.9)', () => {
   /** Prices worked out here, not with sellPrice. */
-  const priceOf = (crop: CropId, rarity: Rarity): number => Math.trunc((CROPS[crop].sellPrice * RARITY_PRICE_PERCENT[rarity]) / 100)
+  const priceOf = (crop: ProduceId, rarity: Rarity): number => Math.trunc((CROPS[crop as CropId].sellPrice * RARITY_PRICE_PERCENT[rarity]) / 100)
   const keyOf = (thing: { item: string; rarity?: Rarity }): string => `${thing.item} ${rarityOf(thing)}`
 
   const FREE_FROM = 21
+  const TOOLS: readonly ItemId[] = ['tanglehook', 'rubblemaul']
 
   /** Plays `steps` random steps and checks the farm against a ledger kept from the events alone. */
   function play(seed: number, steps: number, seen: Set<string>): void {
     const state = makeState({ seed, settings: { rarity: 'lucky' } })
     const ids = ['p1', 'p2']
     const free = 24 - FREE_FROM
-    // Tools fill most of each bag, so it is often full.
-    for (const id of ids) addPlayer(state, id, { inventory: Array.from({ length: 24 }, (_, i) => (i < FREE_FROM ? { item: 'hoe', count: 1 } : null)) })
+    // Tools fill most of each bag, so it is often full. Both clearing tools are there, so no night adds one (clearing.md rule 4.3).
+    for (const id of ids) addPlayer(state, id, { inventory: Array.from({ length: 24 }, (_, i) => (i < FREE_FROM ? { item: TOOLS[i] ?? 'hoe', count: 1 } : null)) })
     const dice = { rng: seed * 7919 }
     const roll = (n: number): number => nextInt(dice, n)
 
@@ -392,6 +400,7 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
           seen.add(rarityOf(e))
           expect(rarityOf(e)).toBe(rarityOf(ripeBefore ?? {}))
           add(keyOf({ ...e, item: e.crop }), e.count)
+          if (e.seedBack) add(keyOf({ item: seedOf(e.crop) }), 1) // a wild crop often gives its seed back (clearing.md rule 16.7)
         } else if (e.type === 'shipped') {
           add(keyOf(e), -e.count)
           bin += e.count * priceOf(e.item, rarityOf(e))
@@ -404,7 +413,7 @@ describe('a random farm (rules 15.1 to 15.9)', () => {
 
       const held = new Map<string, number>()
       for (const id2 of ids) {
-        for (const s of playerOf(state, id2).inventory) if (s !== null && s.item !== 'hoe') held.set(keyOf(s), (held.get(keyOf(s)) ?? 0) + s.count)
+        for (const s of playerOf(state, id2).inventory) if (s !== null && !isToolId(s.item)) held.set(keyOf(s), (held.get(keyOf(s)) ?? 0) + s.count)
       }
       expect(Object.fromEntries(held)).toEqual(Object.fromEntries([...goods].filter(([, n]) => n !== 0)))
       expect(binValue(state)).toBe(bin)

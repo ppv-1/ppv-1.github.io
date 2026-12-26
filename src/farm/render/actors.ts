@@ -1,10 +1,13 @@
 // Layers 6 and 9 (ui.md rule 5.4): the depth-sorted props and players, and the name labels.
 import { Container } from 'pixi.js'
 import type { Sprite, Texture } from 'pixi.js'
-import { COUNTER_TILE, DOOR_TILE, isStepping, MAP_H, MAP_W, MAX_PLAYERS, moveSpeedUnits, MOVE_SPEED_UNITS, tileAt } from '../engine/index.ts'
+import { COUNTER_TILE, DOOR_TILE, isStepping, MAP_H, MAP_W, MAX_PLAYERS, moveSpeedUnits, MOVE_SPEED_UNITS, tileAt, YEAR_GOALS_ON } from '../engine/index.ts'
 import type { FarmState, Season } from '../engine/index.ts'
 import type { Camera } from './camera-type.ts'
+import { inView } from './chunks.ts'
 import { useFrame, walkFrame } from './effects.ts'
+import { createFishingView } from './fishing.ts'
+import type { FishingView } from './fishing.ts'
 import { binSortKey, boardSortKey, buildingFootprint } from './footprint.ts'
 import { placeLabels } from './labels.ts'
 import type { Plate } from './labels.ts'
@@ -16,7 +19,7 @@ import { makeSprite, setTexture, tileFootX, tileFootY } from './pool.ts'
 import { compareSorted } from './sort.ts'
 import type { SortKey } from './sort.ts'
 import { TILE_PX } from './sprites.ts'
-import type { Tables } from './textures.ts'
+import type { PlayerFrames, Tables } from './textures.ts'
 
 /** Drop shadow alpha (art.md rule 2: applied here, never baked). */
 export const SHADOW_ALPHA = 0.35
@@ -47,13 +50,22 @@ export interface Actors {
   /** Top centre of each visible plate after the last update, screen px. */
   readonly heads: ReadonlyMap<string, { x: number; y: number }>
   /** `pennants`: ids of the players who wear the pennant (almanac.md rule 7.4). */
-  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, pennants: ReadonlySet<string>): void
+  update(state: Readonly<FarmState>, camera: Camera, nowMs: number, fx: Effects, pennants: ReadonlySet<string>, props?: readonly Prop[], reduced?: boolean): void
+}
+
+/** Something another module put into `sorted`, ordered with the trees and players (pens and orchard trees). */
+export interface Prop {
+  readonly node: Container
+  readonly key: SortKey
 }
 
 interface PlayerSlot {
   entity: Entity
   shadow: Sprite
   plate: NamePlate
+  /** The shirt over the body; only while the player wears a coat other than `own`. */
+  coat: Sprite | null
+  fishing: FishingView
 }
 
 export function createActors(tables: Tables): Actors {
@@ -97,9 +109,9 @@ export function createActors(tables: Tables): Actors {
   for (const t of overscanTiles()) {
     if (t.tree) add(sorted, tables.tree.spring, tables.shadowLarge, tileFootX(t.x), tileFootY(t.y), 'prop', `tree:o${t.y}:${t.x}`, true)
   }
-  add(
+  const house = add(
     sorted,
-    tables.house,
+    tables.house.plain,
     null,
     (HOUSE_FOOT_TILE.x + HOUSE_FOOT_TILE.w / 2) * TILE_PX,
     HOUSE_FOOT_TILE.bottom * TILE_PX,
@@ -127,22 +139,49 @@ export function createActors(tables: Tables): Actors {
     entity.node.visible = false
     const plate = createPlate(tables.pennant)
     labels.addChild(plate.node)
-    slots.push({ entity, shadow: entity.node.children[0] as Sprite, plate })
+    slots.push({ entity, shadow: entity.node.children[0] as Sprite, plate, coat: null, fishing: createFishingView(tables, entity.node, entity.body) })
+  }
+
+  /** Lays the coat frame just above the body, so a rod stays on the side of the farmer it was on. */
+  const dress = (slot: PlayerSlot, tex: Texture | null): void => {
+    const { node, body } = slot.entity
+    if (!tex) {
+      slot.coat?.destroy()
+      slot.coat = null
+    } else if (slot.coat) setTexture(slot.coat, tex)
+    else {
+      slot.coat = makeSprite(null, tex)
+      node.addChildAt(slot.coat, node.getChildIndex(body) + 1)
+    }
   }
 
   let lastSeason: Season | null = null
-  const order = entities.slice()
+  let order: Entity[] = []
+  let seenView = ''
   const heads = new Map<string, { x: number; y: number }>()
 
   return {
     sorted,
     labels,
     heads,
-    update(state, camera, nowMs, fx, pennants) {
+    update(state, camera, nowMs, fx, pennants, props = [], reduced = false) {
       if (state.season !== lastSeason) {
         const tex = tables.tree[state.season]
         for (const e of entities) if (e.isTree) setTexture(e.body, tex)
         lastSeason = state.season
+      }
+      setTexture(house.body, tables.house[YEAR_GOALS_ON ? state.house : 'plain'])
+      // Trees out of view are hidden and left out of the depth sort (clearing.md rule 2.2).
+      const view = `${camera.offsetX},${camera.offsetY},${camera.zoom},${camera.widthPx},${camera.heightPx}`
+      if (view !== seenView) {
+        seenView = view
+        for (const e of entities) {
+          if (!e.isTree) continue
+          const { x, y } = e.node.position
+          // The 32 x 32 tree stands on (x, y); its shadow reaches a few px below.
+          e.node.visible = inView(camera, x - TILE_PX, y - 2 * TILE_PX, x + TILE_PX, y + TILE_PX / 2)
+        }
+        order = entities.filter((e) => !e.isTree || e.node.visible)
       }
       for (const s of slots) {
         s.entity.node.visible = false
@@ -159,11 +198,16 @@ export function createActors(tables: Tables): Actors {
         const frames = tables.player[p.spawnIndex][p.facing]
         const useF = useFrame(fx, p.id, nowMs)
         // The stride keeps pace with the farm's move speed (almanac.md rule 14.13).
-        const walkMs = (nowMs * moveSpeedUnits(state.settings, p.run)) / MOVE_SPEED_UNITS.normal
-        const tex = useF >= 0 ? frames.use[useF] : p.moveX !== 0 || p.moveY !== 0 || isStepping(p) ? frames.walk[walkFrame(walkMs)] : frames.idle
-        setTexture(slot.entity.body, tex)
+        const walkMs = (nowMs * moveSpeedUnits(state.settings, p.run, state.skills)) / MOVE_SPEED_UNITS.normal
+        // The farmer holds the last use frame while a line is out (pantry.md rule 12.6).
+        const moving = p.moveX !== 0 || p.moveY !== 0 || isStepping(p)
+        const pose = (f: PlayerFrames): Texture => (useF >= 0 ? f.use[useF] : p.line ? f.use[2] : moving ? f.walk[walkFrame(walkMs)] : f.idle)
+        setTexture(slot.entity.body, pose(frames))
+        dress(slot, YEAR_GOALS_ON && p.coat !== 'own' ? pose(tables.coat[p.coat][p.facing]) : null)
         slot.entity.node.position.set(fx0, fy0)
         slot.entity.node.visible = true
+        const dipped = !reduced && p.line !== null && state.clockMs >= p.line.biteAt
+        slot.fishing.update(p, useF, dipped, reduced)
         slot.entity.key.footY = fy0
         slot.entity.key.x = fx0
         slot.entity.key.id = p.id
@@ -185,8 +229,9 @@ export function createActors(tables: Tables): Actors {
         node.y = bottom
         heads.set(id, { x: node.x, y: bottom - tag.height })
       }
-      order.sort((a, b) => compareSorted(a.key, b.key))
-      for (let i = 0; i < order.length; i++) order[i].node.zIndex = i
+      const all: Prop[] = props.length === 0 ? order : [...order, ...props]
+      all.sort((a, b) => compareSorted(a.key, b.key))
+      for (let i = 0; i < all.length; i++) all[i].node.zIndex = i
     },
   }
 }

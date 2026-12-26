@@ -18,12 +18,14 @@ import {
   FarmRoomState,
   MAX_CODE_TRIES,
   MAX_KNOWN_KEYS,
+  MAX_SAVE_CHARS,
   MAX_SAVE_RECORDS,
   MAX_SEQ,
   MAX_TIME_SCALE,
   MAX_WORLD_GUEST_RECORDS,
   MAX_WORLD_MEMBERS,
   MSG,
+  NO_LINE,
   PATCH_RATE_MS,
   RECONNECT_WINDOW_S,
   SIM_INTERVAL_MS,
@@ -32,6 +34,7 @@ import {
   WORLD_SAVE_RETRY_MS,
   accountPlayerId,
   applyToSchema,
+  encodeFacing,
   makeRoomCode,
   parseActMessage,
   parseCreateOptions,
@@ -58,10 +61,12 @@ import type { AccountsBackend, OpenResult } from './accounts/types.ts'
 import { allow, createRateLimiter } from './rate-limit.ts'
 import type { RateLimiter } from './rate-limit.ts'
 import { createStepClock, runStep } from './step.ts'
-import type { QueueEntry, StepClock } from './step.ts'
+import type { QueueEntry, StepBack, StepClock } from './step.ts'
 import { WorldRegistry, WorldSession } from './world-session.ts'
 import type { WorldEntry, WorldHandle } from './world-session.ts'
 
+/** Real ms between two `requestSave` messages a member gets served: each one builds and queues the whole save. */
+export const SAVE_REQUEST_COOLDOWN_MS = 1000
 /** Real ms the last write of a closing world room may take (accounts.md rule 6.2). */
 const CLOSE_WRITE_MS = 4000
 /** Real ms between tries of that write. */
@@ -155,6 +160,8 @@ interface Member {
   deferredMove: MoveVector | null
   /** Real ms of the last ping this member got through (rule 7.2). */
   lastPingAt: number
+  /** Real ms of the last `requestSave` served. */
+  lastSaveRequestAt: number
   /** A leave is queued; the member is removed after the step that applies it. */
   leaving: boolean
   /** The signed-in account, or null for a guest. */
@@ -164,7 +171,7 @@ interface Member {
 }
 
 function newMember(key: string, sessionId: string, uid: string | null): Member {
-  return { key, sessionId, connected: true, lastSeq: 0, lastReceived: 0, limiter: createRateLimiter(), deferredMove: null, lastPingAt: -Infinity, leaving: false, uid, evicted: false }
+  return { key, sessionId, connected: true, lastSeq: 0, lastReceived: 0, limiter: createRateLimiter(), deferredMove: null, lastPingAt: -Infinity, lastSaveRequestAt: -Infinity, leaving: false, uid, evicted: false }
 }
 
 /** The state of a room that runs a saved world (accounts.md rules 5 to 7). */
@@ -204,6 +211,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
   private members = new Map<string, Member>()
   private hostId = ''
   private log: Intent[] = []
+  private backs: StepBack[] = []
   /** Real ms each absent player was last on the farm, for snapshot pruning. */
   private lastSeen = new Map<string, number>()
   private lastSnapshot = 0
@@ -651,9 +659,9 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     for (const m of this.members.values()) if (m.connected) this.sendTo(m, MSG.cloud, message)
   }
 
-  /** Test and tooling view: a copy of the farm, the recorded intents and the host. */
-  inspect(): { state: FarmState; log: readonly Intent[]; hostId: string; lastSeenCount: number } {
-    return { state: structuredClone(this.farm), log: this.log.slice(), hostId: this.hostId, lastSeenCount: this.lastSeen.size }
+  /** Test and tooling view: a copy of the farm, the recorded intents and steps taken back, and the host. */
+  inspect(): { state: FarmState; log: readonly Intent[]; backs: readonly StepBack[]; hostId: string; lastSeenCount: number } {
+    return { state: structuredClone(this.farm), log: this.log.slice(), backs: this.backs.slice(), hostId: this.hostId, lastSeenCount: this.lastSeen.size }
   }
 
   /** Keys the room keeps a record of: members (queued joins and leaves included) plus absent records. */
@@ -700,7 +708,11 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
       return drop()
     }
     if (type === MSG.requestSave) {
-      if (member.key === this.hostId) this.sendSnapshot('request')
+      const now = this.config.now()
+      if (member.key === this.hostId && now - member.lastSaveRequestAt >= SAVE_REQUEST_COOLDOWN_MS) {
+        member.lastSaveRequestAt = now
+        this.sendSnapshot('request')
+      }
       return
     }
     if (type !== MSG.act) return drop()
@@ -715,7 +727,7 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     }
     member.lastReceived = act.seq
     if (act.action.type === 'move') member.deferredMove = null
-    this.queue.push({ playerId: member.key, seq: act.seq, at: this.config.now(), intent: toIntent(act.action, member.key, 0) })
+    this.queue.push({ playerId: member.key, seq: act.seq, at: this.config.now(), tile: act.tile, intent: toIntent(act.action, member.key, 0) })
   }
 
   /** A member is gone for good: consented leave or expired window (rule 15.2, 15.3). Idempotent. */
@@ -782,13 +794,18 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
         const m = this.members.get(key)
         if (m !== undefined && seq > m.lastSeq) m.lastSeq = seq
       }
-      if (this.config.recordLog) this.log.push(...result.intents)
+      if (this.config.recordLog) {
+        this.log.push(...result.intents)
+        this.backs.push(...result.backs)
+      }
       for (const m of [...this.members.values()]) if (m.leaving) this.members.delete(m.key)
     }
-    if (result.advanced || this.dirty) {
+    // A full sync walks every plot, chest and log entry (several ms on a big farm), so only when more than
+    // walking can have happened.
+    if (this.dirty || result.events.length > 0 || result.intents.some((i) => i.type !== 'move')) {
       applyToSchema(this.farm, this.roomMeta(), this.state)
       this.dirty = false
-    }
+    } else if (result.advanced) this.applyMotion()
     if (result.events.length > 0) {
       this.sendEvents(result.events)
       if (result.events.some((e) => e.type === 'dayEnded')) {
@@ -798,6 +815,33 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     }
     if (world !== null) world.session.tick(now)
     else if (now - this.lastSnapshot >= this.config.snapshotIntervalMs && this.sendSnapshot('interval')) this.lastSnapshot = now
+  }
+
+  /**
+   * All a step with no event and no intent but moves can have changed (engine `runTick`): the clocks, where each player
+   * is and heads, the line a move takes out of the water, and the acks. The rest changes only with an event.
+   */
+  private applyMotion(): void {
+    // Assigns only what differs, so an unchanged field records no change in the patch.
+    const put = <T, K extends keyof T>(target: T, key: K, value: T[K]): void => {
+      if (target[key] !== value) target[key] = value
+    }
+    put(this.state, 'time', this.farm.time)
+    put(this.state, 'clockMs', this.farm.clockMs)
+    for (const player of Object.values(this.farm.players)) {
+      const target = this.state.players.get(player.id)
+      if (target === undefined) continue
+      put(target, 'x', player.x)
+      put(target, 'y', player.y)
+      put(target, 'facing', encodeFacing(player.facing))
+      put(target, 'moveX', player.moveX)
+      put(target, 'moveY', player.moveY)
+      put(target, 'run', player.run)
+      put(target, 'lineX', player.line?.tx ?? NO_LINE)
+      put(target, 'lineY', player.line?.ty ?? 0)
+      put(target, 'biteAt', player.line?.biteAt ?? 0)
+      put(target, 'lastSeq', this.members.get(player.id)?.lastSeq ?? 0)
+    }
   }
 
   /** Rule 10.1: each connected member gets the step's events, `rejected` only for its own player. */
@@ -833,6 +877,9 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
   private sendSnapshot(reason: SnapshotReason): boolean {
     const host = this.members.get(this.hostId)
     if (host === undefined || !host.connected) return false
+    // A host that stops reading must not fill the process's memory: with a whole save still unsent, send no more.
+    const socket = this.clients.getById(host.sessionId)?.ref as { bufferedAmount?: number } | undefined
+    if ((socket?.bufferedAmount ?? 0) > MAX_SAVE_CHARS) return false
     this.sendTo(host, MSG.snapshot, { reason, save: this.snapshot() })
     return true
   }

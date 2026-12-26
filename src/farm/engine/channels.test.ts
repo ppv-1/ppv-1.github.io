@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAP_H, MAP_W } from './constants.ts'
+import { HOME_H, HOME_W, MAP_H, MAP_W } from './constants.ts'
 import { canHoldChannel, fedChannels, hasChannel, wateredByChannels } from './channels.ts'
 import { spawnTile, tileAt, tileIndex } from './map.ts'
 import type { FarmState, Plot, UpgradeLevel } from './types.ts'
@@ -58,7 +58,7 @@ describe('channels', () => {
     const near = [tileIndex(shore.x - 1, shore.y + 1), tileIndex(shore.x - 1, shore.y - 1), tileIndex(shore.x - 3, shore.y)]
     expect(wateredByChannels(state([c], 1, near))).toEqual(near.slice(0, 2).sort((a, b) => a - b))
   })
-  it('AL-AC-15: with a channel on every legal tile, 234, 610 and 840 soil tiles are served', () => {
+  it('CL-AC-3 with a channel on every legal tile, 1,187, 3,155 and 4,924 soil tiles are served, 234, 642 and 840 of them in the home field', () => {
     const all = Array.from({ length: MAP_W * MAP_H }, (_, i) => i).filter(canHoldChannel)
     const soil = all.filter((t) => tileAt(t % MAP_W, Math.floor(t / MAP_W)) === 'soil')
     const plots = soil // a plot on every soil tile stands in for "served if a channel could stand beside it"
@@ -66,8 +66,10 @@ describe('channels', () => {
       const fed = fedChannels(state(all, lvl))
       const near = new Set<number>()
       for (const t of fed) for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) near.add(t + dy * MAP_W + dx)
-      return plots.filter((p) => near.has(p)).length
+      const tiles = plots.filter((p) => near.has(p))
+      return [tiles.length, tiles.filter((p) => p % MAP_W < HOME_W && p < HOME_H * MAP_W).length]
     })
-    expect(served).toEqual([234, 610, 840])
+    expect(soil).toHaveLength(5086)
+    expect(served).toEqual([[1187, 234], [3155, 642], [4924, 840]])
   })
 })

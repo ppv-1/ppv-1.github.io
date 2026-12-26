@@ -8,6 +8,10 @@ import { saveChip } from '../panels/cloud-text.ts'
 import type { ClockWriter } from './clock-writer.ts'
 import { Hotbar } from './Hotbar.tsx'
 import { RoomCode } from './RoomCard.tsx'
+import { FishingTicket } from './FishingTicket.tsx'
+import type { RingWriter, Ticket } from './fishing-ticket.ts'
+import { MachineCard } from './MachineCard.tsx'
+import { StockCard } from './StockCard.tsx'
 import type { HudSnapshot } from './snapshot.ts'
 import './hud.css'
 
@@ -26,6 +30,7 @@ export interface HudProps {
   /** The current toast (rule 10), or null. It replaces the action line while set; the caller clears it after TOAST_MS. */
   toast: string | null
   /** Good news: the toast carries no warning mark. */ toastGood?: boolean
+  /** Atlas frame drawn before the toast, e.g. the ink seal of a year goal (ledger.md rule 8.5). */ toastIcon?: string | null
   /** A hotbar slot was clicked (the caller sends `selectSlot`). */
   onSelectSlot(slot: number): void
   /** Co-op only: room code and player count for the strip. Null or absent in solo. */
@@ -39,6 +44,9 @@ export interface HudProps {
   overlayOpen?: boolean
   /** The first-steps card (`TipsCard`), directly above the action line; not drawn with a banner or an open overlay (rule 17.4). */
   tips?: ReactNode
+  /** `fishingTicket(game)`: it takes the place of the action line (pantry.md rule 7.12). */ ticket?: Ticket | null
+  /** Sets the size of the ticket's rings each frame. */ rings?: RingWriter
+  /** The question on the machine card was answered; true lifts the machine (pantry.md rule 7.2e). */ onMachineAnswer?(lift: boolean): void
 }
 
 /** Energy bar cells (rule 15.6). */
@@ -62,7 +70,18 @@ function splitHint(hint: string): { key: string | null; text: string } {
   return match === null ? { key: null, text: hint } : { key: match[1] ?? null, text: match[2] ?? '' }
 }
 
-export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips }: HudProps) {
+/** One key and what it does, or plain text. */
+function Hint({ hint }: { hint: string }) {
+  const { key, text } = splitHint(hint)
+  return (
+    <span className="hud-hint">
+      {key === null ? null : <kbd className="tw-kbd">{key}</kbd>}
+      <span className="hud-action-text">{text}</span>
+    </span>
+  )
+}
+
+export function Hud({ snapshot, clock, toast, toastGood = false, toastIcon = null, onSelectSlot, room, banner, cloud = null, mode = 'solo', overlayOpen = false, tips, ticket = null, rings, onMachineAnswer }: HudProps) {
   const clockRef = useRef<HTMLSpanElement>(null)
   const dateRef = useRef<HTMLSpanElement>(null)
   const shortRef = useRef<HTMLSpanElement>(null)
@@ -84,9 +103,19 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
   const energy = snapshot?.energy ?? 0
   const maxEnergy = snapshot?.maxEnergy ?? 0
   const filled = maxEnergy <= 0 ? 0 : Math.ceil((energy / maxEnergy) * ENERGY_CELLS)
-  const hint = splitHint(snapshot?.hint ?? '')
+  const hint = snapshot?.hint ?? ''
+  const second = snapshot?.hintSecond ?? ''
+  const note = snapshot?.hintNote ?? ''
   const chip = saveChip(cloud, mode, snapshot?.saveFailed === true)
-  const lineText = toast ?? hint.text
+  const shownTicket = overlayOpen || banner != null ? null : ticket
+  const machine = snapshot?.machine ?? null
+  const shownMachine = machine !== null && (!overlayOpen || machine.question !== null) ? machine : null
+  // A ticket or a machine card stands in place of the line, which then only speaks. A toast is still shown.
+  const spoken = shownTicket?.live ?? hint
+  const lineText = toast ?? spoken
+  const silent = toast === null && (shownTicket !== null || shownMachine !== null)
+  const lineClass =
+    banner != null ? ' hud-action-gone' : lineText === '' || overlayOpen ? ' hud-action-empty' : silent ? ` hud-action-spoken${shownTicket === null ? '' : ' hud-action-out'}` : ''
 
   return (
     <div className="hud">
@@ -144,24 +173,26 @@ export function Hud({ snapshot, clock, toast, toastGood = false, onSelectSlot, r
       )}
       <div className="hud-bottom">
         {banner ?? null}
-        {banner != null || overlayOpen ? null : (tips ?? null)}
-        <div
-          className={
-            banner != null ? 'tw-card hud-action hud-action-gone' : lineText === '' || overlayOpen ? 'tw-card hud-action hud-action-empty' : 'tw-card hud-action'
-          }
-          aria-live="polite"
-        >
+        {banner != null || overlayOpen || shownTicket !== null ? null : (tips ?? null)}
+        <div className={`tw-card hud-action${lineClass}`} aria-live="polite">
           {toast !== null ? (
-            <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
+            <>
+              {toastIcon === null ? null : <ItemIcon frame={toastIcon} size={16} />}
+              <span className={toastGood ? 'hud-action-text' : 'tw-warn hud-action-text'}>{toast}</span>
+            </>
           ) : (
             <>
-              {hint.key === null ? null : <kbd className="tw-kbd">{hint.key}</kbd>}
-              <span className="hud-action-text">{hint.text}</span>
+              <Hint hint={spoken} />
+              {second === '' ? null : <Hint hint={second} />}
+              {note === '' ? null : <span className="tw-label hud-action-note">{note}</span>}
             </>
           )}
         </div>
+        {shownTicket === null ? null : <FishingTicket ticket={shownTicket} rings={rings} />}
         <Hotbar slots={snapshot?.hotbar ?? EMPTY_SLOTS} onSelectSlot={onSelectSlot} />
       </div>
+      {snapshot === null || snapshot.stock === null || overlayOpen ? null : <StockCard card={snapshot.stock} />}
+      {shownMachine === null ? null : <MachineCard card={shownMachine} onAnswer={onMachineAnswer} />}
     </div>
   )
 }

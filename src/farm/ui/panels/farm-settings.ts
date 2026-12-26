@@ -35,14 +35,14 @@ export const PRESETS: readonly Preset[] = [
     id: 'relaxed',
     label: 'Relaxed',
     help: 'Longer days and seasons, easier orders, more energy and gold.',
-    settings: { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, moveSpeed: 'brisk', rarity: 'lucky' },
+    settings: { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'light' },
     startingGold: 500,
   },
   {
     id: 'challenge',
     label: 'Challenge',
     help: 'Shorter days and harder orders.',
-    settings: { dayMinutes: 6, seasonDays: 7, weather: 'full', orders: 'hard', energy: 100, moveSpeed: 'normal', rarity: 'normal' },
+    settings: { dayMinutes: 6, seasonDays: 7, weather: 'full', orders: 'hard', energy: 100, moveSpeed: 'normal', rarity: 'normal', overgrowth: 'wild' },
     startingGold: 150,
   },
 ]
@@ -75,6 +75,7 @@ const LABELS: Readonly<Record<ChoiceKey, string>> = {
   recap: 'Co-op recap',
   moveSpeed: 'Move speed',
   rarity: 'Rare crops',
+  overgrowth: 'Overgrowth',
   startingGold: 'Starting gold',
 }
 
@@ -84,7 +85,7 @@ const WEATHER_HELP: Readonly<Record<WorldSettings['weather'], string>> = {
   full: 'Rain, storms, bright days and frost.',
 }
 const ORDERS_HELP: Readonly<Record<WorldSettings['orders'], string>> = {
-  off: 'The quest board stays empty.',
+  off: 'The quest board stays empty. No year goals either, so this farm never earns a house colour or a farmer coat.',
   easy: 'Half the usual amounts, for smaller rewards.',
   normal: 'Five goals each season, sized for your farm.',
   hard: 'Bigger orders. One player may not finish the first spring.',
@@ -98,6 +99,11 @@ const RARITY_HELP: Readonly<Record<WorldSettings['rarity'], string>> = {
   off: 'Every crop is common.',
   normal: 'Some crops ripen rare and sell for more.',
   lucky: 'Rare crops come up more often.',
+}
+const OVERGROWTH_HELP: Readonly<Record<WorldSettings['overgrowth'], string>> = {
+  off: 'Open land. Only seed mounds to find.',
+  light: 'A few weeds at home, and new land to clear.',
+  wild: 'Thick growth, and weeds return faster.',
 }
 
 /** A step ends on a tick, so `fast` is 7.7 tiles a second and not 8 (rule 14.13). */
@@ -124,6 +130,8 @@ function helpOf({ settings, startingGold }: NewFarmChoice, key: ChoiceKey): stri
       return `Everyone walks ${tilesPerSecond(settings)} tiles a second.`
     case 'rarity':
       return RARITY_HELP[settings.rarity]
+    case 'overgrowth':
+      return OVERGROWTH_HELP[settings.overgrowth]
     case 'startingGold':
       return `The farm starts with ${startingGold} gold.`
   }
@@ -144,9 +152,9 @@ export interface ChoiceRow {
   options: { value: string; label: string; checked: boolean }[]
 }
 
-/** One row per setting in the order of rule 14.1, then the starting gold. */
+/** One row per setting in the order of rule 14.1, then the starting gold. Overgrowth stands apart (`overgrowthChoices`). */
 export function choiceRows(choice: NewFarmChoice, withRecap: boolean): ChoiceRow[] {
-  const keys: ChoiceKey[] = [...SETTING_KEYS.filter((key) => withRecap || key !== 'recap'), 'startingGold']
+  const keys: ChoiceKey[] = [...SETTING_KEYS.filter((key) => key !== 'overgrowth' && (withRecap || key !== 'recap')), 'startingGold']
   return keys.map((key) => {
     const current = key === 'startingGold' ? choice.startingGold : choice.settings[key]
     return {
@@ -156,6 +164,23 @@ export function choiceRows(choice: NewFarmChoice, withRecap: boolean): ChoiceRow
       options: valuesOf(key).map((value) => ({ value: String(value), label: valueLabel(key, value), checked: value === current })),
     }
   })
+}
+
+export interface OvergrowthChoice {
+  value: WorldSettings['overgrowth']
+  label: string
+  text: string
+  checked: boolean
+}
+
+/** The three pictures on the ticket (clearing.md rule 10.7b). Change it with `setChoice`. */
+export function overgrowthChoices({ settings }: NewFarmChoice): OvergrowthChoice[] {
+  return SETTING_VALUES.overgrowth.map((value) => ({
+    value,
+    label: valueLabel('overgrowth', value),
+    text: OVERGROWTH_HELP[value],
+    checked: value === settings.overgrowth,
+  }))
 }
 
 function valuesOf(key: ChoiceKey): readonly (string | number)[] {

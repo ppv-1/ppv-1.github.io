@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createFarm, fromSave, toSave } from '../engine/index.ts'
+import { createFarm, fromSave, SAVE_VERSION, toSave } from '../engine/index.ts'
 import type { FarmSave, FarmState } from '../engine/index.ts'
 import {
   createSaveStore,
@@ -138,9 +138,9 @@ describe('save store load', () => {
     const invalid = fakeStore({ [STORAGE_KEYS.save]: badShape })
     expect(createSaveStore(invalid).load()).toEqual({ kind: 'corrupt', raw: badShape })
 
-    const newerRaw = JSON.stringify({ ...sampleSave(), version: 3 })
+    const newerRaw = JSON.stringify({ ...sampleSave(), version: SAVE_VERSION + 1 })
     const newer = fakeStore({ [STORAGE_KEYS.save]: newerRaw })
-    expect(createSaveStore(newer).load()).toEqual({ kind: 'newer', raw: newerRaw, version: 3 })
+    expect(createSaveStore(newer).load()).toEqual({ kind: 'newer', raw: newerRaw, version: SAVE_VERSION + 1 })
 
     const save = sampleSave()
     const good = fakeStore({ [STORAGE_KEYS.save]: JSON.stringify(save) })

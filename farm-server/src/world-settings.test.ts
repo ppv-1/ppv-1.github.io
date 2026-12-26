@@ -8,7 +8,7 @@ import { MemoryAccounts } from './accounts/memory.ts'
 import { createOptions, failure, Harness, HOST, TEST_TIMEOUT_MS, waitForPlayer } from './test-helpers.ts'
 import { accountCreate, makeUser, openWorld, startWith } from './world-helpers.ts'
 
-const RELAXED: WorldSettings = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, recap: 'topOnly', moveSpeed: 'brisk', rarity: 'lucky' }
+const RELAXED: WorldSettings = { dayMinutes: 12, seasonDays: 14, weather: 'gentle', orders: 'easy', energy: 150, recap: 'topOnly', moveSpeed: 'brisk', rarity: 'lucky', overgrowth: 'wild' }
 
 // The unused seat of the world route is given up after 1 s here (read when Colyseus loads).
 vi.hoisted(() => {

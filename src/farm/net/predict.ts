@@ -1,6 +1,8 @@
 // Local player prediction and correction (specs/farm/sync.md rules 13.3 and 13.4). Pure.
 import { advance, applyTime, claimedTile, createFarm, TICK_MS, UNITS_PER_TILE } from '../engine/index.ts'
-import type { Player, WorldSettings } from '../engine/index.ts'
+import type { FarmState, Player } from '../engine/index.ts'
+import { stepBack } from '../engine/movement.ts'
+import { STEP_BACK_MS } from '../protocol/constants.ts'
 import { CORRECTION_MS, PENDING_TTL_MS, SNAP_UNITS } from './constants.ts'
 
 /** A sent `move` the server has not acknowledged yet. `ct` is the client's server-time estimate when sent. */
@@ -10,7 +12,12 @@ export interface PendingMove {
   dy: -1 | 0 | 1
   run: boolean
   ct: number
+  /** The tile sent with it (sync.md rule 9.7). */
+  tile?: number
 }
+
+/** What of the synced farm decides where a step can go and how fast (clearing.md rule 12.6, stock.md rule 12.5, pantry.md rule 10.7, ledger.md rule 10.5). Read only. */
+export type PredictFarm = Pick<FarmState, 'seed' | 'settings' | 'objects' | 'chests' | 'plots' | 'channels' | 'clearHome' | 'pens' | 'trees' | 'decor' | 'machines' | 'skills'>
 
 export interface Offset {
   x: number
@@ -28,13 +35,18 @@ export function predictLocal(
   fromTime: number,
   toTime: number,
   others: readonly Player[] = [],
-  /** The farm's own: the move speed decides how far a step goes (almanac.md rule 11.5). */
-  settings?: WorldSettings,
+  /** The synced farm: its move speed and skills, and the objects, chests and fixtures that block a step. Without it, an empty new farm. */
+  farm?: PredictFarm,
 ): Player {
   const copy: Player = { ...base, inventory: base.inventory.slice() }
   if (base.asleep) return copy
 
-  const scratch = createFarm(0, settings)
+  const scratch = createFarm(0, farm?.settings)
+  if (farm !== undefined) {
+    // By reference: moves never write any of these.
+    const { seed, objects, chests, plots, channels, clearHome, pens, trees, decor, machines, skills } = farm
+    Object.assign(scratch, { seed, objects, chests, plots, channels, clearHome, pens, trees, decor, machines, skills })
+  }
   scratch.time = fromTime
   // Moves never touch an inventory, so a shallow copy of the others is enough.
   scratch.players = Object.fromEntries([copy, ...others.map((p) => ({ ...p }))].map((p) => [p.id, p]))
@@ -47,7 +59,20 @@ export function predictLocal(
   })
   const lastApply = moves.length > 0 ? applyTime(previous) + TICK_MS : 0
   const until = Math.max(toTime, lastApply)
-  if (until > fromTime) advance(scratch, moves, until)
+  let ran = 0
+  const runTo = (time: number): void => {
+    const from = ran
+    while (ran < moves.length && applyTime((moves[ran] as (typeof moves)[number]).t) < time) ran++
+    advance(scratch, moves.slice(from, ran), time)
+  }
+  // Takes back a step as the server will when the move reaches it (rule 13.1a), so patches on the way do not show it.
+  moves.forEach((move, i) => {
+    const tile = ordered[i]?.tile
+    if (tile === undefined) return
+    runTo(applyTime(move.t))
+    stepBack(scratch, move, tile, STEP_BACK_MS)
+  })
+  if (until > fromTime) runTo(until)
   return scratch.players[base.id] ?? copy
 }
 

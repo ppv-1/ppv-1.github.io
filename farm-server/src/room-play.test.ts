@@ -4,6 +4,7 @@ import type { GameEvent } from '../../src/farm/engine/index.ts'
 import { MSG, encodeItem } from '../../src/farm/protocol/index.ts'
 import {
   Harness,
+  PLOT_KEY,
   TEST_TIMEOUT_MS,
   act,
   collectEvents,
@@ -75,12 +76,12 @@ describe('two clients (N-AC-16)', () => {
     const aEvents = collectEvents(a)
     const bEvents = collectEvents(b)
 
-    // Hoe (slot 0, selected at join), then seed slot 2, on tile (4, 6): plot key '244'.
+    // Hoe (slot 0, selected at join), then seed slot 2, on tile (4, 6): plot key PLOT_KEY.
     act(a, 1, { type: 'useItem', tx: 4, ty: 6 })
     act(a, 2, { type: 'selectSlot', slot: 2 })
     act(a, 3, { type: 'useItem', tx: 4, ty: 6 })
-    await waitFor('plot 244 planted on B', () => b.state.plots.get('244')?.crop === 1)
-    expect(a.state.plots.get('244')?.crop).toBe(1)
+    await waitFor(`plot ${PLOT_KEY} planted on B`, () => b.state.plots.get(PLOT_KEY)?.crop === 1)
+    expect(a.state.plots.get(PLOT_KEY)?.crop).toBe(1)
 
     // An out-of-reach use is rejected for A only.
     act(a, 4, { type: 'useItem', tx: 30, ty: 20 })
@@ -122,10 +123,10 @@ describe('water channels (almanac.md rule 5)', () => {
     const events = collectEvents(b)
     act(a, 1, { type: 'selectSlot', slot: 3 })
     act(a, 2, { type: 'useItem', tx: 4, ty: 6 }) // the tilled plot of the save
-    await waitFor('channel 244 on B', () => b.state.channels.get('244') === 1 && !b.state.plots.has('244'))
+    await waitFor(`channel ${PLOT_KEY} on B`, () => b.state.channels.get(PLOT_KEY) === 1 && !b.state.plots.has(PLOT_KEY))
     act(a, 3, { type: 'selectSlot', slot: 0 })
     act(a, 4, { type: 'useItem', tx: 4, ty: 6 })
-    await waitFor('plot 244 on B', () => b.state.plots.has('244') && !b.state.channels.has('244'))
+    await waitFor(`plot ${PLOT_KEY} on B`, () => b.state.plots.has(PLOT_KEY) && !b.state.channels.has(PLOT_KEY))
     expect(b.state.players.get(pkey(1))?.invItem[3]).toBe(encodeItem('channel'))
     await waitFor('both events on B', () => events.some((e) => e.type === 'channelLifted'))
     expect(events.filter((e) => e.type.startsWith('channel')).map((e) => e.type)).toEqual(['channelLaid', 'channelLifted'])

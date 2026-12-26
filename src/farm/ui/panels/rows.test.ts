@@ -18,8 +18,8 @@ describe('shopRows (FU-AC-34)', () => {
   it('lists the spring stock with prices, enabled when open with gold and room', () => {
     const rows = shopRows(shopFarm(), 'p1', { dewbulbSeed: 3 })
     expect(rows).toEqual([
-      { item: 'dewbulbSeed', name: 'Dewbulb seeds', price: 20, quantity: 3, total: 60, disabledReason: null, disabledText: null, facts: 'Ripe in 3 days. Spring. Sells for 50 gold.' },
-      { item: 'sunpodSeed', name: 'Sunpod seeds', price: 40, quantity: 1, total: 40, disabledReason: null, disabledText: null, facts: 'Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.' },
+      { item: 'dewbulbSeed', name: 'Dewbulb seeds', price: 20, quantity: 3, total: 60, materials: [], disabledReason: null, disabledText: null, facts: 'Ripe in 3 days. Spring. Sells for 50 gold.' },
+      { item: 'sunpodSeed', name: 'Sunpod seeds', price: 40, quantity: 1, total: 40, materials: [], disabledReason: null, disabledText: null, facts: 'Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.' },
     ])
   })
 
@@ -132,6 +132,7 @@ describe('cropFacts (FU-AC-57)', () => {
     expect(cropFacts('dewbulb')).toBe(cropFacts('dewbulbSeed'))
     expect(cropFacts('sunpod')).toBe('Ripe in 4 days, regrows in 2. Spring, summer. Sells for 30 gold.')
     expect(cropFacts('mistcupSeed')).toBe('Ripe in 5 days. Every season. Sells for 60 gold.')
+    expect(cropFacts('larkspindleSeed')).toBe('Ripe in 4 days. Spring. Sells for 130 gold. Often gives its seed back.')
   })
 
   it('is null for tools', () => {

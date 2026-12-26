@@ -1,7 +1,7 @@
 // Co-op implementation of FarmSession (specs/farm/sync.md rules 12 to 14). Pure apart from the injected
 // connector: time comes from `now` and `wallNow`, timers from `RoomConnector.after`, so tests drive it with a
 // fake connector and a fake clock.
-import { createFarm } from '../engine/index.ts'
+import { claimedTile, createFarm, tileIndex } from '../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Player } from '../engine/index.ts'
 import {
   buildFarmState,
@@ -135,7 +135,8 @@ class CoopSession implements FarmSession {
   private readonly buffers = new Map<string, InterpBuffer>()
   private offset: Offset = { x: 0, y: 0 }
   private patchAt = 0
-  private displayed: Offset | null = null
+  /** After a reconnect, the last seq of the old connection: the next patch forgets the moves up to it. */
+  private staleSeq = 0
   private current: FarmState
   private readonly events: GameEvent[] = []
 
@@ -171,10 +172,16 @@ class CoopSession implements FarmSession {
       move = { dx: action.dx, dy: action.dy, run: action.run }
     }
     this.seq += 1
-    handle.send('act', { seq: this.seq, action })
-    if (move !== null) {
-      this.pending.push({ seq: this.seq, ...move, ct: serverNow(this.clock, this.now()) })
+    const drawn = move === null ? null : this.drawLocal(this.now())
+    if (move === null || drawn === null) {
+      handle.send('act', { seq: this.seq, action })
+      return
     }
+    // Where the player sees the farmer stop or turn; the server may already be one step further (rule 9.7).
+    const at = claimedTile(drawn.predicted)
+    const tile = tileIndex(at.x, at.y)
+    handle.send('act', { seq: this.seq, action, tile })
+    this.pending.push({ seq: this.seq, ...move, ct: serverNow(this.clock, this.now()), tile })
   }
 
   frame(nowMs: number): readonly GameEvent[] {
@@ -346,7 +353,7 @@ class CoopSession implements FarmSession {
     this.token = handle.reconnectionToken
     this.roomCode = handle.code
     if (reconnected) {
-      this.pending = []
+      this.staleSeq = this.seq
       this.lastMove = { dx: 0, dy: 0 }
     }
     handle.onPatch(() => {
@@ -430,6 +437,10 @@ class CoopSession implements FarmSession {
     if (this.disposed || !handle.hasState()) return
     const st = handle.state
     const nowReal = this.now()
+    // Where a frame drawn right now, before this patch, would show the player.
+    const displayed = this.drawLocal(nowReal)?.shown ?? null
+    // They may never have reached the server. Forgotten only now, so `displayed` still holds them and the jump eases.
+    this.pending = this.pending.filter((p) => p.seq > this.staleSeq)
     const base = buildFarmState(st)
     this.timeScale = st.timeScale > 0 ? st.timeScale : 1
     observe(this.clock, base.time, nowReal, this.timeScale)
@@ -455,19 +466,20 @@ class CoopSession implements FarmSession {
     }
 
     if (local === undefined || localSchema === undefined) {
-      this.displayed = null
       this.offset = { x: 0, y: 0 }
       this.baseMeta = null
     } else {
       const now = serverNow(this.clock, nowReal)
       this.pending = prunePending(this.pending, localSchema.lastSeq, now, this.timeScale)
       this.baseMeta = { lastSeq: localSchema.lastSeq }
-      if (this.displayed !== null) {
-        const predicted = predictLocal(local, this.pending, base.time, now, this.othersIn(base), base.settings)
-        this.offset = correctionOffset(this.displayed, predicted)
+      if (displayed !== null) {
+        const predicted = predictLocal(local, this.pending, base.time, now, this.othersIn(base), base)
+        this.offset = correctionOffset(displayed, predicted)
       } else {
         this.offset = { x: 0, y: 0 }
       }
+      // Both positions are of this moment. Against the last frame's position, the walk since that frame would count as
+      // an error, and at a low frame rate the player would be shown a large part of a tile behind.
       this.patchAt = nowReal
     }
   }
@@ -490,6 +502,15 @@ class CoopSession implements FarmSession {
     return Object.values(base.players).filter((p) => p.id !== this.playerId)
   }
 
+  /** The local player at `nowMs` from the last patch: predicted, and shown with what is left of the correction. */
+  private drawLocal(nowMs: number): { predicted: Player; shown: Offset } | null {
+    const base = this.base
+    const local = base?.players[this.playerId]
+    if (base === null || local === undefined || this.baseMeta === null) return null
+    const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base)
+    return { predicted, shown: withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt)) }
+  }
+
   private rebuild(nowMs: number): void {
     const base = this.base
     if (base === null) return
@@ -503,13 +524,8 @@ class CoopSession implements FarmSession {
       if (at !== null) players[id] = { ...(players[id] as Player), x: at.x, y: at.y, facing: at.facing }
     }
 
-    const local = base.players[this.playerId]
-    if (local !== undefined && this.baseMeta !== null) {
-      const predicted = predictLocal(local, this.pending, base.time, serverNow(this.clock, nowMs), this.othersIn(base), base.settings)
-      const shown = withinStep(predicted, displayedPosition(predicted, this.offset, nowMs - this.patchAt))
-      this.displayed = shown
-      players[this.playerId] = { ...predicted, x: shown.x, y: shown.y }
-    }
+    const local = this.drawLocal(nowMs)
+    if (local !== null) players[this.playerId] = { ...local.predicted, x: local.shown.x, y: local.shown.y }
     this.current = { ...base, players }
   }
 }

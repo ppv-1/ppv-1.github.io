@@ -57,6 +57,21 @@ describe('navReduce (FU-AC-1)', () => {
     expect(ended).toEqual(withOverlay('ended'))
   })
 
+  it('a close for one overlay leaves another one open', () => {
+    expect(navReduce(withOverlay('liftMachine'), { type: 'close', only: 'liftMachine' })).toEqual(play)
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'close', only: 'liftMachine' })).toBe(shop)
+    expect(navReduce(play, { type: 'close', only: 'liftMachine' })).toBe(play)
+  })
+
+  it('a stale second close leaves the summary that opened in between', () => {
+    for (const only of ['liftMachine', 'lift', 'chest'] as const) {
+      const close: NavAction = { type: 'close', only }
+      expect(run(withOverlay(only), close, { type: 'open', overlay: 'summary' }, close)).toEqual(withOverlay('summary'))
+      expect(run(withOverlay(only), { type: 'open', overlay: 'summary' }, close)).toEqual(withOverlay('summary'))
+    }
+  })
+
   it('does not close summary or ended on back, but close does', () => {
     for (const overlay of ['summary', 'ended'] as const) {
       const s = withOverlay(overlay)
@@ -98,6 +113,47 @@ describe('the order board (AL-AC-26)', () => {
     for (const overlay of ['shop', 'shipping', 'board'] as const) expect(OWN_KEY[overlay]).toBe('KeyE')
     expect(OWN_KEY.inventory).toBe('KeyI')
     expect(OWN_KEY.sleep).toBeUndefined()
+  })
+})
+
+describe('the chest and the map (CL-AC-21)', () => {
+  it.each([['chest', 'KeyE'], ['map', 'KeyM']] as const)('%s opens only on play with no overlay, closes with %s and Escape, and does not pause solo', (overlay, key) => {
+    const open = navReduce(play, { type: 'open', overlay })
+    expect(open).toEqual(withOverlay(overlay))
+    expect(navReduce(NAV_START, { type: 'open', overlay })).toBe(NAV_START)
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'open', overlay })).toBe(shop)
+    expect(navReduce(open, { type: 'back' })).toEqual(play)
+    expect(navReduce(open, { type: 'close' })).toEqual(play)
+    expect(OWN_KEY[overlay]).toBe(key)
+    expect(pausesSolo(open)).toBeNull()
+  })
+})
+
+describe('the farm ledger and the year recap (LG-AC-27)', () => {
+  it('ledger opens on play with no overlay and from pause, and goes back to where it came from', () => {
+    const open = navReduce(play, { type: 'open', overlay: 'ledger' })
+    expect(open).toEqual(withOverlay('ledger'))
+    expect(navReduce(open, { type: 'back' })).toEqual(play)
+    expect(OWN_KEY.ledger).toBe('KeyL')
+    const fromPause = navReduce(withOverlay('pause'), { type: 'open', overlay: 'ledger' })
+    expect(fromPause).toEqual({ screen: 'play', overlay: 'ledger', returnTo: 'pause' })
+    expect(navReduce(fromPause, { type: 'back' })).toEqual(withOverlay('pause'))
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'open', overlay: 'ledger' })).toBe(shop)
+    expect(navReduce(NAV_START, { type: 'open', overlay: 'ledger' })).toBe(NAV_START)
+    expect([pausesSolo(open), pausesSolo(fromPause)]).toEqual([null, 'menu'])
+  })
+
+  it('yearEnd follows summary only, needs its button, and keeps a conflict waiting', () => {
+    const recap = navReduce(withOverlay('summary'), { type: 'open', overlay: 'yearEnd' })
+    expect(recap).toEqual(withOverlay('yearEnd'))
+    expect(navReduce(play, { type: 'open', overlay: 'yearEnd' })).toBe(play)
+    expect(navReduce(recap, { type: 'back' })).toBe(recap)
+    expect(navReduce(recap, { type: 'open', overlay: 'conflict' })).toBe(recap)
+    expect(navReduce(recap, { type: 'close' })).toEqual(play)
+    // The session itself holds the pause of the summary until both are closed.
+    expect(pausesSolo(recap)).toBeNull()
   })
 })
 

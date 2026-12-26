@@ -8,6 +8,7 @@ export const TILE_PX = 16
 /** Tiles always visible at the chosen zoom. */
 export const MIN_VIEW_TILES_W = 24
 export const MIN_VIEW_TILES_H = 14
+/** The largest zoom in CSS px for one art px, so a tile is at most 64 CSS px at any screen density. */
 export const MAX_ZOOM = 4
 
 /** All values in canvas backing px. A screen point is `artX * zoom - offsetX`. */
@@ -23,10 +24,10 @@ function clamp(v: number, lo: number, hi: number): number {
   return Math.min(Math.max(v, lo), hi)
 }
 
-/** Largest integer zoom that keeps MIN_VIEW_TILES_W x MIN_VIEW_TILES_H tiles visible, in 1..MAX_ZOOM. */
-export function zoomFor(widthPx: number, heightPx: number): number {
+/** Largest integer zoom that keeps MIN_VIEW_TILES_W x MIN_VIEW_TILES_H tiles visible, in 1..floor(MAX_ZOOM * scale). `scale` is the backing px in one CSS px. */
+export function zoomFor(widthPx: number, heightPx: number, scale = 1): number {
   const fit = Math.floor(Math.min(widthPx / (MIN_VIEW_TILES_W * TILE_PX), heightPx / (MIN_VIEW_TILES_H * TILE_PX)))
-  return clamp(fit, 1, MAX_ZOOM)
+  return clamp(fit, 1, Math.max(1, Math.floor(MAX_ZOOM * scale)))
 }
 
 /** Engine units to art px: `round(units * TILE_PX / UNITS_PER_TILE)`. */
@@ -43,10 +44,10 @@ function axisOffset(focusArt: number, zoom: number, viewPx: number, mapPx: numbe
 /**
  * The view for a canvas of `widthPx` x `heightPx` backing px centred on `focus` (the local player's feet in art
  * px, `artPos` of its units), clamped so the map edge is never passed; null focuses the map centre. An axis
- * where the map is smaller than the view is centred.
+ * where the map is smaller than the view is centred. `scale` as in `zoomFor`.
  */
-export function computeCamera(widthPx: number, heightPx: number, focus: { x: number; y: number } | null): CameraView {
-  const zoom = zoomFor(widthPx, heightPx)
+export function computeCamera(widthPx: number, heightPx: number, focus: { x: number; y: number } | null, scale = 1): CameraView {
+  const zoom = zoomFor(widthPx, heightPx, scale)
   const f = focus ?? { x: (MAP_W * TILE_PX) / 2, y: (MAP_H * TILE_PX) / 2 }
   return {
     zoom,

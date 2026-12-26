@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, advance, createFarm, fromSave, toSave } from '../engine/index.ts'
+import { DEFAULT_SETTINGS, SAVE_VERSION, advance, createFarm, fromSave, toSave } from '../engine/index.ts'
 import type { FarmSave } from '../engine/index.ts'
 import { ACCOUNT_PROTOCOL_VERSION, ERR, MAX_TOKEN_CHARS, MAX_WORLDS_PER_ACCOUNT, PROTOCOL_VERSION } from './constants.ts'
 import { isPlayerKey } from './identity.ts'
@@ -101,7 +101,7 @@ describe('save helpers (W-AC-4)', () => {
     expect(readSaveText(JSON.stringify(save))).toMatchObject({ kind: 'ok', save })
     expect(readSaveText('{')).toEqual({ kind: 'corrupt' })
     expect(readSaveText('{}')).toEqual({ kind: 'corrupt' })
-    expect(readSaveText(JSON.stringify({ ...save, version: 3 }))).toEqual({ kind: 'newer', version: 3 })
+    expect(readSaveText(JSON.stringify({ ...save, version: SAVE_VERSION + 1 }))).toEqual({ kind: 'newer', version: SAVE_VERSION + 1 })
   })
 
   it('moves the local record to the account and keeps the others', async () => {

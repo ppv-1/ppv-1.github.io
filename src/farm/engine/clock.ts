@@ -1,5 +1,5 @@
 // Clock reading, calendar step and shop hours (specs/farm/game.md rules 3 and 11.2). Owner: Group A, task FE4.
-// Depends on: constants, settings (msPerGameMinute).
+// Depends on: constants, settings (msPerGameMinute), weather (dayIndexOf).
 import {
   DAY_START_MINUTE,
   HOURS_PER_DAY,
@@ -11,6 +11,7 @@ import {
 } from './constants.ts'
 import { msPerGameMinute } from './settings.ts'
 import type { Clock, FarmState, Season, WorldSettings } from './types.ts'
+import { dayIndexOf } from './weather.ts'
 
 /** The calendar part of FarmState. Not in types.ts (frozen); FarmState satisfies it structurally. */
 export interface FarmDate {
@@ -35,6 +36,11 @@ export function clockOf(state: FarmState): Clock {
     minute: dayMinute % MINUTES_PER_HOUR,
     dayMinute,
   }
+}
+
+/** pantry.md rule 5.1: game minutes since 06:00 of the first day, nights included, so each morning is 1440 after the one before. Reads only. */
+export function farmMinute(state: Pick<FarmState, 'year' | 'season' | 'day' | 'clockMs' | 'settings'>): number {
+  return dayIndexOf(state, state.settings) * MINUTES_PER_HOUR * HOURS_PER_DAY + Math.floor(state.clockMs / msPerGameMinute(state.settings))
 }
 
 /** Rule 11.2: `SHOP_OPEN_MINUTE <= dayMinute < SHOP_CLOSE_MINUTE`. Reads only. */

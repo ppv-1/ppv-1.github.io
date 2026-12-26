@@ -4,16 +4,24 @@
 // check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, getPlayer, playerInReach, sortedKeys, sortedPlotIndices } from './common.ts'
 import { wateredByChannels } from './channels.ts'
-import { MAX_GOLD, STORM_GROWTH_DAYS, TICK_MS } from './constants.ts'
+import { grantTools } from './clearing.ts'
+import { CLEARING_TOOLS_ON, MACHINES_ON, MAX_GOLD, ORCHARD_ON, OVERGROWTH_ON, PENS_ON, SEASONS, STORM_GROWTH_DAYS, TICK_MS, YEAR_GOALS_ON } from './constants.ts'
 import { nextDate } from './clock.ts'
 import { growTiles, helpedTiles } from './crop-effects.ts'
 import { growsIn, sellPrice } from './crops.ts'
+import { endDayLedger } from './ledger.ts'
+import { finishLoads } from './machines.ts'
 import { DOOR_TILE, spawnCentre } from './map.ts'
+import { regrowWeeds } from './objects.ts'
+import { growTrees } from './orchard.ts'
 import { countBigDay, endSeasonOrders } from './orders.ts'
 import { rarityOf, withRarity } from './rarity.ts'
-import { isWet, weatherToday } from './weather.ts'
+import { maxEnergy } from './skills.ts'
+import { endPensDay } from './stock.ts'
+import { dayIndexOf, isWet, weatherToday } from './weather.ts'
 import { takeTallies } from './tallies.ts'
 import type { FarmState, GameEvent, Plot, RejectReason, ShipLine, SleepIntent, WakeIntent } from './types.ts'
+import { endYearGoals } from './year-goals.ts'
 
 /** almanac.md rule 14.6: passing out gives half of the morning energy. */
 const PASS_OUT_DIVISOR = 2
@@ -27,7 +35,7 @@ export function checkSleep(state: FarmState, intent: SleepIntent): RejectReason 
   return playerInReach(player, DOOR_TILE.x, DOOR_TILE.y) ? null : 'notAtBed'
 }
 
-/** Rule 15.4: `asleep = true`, `moveX = moveY = 0`, `run = false`. Appends `slept { t: state.time, playerId }`. */
+/** Rule 15.4: `asleep = true`, `moveX = moveY = 0`, `run = false`; a line comes in (pantry.md rule 1.5). Appends `slept { t: state.time, playerId }`. */
 export function applySleep(state: FarmState, intent: SleepIntent, events: GameEvent[]): void {
   const player = getPlayer(state, intent.playerId)
   if (player === null) return
@@ -35,6 +43,7 @@ export function applySleep(state: FarmState, intent: SleepIntent, events: GameEv
   player.moveX = 0
   player.moveY = 0
   player.run = false
+  player.line = null
   events.push({ type: 'slept', t: state.time, playerId: intent.playerId })
 }
 
@@ -66,10 +75,10 @@ function plotsInOrder(state: FarmState): { index: number; plot: Plot }[] {
 /**
  * Rule 4, the whole day-end procedure in its exact order: 1 pay the bin (breakdown in bin order, gold clamped to
  * MAX_GOLD, bin emptied, best night kept for the `bigDay` order); 2 grow watered live crops by one day
- * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2) and the charmworts and echopods of rule 17.6; 3 clear every `watered`; 4 energy: present asleep `settings.energy`, present awake half of it (only possible when `forced`),
- * absent `settings.energy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
- * new season (they lose their rarity), pay back unfinished deliveries and start the new board, then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; growing mistcups water theirs in any weather, and a new pack can be bought; 7 everyone `asleep = false`; 8 present players to
- * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1, `dayEnded` (passedOut =
+ * (STORM_GROWTH_DAYS after a storm) up to growthDays, ascending index, with a rarity roll for each that ripens (almanac.md rule 15.2) and the charmworts and echopods of rule 17.6, then the orchard trees and the pens (stock.md rule 9.3, 9.4); 3 clear every `watered`, then `endDayLedger` (ledger.md rule 5); 4 every `casts` back to 0, and energy: present asleep `maxEnergy`, present awake half of it (only possible when `forced`),
+ * absent `maxEnergy`; 5 next date, `clockMs = 0`; 6 on a season change wither live crops that do not grow in the
+ * new season (they lose their rarity), pay back unfinished deliveries and start the new board (after winter also the new year goals), then a rain or storm morning waters every plot, and any other but frost the plots beside fed channels; growing mistcups water theirs in any weather, a new pack can be bought, weeds come back (clearing.md rule 3.10) and missing clearing tools are granted (rule 4.3); 7 everyone `asleep = false`; 8 present players to
+ * `spawnCentre(spawnIndex)`, facing 'down', move 0; 9 append, after any `orderDone` of step 1 and `goalDone` of step 3, `dayEnded` (passedOut =
  * present awake ids ascending when forced, else []), then `seasonChanged` if the season changed, then `withered { tiles }` (ascending) if any crop withered.
  * Called by farm.runTick in the simulation phase BEFORE `state.time` advances, so every event gets
  * `t = state.time + TICK_MS`. MUTATES `state`.
@@ -88,19 +97,23 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   state.bin = []
   countBigDay(state, earnings, t, events)
 
-  // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2). 3. Clear watered flags.
+  // 2. Grow watered live crops, 2 days after a storm (the day that ended, almanac.md rule 8.2), then trees and animals. 3. Clear watered flags.
   const growth = weatherToday(state) === 'storm' ? STORM_GROWTH_DAYS : 1
   const plots = plotsInOrder(state)
   const watered = plots.filter(({ plot }) => plot.watered).map(({ index }) => index)
   growTiles(state, watered, growth, helpedTiles(state, 'luck')) // the charmworts as they stand before anything grows
+  if (ORCHARD_ON) growTrees(state)
+  const unfed = PENS_ON ? endPensDay(state) : 0
   for (const { plot } of plots) plot.watered = false
+  const skillUps = endDayLedger(state, breakdown, t, events)
 
   // 4. Restore energy. Passed out = present and awake, recorded before step 7 wakes everyone.
   const passedOut: string[] = []
-  const fullEnergy = state.settings.energy
+  const fullEnergy = maxEnergy(state)
   for (const id of presentIds) {
     const player = getPlayer(state, id)
     if (player === null) continue
+    player.casts = 0
     if (player.asleep) {
       player.energy = fullEnergy
     } else {
@@ -110,17 +123,24 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   }
   for (const id of sortedKeys(state.absent)) {
     const record = state.absent[id]
-    if (record !== undefined) record.energy = fullEnergy
+    if (record === undefined) continue
+    record.energy = fullEnergy
+    record.casts = 0
   }
 
   // 5. Advance the date.
   const date = nextDate(state, state.settings)
   const seasonChanged = date.season !== state.season
+  const yearRepeats = dayIndexOf(date, state.settings) < dayIndexOf(state, state.settings)
   const paidBack = seasonChanged ? endSeasonOrders(state) : 0
+  const yearEnded = seasonChanged && date.season === SEASONS[0]
+  const endedYear = YEAR_GOALS_ON && yearEnded ? endYearGoals(state) : null
   state.year = date.year
   state.season = date.season
   state.day = date.day
   state.clockMs = 0
+  // pantry.md rule 5.5: the only night on which machines need a step.
+  if (MACHINES_ON && yearRepeats) finishLoads(state)
 
   // 6. Season change withers.
   const witheredTiles: number[] = []
@@ -147,6 +167,8 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
   const misted = helpedTiles(state, 'waters')
   for (const { index, plot } of plots) if (misted.has(index)) plot.watered = true
   state.packBought = false
+  if (OVERGROWTH_ON) regrowWeeds(state)
+  if (CLEARING_TOOLS_ON) for (const record of [...Object.values(state.players), ...Object.values(state.absent)]) grantTools(record)
 
   // 7. Wake everyone. 8. Spawn.
   for (const id of presentIds) {
@@ -160,10 +182,11 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     player.moveX = 0
     player.moveY = 0
     player.run = false
+    player.line = null
   }
 
   // 9. Emit, with the tally rows, which are reset here (almanac.md rule 6.3).
-  const { tallies, seasonTallies } = takeTallies(state, seasonChanged)
+  const { tallies, seasonTallies, yearTallies } = takeTallies(state, seasonChanged, yearEnded)
   events.push({
     type: 'dayEnded',
     t,
@@ -178,6 +201,9 @@ export function endDay(state: FarmState, forced: boolean, events: GameEvent[]): 
     paidBack,
     tallies,
     seasonTallies,
+    unfed,
+    skillUps,
+    yearEnd: endedYear === null || yearTallies === null ? null : { ...endedYear, tallies: yearTallies },
   })
   if (seasonChanged) events.push({ type: 'seasonChanged', t, season: state.season, year: state.year })
   if (witheredTiles.length > 0) events.push({ type: 'withered', t, tiles: witheredTiles })

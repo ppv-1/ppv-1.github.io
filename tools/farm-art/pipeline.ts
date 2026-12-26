@@ -3,6 +3,7 @@ import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DRAWINGS } from './art/index.ts'
 import { PREVIEW_H, PREVIEW_SCENE, PREVIEW_SHADE, PREVIEW_W } from './art/preview.ts'
+import { OVERGROWTH_H, OVERGROWTH_SCENES, OVERGROWTH_W } from './art/scenes.ts'
 import { composeScene } from './scene.ts'
 import { ATLAS_FILE, IDS_FILE, SHEET_FILE, type Atlas, buildAtlas, buildIdsSource, buildSheet } from './atlas.ts'
 import { expandManifest } from './manifest.ts'
@@ -33,6 +34,10 @@ export function bake(): BakeResult {
     [ATLAS_FILE, Buffer.from(`${JSON.stringify(atlas, null, 2)}\n`, 'utf8')],
     [IDS_FILE, Buffer.from(buildIdsSource(expandManifest()), 'utf8')],
     [PREVIEW_FILE, encodePng(preview.w, preview.h, preview.rgba)],
+    ...Object.entries(OVERGROWTH_SCENES).map(([name, ops]): [string, Buffer] => {
+      const scene = composeScene(frames, { w: OVERGROWTH_W, h: OVERGROWTH_H, ops }, {})
+      return [`overgrowth-${name}.png`, encodePng(scene.w, scene.h, scene.rgba)]
+    }),
   ])
   return { frames, packed, atlas, sheetRgba, files }
 }

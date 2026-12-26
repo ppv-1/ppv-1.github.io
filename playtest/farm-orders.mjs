@@ -9,10 +9,12 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
   sleep,
+  stepTo,
   startFarmServer,
   startViteDev,
   waitOverlay,
@@ -24,7 +26,7 @@ import {
 const FOLDER = 'farm-orders'
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 const ripe = { watered: false, crop: { kind: 'dewbulb', days: 3, withered: false } }
 const oneLine = (text) => text.replace(/\s+/g, ' ')
@@ -65,8 +67,10 @@ async function prepare(page, edit, { resume = true } = {}) {
 }
 
 async function openBoard(page, x = 16) {
-  await walkTo(page, x, 5)
-  if (x === 16) await face(page, 'up')
+  if (x === 16) {
+    await walkTo(page, x, 5)
+    await face(page, 'up')
+  } else await stepTo(page, x)
   await press(page, 'KeyE')
   await waitOverlay(page, 'board')
   await sleep(100)
@@ -118,7 +122,7 @@ try {
   await inPlay(page)
   await prepare(page, (save) => {
     save.day = 3
-    save.players[0].inventory[3] = { item: 'dewbulb', count: 4 }
+    save.players[0].inventory[5] = { item: 'dewbulb', count: 4 }
     for (const x of [15, 16, 17]) save.plots[plotKey(x, 6)] = ripe
     save.bin = [{ item: 'dewbulb', count: 5 }]
   })
@@ -131,7 +135,21 @@ try {
   check('the action line at the board reads E: Read the board', /Read the board/.test(await page.locator('.hud-action').innerText()), await page.locator('.hud-action').innerText())
   await openBoard(page)
   const open = oneLine(await dialog(page).innerText())
-  check('five orders with goal, progress, reward and the days left', ['5 days left', 'Deliver 5 Sunpods', 'Deliver 7 Dewbulbs', 'Pays 525 gold', '0 of 7', 'Deliver 10 Dewbulbs', 'Harvest 15 crops', 'Ship 250 gold in one day', 'None in your bag', 'Ribbons'].every((t) => open.includes(t)), open)
+  // pantry.md rule 7.13: an index of every order with its count, beside one open order (the first one the bag can serve).
+  const rows = (await dialog(page).locator('.pnl-index-row').allInnerTexts()).map((t) => oneLine(t).trim())
+  check('five orders with goal and progress in the index', JSON.stringify(rows) === JSON.stringify(['Deliver 5 Sunpods 0/5', 'Deliver 7 Dewbulbs 0/7', 'Deliver 10 Dewbulbs 0/10', 'Harvest 15 crops 0/15', 'Ship 250 gold in one day 0/250']), JSON.stringify(rows))
+  check('the days left, the ribbons, and the open order with reward and bag', ['5 days left', 'Deliver 7 Dewbulbs', 'Pays 525 gold', '0 of 7', 'In your bag 4', 'Ribbons'].every((t) => open.includes(t)), open)
+  // Every other order opens by arrow key with its own reward; a delivery with nothing to give says so.
+  await page.locator('.pnl-index-row[tabindex="0"]').focus()
+  await page.keyboard.press('Home')
+  const details = []
+  for (let i = 0; i < 5; i += 1) {
+    details.push(oneLine(await page.locator('.pnl-order-open').innerText()))
+    await page.keyboard.press('ArrowDown')
+  }
+  check('each order opens with its reward', details.every((t) => /Pays [1-9]\d* gold/.test(t)) && details[0].includes('None in your bag') && details[3].includes('0 of 15') && details[4].includes('Best day: 0 of 250'), JSON.stringify(details))
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
   check('1440x900: the board fits with no scroll', await fits(page))
   const time0 = (await farm(page, 'state')).time
   await sleep(400)
@@ -186,7 +204,7 @@ try {
   await prepare(page, (save) => {
     save.day = 7
     save.orders.progress = [2, 7, 9, 15, 250]
-    save.players[0].inventory[3] = { item: 'dewbulb', count: 1 }
+    save.players[0].inventory[5] = { item: 'dewbulb', count: 1 }
     save.ribbons = { spring: 1, summer: 0, autumn: 2, winter: 0 }
   })
   await openBoard(page)
@@ -196,7 +214,7 @@ try {
   await waitUntil(async () => (await farm(page, 'state')).orders.progress[2] === 10, { what: '10 of 10' })
   await sleep(350)
   await shot(page, '800x700-board')
-  // The finished card has the focus and no button follows it.
+  // The finished order's row has the focus and no button follows it.
   await page.keyboard.press('Tab')
   check('Tab wraps to Close after the last button is gone', await page.evaluate(() => document.activeElement?.textContent === 'Close'))
   await press(page, 'KeyE')
@@ -210,6 +228,7 @@ try {
   await press(page, 'Escape')
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(page)
   const guide = dialog(page).getByRole('heading', { name: 'Season orders' })
   await guide.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   check('How to play explains the orders', /5 orders each season/.test(await dialog(page).innerText()))
@@ -236,8 +255,8 @@ try {
     (save) => {
       Object.assign(save, { year: 1, season: 'spring', day: 3, plots: {}, bin: [] })
       save.settings.orders = 'normal'
-      save.orders = { size: 1, progress: [0, 3, 0, 0, 0] }
-      save.players[0].inventory = save.players[0].inventory.map((s, i) => (i === 3 ? { item: 'dewbulb', count: 1 } : i === 9 ? { item: 'dewbulb', count: 3 } : i < 2 ? s : null))
+      Object.assign(save.orders, { size: 1, progress: [0, 3, 0, 0, 0] })
+      save.players[0].inventory = save.players[0].inventory.map((s, i) => (i === 5 ? { item: 'dewbulb', count: 1 } : i === 9 ? { item: 'dewbulb', count: 3 } : i < 5 ? s : null))
     },
     { resume: false },
   )
@@ -255,7 +274,9 @@ try {
   await guest.getByRole('button', { name: 'Join', exact: true }).click()
   await inPlay(guest)
   await openBoard(guest, 17)
-  check('the guest sees the saved progress', oneLine(await dialog(guest).innerText()).includes('3 of 7'))
+  // the guest has nothing to deliver, so the Dewbulb order is opened by its row
+  await dialog(guest).getByRole('button', { name: /^Deliver 7 Dewbulbs/ }).click()
+  check('the guest sees the saved progress', oneLine(await dialog(guest).innerText()).includes('3 of 7'), oneLine(await dialog(guest).innerText()))
   await openBoard(page)
   await tabTo(page, 'Deliver 4')
   await page.keyboard.press('Enter')

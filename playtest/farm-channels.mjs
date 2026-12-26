@@ -11,6 +11,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -34,7 +35,7 @@ const NEAR = { x: 31, y: 7 } // beside the run
 const FAR = { x: 25, y: 7 }
 const { check, failed } = createChecks()
 const errors = []
-const plotKey = (x, y) => String(y * 40 + x)
+const plotKey = (x, y) => String(y * 96 + x)
 const shot = (page, name) => shotTo(page, FOLDER, name)
 
 async function menuReady(page) {
@@ -135,10 +136,17 @@ async function solo(browser, base) {
   await waitUntil(async () => (await farm(page, 'clock')).dayMinute >= 541, { timeoutMs: 30_000, everyMs: 20, what: 'shop hours' })
   await page.evaluate(() => window.__farm.setTimeScale(1))
   await openShop(page)
-  const text = await dialog(page).innerText()
-  check('the shop has the Channels heading after the seeds and before the Upgrades', text.indexOf('Dewbulb seeds') < text.indexOf('Channels') && text.indexOf('Channels') < text.indexOf('Upgrades'), text.replace(/\n/g, ' | '))
-  check('the channel row says what it does', /Clay channel/.test(text) && /Waters the 8 tiles around it each morning, if the pond reaches it\./.test(text))
-  check('the Upgrades list has the sluice with its effect', /Sluice/.test(text) && /Next: water runs 28 tiles/.test(text), text.replace(/\n/g, ' | '))
+  // clearing.md rule 10.6b: "Farm supplies" has no headings; the clay channel is the Seeds tab's tile after the seeds, the Upgrades tab is last.
+  const names = await dialog(page).locator('.pnl-tile .pnl-strong').allInnerTexts()
+  const tabs = await dialog(page).locator('.pnl-tabs [role=tab]').allInnerTexts()
+  check('the Seeds tab has the seeds, then the clay channel, and the Upgrades tab is last', JSON.stringify(names) === JSON.stringify(['Dewbulb seeds', 'Sunpod seeds', 'Clay channel']) && tabs[0] === 'Seeds' && tabs.at(-1) === 'Upgrades', `${names} | ${tabs}`)
+  await dialog(page).getByRole('tab', { name: 'Upgrades' }).click()
+  await dialog(page).getByRole('button', { name: /^Sluice/ }).click()
+  const sluice = await dialog(page).innerText()
+  check('the Upgrades list has the sluice with its effect', /Next: water runs 28 tiles/.test(sluice), sluice.replace(/\n/g, ' | '))
+  await dialog(page).getByRole('tab', { name: 'Seeds' }).click()
+  await dialog(page).getByRole('button', { name: /^Clay channel/ }).click()
+  check('the channel row says what it does', /Waters the 8 tiles around it each morning, if the pond reaches it\./.test(await dialog(page).innerText()))
   await shot(page, '1280x720-shop')
   const wide = await sheetFits(page)
   check('1280x720: the sheet is inside the screen', wide.inside && wide.noSideways, JSON.stringify(wide))
@@ -153,10 +161,10 @@ async function solo(browser, base) {
 
   // Buy 4 clay channels (120 gold of 150) with the quantity field and the Buy button.
   await page.getByLabel('How many Clay channel').fill('4')
-  await dialog(page).getByRole('button', { name: /^Buy for 120/ }).click()
+  await dialog(page).getByRole('button', { name: /^Buy 4 for 120/ }).click()
   await sleep(300)
   check('4 channels cost 120 gold and are in the bag', (await state(page)).gold === 30 && (await bagCount(page, 'channel')) === 4, `${(await state(page)).gold} gold, ${await bagCount(page, 'channel')} channels`)
-  check('the result line names the purchase', /Bought 4 Clay channel for 120 gold\./.test(await dialog(page).innerText()), await dialog(page).locator('.pnl-result').innerText())
+  check('the result line names the purchase', /Bought 4 Clay channel for 120 gold\./.test(await dialog(page).innerText()), await dialog(page).locator('.pnl-ticket-result').innerText())
   await closeSheet(page)
 
   // Lay the run from the pond's shore: (30,5) is path beside the water at (30,4).
@@ -167,14 +175,14 @@ async function solo(browser, base) {
   const energy0 = (await farm(page, 'player')).energy
   await press(page, 'Space')
   await sleep(200)
-  check('a lay costs 2 energy and puts the channel on the target', (await farm(page, 'player')).energy === energy0 - 2 && (await channelTiles(page)).includes(RUN[0] * 40 + COLUMN))
+  check('a lay costs 2 energy and puts the channel on the target', (await farm(page, 'player')).energy === energy0 - 2 && (await channelTiles(page)).includes(RUN[0] * 96 + COLUMN))
   for (const y of RUN.slice(1)) {
     await standWest(page, y)
     await press(page, `Digit${slot + 1}`)
     await press(page, 'Space')
   }
   await sleep(300)
-  check('the 4 channels stand in column 30', JSON.stringify(await channelTiles(page)) === JSON.stringify(RUN.map((y) => y * 40 + COLUMN)), JSON.stringify(await channelTiles(page)))
+  check('the 4 channels stand in column 30', JSON.stringify(await channelTiles(page)) === JSON.stringify(RUN.map((y) => y * 96 + COLUMN)), JSON.stringify(await channelTiles(page)))
   check('the bag is empty of channels', (await bagCount(page, 'channel')) === 0)
   // The path channel wears a grate over the bed, so only the soil channels are read by colour; the grate is for the screenshot.
   check('the soil channels are fed at once (blue)', (await kindOf(page, COLUMN, 6)) === 'wet' && (await kindOf(page, COLUMN, 8)) === 'wet', JSON.stringify([await bedColour(page, COLUMN, 6), await bedColour(page, COLUMN, 8)]))
@@ -237,6 +245,7 @@ async function solo(browser, base) {
   await press(page, 'Escape')
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(page)
   const heading = dialog(page).getByRole('heading', { name: 'Water channels' })
   await heading.evaluate((el) => el.scrollIntoView())
   check('How to play has a Water channels section with the frost line', /fed/.test(await dialog(page).innerText()) && /frozen/.test(await dialog(page).innerText()))

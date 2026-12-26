@@ -18,9 +18,10 @@ const ctx = (nowMs: number, target: { x: number; y: number } | null = { x: 2, y:
   localPlayerId: 'me',
   target,
   nowMs,
+  seed: 1,
 })
 const harvested = (playerId = 'me', tx = 1): GameEvent => ({
-  type: 'harvested', t: 0, playerId, tx, ty: 1, crop: 'dewbulb', count: 1, bonus: false, regrows: false,
+  type: 'harvested', t: 0, playerId, tx, ty: 1, crop: 'dewbulb', count: 1, bonus: false, regrows: false, seedBack: false,
 })
 
 describe('effect pool', () => {

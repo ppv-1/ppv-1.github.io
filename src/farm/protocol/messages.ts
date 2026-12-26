@@ -1,21 +1,35 @@
 // Room options, wire messages and their validators (specs/farm/sync.md rules 8, 9, 10, 15.4).
 // The validators, toIntent and pruneSave land in FP3.
 import {
+  CHEST_SLOTS,
+  COAT_COLOURS,
   CROPS,
+  FISH_IDS,
+  GOALS_PER_YEAR,
+  HIT_LUCK,
   HOTBAR_SLOTS,
+  HOUSE_COLOURS,
   INVENTORY_SLOTS,
+  MACHINE_IDS,
   MAP_H,
   MAP_W,
+  MAX_PLAYERS,
   MAX_STACK,
   MAX_TALLY,
   ORDERS_PER_SEASON,
   RARITIES,
   SEASONS,
+  SKILL_LEVELS,
+  SKILL_LINES,
   STARTING_GOLD_CHOICES,
   UPGRADE_LINES,
   WEATHERS,
   copySettings,
   fromSave,
+  isFishId,
+  isProduceId,
+  isRawId,
+  isStockItemId,
   isWorldSettings,
   toSave,
 } from '../engine/index.ts'
@@ -43,7 +57,7 @@ import {
   PROTOCOL_VERSION,
 } from './constants.ts'
 import type { ErrCode } from './constants.ts'
-import { PACK_SIZES } from './codes.ts'
+import { COMPOST_CODES, ITEM_CODES, OBJECT_CODES, PACK_SIZES, SPECIES_CODES } from './codes.ts'
 import { cleanName, cleanText, isPlayerKey } from './identity.ts'
 import type { LocalAction } from './session.ts'
 import { isAccountPlayerId, isWorldId } from './world.ts'
@@ -99,6 +113,13 @@ export const LOCAL_ACTION_TYPES = [
   'upgrade',
   'ping',
   'buyPack',
+  'store',
+  'sortBag',
+  'tend',
+  'cast',
+  'reel',
+  'paintHouse',
+  'wearCoat',
 ] as const satisfies readonly LocalAction['type'][]
 
 /** An intent the server builds from a client action: every intent except join and leave. */
@@ -108,6 +129,8 @@ export type ActionIntent = Exclude<Intent, JoinIntent | LeaveIntent>
 export interface ActMessage {
   seq: number
   action: LocalAction
+  /** With a `move`: index of the tile the sender's own farmer stood on or was stepping to when it was sent (rule 9.7). */
+  tile?: number
 }
 
 /** `events` payload: the step's events after it ran, `rejected` filtered to the receiver. */
@@ -153,8 +176,15 @@ function isAxis(v: unknown): v is -1 | 0 | 1 {
 
 const CROP_IDS: readonly string[] = Object.keys(CROPS)
 const SEED_IDS: readonly string[] = CROP_IDS.map((c) => `${c}Seed`)
-const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel']
 const PING_KINDS: readonly string[] = ['look', 'cheer']
+const STORE_TO: readonly string[] = ['chest', 'bag']
+const ITEM_IDS: readonly unknown[] = ITEM_CODES.slice(1)
+const STOCK_ITEMS = ITEM_IDS.filter(isStockItemId)
+const SHOP_ITEMS: readonly string[] = [...SEED_IDS, 'channel', 'chest', ...STOCK_ITEMS, 'withyRod', ...MACHINE_IDS]
+const PRODUCE_IDS = ITEM_IDS.filter(isProduceId)
+
+/** Orders that count by themselves and are never a delivery: the animal, the catch and the make order. */
+const SELF_COUNTING_ORDERS = 3
 
 /** Shared head of the create and join checks (rule 8.1); returns the cleaned name or an error code. */
 function parseCommon(v: unknown): JoinOptions | ErrCode {
@@ -253,6 +283,8 @@ function parseAction(a: unknown): LocalAction | null {
         : null
     case 'useItem':
     case 'harvest':
+    case 'tend':
+    case 'cast':
       return isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1) ? { type: a.type, tx: a.tx, ty: a.ty } : null
     case 'buy':
       return typeof a.item === 'string' && SHOP_ITEMS.includes(a.item) && isIntIn(a.count, 1, MAX_STACK)
@@ -276,9 +308,26 @@ function parseAction(a: unknown): LocalAction | null {
       return PING_KINDS.includes(a.kind as string) && isIntIn(a.tx, 0, MAP_W - 1) && isIntIn(a.ty, 0, MAP_H - 1)
         ? ({ type: 'ping', kind: a.kind, tx: a.tx, ty: a.ty } as LocalAction)
         : null
+    case 'reel':
+      return isIntIn(a.hits, 0, HIT_LUCK.length - 1) ? ({ type: 'reel', hits: a.hits } as LocalAction) : null
+    case 'paintHouse':
+      return (HOUSE_COLOURS as readonly unknown[]).includes(a.colour) ? ({ type: 'paintHouse', colour: a.colour } as LocalAction) : null
+    case 'wearCoat':
+      return (COAT_COLOURS as readonly unknown[]).includes(a.colour) ? ({ type: 'wearCoat', colour: a.colour } as LocalAction) : null
     case 'sleep':
     case 'wake':
+    case 'sortBag':
       return { type: a.type }
+    case 'store':
+      // `slot` is on the side the items leave.
+      return STORE_TO.includes(a.to as string) &&
+        isIntIn(a.tx, 0, MAP_W - 1) &&
+        isIntIn(a.ty, 0, MAP_H - 1) &&
+        isIntIn(a.slot, 0, (a.to === 'chest' ? INVENTORY_SLOTS : CHEST_SLOTS) - 1) &&
+        ITEM_IDS.includes(a.item) &&
+        isIntIn(a.count, 1, MAX_STACK)
+        ? ({ type: 'store', to: a.to, tx: a.tx, ty: a.ty, slot: a.slot, item: a.item, count: a.count } as LocalAction)
+        : null
     default:
       return null
   }
@@ -287,12 +336,14 @@ function parseAction(a: unknown): LocalAction | null {
 /**
  * FP3, rule 9.1. Object; seq safe integer 1..MAX_SEQ; action.type in LOCAL_ACTION_TYPES with every field
  * an integer in its game.md rule 15.1 range. Returns a fresh object with only the known fields
- * (t, playerId and extras dropped); null otherwise.
+ * (t, playerId and extras dropped); null otherwise. `tile` is a tile index and is kept for a `move` only.
  */
 export function parseActMessage(v: unknown): ActMessage | null {
   if (!isObj(v) || !isIntIn(v.seq, 1, MAX_SEQ)) return null
   const action = parseAction(v.action)
-  return action === null ? null : { seq: v.seq, action }
+  if (action === null) return null
+  if (action.type !== 'move' || v.tile === undefined) return { seq: v.seq, action }
+  return isIntIn(v.tile, 0, MAP_W * MAP_H - 1) ? { seq: v.seq, action, tile: v.tile } : null
 }
 
 /** FP3, rule 9.2. A parsed action plus the acting player and the server's time stamp; passes isIntent. */
@@ -309,13 +360,29 @@ const ENUMS = {
   weather: WEATHERS,
   /** Above common only: 'common' is never written. */ rarity: RARITIES.slice(1),
   order: Array.from({ length: ORDERS_PER_SEASON }, (_, i) => i),
+  anyOrder: Array.from({ length: ORDERS_PER_SEASON + SELF_COUNTING_ORDERS }, (_, i) => i),
   level: [1, 2, 3],
   line: UPGRADE_LINES,
   pingKind: PING_KINDS,
   packSize: PACK_SIZES,
+  item: ITEM_IDS,
+  produce: PRODUCE_IDS,
+  /** What a pen, a tree or a machine gives. */ gathered: PRODUCE_IDS.filter((id) => !CROP_IDS.includes(id) && !isFishId(id)),
+  fixture: [...STOCK_ITEMS, ...MACHINE_IDS],
+  machine: MACHINE_IDS,
+  raw: ITEM_IDS.filter(isRawId),
+  /** Null: it got away, or did not fit. */ fishOrNull: [null, ...FISH_IDS],
+  species: SPECIES_CODES.slice(1),
+  compost: COMPOST_CODES.slice(1),
+  objectKind: OBJECT_CODES.slice(1),
+  storeTo: STORE_TO,
+  goal: Array.from({ length: GOALS_PER_YEAR }, (_, i) => i),
+  house: HOUSE_COLOURS,
+  skillLine: SKILL_LINES,
+  skillLevel: SKILL_LEVELS.map((_, i) => i + 1),
 } as const satisfies Record<string, readonly unknown[]>
 
-type FieldKind = keyof typeof ENUMS | 'string' | 'int' | 'bool' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines' | 'seeds' | 'rows' | 'rowsOrNull'
+type FieldKind = keyof typeof ENUMS | 'string' | 'int' | 'bool' | 'intent' | 'reason' | 'ints' | 'strings' | 'lines' | 'seeds' | 'rows' | 'rowsOrNull' | 'skillUps' | 'yearEnd'
 
 const TILE_FIELDS = { playerId: 'string', tx: 'int', ty: 'int' } as const
 
@@ -327,9 +394,9 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
   watered: TILE_FIELDS,
   cleared: { ...TILE_FIELDS, crop: 'crop' },
   planted: { ...TILE_FIELDS, crop: 'crop' },
-  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', rarity: 'rarity', bonus: 'bool', regrows: 'bool' },
+  harvested: { ...TILE_FIELDS, crop: 'crop', count: 'int', rarity: 'rarity', bonus: 'bool', regrows: 'bool', seedBack: 'bool' },
   bought: { playerId: 'string', item: 'shopItem', count: 'int', cost: 'int' },
-  shipped: { playerId: 'string', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
+  shipped: { playerId: 'string', item: 'produce', count: 'int', rarity: 'rarity', value: 'int' },
   slept: { playerId: 'string' },
   woke: { playerId: 'string' },
   dayEnded: {
@@ -344,15 +411,33 @@ const EVENT_FIELDS: Readonly<Record<GameEventType, Readonly<Record<string, Field
     paidBack: 'int',
     tallies: 'rows',
     seasonTallies: 'rowsOrNull',
+    unfed: 'int',
+    skillUps: 'skillUps',
+    yearEnd: 'yearEnd',
   },
   seasonChanged: { season: 'season', year: 'int' },
   withered: { tiles: 'ints' },
   delivered: { playerId: 'string', order: 'order', item: 'crop', count: 'int', rarity: 'rarity', value: 'int' },
-  orderDone: { order: 'order', reward: 'int', ribbon: 'bool' },
+  orderDone: { order: 'anyOrder', reward: 'int', ribbon: 'bool' },
   upgraded: { playerId: 'string', line: 'line', level: 'level', cost: 'int' },
   channelLaid: TILE_FIELDS,
   channelLifted: TILE_FIELDS,
+  objectHit: { ...TILE_FIELDS, kind: 'objectKind', left: 'int' },
+  chestPlaced: TILE_FIELDS,
+  chestLifted: TILE_FIELDS,
+  stored: { ...TILE_FIELDS, to: 'storeTo', item: 'item', count: 'int' },
+  placed: { ...TILE_FIELDS, item: 'fixture' },
+  lifted: { ...TILE_FIELDS, item: 'fixture' },
+  fed: { ...TILE_FIELDS, item: 'item', count: 'int', servings: 'int' },
+  tended: { ...TILE_FIELDS, species: 'species', happiness: 'int' },
+  collected: { ...TILE_FIELDS, item: 'gathered', count: 'int', rarity: 'rarity' },
+  composted: { ...TILE_FIELDS, kind: 'compost' },
+  lineCast: TILE_FIELDS,
+  reeled: { ...TILE_FIELDS, fish: 'fishOrNull', rarity: 'rarity' },
+  machineLoaded: { ...TILE_FIELDS, kind: 'machine', item: 'raw', rarity: 'rarity' },
   pinged: { ...TILE_FIELDS, kind: 'pingKind' },
+  goalDone: { goal: 'goal', stamps: 'int' },
+  housePainted: { playerId: 'string', colour: 'house' },
   packOpened: { playerId: 'string', size: 'packSize', seeds: 'seeds', cost: 'int' },
   rejected: { playerId: 'string', intent: 'intent', reason: 'reason' },
 }
@@ -373,6 +458,13 @@ const INTENT_TYPES: Readonly<Record<IntentType, true>> = {
   upgrade: true,
   buyPack: true,
   ping: true,
+  store: true,
+  sortBag: true,
+  tend: true,
+  cast: true,
+  reel: true,
+  paintHouse: true,
+  wearCoat: true,
 }
 
 const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
@@ -409,13 +501,36 @@ const REJECT_REASONS: Readonly<Record<RejectReason, true>> = {
   maxLevel: true,
   alreadyUpgraded: true,
   packSoldOut: true,
+  overgrown: true,
+  nothingToClear: true,
+  wrongTool: true,
+  toolTooWeak: true,
+  chestLimit: true,
+  cutsOff: true,
+  chestNotEmpty: true,
+  notAtChest: true,
+  chestFull: true,
+  cannotStore: true,
+  limitReached: true,
+  penFull: true,
+  troughFull: true,
+  nothingToTend: true,
+  alreadyComposted: true,
+  alreadyOwned: true,
+  notWater: true,
+  lineOut: true,
+  noLine: true,
+  noBite: true,
+  machineBusy: true,
+  notReady: true,
+  colourLocked: true,
 }
 
 function isInt(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v)
 }
 
-const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested'] as const satisfies readonly (keyof Tally)[]
+const TALLY_FIELDS = ['earned', 'tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected', 'fished', 'made'] as const satisfies readonly (keyof Tally)[]
 
 /** The rows of a TallyRow list copied with known fields only, or undefined for a bad row. */
 /** A saved world holds at most its members and MAX_KNOWN_KEYS more records, and each can have a row. */
@@ -457,12 +572,32 @@ function copyField(v: unknown, kind: FieldKind): unknown {
       return copyRows(v)
     case 'rowsOrNull':
       return v === null ? null : copyRows(v)
+    case 'skillUps': {
+      if (!Array.isArray(v) || v.length > SKILL_LINES.length * SKILL_LEVELS.length) return undefined
+      const ups: Obj[] = []
+      for (const up of v) {
+        if (!isObj(up)) return undefined
+        const line = copyField(up.line, 'skillLine')
+        const level = copyField(up.level, 'skillLevel')
+        if (line === undefined || level === undefined) return undefined
+        ups.push({ line, level })
+      }
+      return ups
+    }
+    case 'yearEnd': {
+      if (v === null) return null
+      if (!isObj(v) || !isInt(v.year) || !isIntIn(v.size, 1, MAX_PLAYERS)) return undefined
+      const { year, size, progress } = v
+      if (!Array.isArray(progress) || progress.length !== GOALS_PER_YEAR || !progress.every((n) => isIntIn(n, 0, MAX_TALLY))) return undefined
+      const tallies = copyRows(v.tallies)
+      return tallies === undefined ? undefined : { year, size, progress: [...progress], tallies }
+    }
     case 'lines': {
       if (!Array.isArray(v)) return undefined
       const out: Obj[] = []
       for (const line of v) {
         if (!isObj(line)) return undefined
-        const item = copyField(line.item, 'crop')
+        const item = copyField(line.item, 'produce')
         if (item === undefined || !isInt(line.count) || !isInt(line.gold)) return undefined
         const rarity = line.rarity === undefined ? undefined : copyField(line.rarity, 'rarity')
         if (line.rarity !== undefined && rarity === undefined) return undefined
