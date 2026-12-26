@@ -1,5 +1,5 @@
 // The year recap after winter's last night (specs/farm/ledger.md rules 7.4 and 8.7). Pure.
-import { LOG_ON, SEASONS, SKILL_LINES, SKILLS_ON, skillLevel, yearGoalsOf } from '../../engine/index.ts'
+import { SEASONS, SKILL_LINES, skillLevel, yearGoalsOf } from '../../engine/index.ts'
 import type { FarmState, Tally, YearEnd } from '../../engine/index.ts'
 import { logSumText } from './log-model.ts'
 import { shownRecap } from './recap.ts'
@@ -52,8 +52,8 @@ export function yearRecap({ year, size, progress, tallies }: YearEnd, state: Far
       .map((field) => ({ label: NUMBER_LABELS[field], value: tallies.reduce((sum, row) => sum + row[field], 0) }))
       .filter(({ value }) => value > 0),
     standings: standings === null ? null : { heading: "This year's standings", recap: standings },
-    logText: LOG_ON ? `The farm now: ${logSumText(state)}` : null,
-    skills: SKILLS_ON ? SKILL_LINES.map((line) => ({ name: SKILL_NAMES[line], icon: skillIcon(line), levelText: levelText(skillLevel(state.skills[line])) })) : [],
+    logText: `The farm now: ${logSumText(state)}`,
+    skills: SKILL_LINES.map((line) => ({ name: SKILL_NAMES[line], icon: skillIcon(line), levelText: levelText(skillLevel(state.skills[line])) })),
     button: `Start ${capital(SEASONS[0] ?? '')} 1`,
   }
 }

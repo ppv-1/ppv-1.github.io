@@ -12,7 +12,7 @@ export interface InventoryPanelProps {
   /** `inventorySlots(state, me)`; the panel keeps its own pick state (`pickReduce`). */
   slots: readonly InventorySlotView[]
   /** A pick then a second slot: the caller sends `moveItem { from, to }`. */ onMove(from: number, to: number): void
-  /** `sortBag(state, me)`; null hides the Sort button (clearing.md rule 7.1). */ sort?: { disabledText: string | null } | null
+  /** `sortBag(state, me)`; without it there is no Sort button (clearing.md rule 7.1). */ sort?: { disabledText: string | null } | null
   /** Sort pressed: the caller sends `sortBag`. */ onSort?(): void
   onClose(): void
 }

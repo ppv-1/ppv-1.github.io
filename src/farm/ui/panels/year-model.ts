@@ -8,7 +8,6 @@ import {
   ITEM_NAMES,
   SEASONS,
   settingsLuck,
-  YEAR_GOALS_ON,
   yearGoalsOf,
 } from '../../engine/index.ts'
 import type { CoatColour, FarmState, HouseColour, LogCategoryId, Tally, WorldSettings, YearEnd, YearGoal } from '../../engine/index.ts'
@@ -133,7 +132,7 @@ export function goalsBefore(state: FarmState, ended: YearEnd | null): YearGoal[]
 
 /** For the Year tab: 0 of 0 on a farm without goals. */
 export function goalsDone(state: Pick<FarmState, 'seed' | 'year' | 'goals' | 'settings'>): { done: number; of: number } {
-  const goals = YEAR_GOALS_ON ? currentGoals(state) : []
+  const goals = currentGoals(state)
   return { done: goalRows(goals, state.goals.progress, state.settings).filter((row) => row.done).length, of: goals.length }
 }
 

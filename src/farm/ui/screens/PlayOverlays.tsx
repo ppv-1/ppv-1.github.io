@@ -149,7 +149,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           onShip={(slot, count) => session.send({ type: 'ship', slot, count })}
           all={shipAll(state, me)}
           // Read the state at the press: the rows on screen can be one refresh old.
-          onShipAll={() => shipAll(session.state(), me)?.actions.forEach((action) => session.send(action))}
+          onShipAll={() => shipAll(session.state(), me).actions.forEach((action) => session.send(action))}
           onClose={close}
         />
       )

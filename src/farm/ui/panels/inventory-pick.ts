@@ -1,6 +1,6 @@
 // Inventory panel logic (specs/farm/ui.md rule 8, inventory row): slot views, the pick-then-place reducer and
 // arrow-key focus movement. Pure.
-import { CROPS, HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf, STORAGE_ON, validateIntent } from '../../engine/index.ts'
+import { CROPS, HOTBAR_SLOTS, INVENTORY_SLOTS, rarityOf, validateIntent } from '../../engine/index.ts'
 import type { FarmState, InventorySlot, ItemId, Rarity } from '../../engine/index.ts'
 import { REJECT_MESSAGES } from '../messages.ts'
 import { packCropText } from './packs.ts'
@@ -78,9 +78,8 @@ export function inventorySlots(state: FarmState, playerId: string): InventorySlo
   return slotViews(state, player?.inventory ?? Array.from({ length: INVENTORY_SLOTS }, () => null), player?.selectedSlot ?? null)
 }
 
-/** The bag's Sort button (clearing.md rule 7.1); null until storage is released. */
-export function sortBag(state: FarmState, playerId: string): { disabledText: string | null } | null {
-  if (!STORAGE_ON) return null
+/** The bag's Sort button (clearing.md rule 7.1). */
+export function sortBag(state: FarmState, playerId: string): { disabledText: string | null } {
   const reason = validateIntent(state, { type: 'sortBag', t: state.time, playerId })
   return { disabledText: reason === null ? null : REJECT_MESSAGES[reason] }
 }

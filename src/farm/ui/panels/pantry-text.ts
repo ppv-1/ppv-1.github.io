@@ -10,7 +10,6 @@ import {
   MACHINE_IDS,
   machineMinutes,
   MACHINES,
-  MACHINES_ON,
   MINUTES_PER_HOUR,
   productOf,
   SEASONS,
@@ -117,7 +116,7 @@ export function pantryFacts(farm: Skilled, item: ItemId, rarity: Rarity = 'commo
     const { seasons, weather, time, pond } = fishWhen(item)
     parts.push(`Bites in ${seasons}, ${weather}, ${time}, ${pond}.`)
   }
-  if (MACHINES_ON) for (const { kind, product } of made(item)) parts.push(`${ITEM_NAMES[kind]}: ${ITEM_NAMES[product]}, ${sellPrice(product, rarity) ?? 0} gold.`)
+  for (const { kind, product } of made(item)) parts.push(`${ITEM_NAMES[kind]}: ${ITEM_NAMES[product]}, ${sellPrice(product, rarity) ?? 0} gold.`)
   return parts.join(' ')
 }
 

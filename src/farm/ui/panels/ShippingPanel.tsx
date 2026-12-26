@@ -11,7 +11,7 @@ export interface ShippingPanelProps {
   /** `shipRows(state, me)`. */ data: ShipPanelData
   /** One result line (a reject message), or null. */ result: string | null
   /** Ship or Ship all pressed: the caller sends `ship { slot, count }`. */ onShip(slot: number, count: number): void
-  /** `shipAll(state, me)`; null hides the button (clearing.md rule 7.2). */ all?: ShipAll | null
+  /** `shipAll(state, me)`; without it there is no button (clearing.md rule 7.2). */ all?: ShipAll | null
   /** Ship all produce pressed: the caller sends every action of `all`, in order. */ onShipAll?(): void
   onClose(): void
 }

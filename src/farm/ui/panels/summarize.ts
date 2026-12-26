@@ -1,6 +1,6 @@
 // Day summary data (specs/farm/ui.md rule 8, summary row). Pure. The date label format lives in `../storage.ts`
 // (session group); it is passed in so this module does not depend on that file.
-import { CROPS, LOG_ON, machineState, maxEnergy, MACHINES_ON, SEASONS, rarityOf, SKILL_PERKS } from '../../engine/index.ts'
+import { CROPS, machineState, maxEnergy, SEASONS, rarityOf, SKILL_PERKS } from '../../engine/index.ts'
 import { shownRecap, type Recap } from './recap.ts'
 import { goalLine } from '../messages.ts'
 import { weatherNote } from '../hud/weather-text.ts'
@@ -118,7 +118,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     if (id !== me) passedOut.push(`${nameOf(state, id)} passed out.`)
   }
 
-  const doneMachines = MACHINES_ON ? Object.values(state.machines).filter((machine) => machineState(state, machine) === 'done').length : 0
+  const doneMachines = Object.values(state.machines).filter((machine) => machineState(state, machine) === 'done').length
 
   let seasonNote: string | null = null
   if (seasonChanged) {
@@ -189,7 +189,7 @@ export function nightPage({ goalLines, skillUps, lines }: Pick<DaySummary, 'goal
     }]
   })
   // An entry is new when all it holds was booked tonight.
-  const fresh = LOG_ON ? lines.filter((line) => state.log.some((entry) => entry.item === line.item && rarityOf(entry) === line.rarity && entry.count === line.count)) : []
+  const fresh = lines.filter((line) => state.log.some((entry) => entry.item === line.item && rarityOf(entry) === line.rarity && entry.count === line.count))
   return {
     heading: 'Written down tonight',
     goals: goalLines,

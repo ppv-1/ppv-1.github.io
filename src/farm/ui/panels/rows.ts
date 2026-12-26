@@ -7,7 +7,6 @@ import {
   SEASONS,
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
-  STORAGE_ON,
   binValue,
   isShopOpen,
   isStockItemId,
@@ -227,9 +226,8 @@ export interface ShipAll {
   /** Why the button is disabled, or null. */ disabledText: string | null
 }
 
-/** "Ship all produce" (clearing.md rule 7.2); null until storage is released. */
-export function shipAll(state: FarmState, playerId: string): ShipAll | null {
-  if (!STORAGE_ON) return null
+/** "Ship all produce" (clearing.md rule 7.2). */
+export function shipAll(state: FarmState, playerId: string): ShipAll {
   const { rows } = shipRows(state, playerId)
   return {
     actions: rows.map(({ slot, count }) => ({ type: 'ship', slot, count })),

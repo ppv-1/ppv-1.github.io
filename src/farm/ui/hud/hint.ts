@@ -1,6 +1,5 @@
 // The HUD context hint lines (specs/farm/ui.md rule 9, clearing.md rule 10.1, stock.md rule 15.3, pantry.md rule 7.1). Reads the state only. `context` and `messages` are passed in.
 import {
-  COMPOST_ON,
   ITEM_NAMES,
   OBJECTS,
   SPECIES,
@@ -202,6 +201,6 @@ export function hintLines(state: FarmState, me: string, target: TileXY | null, c
   // The machine card has the words; they are here for the live region.
   if (fixture?.kind === 'machine') return { hint: machineCard(state, me, target, false, messages)?.live ?? '', second: '', note: '' }
   if (target !== null && fixture !== null && fixture.kind !== 'decor') return fixtureLines(state, me, target, fixture, context)
-  const compost = COMPOST_ON && target !== null && awake ? plotAt(state, target.x, target.y)?.compost : undefined
+  const compost = target !== null && awake ? plotAt(state, target.x, target.y)?.compost : undefined
   return { hint: hintFor(state, me, target, context, messages), second: '', note: compost === undefined ? '' : ITEM_NAMES[`${compost}Compost`] }
 }

@@ -1,5 +1,4 @@
 // Rows of the Controls sheet (specs/farm/ui.md rules 6 and 8), built from DEFAULT_BINDINGS with keyLabel. Pure.
-import { PENS_ON, STORAGE_ON } from '../../engine/index.ts'
 import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import type { FarmAction } from '../input/bindings.ts'
 
@@ -30,7 +29,7 @@ export function controlRows(): ControlRow[] {
     { label: 'Walk right', keys: keysOf('moveRight'), mouse: '' },
     { label: 'Run (hold while walking)', keys: keysOf('run'), mouse: '' },
     { label: 'Use the item in hand (hold to repeat)', keys: keysOf('use'), mouse: 'Left click a tile in reach' },
-    { label: `Harvest, ${PENS_ON ? 'tend, ' : ''}sleep, shop, ship, orders${STORAGE_ON ? ', chest' : ''} (hold to repeat)`, keys: keysOf('interact'), mouse: 'Right click a tile in reach' },
+    { label: 'Harvest, tend, sleep, shop, ship, orders, chest (hold to repeat)', keys: keysOf('interact'), mouse: 'Right click a tile in reach' },
     { label: 'Pick a hotbar slot', keys: slotKeys(), mouse: 'Click a hotbar slot' },
     { label: 'Previous slot', keys: keysOf('slotPrev'), mouse: 'Wheel up over the field' },
     { label: 'Next slot', keys: keysOf('slotNext'), mouse: 'Wheel down over the field' },

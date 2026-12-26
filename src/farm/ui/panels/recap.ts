@@ -1,10 +1,9 @@
 // The co-op recap (specs/farm/almanac.md rules 6.5, 9.5 and 14.7, pantry.md rule 8.7): tally rows in, ready text out. Pure.
-import { PANTRY_ORDERS_ON } from '../../engine/index.ts'
 import type { TallyRow, WorldSettings } from '../../engine/index.ts'
 
 type WorkField = Exclude<keyof TallyRow, 'playerId' | 'name' | 'earned'>
 /** The last two are counted before their lines are released. */
-const WORK_FIELDS: readonly WorkField[] = ['tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected', ...(PANTRY_ORDERS_ON ? (['fished', 'made'] as const) : [])]
+const WORK_FIELDS: readonly WorkField[] = ['tilled', 'planted', 'watered', 'harvested', 'cleared', 'tended', 'collected', 'fished', 'made']
 
 /** Head of the first column of the day's recap; the season's has the heading of its section. */
 export const RECAP_HEADING = "Today's recap"

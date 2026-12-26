@@ -1,5 +1,5 @@
 // The pages, tabs, keys and sizes of the farm ledger, a two-page book (specs/farm/ledger.md rules 8.1 and 8.3). Pure.
-import { isProductId, LOG_CATEGORIES, LOG_ON, MACHINE_IDS, MACHINES, PRODUCTS, SKILLS_ON, YEAR_GOALS_ON } from '../../engine/index.ts'
+import { isProductId, LOG_CATEGORIES, MACHINE_IDS, MACHINES, PRODUCTS } from '../../engine/index.ts'
 import type { FarmState, LogCategoryId, ProduceId } from '../../engine/index.ts'
 import { countLog, shownItems } from './log-model.ts'
 import { stepRow } from './shop-tabs.ts'
@@ -42,7 +42,6 @@ function listsOf(category: LogCategoryId, title: string): { title: string; items
 }
 
 function logPages(): BookPage[] {
-  if (!LOG_ON) return []
   const pages = LOG_CATEGORIES.flatMap(({ id, title: name }) =>
     listsOf(id, name).flatMap(({ title, items }) => {
       const parts = Math.ceil(items.length / LOG_PAGE_ROWS)
@@ -53,9 +52,9 @@ function logPages(): BookPage[] {
 }
 
 const PAGES: readonly BookPage[] = [
-  ...(SKILLS_ON ? [{ chapter: 'skills', title: 'Skills', log: null } as const] : []),
+  { chapter: 'skills', title: 'Skills', log: null },
   ...logPages(),
-  ...(YEAR_GOALS_ON ? [{ chapter: 'year', title: 'Year', log: null } as const] : []),
+  { chapter: 'year', title: 'Year', log: null },
 ]
 
 /** Every page, in the order in which they are turned. */

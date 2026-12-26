@@ -12,7 +12,7 @@ import { WORLD_NAME_RULE_TEXT } from '../screens/worlds-view.ts'
 import { applyPreset, choiceRows, CUSTOM_HELP, DEFAULT_CHOICE, overgrowthChoices, presetOf, PRESETS, setChoice } from './farm-settings.ts'
 import type { NewFarmChoice, OvergrowthChoice } from './farm-settings.ts'
 import { stopHeldEnter } from './press-guard.ts'
-import { CardPair, Sheet } from './Sheet.tsx'
+import { CardPair } from './Sheet.tsx'
 import { ErrorLine, useAction } from './WorldSheets.tsx'
 
 export interface SettingsSheetProps {
@@ -116,7 +116,7 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
         label="Preset"
         help={PRESETS.find((p) => p.id === preset)?.help ?? CUSTOM_HELP}
         options={PRESETS.map((p) => ({ value: p.id, label: p.label, checked: p.id === preset }))}
-        autoFocus={overgrowth !== null}
+        autoFocus
         onPick={(id) => setChosen((c) => applyPreset(c, id))}
       />
       <div className="pnl-choices">
@@ -136,7 +136,6 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
         <button
           type="submit"
           className="tw-btn tw-btn-primary"
-          data-autofocus={overgrowth === null || undefined}
           aria-describedby="pnl-settings-final"
           aria-disabled={busy || clean === null}
         >
@@ -149,13 +148,9 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
     </div>
   )
 
-  const cards =
-    overgrowth === null ? (
-      <Sheet title="World settings" onClose={onClose} closeDisabled={busy} className="pnl-settings">
-        {rows}
-        {foot}
-      </Sheet>
-    ) : (
+  // The form has no box of its own, so it adds no gap to the screen behind. The Enter that opened the sheet, still held, must not submit it.
+  return (
+    <form style={{ display: 'contents' }} onSubmit={create} onKeyDown={stopHeldEnter}>
       <CardPair
         title="World settings"
         className="pnl-world"
@@ -167,11 +162,6 @@ export function SettingsSheet({ createLabel, busyLabel, withRecap, initialName, 
           </>
         }
       />
-    )
-  // The form has no box of its own, so it adds no gap to the screen behind. The Enter that opened the sheet, still held, must not submit it.
-  return (
-    <form style={{ display: 'contents' }} onSubmit={create} onKeyDown={stopHeldEnter}>
-      {cards}
     </form>
   )
 }

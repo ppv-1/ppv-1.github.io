@@ -293,11 +293,6 @@
 }
 
 /* World settings (almanac.md rule 14.8): rows of radio buttons over a foot that never scrolls away. */
-.pnl-settings {
-  width: min(820px, calc(100vw - 32px));
-  scroll-padding-top: var(--tw-pad-sheet);
-}
-
 .pnl-choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
@@ -1328,15 +1323,6 @@
   .pnl-sub,
   .pnl-meta {
     font-size: 13px;
-  }
-
-  /* Tight enough that a solo farm's settings need no scrolling at 800x700. */
-  .pnl-settings .pnl-body {
-    gap: 8px;
-  }
-
-  .pnl-settings .pnl-options {
-    margin: 2px 0;
   }
 
   .pnl-choices {

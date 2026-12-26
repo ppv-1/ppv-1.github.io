@@ -1,6 +1,6 @@
 // Player-facing text for every engine reject reason (specs/farm/ui.md rule 10, stock.md rule 15.13, pantry.md rule 7.11) and the notices of clearing.md rules 4.3b, 10.11
 // and 16.9.
-import { cacheAt, CLEARING_TOOLS_ON, DECOR_ON, fixtureAt, isClearingTool, isDecorId, isMachineId, ITEM_NAMES, OBJECTS, productOf, selectedItem, speciesOfCrate, tileIndex, treeOfSapling } from '../engine/index.ts'
+import { cacheAt, fixtureAt, isClearingTool, isDecorId, isMachineId, ITEM_NAMES, OBJECTS, productOf, selectedItem, speciesOfCrate, tileIndex, treeOfSapling } from '../engine/index.ts'
 import type { ChestLiftedEvent, ChestPlacedEvent, FarmState, GoalDoneEvent, HousePaintedEvent, ItemId, ObjectHitEvent, RejectedEvent, RejectReason, StoredEvent, TileXY, WorldSettings, YearGoal } from '../engine/index.ts'
 import { staysText } from './panels/pantry-text.ts'
 import { capital } from './panels/skills-model.ts'
@@ -45,7 +45,7 @@ export const REJECT_MESSAGES: Readonly<Record<RejectReason, string>> = Object.fr
   wrongTool: 'That needs the other clearing tool.',
   toolTooWeak: 'That needs a better tool. Upgrade it at the shop.',
   chestLimit: 'The farm has all the chests it can hold.',
-  cutsOff: `That would close off part of the farm. Leave a gap${DECOR_ON ? ' or gate' : ''}.`,
+  cutsOff: 'That would close off part of the farm. Leave a gap or gate.',
   chestNotEmpty: 'Empty the chest before you lift it.',
   notAtChest: 'There is no chest here.',
   chestFull: 'The chest is full.',
@@ -149,7 +149,7 @@ export const TOOLS_WAITING_TEXT = 'Your bag is full. Free a slot and your new to
 /** The local player still misses a clearing tool, because the bag was full. */
 export function toolsWaiting(state: FarmState, me: string): boolean {
   const bag = state.players[me]?.inventory
-  if (!CLEARING_TOOLS_ON || bag === undefined) return false
+  if (bag === undefined) return false
   const held = new Set(bag.map((stack) => stack?.item).filter(isClearingTool))
   return Object.values(OBJECTS).some(({ tool }) => !held.has(tool))
 }

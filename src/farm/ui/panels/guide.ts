@@ -7,13 +7,10 @@ import {
   CHEST_MATERIALS,
   CHEST_PRICE,
   CHEST_SLOTS,
-  CLEARING_TOOLS_ON,
   COMPOST_DAYS,
   COMPOST_FIBRE,
   COMPOST_LUCK,
-  COMPOST_ON,
   COMPOST_PRICE,
-  DECOR_ON,
   DUSK_MINUTE,
   ENERGY_CAST,
   ENERGY_COMPOST,
@@ -25,7 +22,6 @@ import {
   FENCE_WOOD,
   FISH,
   FISH_IDS,
-  FISHING_ON,
   GOALS_PER_YEAR,
   GATE_PRICE,
   GATE_WOOD,
@@ -38,15 +34,11 @@ import {
   HIT_LUCK,
   MACHINE_IDS,
   MACHINES,
-  MACHINES_ON,
-  LOG_ON,
   MAX_MACHINES,
   maxEnergy,
   MAX_PENS,
   MAX_TREES,
-  ORCHARD_ON,
   ORDER_MAKE_MACHINES,
-  PANTRY_ORDERS_ON,
   PAVER_PRICE,
   PAVER_STONE,
   PEN_ANIMALS,
@@ -55,10 +47,8 @@ import {
   PEN_STONE,
   PEN_WOOD,
   productOf,
-  PENS_ON,
   ROD_PRICE,
   SPECIES,
-  STOCK_ORDERS_ON,
   TREE_FRUIT_DAYS,
   TREE_GROWTH_DAYS,
   TREES,
@@ -87,18 +77,14 @@ import {
   SHOP_CLOSE_MINUTE,
   SHOP_OPEN_MINUTE,
   SLUICE_REACH,
-  STORAGE_ON,
   STORM_GROWTH_DAYS,
   UPGRADE_MATERIALS,
   UPGRADE_PRICES,
   WILD_CROPS,
-  WILD_SEEDS_ON,
   settingsLuck,
   SKILL_LEVELS,
   SKILL_LINES,
   SKILL_PERKS,
-  SKILLS_ON,
-  YEAR_GOALS_ON,
 } from '../../engine/index.ts'
 import type { CropId, FarmState, ItemId, MaterialCost, WorldSettings } from '../../engine/index.ts'
 import { RIPPLES } from '../session/fishing.ts'
@@ -202,7 +188,6 @@ function priceText({ overgrowth }: WorldSettings, gold: number, materials: Mater
 
 /** Clearing.md rule 10.10. The table of the objects stands under this text. */
 function clearingSection({ overgrowth }: WorldSettings): GuideSection[] {
-  if (!CLEARING_TOOLS_ON) return []
   const { tanglehook, rubblemaul } = ITEM_NAMES
   const energy = ENERGY_TANGLEHOOK === ENERGY_RUBBLEMAUL ? `${ENERGY_TANGLEHOOK}` : `${ENERGY_TANGLEHOOK} or ${ENERGY_RUBBLEMAUL}`
   return [
@@ -225,7 +210,6 @@ function clearingSection({ overgrowth }: WorldSettings): GuideSection[] {
 
 /** Clearing.md rule 16.9. The table of the four crops stands under this text. */
 function wildSection(): GuideSection[] {
-  if (!WILD_SEEDS_ON) return []
   return [
     {
       title: 'Wild seeds',
@@ -241,7 +225,6 @@ function wildSection(): GuideSection[] {
 
 /** Stock.md rule 15.10. The tables of the animals and of happiness stand under this text. */
 function animalSection(settings: WorldSettings): GuideSection[] {
-  if (!PENS_ON) return []
   return [
     {
       title: 'Animals',
@@ -261,7 +244,6 @@ function animalSection(settings: WorldSettings): GuideSection[] {
 
 /** Stock.md rule 15.10. The table of the trees stands under this text. */
 function orchardSection(): GuideSection[] {
-  if (!ORCHARD_ON) return []
   return [
     {
       title: 'Orchard',
@@ -277,7 +259,6 @@ function orchardSection(): GuideSection[] {
 
 /** Stock.md rules 7 and 15.10; rich compost does nothing without rarity, so the shop does not sell it there. */
 function compostSection(settings: WorldSettings): GuideSection[] {
-  if (!COMPOST_ON) return []
   const price = priceText(settings, COMPOST_PRICE, { fibre: COMPOST_FIBRE })
   const rich = settingsLuck(settings) > 0
   const days = `${COMPOST_DAYS} ${COMPOST_DAYS === 1 ? 'day' : 'days'}`
@@ -296,7 +277,6 @@ function compostSection(settings: WorldSettings): GuideSection[] {
 }
 
 function decorSection(settings: WorldSettings): GuideSection[] {
-  if (!DECOR_ON) return []
   return [
     {
       title: 'Fences and gates',
@@ -312,7 +292,6 @@ function decorSection(settings: WorldSettings): GuideSection[] {
 
 /** Pantry.md rule 7.8. The tables of the fish and of the hits stand under this text. */
 function fishingSection(settings: WorldSettings): GuideSection[] {
-  if (!FISHING_ON) return []
   return [
     {
       title: 'Fishing',
@@ -329,7 +308,6 @@ function fishingSection(settings: WorldSettings): GuideSection[] {
 
 /** Pantry.md rule 7.8. The table of the machines stands under this text. */
 function machineSection(settings: WorldSettings): GuideSection[] {
-  if (!MACHINES_ON) return []
   return [
     {
       title: 'Machines',
@@ -345,7 +323,6 @@ function machineSection(settings: WorldSettings): GuideSection[] {
 }
 
 function storageSection(settings: WorldSettings): GuideSection[] {
-  if (!STORAGE_ON) return []
   return [
     {
       title: 'Storage',
@@ -362,7 +339,6 @@ function storageSection(settings: WorldSettings): GuideSection[] {
 
 /** Ledger.md rules 1, 2 and 8.8. The tables of the work and of the perks stand under this text. */
 function skillSection(): GuideSection[] {
-  if (!SKILLS_ON) return []
   const lines = SKILL_LINES.map((line) => SKILL_NAMES[line].toLowerCase()).join(', ').replace(/, (\w+)$/, ' and $1')
   return [
     {
@@ -385,10 +361,8 @@ function ledgerSection(settings: WorldSettings): GuideSection[] {
       title: 'The farm ledger',
       text: [
         `Open the farm ledger with ${LEDGER_KEY}. Page Down and Page Up turn its pages, and the arrow keys move in a list and between the chapters.`,
-        ...(LOG_ON ? [`The log lists every product the farm has sold${settingsLuck(settings) > 0 ? ', by rarity' : ''}. What you ship is written down at night, and what you give to a season order at once. What is still missing stays blank.`] : []),
-        ...(!YEAR_GOALS_ON
-          ? []
-          : orders === 'off'
+        `The log lists every product the farm has sold${settingsLuck(settings) > 0 ? ', by rarity' : ''}. What you ship is written down at night, and what you give to a season order at once. What is still missing stays blank.`,
+        ...(orders === 'off'
             ? ['This farm plays without season orders, so it has no year goals and earns no stamps.']
             : [
                 `Each year has ${GOALS_PER_YEAR} goals, from the first day of spring to the last night of winter. A finished goal gives a stamp. One that is not finished costs nothing.`,
@@ -402,7 +376,7 @@ function ledgerSection(settings: WorldSettings): GuideSection[] {
 
 const MAP_SECTION: GuideSection = {
   title: 'The map',
-  text: [`Open the farm map with ${MAP_KEY}. It shows the whole farm, your crops and where everyone is.${WILD_SEEDS_ON ? ' It marks only the seed mounds you have found.' : ''}`],
+  text: [`Open the farm map with ${MAP_KEY}. It shows the whole farm, your crops and where everyone is. It marks only the seed mounds you have found.`],
   steps: [],
 }
 
@@ -473,8 +447,8 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
             text: [
               `The board beside the shop holds ${ORDERS_PER_SEASON} orders each season. Read it with ${INTERACT_KEY}. Deliver crops there, all at once or in parts; harvests and your best shipping day count by themselves.`,
               `A finished order pays at once. Deliveries pay ${REWARD_SMALL_PERCENT} to ${REWARD_LARGE_PERCENT} percent of what the crops sell for. Finish all ${ORDERS_PER_SEASON} to earn the season's ribbon.`,
-              ...(STOCK_ORDERS_ON ? ['With animals in pens on the first morning of a season, the board holds one more order, about them. The ribbon needs it too.'] : []),
-              ...(PANTRY_ORDERS_ON ? [`A farm that caught fish last season gets an order for fish, and one with ${ORDER_MAKE_MACHINES} placed machines an order for goods from them. The ribbon needs these too.`] : []),
+              'With animals in pens on the first morning of a season, the board holds one more order, about them. The ribbon needs it too.',
+              `A farm that caught fish last season gets an order for fish, and one with ${ORDER_MAKE_MACHINES} placed machines an order for goods from them. The ribbon needs these too.`,
               'When the season ends, crops in unfinished orders are paid back at their normal price.',
             ],
             steps: [],
@@ -540,7 +514,7 @@ export interface GuideClearingRow {
 /** The table under "Clearing land" (clearing.md rule 3.1); a farm with Overgrowth off has only the mounds. */
 export function guideClearingRows(settings: WorldSettings): GuideClearingRow[] {
   return Object.entries(OBJECTS)
-    .filter(([kind]) => (kind === 'cache' ? WILD_SEEDS_ON : settings.overgrowth !== 'off'))
+    .filter(([kind]) => kind === 'cache' || settings.overgrowth !== 'off')
     .map(([, { name, hp, tool, level, drop, amount }]) => ({
       name,
       hits: hp,
@@ -723,6 +697,6 @@ export interface GuideColourRow {
 
 /** The table under "The farm ledger" (ledger.md rule 6.1); [] on a farm that earns no stamps. */
 export function guideColourRows(settings: WorldSettings): GuideColourRow[] {
-  if (!YEAR_GOALS_ON || settings.orders === 'off') return []
+  if (settings.orders === 'off') return []
   return COLOUR_STAMPS.map((prize) => ({ stamps: prize.stamps, opens: capital(colourText(prize)) }))
 }

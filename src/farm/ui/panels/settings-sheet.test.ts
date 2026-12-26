@@ -2,33 +2,16 @@
 import { createElement } from 'react'
 import type { ComponentProps, ReactElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { applyPreset, DEFAULT_CHOICE } from './farm-settings.ts'
 import { PausePanel } from './PausePanel.tsx'
 import { SettingsSheet } from './SettingsSheet.tsx'
-
-const flags = vi.hoisted(() => ({ overgrowth: true }))
-vi.mock('../../engine/constants.ts', async (original) => ({
-  ...(await original<object>()),
-  get OVERGROWTH_ON() {
-    return flags.overgrowth
-  },
-}))
 
 const noop = (): void => undefined
 const sheet = (over: object = {}): string =>
   renderToStaticMarkup(createElement(SettingsSheet, { createLabel: 'Create farm', busyLabel: 'Creating farm', withRecap: false, onCreate: () => Promise.resolve(null), onClose: noop, ...over }))
 
 describe('SettingsSheet', () => {
-  beforeEach(() => {
-    flags.overgrowth = true
-  })
-
-  it('opens on Standard with the create button as its first focus while Overgrowth is off', () => {
-    flags.overgrowth = false
-    expect(sheet()).toMatch(/<button[^>]*data-autofocus[^>]*>Create farm<\/button>/)
-  })
-
   // clearing.md rule 10.7: with the Overgrowth pictures the sheet opens on Preset.
   it('opens on Standard, which has the first focus, with the warning above the create button', () => {
     const html = sheet()
@@ -65,15 +48,13 @@ describe('Enter in the SettingsSheet (almanac.md rule 14.8a, clearing.md rule 10
     return root as ReactElement<ComponentProps<'form'>>
   }
 
-  it.each([true, false])('has every choice and the name field in one form, whose only submit button is Create (Overgrowth %s)', (overgrowth) => {
-    flags.overgrowth = overgrowth
+  it('has every choice and the name field in one form, whose only submit button is Create', () => {
     const html = sheet({ initialName: 'Rosehill' })
     expect(html).toMatch(/^<form.*<\/form>$/s)
     expect(html.match(/<form/g)).toHaveLength(1)
     expect(html.match(/<button[^>]*type="submit"[^>]*>[^<]*/g)).toEqual([expect.stringContaining('>Create farm')])
     // A button without a type would submit too.
     expect(html).not.toMatch(/<button(?![^>]*type=)/)
-    flags.overgrowth = true
   })
 
   it('creates a farm with the shown settings and name', () => {

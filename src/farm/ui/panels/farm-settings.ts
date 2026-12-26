@@ -1,6 +1,6 @@
 // The choices of the World settings sheet and their texts (specs/farm/almanac.md rule 14). Pure. Numbers come from the
 // engine, so a text cannot drift from the rule it describes.
-import { DEFAULT_SETTINGS, moveSpeedUnits, OVERGROWTH_ON, SEASONS, SETTING_VALUES, STARTING_GOLD, STARTING_GOLD_CHOICES, TICK_MS, UNITS_PER_TILE, YEAR_GOALS_ON } from '../../engine/index.ts'
+import { DEFAULT_SETTINGS, moveSpeedUnits, SEASONS, SETTING_VALUES, STARTING_GOLD, STARTING_GOLD_CHOICES, TICK_MS, UNITS_PER_TILE } from '../../engine/index.ts'
 import type { WorldSettings } from '../../engine/index.ts'
 
 const MS_PER_SECOND = 1000
@@ -85,7 +85,7 @@ const WEATHER_HELP: Readonly<Record<WorldSettings['weather'], string>> = {
   full: 'Rain, storms, bright days and frost.',
 }
 const ORDERS_HELP: Readonly<Record<WorldSettings['orders'], string>> = {
-  off: `The quest board stays empty.${YEAR_GOALS_ON ? ' No year goals either, so this farm never earns a house colour or a farmer coat.' : ''}`,
+  off: 'The quest board stays empty. No year goals either, so this farm never earns a house colour or a farmer coat.',
   easy: 'Half the usual amounts, for smaller rewards.',
   normal: 'Five goals each season, sized for your farm.',
   hard: 'Bigger orders. One player may not finish the first spring.',
@@ -173,9 +173,8 @@ export interface OvergrowthChoice {
   checked: boolean
 }
 
-/** The three pictures on the ticket (clearing.md rule 10.7b); null until overgrowth is released. Change it with `setChoice`. */
-export function overgrowthChoices({ settings }: NewFarmChoice): OvergrowthChoice[] | null {
-  if (!OVERGROWTH_ON) return null
+/** The three pictures on the ticket (clearing.md rule 10.7b). Change it with `setChoice`. */
+export function overgrowthChoices({ settings }: NewFarmChoice): OvergrowthChoice[] {
   return SETTING_VALUES.overgrowth.map((value) => ({
     value,
     label: valueLabel('overgrowth', value),
@@ -198,5 +197,5 @@ export function setChoice(choice: NewFarmChoice, key: ChoiceKey, value: string):
 
 /** Rule 14.9: the farm's settings as words for the pause sheet. */
 export function settingFacts(settings: WorldSettings): { label: string; value: string }[] {
-  return SETTING_KEYS.filter((key) => OVERGROWTH_ON || key !== 'overgrowth').map((key) => ({ label: LABELS[key], value: valueLabel(key, settings[key]) }))
+  return SETTING_KEYS.map((key) => ({ label: LABELS[key], value: valueLabel(key, settings[key]) }))
 }

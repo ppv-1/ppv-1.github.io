@@ -11,10 +11,8 @@ import {
   HAPPY_START,
   maxEnergy,
   objectAt,
-  PANTRY_ORDERS_ON,
   penCover,
   STARTING_GOLD,
-  STOCK_ORDERS_ON,
   TICK_MS,
   tileIndex,
   toSave,
@@ -136,7 +134,7 @@ export function devFarm(options: DevFarm, playerId: string, name: string): FarmS
     keepBooks(state, player, options)
     state.orders.extras = { ...state.orders.extras, ...orderExtras }
     state.orders.animals = orderAnimals
-    if ((STOCK_ORDERS_ON && orderAnimals > 0) || (PANTRY_ORDERS_ON && orderExtras !== undefined)) state.orders.progress = Array.from({ length: currentBoard(state).length }, () => 0)
+    if (orderAnimals > 0 || orderExtras !== undefined) state.orders.progress = Array.from({ length: currentBoard(state).length }, () => 0)
     for (let night = 0; night < nights; night++) {
       for (const player of Object.values(state.players)) player.asleep = true
       advance(state, [], state.time + TICK_MS)

@@ -1,6 +1,5 @@
 // Tool upgrades as plain data and text for the shop, hotbar, bag, guide and notices (specs/farm/almanac.md rules 4, 7.3, 9.2). Pure.
 import {
-  CLEARING_TOOLS_ON,
   isClearingTool,
   ITEM_NAMES,
   OBJECTS,
@@ -18,7 +17,7 @@ import { materialLines } from './materials.ts'
 import type { MaterialLine } from './materials.ts'
 
 /** The lines the shop shows. */
-export const TOOL_LINES: readonly UpgradeLine[] = UPGRADE_LINES.filter((line) => CLEARING_TOOLS_ON || !isClearingTool(line))
+export const TOOL_LINES: readonly UpgradeLine[] = UPGRADE_LINES
 
 export const UPGRADE_NAMES: Readonly<Record<UpgradeLine, string>> = {
   hoe: ITEM_NAMES.hoe,

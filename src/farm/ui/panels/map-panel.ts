@@ -3,28 +3,21 @@
 import {
   cachesOf,
   CACHE_COUNT,
-  DECOR_ON,
   foundCaches,
   HOME_H,
   HOME_W,
   isRipe,
-  MACHINES_ON,
   MAP_H,
   MAP_W,
   objectAt,
   OBJECTS,
-  ORCHARD_ON,
-  OVERGROWTH_ON,
   penCover,
-  PENS_ON,
   plainObject,
-  STORAGE_ON,
   tileAt,
   tileOfIndex,
   tilesAround,
   treeStage,
   UNITS_PER_TILE,
-  WILD_SEEDS_ON,
 } from '../../engine/index.ts'
 import type { FarmState, ObjectKind, Player, Plot, Terrain, TileXY } from '../../engine/index.ts'
 import { PALETTE } from '../../assets/ids.ts'
@@ -141,22 +134,22 @@ export function mapPixels(state: FarmState, me: string): Uint8Array {
   }
   const tile = ({ x, y }: TileXY, element: MapElement): void => paint(x * TILE_PX, y * TILE_PX, TILE_PX, tilePixels(element))
 
-  const found = WILD_SEEDS_ON ? foundCaches(state).map((cache) => cache.tile) : []
-  const caches = new Set((WILD_SEEDS_ON ? cachesOf(state.seed) : []).map((cache) => cache.tile).filter((t) => !found.includes(t)))
+  const found = foundCaches(state).map((cache) => cache.tile)
+  const caches = new Set(cachesOf(state.seed).map((cache) => cache.tile).filter((t) => !found.includes(t)))
   const hidden = { caches, rings: new Set([...caches].flatMap(tilesAround)) }
   for (let i = 0; i < MAP_W * MAP_H; i++) {
     const at = tileOfIndex(i)
     const terrain = tileAt(at.x, at.y) ?? 'soil'
-    const object = OVERGROWTH_ON && terrain === 'soil' ? shownObject(state, hidden, i) : null
+    const object = terrain === 'soil' ? shownObject(state, hidden, i) : null
     tile(at, object ?? TERRAIN_ELEMENT[terrain])
   }
   for (const [key, plot] of Object.entries(state.plots)) tile(tileOfIndex(Number(key)), plotElement(plot))
   for (const i of state.channels) tile(tileOfIndex(i), 'channel')
   for (const key of Object.keys(state.chests)) tile(tileOfIndex(Number(key)), 'chest')
-  if (PENS_ON) for (const key of Object.keys(state.pens)) for (const i of penCover(Number(key))) tile(tileOfIndex(i), 'pen')
-  if (ORCHARD_ON) for (const [key, tree] of Object.entries(state.trees)) tile(tileOfIndex(Number(key)), treeStage(tree) === 3 ? 'ripeTree' : 'orchardTree')
-  if (DECOR_ON) for (const [key, decor] of Object.entries(state.decor)) tile(tileOfIndex(Number(key)), decor === 'railFence' ? 'fence' : decor)
-  if (MACHINES_ON) for (const key of Object.keys(state.machines)) tile(tileOfIndex(Number(key)), 'machine')
+  for (const key of Object.keys(state.pens)) for (const i of penCover(Number(key))) tile(tileOfIndex(i), 'pen')
+  for (const [key, tree] of Object.entries(state.trees)) tile(tileOfIndex(Number(key)), treeStage(tree) === 3 ? 'ripeTree' : 'orchardTree')
+  for (const [key, decor] of Object.entries(state.decor)) tile(tileOfIndex(Number(key)), decor === 'railFence' ? 'fence' : decor)
+  for (const key of Object.keys(state.machines)) tile(tileOfIndex(Number(key)), 'machine')
   for (const i of found) tile(tileOfIndex(i), 'found')
   const overhang = (PLAYER_PX - TILE_PX) / 2
   for (const player of Object.values(state.players).sort((a, b) => Number(a.id === me) - Number(b.id === me))) {
@@ -181,34 +174,11 @@ export interface LegendEntry {
   /** Like `mapPixels`. */ pixels: Uint8Array
 }
 
-/** Whether the farm can show the element yet. */
-function released(id: MapElement): boolean {
-  if (Object.hasOwn(OBJECTS, id)) return OVERGROWTH_ON
-  switch (id) {
-    case 'chest':
-      return STORAGE_ON
-    case 'found':
-      return WILD_SEEDS_ON
-    case 'pen':
-      return PENS_ON
-    case 'orchardTree':
-    case 'ripeTree':
-      return ORCHARD_ON
-    case 'fieldGate':
-    case 'paver':
-      return DECOR_ON
-    case 'machine':
-      return MACHINES_ON
-    default:
-      return true
-  }
-}
-
 /** Rule 9.4, in its order. */
 export function mapLegend(): LegendEntry[] {
   const ids = Object.keys(MAP_ELEMENTS) as MapElement[]
   return [
-    ...ids.filter(released).map((id) => ({ label: MAP_ELEMENTS[id].label, size: TILE_PX, pixels: Uint8Array.from(tilePixels(id)) }) as const),
+    ...ids.map((id) => ({ label: MAP_ELEMENTS[id].label, size: TILE_PX, pixels: Uint8Array.from(tilePixels(id)) }) as const),
     ...[YOU, OTHER].map((who) => ({ label: who.label, size: PLAYER_PX, pixels: Uint8Array.from(playerPixels(who)) }) as const),
   ]
 }
@@ -221,6 +191,6 @@ export function mapFacts(state: FarmState, me: string): string[] {
   return [
     ...(at === null ? [] : [`You are in the ${at.x < HOME_W && at.y < HOME_H ? 'home field' : 'new land'}.`]),
     ripe === 1 ? '1 crop is ripe.' : `${ripe} crops are ripe.`,
-    ...(WILD_SEEDS_ON ? [`${foundCaches(state).length} of ${CACHE_COUNT} seed mounds found.`] : []),
+    `${foundCaches(state).length} of ${CACHE_COUNT} seed mounds found.`,
   ]
 }

@@ -1,22 +1,11 @@
 // The log chapters of the farm ledger: rows, blanks, the entry of one product, and the counts (specs/farm/ledger.md rules 3 and 8.3). Pure.
 import {
-  FISHING_ON,
-  isFishId,
-  isProductId,
   ITEM_NAMES,
   LOG_CATEGORIES,
   logItems,
   logRarities,
-  MACHINES_ON,
-  ORCHARD_ON,
-  PENS_ON,
-  PRODUCTS,
   rarityOf,
   sellPrice,
-  STOCK_PRODUCT_IDS,
-  TREE_IDS,
-  WILD_CROPS,
-  WILD_SEEDS_ON,
 } from '../../engine/index.ts'
 import type { FarmState, ItemId, LogCategoryId, ProduceId, Rarity } from '../../engine/index.ts'
 import type { BookPage } from './book.ts'
@@ -31,18 +20,9 @@ const NONE_TEXT = 'none yet'
 
 const has = (ids: readonly ItemId[], item: ItemId): boolean => ids.includes(item)
 
-/** False for a product of a feature that is not released: the log then says nothing about it. */
-function released(item: ProduceId): boolean {
-  if (isProductId(item)) return MACHINES_ON && released(PRODUCTS[item].raw)
-  if (isFishId(item)) return FISHING_ON
-  if (has(STOCK_PRODUCT_IDS, item)) return PENS_ON
-  if (has(TREE_IDS, item)) return ORCHARD_ON
-  return WILD_SEEDS_ON || !has(WILD_CROPS, item)
-}
-
 /** The products a category shows, in table order; [] means that it has no chapter. */
 export function shownItems(category: LogCategoryId): readonly ProduceId[] {
-  return logItems(category).filter(released)
+  return logItems(category)
 }
 
 /** The count of each rarity ever booked of one product; a rarity without an entry is left out. */

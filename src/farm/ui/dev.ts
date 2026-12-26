@@ -199,7 +199,6 @@ function standBeside(state: FarmState, { x, y }: TileXY): Stand | null {
 }
 
 function moundsOf(state: FarmState): DevMound[] {
-  if (!WILD_SEEDS_ON) return []
   const found = new Set(foundCaches(state).map((cache) => cache.tile))
   return cachesOf(state.seed).map(({ tile, crop, count }) => {
     const at = tileOfIndex(tile)
@@ -208,7 +207,6 @@ function moundsOf(state: FarmState): DevMound[] {
 }
 
 function pensOf(state: FarmState): DevPen[] {
-  if (!PENS_ON) return []
   return Object.entries(state.pens).map(([key, pen]) => {
     const stands = penCover(Number(key)).map((tile) => standBeside(state, tileOfIndex(tile)))
     return { ...tileOfIndex(Number(key)), ...copy(pen), stand: stands.find((stand) => stand !== null) ?? null }
@@ -216,7 +214,6 @@ function pensOf(state: FarmState): DevPen[] {
 }
 
 function treesOf(state: FarmState): DevTree[] {
-  if (!ORCHARD_ON) return []
   return Object.entries(state.trees).map(([key, tree]) => {
     const at = tileOfIndex(Number(key))
     return { ...at, ...tree, stage: treeStage(tree), stand: standBeside(state, at) }
@@ -224,7 +221,6 @@ function treesOf(state: FarmState): DevTree[] {
 }
 
 function machinesOf(state: FarmState): DevMachine[] {
-  if (!MACHINES_ON) return []
   return Object.entries(state.machines).map(([key, machine]) => {
     const at = tileOfIndex(Number(key))
     const status = machineState(state, machine)
@@ -244,7 +240,6 @@ function pondsOf(state: FarmState): DevPonds {
 }
 
 function goalsOf(state: FarmState): DevGoal[] {
-  if (!YEAR_GOALS_ON) return []
   return currentGoals(state).map((goal, i) => ({ ...goal, progress: state.goals.progress[i] ?? 0 }))
 }
 

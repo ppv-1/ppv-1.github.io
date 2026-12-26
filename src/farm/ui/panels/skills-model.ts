@@ -1,9 +1,6 @@
 // The Skills chapter of the farm ledger, and what a perk says and does on this farm (specs/farm/ledger.md rules 1, 2 and 8.2). Pure; every number
 // comes from the engine.
 import {
-  CLEARING_TOOLS_ON,
-  FISHING_ON,
-  MACHINES_ON,
   settingsLuck,
   SKILL_ENERGY,
   SKILL_LEVELS,
@@ -12,7 +9,6 @@ import {
   SKILL_PERKS,
   SKILL_RARE_PER_MILLE,
   skillLevel,
-  STOCK_ORDERS_ON,
   WORK,
 } from '../../engine/index.ts'
 import type { CropId, FarmState, SkillLine, SkillPerk, Tally, WorldSettings } from '../../engine/index.ts'
@@ -43,19 +39,7 @@ const WORK_WORDS: Readonly<Record<WorkField, { gerund: string; one: string }>> =
   made: { gerund: 'making goods', one: 'take out goods' },
 }
 
-/** Work that this build can count: the older features have switches of their own. */
-const COUNTED: Readonly<Record<WorkField, boolean>> = {
-  tilled: true,
-  planted: true,
-  watered: true,
-  harvested: true,
-  cleared: CLEARING_TOOLS_ON,
-  tended: STOCK_ORDERS_ON,
-  collected: STOCK_ORDERS_ON,
-  fished: FISHING_ON,
-  made: MACHINES_ON,
-}
-export const WORK_FIELDS = (Object.keys(WORK_WORDS) as WorkField[]).filter((field) => COUNTED[field])
+export const WORK_FIELDS = Object.keys(WORK_WORDS) as WorkField[]
 
 export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 export const andList = (words: readonly string[]): string => words.join(', ').replace(/, ([^,]*)$/, ' and $1')
@@ -152,8 +136,8 @@ export function skillPage({ skills, settings }: Pick<FarmState, 'skills' | 'sett
     title: `${SKILL_NAMES[line]}, level ${level}`,
     percent: best ? PERCENT : Math.floor((xp * PERCENT) / to),
     progressText: best ? 'Best there is' : `${xp} of ${to} XP`,
-    feedsText: work.length === 0 ? 'Nothing feeds this line yet.' : `${capital(andList(work.map(({ gerund }) => gerund)))} ${work.length === 1 ? 'feeds' : 'feed'} this line.`,
-    xpText: work.length === 0 ? '' : `XP each: ${work.map((fact) => `${fact.work} ${fact.xp}`).join(', ')}.`,
+    feedsText: `${capital(andList(work.map(({ gerund }) => gerund)))} ${work.length === 1 ? 'feeds' : 'feed'} this line.`,
+    xpText: `XP each: ${work.map((fact) => `${fact.work} ${fact.xp}`).join(', ')}.`,
     perks: SKILL_PERKS[line].map((perk, i) => ({
       level: i + 1,
       text: perkText(line, perk),
