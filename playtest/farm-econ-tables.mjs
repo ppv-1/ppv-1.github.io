@@ -15,7 +15,7 @@ function table(title, head, rows) {
 }
 /** Mean gold of one ripening at this luck: rarer things sell for more and give more. */
 const value = (item, luck = 1, yields = true) => mean(Array.from({ length: 1000 }, (_, r) => e.rarityAt(r, luck)).map((q) => (yields ? e.RARITY_YIELD[q] : 1) * e.sellPrice(item, q)))
-const farmWith = (line, level) => ({ upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, [line]: level } })
+const farmWith = (line, level) => ({ upgrades: { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1, [line]: level } })
 const each = (line, level) => {
   const n = e.SWATH_WIDTH[level - 1]
   return e.swathCost(farmWith(line, level), line, n) / n

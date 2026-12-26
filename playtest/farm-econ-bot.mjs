@@ -576,7 +576,7 @@ export function playFarm(e, { seed, players = 1, overgrowth = 'light', style = '
     }
     if (wetWeather() && s.year === 1) out.wetY1 += 1
     const full = total(energy)
-    // 06:00 to 09:00: the chores.
+    // 06:00 to 07:00: the chores.
     fed = new Set(e.fedChannels(s).flatMap(e.tilesAround))
     harvestAll()
     tendAll()

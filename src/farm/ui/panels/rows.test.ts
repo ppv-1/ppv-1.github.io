@@ -24,7 +24,7 @@ describe('shopRows (FU-AC-34)', () => {
   })
 
   it('gives the closed reason as text', () => {
-    const rows = shopRows(shopFarm(7), 'p1', {})
+    const rows = shopRows(shopFarm(6), 'p1', {})
     expect(rows.map((r) => r.disabledReason)).toEqual(['shopClosed', 'shopClosed'])
     expect(rows[0]?.disabledText).toBe(REJECT_MESSAGES.shopClosed)
   })
@@ -55,8 +55,8 @@ describe('shopRows (FU-AC-34)', () => {
   })
 
   it('formats the hours and the bought line', () => {
-    expect(shopHoursText(shopFarm())).toBe('Open now, 09:00 to 18:00')
-    expect(shopHoursText(shopFarm(18))).toBe('Closed. Open 09:00 to 18:00')
+    expect(shopHoursText(shopFarm())).toBe('Open now, 07:00 to 18:00')
+    expect(shopHoursText(shopFarm(18))).toBe('Closed. Open 07:00 to 18:00')
     expect(boughtText({ item: 'dewbulbSeed', count: 3, cost: 60 })).toBe('Bought 3 Dewbulb seeds for 60 gold.')
     expect(boughtToast({ item: 'dewbulbSeed', count: 9, cost: 180 }, 'Ada')).toBe('Ada bought 9 Dewbulb seeds for 180 gold.')
   })
@@ -146,6 +146,6 @@ describe('channelRow (almanac.md rule 9.2)', () => {
     const state = shopFarm()
     expect(shopRows(state, 'p1', {}).map((r) => r.item)).not.toContain('channel')
     expect(channelRow(state, 'p1', { channel: 4 })).toMatchObject({ item: 'channel', name: 'Clay channel', price: 30, quantity: 4, total: 120, disabledReason: null, facts: CHANNEL_FACTS })
-    expect(channelRow(shopFarm(7), 'p1', {})?.disabledReason).toBe('shopClosed')
+    expect(channelRow(shopFarm(6), 'p1', {})?.disabledReason).toBe('shopClosed')
   })
 })

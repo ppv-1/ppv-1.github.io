@@ -94,16 +94,16 @@ describe('shop (rule 11.2)', () => {
     expect(state.gold).toBe(0)
   })
 
-  it('G-AC-31 shopClosed at 08:59 and 18:00, accepted at 09:00 and 17:59', () => {
-    expect(checkBuy(shopState(8, 59), buy('dewbulbSeed', 1))).toBe('shopClosed')
+  it('G-AC-31 shopClosed at 06:59 and 18:00, accepted at 07:00 and 17:59', () => {
+    expect(checkBuy(shopState(6, 59), buy('dewbulbSeed', 1))).toBe('shopClosed')
     expect(checkBuy(shopState(18, 0), buy('dewbulbSeed', 1))).toBe('shopClosed')
-    expect(checkBuy(shopState(9, 0), buy('dewbulbSeed', 1))).toBeNull()
+    expect(checkBuy(shopState(7, 0), buy('dewbulbSeed', 1))).toBeNull()
     expect(checkBuy(shopState(17, 59), buy('dewbulbSeed', 1))).toBeNull()
   })
 
   it('G-AC-31 away from the counter is notAtShop, even when closed', () => {
     expect(checkBuy(shopState(9, 0, AWAY), buy('dewbulbSeed', 1))).toBe('notAtShop')
-    expect(checkBuy(shopState(8, 59, AWAY), buy('dewbulbSeed', 1))).toBe('notAtShop')
+    expect(checkBuy(shopState(6, 59, AWAY), buy('dewbulbSeed', 1))).toBe('notAtShop')
     expect(checkBuy(shopState(9, 0, AT_BIN), buy('dewbulbSeed', 1))).toBe('notAtShop')
   })
 

@@ -512,7 +512,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
         rarity: 'lucky',
         overgrowth: 'wild',
       },
-      upgrades: { hoe: 1, wateringCan: 2, basket: 3, sluice: 1, tanglehook: 2, rubblemaul: 3 },
+      upgrades: { hoe: 1, wateringCan: 2, basket: 3, sluice: 1, tanglehook: 2, rubblemaul: 3, energy: 2, withyRod: 3 },
       channels: [CHANNEL_SOIL, CHANNEL_PATH],
       ribbons: { spring: 1, summer: 0, autumn: 9999, winter: 2 },
       packDraws: 41,
@@ -609,7 +609,7 @@ describe('version 2 fields (almanac.md rule 10)', () => {
   })
 
   it('AL-AC-18 every invalid new field gives null', () => {
-    const oneUpgrade = (hoe: unknown) => ({ hoe, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1 })
+    const oneUpgrade = (hoe: unknown) => ({ hoe, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 })
     const oneRibbon = (spring: unknown) => ({ spring, summer: 0, autumn: 0, winter: 0 })
     const bad: Record<string, unknown[]> = {
       settings: [null, [], {}, { ...DEFAULT_SETTINGS, energy: 120 }, { ...DEFAULT_SETTINGS, weather: undefined }],

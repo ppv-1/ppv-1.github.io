@@ -1,5 +1,5 @@
 // Farm-wide upgrades bought at the shop counter (specs/farm/almanac.md rule 4.2), and the width and cost their levels give (rules 4.3, 4.4). check<X>/apply<X> contract: see the
-// header of economy.ts. Depends on: constants, common, clock (isShopOpen), map (COUNTER_TILE), materials.
+// header of economy.ts. Depends on: constants, common, clock (isShopOpen), map (COUNTER_TILE), materials, skills.
 import { isShopOpen } from './clock.ts'
 import { checkAwakeActor, getPlayer, playerInReach } from './common.ts'
 import {
@@ -9,12 +9,15 @@ import {
   ENERGY_RUBBLEMAUL,
   ENERGY_TANGLEHOOK,
   ENERGY_WATER,
+  FISHING_ON,
   SWATH_MAX_ENERGY,
   SWATH_WIDTH,
+  UPGRADE_ENERGY_CAP,
   UPGRADE_PRICES,
 } from './constants.ts'
 import { COUNTER_TILE } from './map.ts'
 import { copyBag, takeMaterials, upgradeMaterials } from './materials.ts'
+import { baseEnergy } from './skills.ts'
 import type { FarmState, GameEvent, Player, RejectReason, TileXY, UpgradeIntent, UpgradeLevel, UpgradeLine } from './types.ts'
 
 export type SwathLine = keyof typeof SWATH_MAX_ENERGY
@@ -43,9 +46,11 @@ export function swathCost(state: FarmState, line: SwathLine, n: number): number 
   return Math.min(n * base, ...owned.filter((_, i) => (SWATH_WIDTH[i] ?? 0) >= n))
 }
 
-/** Gold for the next level of a line, or null at the highest level or while the line is switched off. Reads only. */
+/** Gold for the next level of a line, or null at the highest level, at the energy cap, or while the line is switched off. Reads only. */
 export function upgradePrice(state: FarmState, line: UpgradeLine): number | null {
   if (!CLEARING_TOOLS_ON && (line === 'tanglehook' || line === 'rubblemaul')) return null
+  if (!FISHING_ON && line === 'withyRod') return null
+  if (line === 'energy' && baseEnergy(state) >= UPGRADE_ENERGY_CAP) return null
   return UPGRADE_PRICES[line][state.upgrades[line] - 1] ?? null
 }
 

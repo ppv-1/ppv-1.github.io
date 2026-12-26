@@ -185,7 +185,7 @@ function dropStockFields(save: Record<string, unknown>): void {
 }
 
 describe('a world saved before the Ledger update', () => {
-  it('LG-AC-20 opens a version 5 save and writes it back as version 6, with the season so far as the year so far', async () => {
+  it('LG-AC-20 opens a version 5 save and writes it back in the current version, with the season so far as the year so far', async () => {
     const backend = new MemoryAccounts()
     const a = await makeUser(backend, 1)
     const id = worldSlotIds(a.uid)[0] ?? ''
@@ -206,7 +206,7 @@ describe('a world saved before the Ledger update', () => {
     expect([[...room.state.skills], room.state.log.length, [...room.state.goalProgress], room.state.stamps, room.state.house]).toEqual([[0, 0, 0, 0], 0, [0, 0, 0, 0, 0], 0, 0])
     await room.leave(true)
     await expect.poll(() => JSON.parse(backend.worldOf(id)?.doc.save ?? '{}') as unknown, { timeout: 5000 }).toMatchObject({
-      version: 6,
+      version: SAVE_VERSION,
       gold: 4321,
       skills: { field: 0, stock: 0, water: 0, workshop: 0 },
       log: [],
@@ -294,6 +294,8 @@ describe('a world saved before the Clearing update', () => {
     delete old.settings?.overgrowth
     delete old.upgrades?.tanglehook
     delete old.upgrades?.rubblemaul
+    delete old.upgrades?.energy
+    delete old.upgrades?.withyRod
     dropPantryFields(old)
     dropStockFields(old)
     // Plot 244 of the 40-wide map is tile (4, 6).

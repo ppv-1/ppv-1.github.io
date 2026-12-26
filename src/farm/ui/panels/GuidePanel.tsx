@@ -13,6 +13,7 @@ import { SKILL_NAMES } from './skills-model.ts'
 export interface GuidePanelProps {
   /** The farm's own settings; omit on the menu, where no farm runs. */ settings?: WorldSettings
   /** The farm's skills: they change the energy, the chances and the machine times; omit on the menu. */ skills?: FarmState['skills']
+  /** The farm's upgrades: they change the energy; omit on the menu. */ upgrades?: FarmState['upgrades']
   /** A co-op farm; by default only the menu shows the co-op section. */ coop?: boolean
   tips: TipsMemory
   onTips(next: TipsMemory): void
@@ -22,13 +23,13 @@ export interface GuidePanelProps {
 /** The topics that stand open at first; the others are a list of headings to pick from. */
 const OPEN_TOPICS: readonly string[] = ['Goal', 'The daily loop']
 
-export function GuidePanel({ settings, skills, coop = settings === undefined, tips, onTips, onClose }: GuidePanelProps) {
+export function GuidePanel({ settings, skills, upgrades, coop = settings === undefined, tips, onTips, onClose }: GuidePanelProps) {
   const colours = guideColourRows(settings ?? DEFAULT_SETTINGS)
   return (
     <Sheet title="How to play" onClose={onClose} className="pnl-guide">
       {settings === undefined ? <p className="pnl-line">These are the numbers of a Standard farm.</p> : null}
       <div>
-      {guideSections(settings ?? DEFAULT_SETTINGS, coop, skills).map((section) => (
+      {guideSections(settings ?? DEFAULT_SETTINGS, coop, skills, upgrades).map((section) => (
         <details key={section.title} className="pnl-topic" open={OPEN_TOPICS.includes(section.title)}>
           <summary>
             <h3>{section.title}</h3>

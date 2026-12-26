@@ -109,7 +109,7 @@ describe('code tables (rule 5)', () => {
   })
 
   it('AL-AC-21 pack sizes are in wire order, and the upgrade lines are in the engine order the wire uses', () => {
-    expect(UPGRADE_LINES).toEqual(['hoe', 'wateringCan', 'basket', 'sluice', 'tanglehook', 'rubblemaul'])
+    expect(UPGRADE_LINES).toEqual(['hoe', 'wateringCan', 'basket', 'sluice', 'tanglehook', 'rubblemaul', 'energy', 'withyRod'])
     expect(PACK_SIZES).toEqual([3, 5, 10])
   })
 

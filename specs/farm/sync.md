@@ -43,7 +43,7 @@ The wire contract (room options, messages, synced schema, code tables), the auth
 
 | Name | Value | Note |
 |---|---|---|
-| `PROTOCOL_VERSION` | 53 | rule 11 |
+| `PROTOCOL_VERSION` | 55 | rule 11 |
 | `STEP_BACK_MS` | 200 | rule 9.8 |
 | `STEP_BACK_AGAIN_MS` | 500 | rule 9.8 |
 | `ROOM_NAME` | `'farm'` | |
@@ -193,7 +193,7 @@ export const ERR = { version: 4100, badOptions: 4101, badSave: 4102, duplicate: 
 
 ### 11. Protocol version
 
-`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 54, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement and running did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
+`PROTOCOL_VERSION` is sent as `v` in create and join options (`ACCOUNT_PROTOCOL_VERSION`, 56, by a signed-in client). Raise both whenever client and server would disagree about the rules, as grid movement and running did. A mismatch is refused with `ERR.version`. The client shows reason `version` (rule 14).
 
 ### 12. Session interface (`src/farm/protocol/session.ts`, types only)
 

@@ -23,15 +23,15 @@ describe('clock and calendar (rules 3 and 11.2)', () => {
     expect(dayMinuteOf(479990, DEFAULT_SETTINGS)).toBe(1559)
   })
 
-  it('isShopOpen: closed at 08:59 and 18:00, open at 09:00 and 17:59', () => {
+  it('isShopOpen: closed at 06:59 and 18:00, open at 07:00 and 17:59', () => {
     const open = (h: number, m: number) => isShopOpen(makeState({ clockMs: clockMsAt(h, m) }))
-    expect(open(8, 59)).toBe(false)
-    expect(open(9, 0)).toBe(true)
+    expect(open(6, 59)).toBe(false)
+    expect(open(7, 0)).toBe(true)
     expect(open(17, 59)).toBe(true)
     expect(open(18, 0)).toBe(false)
     expect(open(6, 0)).toBe(false)
     expect(open(1, 0)).toBe(false)
-    expect(isShopOpen(makeState({ clockMs: clockMsAt(9, 0) - 10 }))).toBe(false)
+    expect(isShopOpen(makeState({ clockMs: clockMsAt(7, 0) - 10 }))).toBe(false)
   })
 
   it('G-AC-5 nextDate: day + 1, day 7 into the next season, winter day 7 into spring of the next year', () => {

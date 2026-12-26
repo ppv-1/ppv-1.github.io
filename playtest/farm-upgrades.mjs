@@ -100,8 +100,8 @@ async function closeSheet(page) {
 
 // The shop is "Farm supplies" (clearing.md rule 10.6): a tab list, one tile per good, and a ticket with the one button.
 const TABS = ['Seeds', 'Packs', 'Storage', 'Stock', 'Pond and pantry', 'Upgrades']
-// Six upgrade lines, in the shop's order, three tiles to a row (rule 10.6a).
-const LINES = ['Hoe', 'Watering can', 'Harvest basket', 'Sluice', 'Tanglehook', 'Rubblemaul']
+// Eight upgrade lines, in the shop's order, three tiles to a row (rule 10.6a).
+const LINES = ['Hoe', 'Watering can', 'Harvest basket', 'Sluice', 'Tanglehook', 'Rubblemaul', 'Energy limit', 'Withy rod']
 
 const activeText = (page) => page.evaluate(() => document.activeElement?.textContent ?? '')
 const activeIs = (page, selector) => page.evaluate((s) => document.activeElement?.matches(s) === true, selector)
@@ -173,7 +173,7 @@ async function solo(browser, base) {
   const tilled = (await farm(page, 'state')).plots
   check('three tiles tilled one by one', ROW.every((x) => tilled[plotKey(x, 6)] !== undefined) && (await energy(page)) === 88, String(await energy(page)))
   await page.evaluate(() => window.__farm.setTimeScale(100))
-  await waitUntil(async () => (await farm(page, 'clock')).dayMinute >= 541, { timeoutMs: 20_000, everyMs: 20, what: 'shop hours' })
+  await waitUntil(async () => (await farm(page, 'clock')).dayMinute >= 421, { timeoutMs: 20_000, everyMs: 20, what: 'shop hours' })
   await page.evaluate(() => window.__farm.setTimeScale(1))
 
   await openShop(page)
@@ -203,8 +203,8 @@ async function solo(browser, base) {
   // Rule 5.4: the two clearing tools also cost materials, which a new farm does not have.
   const rich = await allTickets(page)
   const lines = (await dialog(page).locator('.pnl-tile').allInnerTexts()).map((t) => t.split('\n')[0])
-  check('the Upgrades tab has the four tools and the two clearing tools', JSON.stringify(lines) === JSON.stringify(LINES), JSON.stringify(lines))
-  check('with 9000 gold only the clearing tools are refused, for their materials', rich.every((t, i) => (i < 4 ? !t.refused && t.reason === '' : t.refused && t.reason === 'You need more materials.' && /10 wood \(you have 0\)/.test(t.text))), JSON.stringify(rich.map((t) => [t.name, t.reason])))
+  check('the Upgrades tab has the four tools, the two clearing tools, the energy limit and the rod', JSON.stringify(lines) === JSON.stringify(LINES), JSON.stringify(lines))
+  check('with 9000 gold only the clearing tools are refused, for their materials', rich.every((t, i) => (i < 4 || i >= 6 ? !t.refused && t.reason === '' : t.refused && t.reason === 'You need more materials.' && /10 wood \(you have 0\)/.test(t.text))), JSON.stringify(rich.map((t) => [t.name, t.reason])))
   await openTab(page, 'Seeds')
   await shot(page, '1440x900-shop')
   const wide = await sheetFits(page)
@@ -214,7 +214,7 @@ async function solo(browser, base) {
   const narrow = await sheetFits(page)
   check('800x700: the sheet is inside the screen', narrow.inside && narrow.noSideways, JSON.stringify(narrow))
   await shot(page, '800x700-shop')
-  await pickLine(page, 'Rubblemaul')
+  await pickLine(page, 'Withy rod')
   const lastTile = await focusState(page)
   await page.keyboard.press('Tab') // Close
   await page.keyboard.press('Tab') // the ticket's button
@@ -263,7 +263,31 @@ async function solo(browser, base) {
   check('the hoe is at level 3 and its ticket says so', (await levels(page)).hoe === 3 && /Level 3, the last/.test((await ticket(page)).text))
   check('focus stays in the sheet at the highest level', (await activeText(page)) === 'Best there is', await activeText(page))
   await shot(page, '1440x900-shop-best')
+
+  // Rule 4.7: the energy limit, 100 to 150 to 200. It fills up in the morning, not at the counter.
+  await pickLine(page, 'Energy limit')
+  check('the energy ticket says what it does', /you wake with 150 energy/.test((await ticket(page)).text), (await ticket(page)).text)
+  const left = await energy(page)
+  await page.keyboard.press('Enter') // to the button
+  for (const level of [2, 3]) {
+    await page.keyboard.press('Enter')
+    await sleep(800)
+    check(`the energy limit is at level ${level}`, (await levels(page)).energy === level, JSON.stringify(await levels(page)))
+  }
+  check('it cost 5000 gold and gave no energy yet', (await farm(page, 'state')).gold === GOLD - 500 - 1800 - 5000 && (await energy(page)) === left)
+  check('its ticket shows 200 as the last level', /you wake with 200 energy/.test((await ticket(page)).text) && /Level 3, the last/.test((await ticket(page)).text), (await ticket(page)).text)
+  await shot(page, '1440x900-shop-energy')
+
+  // Rule 4.8: the rod line.
+  await pickLine(page, 'Withy rod')
+  check('the rod ticket says what it does', /scarce fish get 2 times the chance/.test((await ticket(page)).text), (await ticket(page)).text)
+  await page.keyboard.press('Enter') // to the button
+  await page.keyboard.press('Enter')
+  await sleep(800)
+  check('the rod is at level 2 for 800 gold', (await levels(page)).withyRod === 2 && (await farm(page, 'state')).gold === GOLD - 500 - 1800 - 5000 - 800, JSON.stringify(await levels(page)))
+  await shot(page, '1440x900-shop-rod')
   await closeSheet(page)
+  check('the energy bar shows the new limit', (await page.locator('body').innerText()).includes(`${left}/200`))
   await walkTo(page, 9, 7)
   await face(page, 'down')
   await press(page, 'Digit1')

@@ -148,8 +148,8 @@ export const MAX_GOLD = 999999999
 export const MAX_BIN_COUNT = 999999
 export const STARTER_SEED: SeedId = 'dewbulbSeed'
 export const STARTER_SEED_COUNT = 9
-/** 09:00, inclusive. */
-export const SHOP_OPEN_MINUTE = 540
+/** 07:00, inclusive. */
+export const SHOP_OPEN_MINUTE = 420
 /** 18:00, exclusive. */
 export const SHOP_CLOSE_MINUTE = 1080
 
@@ -242,7 +242,7 @@ export const ORDER_PERCENT: Readonly<Record<WorldSettings['orders'], number | nu
 
 /** Indexed by level - 1, like every per-level table here. */
 export const SWATH_WIDTH: readonly number[] = [1, 3, 5]
-export const SWATH_MAX_ENERGY: Readonly<Record<Exclude<UpgradeLine, 'sluice'>, readonly number[]>> = {
+export const SWATH_MAX_ENERGY: Readonly<Record<Exclude<UpgradeLine, 'sluice' | 'energy' | 'withyRod'>, readonly number[]>> = {
   hoe: [4, 8, 10],
   wateringCan: [2, 4, 5],
   basket: [1, 2, 3],
@@ -257,8 +257,13 @@ export const UPGRADE_PRICES: Readonly<Record<UpgradeLine, readonly number[]>> = 
   sluice: [800, 2500],
   tanglehook: [250, 1200],
   rubblemaul: [250, 1200],
+  energy: [1000, 4000],
+  withyRod: [800, 3000],
 }
 export const MAX_UPGRADE_LEVEL: UpgradeLevel = 3
+/** almanac.md rule 4.7: each level of the energy line adds this to `settings.energy`, up to the cap. */
+export const UPGRADE_ENERGY = 50
+export const UPGRADE_ENERGY_CAP = 200
 export const SLUICE_REACH: readonly number[] = [12, 28, 52]
 export const CHANNEL_PRICE = 30
 export const ENERGY_CHANNEL = 2
@@ -298,6 +303,11 @@ function addAlmanacFields(save: Record<string, unknown>): Record<string, unknown
     packDraws: 0,
     packBought: false,
   }
+}
+
+/** Version 6 to 7: the energy and the rod line, not bought yet (almanac.md rules 4.7 and 4.8). */
+function addNewLines(save: Record<string, unknown>): Record<string, unknown> {
+  return { ...save, version: 7, upgrades: { ...(save.upgrades as object), energy: 1, withyRod: 1 } }
 }
 
 // Clearing update (specs/farm/clearing.md rule 13)
@@ -385,6 +395,8 @@ export const UPGRADE_MATERIALS: Readonly<Record<UpgradeLine, readonly MaterialCo
     { wood: 10, stone: 10 },
     { wood: 40, stone: 60 },
   ],
+  energy: [{}, {}],
+  withyRod: [{}, {}],
 }
 export type MaterialCost = Readonly<Partial<Record<MaterialId, number>>>
 
@@ -494,6 +506,9 @@ export const CAST_STRIDE = 1000
 export const MAX_CASTS = 999
 /** 18:00: a bite from here on is at night (rule 4.4). */
 export const DUSK_MINUTE = 1080
+/** almanac.md rule 4.8: a fish of at most this weight is scarce, and the level of the rod line multiplies its weight. */
+export const SCARCE_WEIGHT = 20
+export const ROD_SCARCE_FACTOR: readonly number[] = [1, 2, 3]
 /** Luck factor by hits 0..3 (rule 4.6). */
 export const HIT_LUCK: readonly number[] = [0, 0, 1, 2]
 /** Rule 4.3, in table order. `sellPrice` is at common rarity. */
@@ -635,9 +650,9 @@ export const COAT_COLOURS: readonly CoatColour[] = ['own', 'rust', 'spruce', 'ra
 export const COAT_STAMPS: Readonly<Record<CoatColour, number>> = { own: 0, rust: 3, spruce: 7, rain: 11, chalk: 16, dusk: 18 }
 
 // Save (rule 17)
-export const SAVE_VERSION = 6
+export const SAVE_VERSION = 7
 /** SAVE_MIGRATIONS[i] turns a version i + 1 save into version i + 2. Append only. */
-export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields, addStockFields, addPantryFields, addLedgerFields]
+export const SAVE_MIGRATIONS: readonly SaveMigration[] = [addAlmanacFields, addClearingFields, addStockFields, addPantryFields, addLedgerFields, addNewLines]
 /** Rules 17.2 and 17.6: 134386560000 ms, MAX_YEAR years of full-length days; `advance` runs no tick at or past it. */
 export const MAX_TIME = MAX_YEAR * SEASONS.length * DAYS_PER_SEASON * MS_PER_DAY
 

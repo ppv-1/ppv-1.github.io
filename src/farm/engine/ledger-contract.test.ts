@@ -76,11 +76,12 @@ function yearLog(): { log: Intent[]; until: number } {
   return { log, until: start }
 }
 
-/** The hash without what this update adds, so it can be compared with the engine as it was before. */
+/** The hash without what this update and the energy and rod lines add, so it can be compared with the engine as it was before. */
 function oldHash(state: FarmState, events: GameEvent[]): string {
   const copy = JSON.parse(JSON.stringify({ state, events })) as { state: Record<string, unknown>; events: Record<string, unknown>[] }
   const drop = (from: Record<string, unknown>, keys: string[]) => keys.forEach((key) => delete from[key])
   drop(copy.state, ['skills', 'log', 'goals', 'stamps', 'house'])
+  drop(copy.state.upgrades as Record<string, unknown>, ['energy', 'withyRod'])
   for (const records of [copy.state.players, copy.state.absent]) for (const r of Object.values(records as Record<string, Record<string, unknown>>)) drop(r, ['thisYear', 'coat'])
   for (const event of copy.events) drop(event, ['skillUps', 'yearEnd'])
   return fnv1a(canonicalJson(copy))

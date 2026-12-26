@@ -41,7 +41,7 @@ function farm(chest: Record<number, { item: 'wood'; count: number }> = {}): Farm
 const chestSheet = (state: FarmState): string => renderToStaticMarkup(createElement(ChestPanel, { state, me: ME, tile: CHEST, answer: null, running: true, onSend: noop, onClose: noop }))
 const shop = (tabs: readonly ShopTabView[]): string =>
   renderToStaticMarkup(
-    createElement(SuppliesPanel, { tabs, hoursText: 'Closed. Open 09:00 to 18:00', gold: 412, result: null, packLeft: 'Left in this bag: 1 Mistcup.', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
+    createElement(SuppliesPanel, { tabs, hoursText: 'Closed. Open 07:00 to 18:00', gold: 412, result: null, packLeft: 'Left in this bag: 1 Mistcup.', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
   )
 /** The opening tag of the element that takes the focus. */
 const focused = (html: string): string => /<[^>]*data-autofocus[^>]*>/.exec(html)?.[0] ?? ''

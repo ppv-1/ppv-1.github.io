@@ -62,14 +62,14 @@ All rule numbers live in `src/farm/engine/constants.ts` with these names; `index
 | `PLAYER_SPEED` | 40 | units per tick (4 tiles/s); divides `UNITS_PER_TILE` |
 | `RUN_SPEED` | 72 | units per tick while running: a tile takes 14 ticks (140 ms, about 7 tiles/s) |
 | `REACH` | 1 | tiles (Chebyshev) |
-| `MAX_ENERGY` | 100 | - |
+| `MAX_ENERGY` | 100 (the default setting; the energy upgrade raises it, [almanac.md](almanac.md) rule 4.7) | - |
 | `PASS_OUT_ENERGY` | 50 | next-morning energy after passing out |
 | `ENERGY_HOE`, `ENERGY_WATER`, `ENERGY_PLANT`, `ENERGY_HARVEST` | 4, 2, 1, 1 | energy per action |
 | `STARTING_GOLD` | 150 | gold |
 | `MAX_GOLD` | 999999999 | gold cap |
 | `MAX_BIN_COUNT` | 999999 | items per bin entry (rules 17.2, 17.6); fits the uint32 bin `count` field |
 | `STARTER_SEED`, `STARTER_SEED_COUNT` | `'dewbulbSeed'`, 9 | per new player |
-| `SHOP_OPEN_MINUTE`, `SHOP_CLOSE_MINUTE` | 540, 1080 | day minutes, 09:00 to 18:00 (close exclusive) |
+| `SHOP_OPEN_MINUTE`, `SHOP_CLOSE_MINUTE` | 420, 1080 | day minutes, 07:00 to 18:00 (close exclusive) |
 | `INVENTORY_SLOTS`, `HOTBAR_SLOTS` | 24, 8 | hotbar = slots 0..7 |
 | `MAX_STACK`, `TOOL_STACK` | 99, 1 | items per slot |
 | `MAX_PLAYERS` | 4 | present at once |
@@ -378,7 +378,7 @@ Reach and movement
 
 Economy and inventory
 - G-AC-30 [unit] Buying 3 `dewbulbSeed` at 09:00 by the counter costs 60 gold, merges into an existing stack and emits `bought { cost: 60 }`; a cost above gold is `notEnoughGold` with gold unchanged.
-- G-AC-31 [unit] Shop hours: `shopClosed` at 08:59 and 18:00, accepted at 09:00 and 17:59; away from the counter `notAtShop` even when closed.
+- G-AC-31 [unit] Shop hours: `shopClosed` at 06:59 and 18:00, accepted at 07:00 and 17:59; away from the counter `notAtShop` even when closed.
 - G-AC-32 [unit] In spring `shopStock` is `dewbulbSeed` 20, `sunpodSeed` 40; buying `flarecurlSeed` in spring is `notInStock`.
 - G-AC-33 [unit] `ship` moves items into the bin merged by item; tools and seeds are `cannotShip`; a count above the stack is `notEnoughItems`; away from the bin `notAtBin`; `binValue` is the sum of count x sell price.
 - G-AC-34 [unit] Day end pays the bin into the one shared wallet: produce shipped by two players adds to the same `gold`, `breakdown` lists each item, the bin is empty after; a buy by one player lowers the gold every player sees.
@@ -434,7 +434,7 @@ All files are under `src/farm/engine/`; tests are co-located (`<name>.test.ts`, 
 4. Hoe on a growing or ripe crop is refused (`notTillable`) rather than destroying it. Watering an already watered plot is refused so it costs no energy.
 5. Only produce ships; seeds and tools cannot be shipped. The bin is shared by all players.
 6. Only `sunpod` regrows (2 days). The harvest RNG is drawn only on a successful harvest; a bonus that does not fit is dropped and reported as `bonus: false`.
-7. Shop: 09:00 to 18:00, stock = seeds of in-season crops, unlimited quantity, one buy is all-or-nothing.
+7. Shop: 07:00 to 18:00, stock = seeds of in-season crops, unlimited quantity, one buy is all-or-nothing.
 8. Passing out sets energy to exactly `PASS_OUT_ENERGY`, a penalty even when more was left. Absent records recover full energy at each day end.
 9. The clock runs with no players present; such a day ends only at 02:00.
 10. Day-end checks run once per tick after movement and the clock step, so an unforced end happens at `T + TICK_MS` of the tick where the last player slept or the last awake player left.

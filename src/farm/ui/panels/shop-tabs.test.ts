@@ -37,7 +37,7 @@ describe('shopTabs (CL-AC-56)', () => {
       // stock.md rule 15.1 and pantry.md rule 7.5.
       ['Stock', ['Pen', 'Quibbin', 'Fennock', 'Lumbrel', 'Feed mix', 'Veilpear sapling', 'Rustquince sapling', 'Frostmedlar sapling', 'Rich compost', 'Quick compost', 'Rail fence', 'Field gate', 'Paving slab']],
       ['Pond and pantry', ['Withy rod', 'Pulp press', 'Sun rack', 'Paddle churn', 'Ember box']],
-      ['Upgrades', ['Hoe', 'Watering can', 'Harvest basket', 'Sluice', 'Tanglehook', 'Rubblemaul']],
+      ['Upgrades', ['Hoe', 'Watering can', 'Harvest basket', 'Sluice', 'Tanglehook', 'Rubblemaul', 'Energy limit', 'Withy rod']],
     ])
     const goods = tabs.flatMap((t) => t.goods)
     expect(new Set(goods.map((g) => g.id)).size).toBe(goods.length)
