@@ -199,6 +199,8 @@ export function createFigure(world: World, ghost = false): Figure {
 
       const landed = (p.tick - p.landTick) / TICK_RATE
       if (landed < 0.35 && p.landSpeed > 6) burst(b, x, y, z, landed / 0.35, Math.min(3, p.landSpeed * 0.12), LOOK.ink)
+      const launched = (p.tick - p.padTick) / TICK_RATE
+      if (launched < 0.4) burst(b, x, y - 0.4, z, launched / 0.4, 3, LOOK.accent)
       if (p.mode === 'wallrunning') {
         // Scuffs where the feet meet the wall.
         const wx = x - p.wx * 0.38

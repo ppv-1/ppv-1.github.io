@@ -21,6 +21,8 @@ export interface Input {
   grapple: boolean
   /** Dives in the air and slides on the ground. */
   dive: boolean
+  /** One tap of forward in the air: true for a single step per notch of the wheel. */
+  tapStrafe: boolean
   /** Where the camera is: the grapple ray starts there. */
   eyeX: number
   eyeY: number
@@ -79,6 +81,8 @@ export interface Player {
   ropeTick: number
   jumpTick: number
   superTick: number
+  tapTick: number
+  padTick: number
   /** -1 until the player's first input other than looking; then the tick the run began. */
   startTick: number
   finishTick: number
@@ -104,7 +108,7 @@ export function createPlayer(world: World): Player {
     jumpBuffer: 0, superBuffer: 0, coyote: 0, slidePushWait: 0, superWait: 0, ropeWait: 0, diveRecover: 0,
     wx: 0, wz: 0, wallId: -1, wallSince: 100, wallInto: 0, wallTime: 0, usedWall: -1, usedWallSince: 100, usedWallCount: 0,
     ropeX: 0, ropeY: 0, ropeZ: 0, ropeLength: 0, ropeReelTo: 0, ropeBlocked: 0,
-    landTick: NEVER, landSpeed: 0, ropeTick: NEVER, jumpTick: NEVER, superTick: NEVER, startTick: -1, finishTick: -1,
+    landTick: NEVER, landSpeed: 0, ropeTick: NEVER, jumpTick: NEVER, superTick: NEVER, tapTick: NEVER, padTick: NEVER, startTick: -1, finishTick: -1,
     spawnX: s.x, spawnY: s.y, spawnZ: s.z, spawnYaw: s.yaw, respawns: 0,
     heldJump: false, heldSuper: false, heldGrapple: false, heldDive: false,
   }
@@ -121,6 +125,8 @@ const wall = { found: false, dist: 0, nx: 0, nz: 0, id: -1 }
 const wish = { x: 0, z: 0, size: 0 }
 /** Velocity just before this step's collisions. */
 const before = { speed: 0, vy: 0 }
+/** Launch speed of the jump pad touched in this step, its rim included, or 0. */
+let padLaunch = 0
 
 const approach = (from: number, to: number, by: number): number => (from < to ? Math.min(from + by, to) : Math.max(from - by, to))
 
@@ -171,6 +177,7 @@ function moveAndCollide(p: Player): void {
   const parts = Math.max(1, Math.ceil((speedOf(p) * C.DT) / (C.RADIUS / 2)))
   const h = C.DT / parts
   const height = heightOf(p)
+  padLaunch = 0
   for (let part = 0; part < parts; part++) {
     p.x += p.vx * h
     p.y += p.vy * h
@@ -184,6 +191,7 @@ function moveAndCollide(p: Player): void {
           if (depth <= 1e-6) continue
           touched = true
           const { nx, ny, nz } = contact
+          if (ny > C.WALKABLE_Y) padLaunch = Math.max(padLaunch, b.launch)
           p.x += nx * depth
           p.y += ny * depth
           p.z += nz * depth
@@ -550,6 +558,28 @@ function airMove(p: Player): void {
   }
 }
 
+/**
+ * Rule 20: a tap turns the flight path towards forward plus the held side, and keeps nearly all speed. Air steering bends
+ * a path slowly; taps snap it round.
+ */
+function tapStrafe(p: Player, input: Input): void {
+  const since = Math.min(p.airTime, (p.tick - p.jumpTick) * C.DT, (p.tick - p.padTick) * C.DT)
+  const strength = 1 - Math.max(0, since - C.TAP_FULL_TIME) / C.TAP_FADE_TIME
+  if (strength <= 0 || (p.tick - p.tapTick) * C.DT < C.TAP_INTERVAL) return
+  p.tapTick = p.tick
+  // Forward is what the tap presses, whatever else is held.
+  const x = -Math.sin(input.yaw) + Math.cos(input.yaw) * input.moveX
+  const z = -Math.cos(input.yaw) - Math.sin(input.yaw) * input.moveX
+  const angle = Math.atan2(p.vz * x - p.vx * z, p.vx * x + p.vz * z)
+  const by = Math.sign(angle) * Math.min(Math.abs(angle), C.TAP_TURN * strength)
+  const keep = 1 - C.TAP_LOSS * Math.abs(by)
+  const sin = Math.sin(by) * keep
+  const cos = Math.cos(by) * keep
+  const vx = p.vx * cos + p.vz * sin
+  p.vz = p.vz * cos - p.vx * sin
+  p.vx = vx
+}
+
 function runMove(p: Player, input: Input): void {
   const speed = speedOf(p)
   if (wish.size === 0) {
@@ -690,7 +720,7 @@ export function step(world: World, p: Player, input: Input): void {
   p.pz = p.z
   readWish(input)
   // Everything but looking around starts the clock, so nothing can be prepared for free.
-  const active = wish.size > 0 || input.jump || input.superJump || input.slide || input.sprint || input.grapple || input.dive
+  const active = wish.size > 0 || input.jump || input.superJump || input.slide || input.sprint || input.grapple || input.dive || input.tapStrafe
   if (p.startTick < 0 && active) p.startTick = p.tick
   const sliding = input.slide || input.dive
 
@@ -767,6 +797,7 @@ export function step(world: World, p: Player, input: Input): void {
       p.vy -= C.GRAVITY * C.DT
       const flat = flatSpeed(p)
       if (p.diveRecover > 0 && p.vy < 0 && flat > 0.5) turnTowards(p, p.vx / flat, 0, p.vz / flat, C.DIVE_RECOVER_TURN * C.DT)
+      if (input.tapStrafe) tapStrafe(p, input)
       airMove(p)
     }
   }
@@ -791,6 +822,14 @@ export function step(world: World, p: Player, input: Input): void {
       p.spawnYaw = box.checkpoint
     }
     if (box.kind === 'finish' && p.finishTick < 0 && p.startTick >= 0) p.finishTick = p.tick
+    padLaunch = Math.max(padLaunch, box.launch)
+  }
+  if (padLaunch > 0) {
+    // Rule 21: up only, so what the player brings along is what they fly with.
+    p.vy = padLaunch
+    p.padTick = p.tick
+    if (p.mode === 'sliding') p.mode = 'airborne'
+    leaveGround(p)
   }
   if (p.y < world.killY) respawn(p)
 }

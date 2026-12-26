@@ -1,4 +1,5 @@
-// Key bindings (specs/gravity/game.md rule 14). A binding is a `KeyboardEvent.code`, or `Mouse` and the button number.
+// Key bindings (specs/gravity/game.md rule 14). A binding is a `KeyboardEvent.code`, `Mouse` and the button number, or
+// `WheelUp` or `WheelDown`.
 
 export const ACTIONS = [
   ['forward', 'Forward', 'KeyW'],
@@ -11,6 +12,7 @@ export const ACTIONS = [
   ['dive', 'Dive in air, slide on ground', 'KeyC'],
   ['grapple', 'Grapple (hold)', 'Mouse0'],
   ['superJump', 'Super jump', 'KeyE'],
+  ['tapStrafe', 'Tap strafe', 'WheelUp'],
   ['restart', 'Start again', 'KeyR'],
 ] as const
 
@@ -29,11 +31,11 @@ export function rebind(keys: Keys, action: Action, code: string): Keys {
   return next
 }
 
-/** Stored text to bindings; anything damaged or doubled gives the defaults. */
+/** Stored text to bindings. A control newer than the text gets its default; anything damaged or doubled gives all defaults. */
 export function parseKeys(text: string | null): Keys {
   try {
     const stored = JSON.parse(text ?? '') as Partial<Record<Action, unknown>> | null
-    const codes = ACTIONS.map(([action]) => stored?.[action])
+    const codes = ACTIONS.map(([action, , code]) => stored?.[action] ?? code)
     if (codes.every((c) => typeof c === 'string' && c !== '') && new Set(codes).size === codes.length) {
       return Object.fromEntries(ACTIONS.map(([action], i) => [action, codes[i]])) as Keys
     }
@@ -44,7 +46,7 @@ export function parseKeys(text: string | null): Keys {
 }
 
 const NAMES: Record<string, string> = {
-  ControlLeft: 'Ctrl', ShiftLeft: 'Shift', AltLeft: 'Alt', Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse',
+  ControlLeft: 'Ctrl', ShiftLeft: 'Shift', AltLeft: 'Alt', Mouse0: 'Left mouse', Mouse1: 'Middle mouse', Mouse2: 'Right mouse', WheelUp: 'Scroll up', WheelDown: 'Scroll down',
 }
 
 export function keyName(code: string): string {

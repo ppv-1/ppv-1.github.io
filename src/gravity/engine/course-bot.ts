@@ -3,7 +3,7 @@ import { CHEST, flatSpeed } from './player.ts'
 import type { Input, Player } from './player.ts'
 
 export const idleInput = (): Input => ({
-  moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, superJump: false, slide: false, sprint: false, grapple: false, dive: false, eyeX: 0, eyeY: 0, eyeZ: 0,
+  moveX: 0, moveZ: 0, yaw: 0, pitch: 0, jump: false, superJump: false, slide: false, sprint: false, grapple: false, dive: false, tapStrafe: false, eyeX: 0, eyeY: 0, eyeZ: 0,
 })
 
 /** Points the camera at a course position (x, height, distance) from 6 m behind the chest. */

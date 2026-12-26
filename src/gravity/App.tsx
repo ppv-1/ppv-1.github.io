@@ -22,6 +22,7 @@ function controls(keys: Keys): [string, string][] {
     [`${name('dive')} in the air`, 'Dive, release to pull out'],
     [`Hold ${name('grapple')}`, 'Grapple'],
     [`${name('superJump')} at speed`, `Super jump, ${name('back')} higher, ${name('forward')} further`],
+    [`${name('tapStrafe')} in the air`, `Tap strafe, with ${name('left')} or ${name('right')}`],
     [name('restart'), 'Start again'],
   ]
 }

@@ -1,5 +1,5 @@
 // The first map: slide, wall runs, a shaft, two swings and a super jump, with at least two routes through each section.
-import { arch, block, bridge, DEEP, gallows, piers, ramp, skyline } from './kit.ts'
+import { arch, block, bridge, DEEP, gallows, pad, piers, ramp, skyline } from './kit.ts'
 import type { MapDef } from './kit.ts'
 
 export const FIRST_LINE: MapDef = {
@@ -19,7 +19,7 @@ export const FIRST_LINE: MapDef = {
     block([-7, 7], [DEEP, 20], [64, 92], { kind: 'tower' }),
     ramp(0, 7, [84, 20], [92, 22.6]),
 
-    // B. The gap: two long walls high up, stepping stones and a ramp low down. The wall tops are the shortcut.
+    // B. The gap: two long walls high up, stepping stones, a ramp and a jump pad low down. The wall tops are the shortcut.
     block([-9.2, -6.2], [8, 33], [97, 142], { kind: 'wall' }),
     block([6.2, 9.2], [8, 33], [128, 178], { kind: 'wall' }),
     ...piers(-7.7, 0, [[104, 8], [136, 8]]).filter((_, i) => i % 2 === 0),
@@ -29,6 +29,7 @@ export const FIRST_LINE: MapDef = {
     block([-1, 5], [DEEP, 10], [127, 138], { kind: 'tower' }),
     block([-4, 4], [DEEP, 10], [143, 152], { kind: 'tower' }),
     ramp(0, 6, [150, 10], [170, 20]),
+    pad(-2, 10, 147, 31),
 
     // C. The shaft: bounce up between two walls, swing up from the gallows, or walk the long ramp on the right.
     block([-10, 17], [DEEP, 20], [170, 208], { kind: 'tower', checkpoint: 0 }),

@@ -146,6 +146,15 @@ try {
   await page.keyboard.press('KeyC')
   await sleep(300)
   check('a slide key alone starts it', (await page.locator('.time').innerText()) !== '0:00.000')
+  await page.keyboard.press('Space')
+  await sleep(120)
+  let tapSeen = false
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, -100)
+    await sleep(40)
+    tapSeen ||= (await page.locator('.mode').innerText()) === 'Tap strafe'
+  }
+  check('scrolling up in the air is a tap strafe', tapSeen)
   await sleep(5_000)
   check('playing with the ghost off contacts no Firestore', contacted === 0, String(contacted))
   await page.keyboard.down('KeyW')

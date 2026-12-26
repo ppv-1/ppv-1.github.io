@@ -53,6 +53,9 @@ export function ramp(x: number, w: number, [s0, y0]: Span, [s1, y1]: Span, thick
 
 export const anchor = (x: number, y: number, s: number): BoxSpec => ({ x, y, z: -s, w: 1.1, h: 1.1, d: 1.1, yaw: Math.PI / 4, kind: 'anchor' })
 
+/** A jump pad on a surface at height `y`. `up` is the launch speed: it lifts about up * up / 44 metres (24 is 13 m). */
+export const pad = (x: number, y: number, s: number, up: number): BoxSpec => block([x - 1.6, x + 1.6], [y - 0.4, y + 0.07], [s - 1.6, s + 1.6], { kind: 'pad', launch: up })
+
 /** A post beside the route with an arm that holds an anchor. */
 export function gallows(x: number, y: number, s: number, base: number, side: number): BoxSpec[] {
   return [

@@ -12,7 +12,11 @@ describe('key bindings (rule 14)', () => {
   it('reads back what was stored and rejects damaged or doubled bindings', () => {
     const keys = rebind(DEFAULT_KEYS, 'grapple', 'Mouse2')
     expect(parseKeys(JSON.stringify(keys))).toEqual(keys)
-    for (const bad of [null, '{', 'null', '{"jump":"KeyJ"}', JSON.stringify({ ...DEFAULT_KEYS, jump: 'KeyW' })]) expect(parseKeys(bad)).toEqual(DEFAULT_KEYS)
+    for (const bad of [null, '{', 'null', JSON.stringify({ ...DEFAULT_KEYS, jump: 'KeyW' })]) expect(parseKeys(bad)).toEqual(DEFAULT_KEYS)
+  })
+  it('keeps the player\'s keys when a control is added', () => {
+    const { tapStrafe, ...older } = rebind(DEFAULT_KEYS, 'jump', 'KeyJ')
+    expect(parseKeys(JSON.stringify(older))).toEqual({ ...older, tapStrafe })
   })
   it('names keys for people', () => {
     expect(['KeyW', 'Digit1', 'ControlLeft', 'ArrowUp', 'Mouse3', 'BracketLeft'].map(keyName)).toEqual(['W', '1', 'Ctrl', 'Up arrow', 'Mouse 4', 'Bracket Left'])
