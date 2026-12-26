@@ -18,7 +18,10 @@ export interface Camera {
 }
 
 export interface View {
-  draw(p: Player, x: number, y: number, z: number, camera: Camera, dt: number, effects: boolean, ghost: Player | null): void
+  /** Without a player only the world and `extra` are drawn. */
+  draw(p: Player | null, x: number, y: number, z: number, camera: Camera, dt: number, effects: boolean, ghost: Player | null, extra?: (batch: Batch) => void): void
+  /** Shows other boxes, for the editor. Figures keep the world the view began with. */
+  setWorld(world: World): void
   destroy(): void
 }
 
@@ -100,13 +103,17 @@ export function createView(canvas: HTMLCanvasElement, world: World): View {
     return { vao, buffer }
   }
 
-  const still = new Batch(world.boxes.length)
-  for (const b of world.boxes) {
-    const [hx, hy, hz] = b.half
-    const a = b.axes
-    const look = b.kind === 'anchor' ? LOOK.accent : LOOK[b.kind]
-    still.box(b.x, b.y, b.z, a[0] * hx, a[1] * hx, a[2] * hx, a[3] * hy, a[4] * hy, a[5] * hy, a[6] * hz, a[7] * hz, a[8] * hz, look, b.kind === 'wall' ? 0.06 : 0)
+  function worldBoxes(shown: World): Batch {
+    const still = new Batch(shown.boxes.length)
+    for (const b of shown.boxes) {
+      const [hx, hy, hz] = b.half
+      const a = b.axes
+      const look = b.kind === 'anchor' ? LOOK.accent : LOOK[b.kind]
+      still.box(b.x, b.y, b.z, a[0] * hx, a[1] * hx, a[2] * hx, a[3] * hy, a[4] * hy, a[5] * hy, a[6] * hz, a[7] * hz, a[8] * hz, look, b.kind === 'wall' ? 0.06 : 0)
+    }
+    return still
   }
+  let still = worldBoxes(world)
   const moving = new Batch(MOVING_BOXES)
   const stillState = instances(still.data, gl.STATIC_DRAW)
   const movingState = instances(moving.data, gl.DYNAMIC_DRAW)
@@ -130,7 +137,12 @@ export function createView(canvas: HTMLCanvasElement, world: World): View {
   }
 
   return {
-    draw(p, x, y, z, camera, dt, effects, ghost) {
+    setWorld(shown) {
+      still = worldBoxes(shown)
+      gl.bindBuffer(gl.ARRAY_BUFFER, stillState.buffer)
+      gl.bufferData(gl.ARRAY_BUFFER, still.data, gl.STATIC_DRAW)
+    },
+    draw(p, x, y, z, camera, dt, effects, ghost, extra) {
       resize()
       const cp = Math.cos(camera.pitch)
       const sp = Math.sin(camera.pitch)
@@ -178,7 +190,8 @@ export function createView(canvas: HTMLCanvasElement, world: World): View {
       m[15] = -(fx * ex + fy * ey + fz * ez)
 
       moving.clear()
-      figure.draw(moving, p, x, y, z, dt, camera.distance > 1.1, effects)
+      extra?.(moving)
+      if (p) figure.draw(moving, p, x, y, z, dt, camera.distance > 1.1, effects)
       if (ghost) rival.draw(moving, ghost, ghost.x, ghost.y, ghost.z, dt, true, false)
 
       gl.clear(gl.DEPTH_BUFFER_BIT)
