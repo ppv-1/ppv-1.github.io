@@ -38,7 +38,7 @@ function fullFarm(): FarmState {
     const animal = { happiness: 80, tended: false, product: 'epic' as const }
     s.pens[tile] = { species: 'fennock', trough: 0, animals: [{ ...animal }, { ...animal }, { ...animal }] }
   }
-  for (const i of take(MAX_TREES)) s.trees[i] = { kind: 'veilpear', days: 10, rarity: 'epic' }
+  for (const i of take(MAX_TREES)) s.trees[i] = { kind: 'veilpear', days: 7, rarity: 'epic' }
   // The fence runs along rows, so most posts carry two arms.
   const rows = soil.filter((i) => !used.has(i) && Math.floor(i / MAP_W) % 8 === 7)
   expect(rows.length).toBeGreaterThanOrEqual(FENCE)

@@ -14,10 +14,10 @@ vi.mock('./constants.ts', async (original) => ({ ...(await original<object>()), 
 
 /** Rule 6.1, written out. */
 const PRICES: Readonly<Record<MachineId, [gold: number, materials: Partial<Record<MaterialId, number>>]>> = {
-  pulpPress: [1200, { wood: 30, stone: 10 }],
-  sunRack: [1500, { wood: 40 }],
-  paddleChurn: [1000, { wood: 30, stone: 5 }],
-  emberBox: [800, { wood: 10, stone: 40 }],
+  pulpPress: [1200, { wood: 15, stone: 5 }],
+  sunRack: [1500, { wood: 20 }],
+  paddleChurn: [1000, { wood: 15, stone: 2 }],
+  emberBox: [800, { wood: 5, stone: 20 }],
 }
 const RAW_IDS = (Object.keys(ITEM_NAMES) as ItemId[]).filter(isRawId)
 const PRODUCT_IDS = Object.keys(PRODUCTS) as ProductId[]
@@ -90,7 +90,7 @@ describe('machines at the counter (rule 6.2)', () => {
   })
 
   it('need a free slot once the materials are out', () => {
-    const state = shop(9999, [{ item: 'wood', count: 40 }, { item: 'stone', count: 99 }])
+    const state = shop(9999, [{ item: 'wood', count: 20 }, { item: 'stone', count: 99 }])
     fillInventory(state, 'p1', { item: 'dewbulbSeed', count: MAX_STACK })
     expect(refusal(state, buy('sunRack'))).toBeNull()
     expect(refusal(state, buy('emberBox'))).toBe('inventoryFull')
@@ -117,7 +117,7 @@ describe('machines at the counter (rule 6.2)', () => {
 
 describe('PP-AC-13 prices (rule 6.9)', () => {
   it('a product is worth the factor of its machine at every rarity, more than its raw item', () => {
-    const percent = { pulpPress: 140, sunRack: 170, paddleChurn: 160, emberBox: 200 }
+    const percent = { pulpPress: 150, sunRack: 170, paddleChurn: 160, emberBox: 200 }
     const rarityPercent = RARITIES.map((rarity) => (sellPrice('gildplum', rarity) ?? 0) / (sellPrice('gildplum') ?? 1))
     let pairs = 0
     for (const kind of MACHINE_IDS) {

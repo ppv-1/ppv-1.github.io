@@ -114,13 +114,13 @@ describe('the books that open by themselves (rules 8.6 and 8.7)', () => {
   })
 
   it('the year goals finished that night stand first on the right (rule 8.6)', () => {
-    expect(text(night({ goalLines: ['Year goal done: ship 16 Flarecurls.'], skillUps: [{ line: 'workshop', level: 2 }] }))).toContain('|Written down tonight|Year goal done: ship 16 Flarecurls.|Workshop is now level 2|')
-    expect(text(night({ goalLines: ['Year goal done: ship 16 Flarecurls.'] }))).not.toContain('Nothing new tonight.')
+    expect(text(night({ goalLines: ['Year goal done: ship 12 Flarecurls.'], skillUps: [{ line: 'workshop', level: 2 }] }))).toContain('|Written down tonight|Year goal done: ship 12 Flarecurls.|Workshop is now level 2|')
+    expect(text(night({ goalLines: ['Year goal done: ship 12 Flarecurls.'] }))).not.toContain('Nothing new tonight.')
   })
 
   it('the year recap ends with its button', () => {
     const state = farm({ stamps: 1 })
-    const end: YearEnd = { year: 1, size: 1, progress: [0, 0, 0, 0, 4000], tallies: [] }
+    const end: YearEnd = { year: 1, size: 1, progress: [0, 0, 0, 0, 25_000], tallies: [] }
     const html = renderToStaticMarkup(createElement(YearEndPanel, { end, state, coop: false, onStart: noop }))
     expect(text(html)).toContain('|Year 1 is over|')
     expect(html.match(/pnl-goal-done/g)).toHaveLength(1)

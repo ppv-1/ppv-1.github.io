@@ -34,33 +34,33 @@ async function grow(browser, base) {
   await hold(page, 'veilpearSapling')
   await act(page, 'Space')
   check('Use plants it', (await tree(page))?.kind === 'veilpear' && (await tree(page))?.days === 0, JSON.stringify((await state(page)).trees))
-  check('the tree says how far it is', /Veilpear: grown in 7 nights/.test(await bodyText(page)), await bodyText(page))
+  check('the tree says how far it is', /Veilpear: grown in 4 nights/.test(await bodyText(page)), await bodyText(page))
   await shots(page, 'sapling')
 
   let rarity = null
-  for (let night = 1; night <= 10; night += 1) {
-    if (night === 10) rarity = await rollTonight(page, Number(TREE), 1)
+  for (let night = 1; night <= 7; night += 1) {
+    if (night === 7) rarity = await rollTonight(page, Number(TREE), 1)
     await sleepNight(page)
     if ((await tree(page)).days !== night) throw new Error(`after night ${night}: ${JSON.stringify(await tree(page))}`)
-    if (night === 4 || night === 7) {
+    if (night === 3 || night === 4) {
       await front(page)
-      if (night === 7) check('grown after 7 nights, fruit in 3', /Veilpear: fruit in 3 nights/.test(await bodyText(page)), await bodyText(page))
-      await shots(page, `stage-${night === 4 ? 'young' : 'grown'}`)
+      if (night === 4) check('grown after 4 nights, fruit in 3', /Veilpear: fruit in 3 nights/.test(await bodyText(page)), await bodyText(page))
+      await shots(page, `stage-${night === 3 ? 'young' : 'grown'}`)
     }
   }
-  check('ripe after 10 nights with the rolled rarity', ((await tree(page)).rarity ?? 'common') === rarity, JSON.stringify([await tree(page), rarity]))
+  check('ripe after 7 nights with the rolled rarity', ((await tree(page)).rarity ?? 'common') === rarity, JSON.stringify([await tree(page), rarity]))
 
   await reload(page)
   await front(page)
-  check('ripe fruit survives a reload', (await tree(page))?.days === 10, JSON.stringify(await tree(page)))
+  check('ripe fruit survives a reload', (await tree(page))?.days === 7, JSON.stringify(await tree(page)))
   await shots(page, 'stage-ripe')
   await act(page, 'KeyE')
   const fruit = (await bag(page)).find((s) => s?.item === 'veilpear')
-  check('E picks the fruit and the tree is grown again', fruit?.count === RARITY_YIELD[rarity] && (fruit.rarity ?? 'common') === rarity && (await tree(page)).days === 7 && (await tree(page)).rarity === undefined, JSON.stringify([fruit, await tree(page)]))
+  check('E picks the fruit and the tree is grown again', fruit?.count === RARITY_YIELD[rarity] && (fruit.rarity ?? 'common') === rarity && (await tree(page)).days === 4 && (await tree(page)).rarity === undefined, JSON.stringify([fruit, await tree(page)]))
   await reload(page)
   for (let night = 1; night <= 3; night += 1) await sleepNight(page)
   await front(page)
-  check('the fruit is back after 3 nights', (await tree(page)).days === 10, JSON.stringify(await tree(page)))
+  check('the fruit is back after 3 nights', (await tree(page)).days === 7, JSON.stringify(await tree(page)))
   await shots(page, 'ripe-again')
   await page.context().close()
 }

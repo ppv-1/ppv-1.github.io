@@ -113,14 +113,14 @@ export interface PerkRow {
   level: number
   text: string
   owned: boolean
-  /** "Owned", or "1500 XP": what it needs. */ note: string
+  /** "Owned", or "2200 XP": what it needs. */ note: string
   /** Why it does nothing on this farm, or null. */ reason: string | null
 }
 
 export interface SkillPage {
   /** "Water, level 3". */ title: string
   /** 0..100, rounded down: a full bar means the highest level. */ percent: number
-  /** "1120 of 1500 XP", "Best there is". */ progressText: string
+  /** "1640 of 2200 XP", "Best there is". */ progressText: string
   /** "Watering and fishing feed this line." */ feedsText: string
   /** "XP each: water a crop 1, land a fish 6." */ xpText: string
   perks: PerkRow[]

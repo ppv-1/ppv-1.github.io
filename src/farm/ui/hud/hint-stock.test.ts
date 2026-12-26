@@ -63,22 +63,22 @@ describe('trees (rule 15.3d)', () => {
       Object.assign(state, { season, day })
       return treeText(state, { kind: 'veilpear', days })
     }
-    expect(at('winter', 1, 3)).toBe('Veilpear: grown in 4 nights')
-    expect(at('winter', 1, 6)).toBe('Veilpear: grown in 1 night')
-    expect(at('spring', 7, 8)).toBe('Veilpear: fruit in 2 nights')
-    expect(at('summer', 5, 7)).toBe('Veilpear: fruit in 3 nights')
-    expect(at('summer', 6, 7)).toBe('Veilpear: no fruit until spring')
-    expect(at('autumn', 1, 9)).toBe('Veilpear: no fruit until spring')
-    expect(at('autumn', 1, 10)).toBe('Veilpear: ripe')
+    expect(at('winter', 1, 0)).toBe('Veilpear: grown in 4 nights')
+    expect(at('winter', 1, 3)).toBe('Veilpear: grown in 1 night')
+    expect(at('spring', 7, 5)).toBe('Veilpear: fruit in 2 nights')
+    expect(at('summer', 5, 4)).toBe('Veilpear: fruit in 3 nights')
+    expect(at('summer', 6, 4)).toBe('Veilpear: no fruit until spring')
+    expect(at('autumn', 1, 6)).toBe('Veilpear: no fruit until spring')
+    expect(at('autumn', 1, 7)).toBe('Veilpear: ripe')
   })
 
   it('keep that line under a key', () => {
     const state = stockFarm('hoe')
     state.trees[keyOf(BELOW)] = { kind: 'rustquince', days: 2 }
-    expect(lines(state)).toEqual({ hint: 'Space: Dig up Rustquince (starts again as a sapling)', second: '', note: 'Rustquince: grown in 5 nights' })
+    expect(lines(state)).toEqual({ hint: 'Space: Dig up Rustquince (starts again as a sapling)', second: '', note: 'Rustquince: grown in 2 nights' })
     setSlot(state, ME, 0, { item: 'wateringCan', count: 1 })
-    expect(lines(state)).toEqual({ ...none, hint: 'Rustquince: grown in 5 nights' })
-    state.trees[keyOf(BELOW)] = { kind: 'rustquince', days: 10 }
+    expect(lines(state)).toEqual({ ...none, hint: 'Rustquince: grown in 2 nights' })
+    state.trees[keyOf(BELOW)] = { kind: 'rustquince', days: 7 }
     expect(lines(state)).toEqual({ hint: 'E: Collect', second: '', note: 'Rustquince: ripe' })
   })
 })

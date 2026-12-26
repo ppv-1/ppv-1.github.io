@@ -32,9 +32,9 @@ describe('interact on pens and trees (SK-AC-31)', () => {
 
   it('collects from a ripe tree only', () => {
     const state = stockFarm()
-    state.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 9 }
+    state.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 6 }
     expect(contextAction(state, ME, BELOW)).toBe('none')
-    state.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 10 }
+    state.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 7 }
     expect(contextAction(state, ME, BELOW)).toBe('collect')
   })
 })
@@ -104,7 +104,7 @@ describe('the hoe on a fixture (rule 15.5)', () => {
     expect(liftPrompt(penFarm('quibbin', [animal()], 0, 'hoe'), ME, BELOW)).toEqual({ title: 'Crate the Quibbin?', text: 'Happiness is lost.', button: 'Crate the Quibbin' })
     expect(liftPrompt(penFarm(null, [], 4, 'hoe'), ME, BELOW)).toEqual({ title: 'Lift pen?', text: 'Feed in the trough is lost.', button: 'Lift pen' })
     const tree = stockFarm('hoe')
-    tree.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 9 }
+    tree.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 6 }
     expect(liftPrompt(tree, ME, BELOW)).toEqual({ title: 'Dig up Veilpear?', text: 'It starts again as a sapling.', button: 'Dig up Veilpear' })
     expect(liftPrompt(tree, ME, null)).toBeNull()
   })
@@ -125,7 +125,7 @@ describe('messages (rule 15.13)', () => {
       expect(text.length).toBeLessThanOrEqual(60)
     }
     const tree = stockFarm('hoe')
-    tree.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 10 }
+    tree.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 7 }
     expect(refusalText({ intent: 'useItem', reason: 'occupied' }, tree, ME, BELOW)).toBe('Pick the fruit first.')
   })
 

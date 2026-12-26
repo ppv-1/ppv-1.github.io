@@ -14,7 +14,7 @@ import { sealTallies } from './tallies.ts'
 import { addAbsent, addPlayer, eventsOfType, eventTypes, joinIntent, makeState, slotsWith, SWITCHES_OFF } from './test-helpers.ts'
 import type { FarmState, GameEvent, Intent, ItemId, SkillLine, WorldSettings } from './types.ts'
 
-const FULL = { field: 3000, stock: 3000, water: 3000, workshop: 3000 }
+const FULL = { field: 4500, stock: 4500, water: 4500, workshop: 4500 }
 const NEW_FARM = { skills: { field: 0, stock: 0, water: 0, workshop: 0 }, log: [], goals: { size: 1, progress: [0, 0, 0, 0, 0] }, stamps: 0, house: 'plain' }
 const paint: Intent = { type: 'paintHouse', t: 0, playerId: 'p1', colour: 'meadow' }
 const wear: Intent = { type: 'wearCoat', t: 0, playerId: 'p1', colour: 'rust' }
@@ -234,7 +234,7 @@ describe('the shape of the new intents, tables and state', () => {
 
 describe('what is real already', () => {
   it('LG-AC-1 skillLevel', () => {
-    expect([0, 99, 100, 299, 300, 3000, 65535].map(skillLevel)).toEqual([0, 0, 1, 1, 2, 5, 5])
+    expect([0, 99, 100, 349, 350, 4500, 65535].map(skillLevel)).toEqual([0, 0, 1, 1, 2, 5, 5])
   })
 
   it('LG-AC-6 `extra` lifts only `rare`, never past full luck, and does nothing at luck 0 (rule 2.3)', () => {
@@ -264,10 +264,10 @@ describe('the wiring with the switches on', () => {
     const { maxEnergy, moveSpeedUnits, rareExtra, machineMinutes } = await engineOn()
     const withXp = (skills: Partial<Record<SkillLine, number>>, settings?: Partial<WorldSettings>) => Object.assign(makeState({ settings }), { skills: { ...NEW_FARM.skills, ...skills } })
     expect([maxEnergy(withXp({ field: 100 })), maxEnergy(withXp(FULL)), maxEnergy(withXp(FULL, { energy: 200 }))]).toEqual([104, 132, 232])
-    expect([rareExtra(withXp({ stock: 3000 }), 'field'), rareExtra(withXp({ field: 300 }), 'field'), rareExtra(withXp(FULL), 'water')]).toEqual([0, 10, 20])
-    expect([0, 300, 700, 3000].map((workshop) => machineMinutes(withXp({ workshop }), 'pulpPress'))).toEqual([360, 342, 324, 306])
+    expect([rareExtra(withXp({ stock: 4500 }), 'field'), rareExtra(withXp({ field: 350 }), 'field'), rareExtra(withXp(FULL), 'water')]).toEqual([0, 10, 20])
+    expect([0, 350, 1000, 4500].map((workshop) => machineMinutes(withXp({ workshop }), 'pulpPress'))).toEqual([360, 342, 324, 306])
 
-    const speedPerks = [{}, { field: 700 }, { field: 700, stock: 700 }, FULL]
+    const speedPerks = [{}, { field: 1000 }, { field: 1000, stock: 1000 }, FULL]
     const ticks = (moveSpeed: WorldSettings['moveSpeed'], run: boolean) =>
       speedPerks.map((xp) => Math.ceil(constants.UNITS_PER_TILE / moveSpeedUnits({ ...constants.DEFAULT_SETTINGS, moveSpeed }, run, withXp(xp).skills)))
     expect((['slow', 'normal', 'brisk', 'fast'] as const).map((speed) => [ticks(speed, false), ticks(speed, true)])).toEqual([
@@ -314,7 +314,7 @@ describe('the wiring with the switches on', () => {
         return state.plots[tile]?.crop?.rarity ?? 'common'
       }],
       tree: ['stock', (state) => {
-        state.trees[tile] = { kind: 'veilpear', days: 9 }
+        state.trees[tile] = { kind: 'veilpear', days: 6 }
         growTrees(state)
         return state.trees[tile]?.rarity ?? 'common'
       }],
@@ -328,7 +328,7 @@ describe('the wiring with the switches on', () => {
     for (const [name, [own, roll]] of Object.entries(rolls)) {
       const seeds = Array.from({ length: 300 }, (_, seed) => seed)
       const rare = (skills: Partial<Record<SkillLine, number>>) => seeds.filter((seed) => roll(Object.assign(makeState({ seed }), { skills: { ...NEW_FARM.skills, ...skills } })) === 'rare').length
-      expect(rare({ [own]: 3000 }), name).toBeGreaterThan(rare({}))
+      expect(rare({ [own]: 4500 }), name).toBeGreaterThan(rare({}))
       expect(rare({ ...FULL, [own]: 0 }), name).toBe(rare({}))
     }
   })

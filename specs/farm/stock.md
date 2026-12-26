@@ -124,7 +124,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 | That day | Change |
 |---|---|
 | Fed and tended | `HAPPY_TENDED` = +8 |
-| Fed, not tended | `HAPPY_LEFT_ALONE` = -4 |
+| Fed, not tended | `HAPPY_LEFT_ALONE` = -2 (user decision, 2026-12-26) |
 | Not fed, tended or not | `HAPPY_HUNGRY` = -20 |
 
    - c. If it ate, has no waiting product, and its new happiness is at least `HAPPY_PRODUCES` = 30, it makes one product. Its rarity is rolled now (4.5).
@@ -160,13 +160,13 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 | `frostmedlar` | Frostmedlar | autumn, winter | 500 | 100 |
 
 2. A tree needs no water and no care. State: `{ kind, days, rarity? }`.
-3. **Growing up**: each night, in every season, `days += 1` up to `TREE_GROWTH_DAYS` = 7, one default season. It is then grown.
-4. **Fruit**: a grown tree gains one more day on each night of a season it fruits in, up to `TREE_GROWTH_DAYS + TREE_FRUIT_DAYS` = 10. There it is **ripe** and rolls its rarity once, with `rollRarity` on its own tile, the ending day's index and `settingsLuck(settings)`. The season is that of the ending day.
-5. **Pick** with `harvest`, for `ENERGY_HARVEST`: `RARITY_YIELD` fruits, all or nothing (`inventoryFull`), no bonus draw. `days` goes back to 7 and the rarity is dropped. So a tree fruits every 3 nights.
+3. **Growing up**: each night, in every season, `days += 1` up to `TREE_GROWTH_DAYS` = 4 (user decision, 2026-12-26). It is then grown.
+4. **Fruit**: a grown tree gains one more day on each night of a season it fruits in, up to `TREE_GROWTH_DAYS + TREE_FRUIT_DAYS` = 7 (user decision, 2026-12-26). There it is **ripe** and rolls its rarity once, with `rollRarity` on its own tile, the ending day's index and `settingsLuck(settings)`. The season is that of the ending day.
+5. **Pick** with `harvest`, for `ENERGY_HARVEST`: `RARITY_YIELD` fruits, all or nothing (`inventoryFull`), no bonus draw. `days` goes back to 4 (user decision, 2026-12-26) and the rarity is dropped. So a tree fruits every 3 nights.
 6. **A season change never harms a tree.** Out of season it waits with the days it has. Ripe fruit hangs until it is picked, in any season.
 7. **Lifting** gives the sapling back and loses its growth. A ripe tree is refused (`occupied`): pick first.
 8. Storms, compost, charmworts, hasteblooms and echopods act on crops only.
-9. `treeStage(tree)`: 0 sapling (`days` 0 to 3), 1 young (4 to 6), 2 grown (7 to 9), 3 ripe (10).
+9. `treeStage(tree)`: 0 sapling (`days` 0 to 2), 1 young (3), 2 grown (4 to 6), 3 ripe (7) (user decision, 2026-12-26).
 
 ### 7. Compost
 
@@ -291,7 +291,7 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
    For a pen, each of the first three reasons looks at all 9 tiles before the next: any object gives `overgrown`, else any other bad tile `cannotPlace`, else any crop `occupied`.
 2. The hoe, a channel and the chest treat a fixture tile as taken: `notTillable` for a side tile of a wide hoe (skipped), `cannotPlace` for the others.
 3. **Migration 3 to 4**: `pens`, `trees` and `decor` empty; `orders.animals` 0; `tended` and `collected` 0 in both tallies of every record. Everything else is kept. `SAVE_VERSION` is 4.
-4. **Validation**: keys are canonical tile indices. At most `MAX_PENS` pens and `MAX_TREES` trees. All 9 tiles of a pen lie on the map. Every fixture tile is soil with no plot, channel, chest or other fixture; a mark below it is allowed and has no effect. `species` null exactly with 0 animals, else 1 to 3 animals. `trough` 0 to 15. `happiness` 0 to 100. `product` null or a listed rarity. Tree `days` 0 to 10; its rarity absent unless ripe, and never `common`. `compost` absent, `rich` or `quick`. Connection (rule 1.12) is **not** checked: a load must never lose a farm for it. `orders.animals` 0 to 12 and `progress` as long as the board, each within its amount. Stacks of the new items above `common` only for products and fruit.
+4. **Validation**: keys are canonical tile indices. At most `MAX_PENS` pens and `MAX_TREES` trees. All 9 tiles of a pen lie on the map. Every fixture tile is soil with no plot, channel, chest or other fixture; a mark below it is allowed and has no effect. `species` null exactly with 0 animals, else 1 to 3 animals. `trough` 0 to 15. `happiness` 0 to 100. `product` null or a listed rarity. Tree `days` 0 to 7 (user decision, 2026-12-26); its rarity absent unless ripe, and never `common`. `compost` absent, `rich` or `quick`. Connection (rule 1.12) is **not** checked: a load must never lose a farm for it. `orders.animals` 0 to 12 and `progress` as long as the board, each within its amount. Stacks of the new items above `common` only for products and fruit.
 
 ### 12. Protocol changes
 
@@ -311,9 +311,9 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
 | `PEN_PRICE`, `PEN_WOOD`, `PEN_STONE` | 400, 40, 20 |
 | `FEED_PRICE`, `FEED_PER_CROP` | 12, 5 |
 | `HAPPY_START`, `HAPPY_MAX`, `HAPPY_PRODUCES` | 22, 100, 30 |
-| `HAPPY_TENDED`, `HAPPY_LEFT_ALONE`, `HAPPY_HUNGRY` | 8, -4, -20 |
+| `HAPPY_TENDED`, `HAPPY_LEFT_ALONE`, `HAPPY_HUNGRY` | 8, -2, -20 (user decision, 2026-12-26) |
 | `HAPPY_LUCK` | from 30: 1; from 70: 2; from 100: 3 |
-| `TREE_GROWTH_DAYS`, `TREE_FRUIT_DAYS`, `MAX_TREES` | 7, 3, 24 |
+| `TREE_GROWTH_DAYS`, `TREE_FRUIT_DAYS`, `MAX_TREES` | 4, 3, 24 (user decision, 2026-12-26) |
 | `COMPOST_PRICE`, `COMPOST_FIBRE`, `COMPOST_LUCK`, `COMPOST_DAYS` | 10, 4, 2, 1 |
 | `FENCE_PRICE`, `FENCE_WOOD` | 5, 2 |
 | `GATE_PRICE`, `GATE_WOOD` | 20, 4 |
@@ -384,7 +384,7 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
 | Stock | Fennock | **Eats** 2 a night. **Likes** dewbulb, snowknot. **Gives** floss, 40 gold |
 | Stock | Lumbrel | **Eats** 3 a night. **Likes** sunpod, brindlehusk. **Gives** cream, 70 gold |
 | Stock | Feed mix | **Feeds** any animal, 1 serving each |
-| Orchard | Veilpear sapling (the others alike) | **Grows** 7 nights. **Fruits** spring, summer, every 3 nights. **Sells for** 60 gold |
+| Orchard | Veilpear sapling (the others alike) | **Grows** 4 nights. **Fruits** spring, summer, every 3 nights. **Sells for** 60 gold |
 | Yard | Rich compost | **Next crop** double luck for rarity. **Lasts** one crop |
 | Yard | Quick compost | **Next crop** ripe one day sooner. **Lasts** one crop |
 | Yard | Rail fence | **Blocks** the way for farmers. **Joins** other fences and gates |
@@ -431,9 +431,9 @@ Paper numbers, worked out with the engine's rarity table (`normal`) and bought f
 
 | | Average product, Content / Happy / Thriving | Net per day after feed | Crate paid back | Net in the first 28 days |
 |---|---|---|---|---|
-| Quibbin | 27 / 34 / 41 | 15 / 22 / 29 | 8 days | 714 |
-| Fennock | 54 / 68 / 82 | 30 / 44 / 58 | 9 days | 1,428 |
-| Lumbrel | 94 / 119 / 143 | 58 / 83 / 107 | 11 days | 2,666 |
+| Quibbin | 27 / 34 / 41 | 15 / 22 / 29 | 9 days | 714 |
+| Fennock | 54 / 68 / 82 | 30 / 44 / 58 | 11 days | 1,428 |
+| Lumbrel | 94 / 119 / 143 | 58 / 83 / 107 | 12 days | 2,666 |
 
 - "Net in the first 28 days" starts at 22 happiness, counts daily care, and leaves out the crate and the pen.
 - A full pen costs 4 energy a day, plus 1 for each filling: a trough lasts 5, 2 or 1 nights for three quibbins, fennocks or lumbrels.
@@ -455,14 +455,14 @@ Engine:
 - SK-AC-6 [unit] A crate moves in at 22 happiness. Another species gives `wrongItem`, a 4th animal `penFull`, bare soil `cannotPlace`. An emptied pen takes any species.
 - SK-AC-7 [unit] With 9 servings, a stack of 5 liked crops puts in 1 and keeps 4; with 11 it gives `troughFull`; feed mix then puts in 4. A rare crop, a crop the species does not like, and an empty pen give `wrongItem`. Produce on soil is still `notUsable`.
 - SK-AC-8 [unit] `tend` takes the animals in order, costs 1 energy each, and the 4th press on a pen of 3 gives `nothingToTend`. The next morning all can be tended again.
-- SK-AC-9 [unit] Happiness changes by 8, -4 and -20 as in rule 4.4 and never leaves 0 to 100. From 22 with daily care it is 30 after 1 night, 70 after 6 and 100 after 10.
+- SK-AC-9 [unit] Happiness changes by 8, -2 and -20 (user decision, 2026-12-26) as in rule 4.4 and never leaves 0 to 100. From 22 with daily care it is 30 after 1 night, 70 after 6 and 100 after 10.
 - SK-AC-10 [unit] With 5 servings and 3 fennocks, the first two eat, the third does not, 1 serving is left, and `unfed` is 1.
 - SK-AC-11 [unit] An unfed animal makes no product, and after 100 unfed nights it is still there with happiness 0. Four good nights later it produces.
 - SK-AC-12 [unit] An animal ending the night at 29 makes nothing, at 30 one product. A product that waits is not replaced or rolled again.
 - SK-AC-13 [unit] Rule 4.7's vector at happiness 30, 70 and 100. With `rarity` `off` every product is `common`. With `lucky` and Thriving, the luck is `MAX_LUCK`.
 - SK-AC-14 [unit] Collecting three products costs 1 energy and emits three events. A mythic gives 3 items. With room for one of two, one stays. `state.rng` is unchanged by collecting and picking.
-- SK-AC-15 [unit] A sapling set on spring 1 is grown after 7 nights and, for a rustquince, ripe after 10. A veilpear set on summer 5 gains no fruit day in autumn or winter, and goes on from the same number in spring.
-- SK-AC-16 [unit] No season change withers a tree or drops its fruit. Picking sets `days` to 7 and the tree is ripe again after 3 nights in season.
+- SK-AC-15 [unit] A sapling set on spring 1 is grown after 4 nights (user decision, 2026-12-26). A veilpear is then ripe after 7, and a rustquince after 10, because it waits for summer. A veilpear set on summer 5 gains no fruit day in autumn or winter, and goes on from the same number in spring.
+- SK-AC-16 [unit] No season change withers a tree or drops its fruit. Picking sets `days` to 4 (user decision, 2026-12-26) and the tree is ripe again after 3 nights in season.
 - SK-AC-17 [unit] On a plot with rich compost a draw of 279 ripens `rare`, and without compost `common`; the compost is gone after either roll. It is still there after an unwatered night, a withering and a hoe. With a charmwort the factor is 4.
 - SK-AC-18 [unit] A hastebloom that ripens a neighbour with rich compost, and an echopod on rich compost, use it up once.
 - SK-AC-19 [unit] Rich compost is `notInStock` with `rarity` `off`, and quick compost can be bought there. Each is `notTilled` on soil and `alreadyComposted` on a plot that has either kind. Both work on a wild crop as on a shop crop.
@@ -544,7 +544,7 @@ Quibbin egg, Fennock floss, Lumbrel cream, feed mix, rich compost, quick compost
 4. Feeding from the bag of the player who feeds. No silo and no automatic feeding.
 5. The choice of compost is two items, not one item with a question (rule 7.1). Both cost the same, and a plot takes one of them.
 6. A gate is always walkable and only looks open or closed. A state that players switch would need a new intent, a sync field and a rule for who may close it.
-7. Trees grow for 7 nights in 14-day seasons too, as crops do not slow down there either.
+7. Trees grow for 4 nights (user decision, 2026-12-26) in 14-day seasons too, as crops do not slow down there either.
 8. Happiness is lost when an animal is crated. Otherwise crates would need a value per item.
 9. No new world setting. `rarity` and `orders` already cover what this update adds.
 10. The hoe lifts every fixture, as it lifts channels. No new tool.

@@ -136,12 +136,12 @@ Checked against the drafts of 2026-12-25. None is signed off. If one changes, ch
 
 | Item id | Name | Takes | Gives | Time | Factor | Price each | Materials |
 |---|---|---|---|---|---|---|---|
-| `pulpPress` | Pulp press | Any crop or orchard fruit | "Dewbulb cordial" | 360 min (6 h) | 140 % | 1200 | 30 wood, 10 stone |
-| `sunRack` | Sun rack | Any crop or orchard fruit | "Dried Dewbulb" | 720 min (12 h) | 170 % | 1500 | 40 wood |
-| `paddleChurn` | Paddle churn | Any animal product | "Quibbin custard", "Fennock felt", "Lumbrel butter" | 360 min (6 h) | 160 % | 1000 | 30 wood, 5 stone |
-| `emberBox` | Ember box | Any fish | "Smoked Siltwink" | 480 min (8 h) | 200 % | 800 | 10 wood, 40 stone |
+| `pulpPress` | Pulp press | Any crop or orchard fruit | "Dewbulb cordial" | 360 min (6 h) | 150 % | 1200 | 15 wood, 5 stone |
+| `sunRack` | Sun rack | Any crop or orchard fruit | "Dried Dewbulb" | 720 min (12 h) | 170 % | 1500 | 20 wood |
+| `paddleChurn` | Paddle churn | Any animal product | "Quibbin custard", "Fennock felt", "Lumbrel butter" | 360 min (6 h) | 160 % | 1000 | 15 wood, 2 stone |
+| `emberBox` | Ember box | Any fish | "Smoked Siltwink" | 480 min (8 h) | 200 % | 800 | 5 wood, 20 stone |
 
-   The rack makes more of each item, the press makes more items a day.
+   The rack makes more of each item, the press makes more items a day. The materials are half of the first draft, rounded down, and the factor of the press is 150 % in place of 140 % (user decision, 2026-12-26).
 2. **Buying.** The counter sells them all year through `buy`, with materials by clearing.md rule 5, or for gold alone on a farm without overgrowth (stock.md rule 1.10). They stack in the bag, have no rarity and cannot be shipped. A chest holds them like any item that is no tool.
 3. **Placing.** A machine is a one-tile fixture and follows stock.md rule 1: Use on free soil, never on path. Checks after `noItem`: `overgrown`, `cannotPlace`, `occupied` (a crop), `limitReached`, `cutsOff` (clearing.md rule 6.8: it would close off part of the farm), `noEnergy`. Cost `ENERGY_PLACE`. An empty plot is removed. It blocks walking like a tree or pen, stays through every season, and keeps weeds away like every fixture. It emits `placed`.
 4. **Limit.** A farm may have `machineLimit(state) = MAX_MACHINES + mostPlayers - 1` placed of **each** kind, with `MAX_MACHINES` = 4. So 4, 5, 6 or 7 of each for a farm that has had 1, 2, 3 or 4 players: 16 to 28 machines.
@@ -152,13 +152,13 @@ Checked against the drafts of 2026-12-25. None is signed off. If one changes, ch
 6. **Taking out** uses the existing `harvest { tx, ty }`, as for pens and trees. Checks on a machine, after `outOfReach`: `nothingToHarvest` (it is empty), `notReady`, `inventoryFull`. With a full bag it is refused and **the product stays in the machine**. Any player may take it. There is no bonus draw, and the basket's swath skips machines. It emits `collected` with count 1, and adds 1 to the player's `made` and to the `make` order. It costs **no energy**, unlike a pen: about 40 loads a day at 1 energy each would cost more than they earn.
 7. **Lifting** with the hoe follows stock.md rule 1.6: fresh press only, cost `ENERGY_PLACE`, bare untilled soil below, event `lifted`. Checks after `noItem`: `occupied` (a done product: take it out first), `noEnergy`, `inventoryFull`. A **busy** machine goes back to the bag together with its raw item, rarity kept, all or nothing. Only the time is lost, so a wrong load can always be undone. The page asks once before it lifts a busy one (rule 7.2e). The engine does not ask.
 8. **Products.** The id is the raw id plus a word: `dewbulbCordial`, `dewbulbDried`, `siltwinkSmoked`, `lumbrelCreamChurned`. Names are built once in `ITEM_NAMES` from the raw name and the pattern of rule 6.1. Only the three churned ones have a name of their own: custard, felt and butter. That makes 51 products: 19 cordials and 19 dried goods from the 16 crops (six shop, six pack and four wild) and the three fruits, 3 churned and 10 smoked.
-9. **Price.** The common price is `floor(raw price * factor / 100)`. The product keeps the rarity, and `RARITY_PRICE_PERCENT` applies to that common price, rounded down again. No new roll is made, and nothing doubles.
+9. **Price** (user decision, 2026-12-26). The common price is `floor(raw price * factor / 100)`. The product keeps the rarity, and `RARITY_PRICE_PERCENT` applies to that common price, rounded down again. No new roll is made, and nothing doubles.
 
 | Input | Raw | Product |
 |---|---|---|
-| Dewbulb, common | 50 | cordial 70, dried 85 |
-| Dewbulb, epic | 100 | cordial 140, dried 170 |
-| Gildplum, mythic | 4,200 | cordial 5,880, dried 7,140 |
+| Dewbulb, common | 50 | cordial 75, dried 85 |
+| Dewbulb, epic | 100 | cordial 150, dried 170 |
+| Gildplum, mythic | 4,200 | cordial 6,300, dried 7,140 |
 | Siltwink, rare | 18 | smoked 36 |
 | Lumbrel cream, common | 70 | butter 112 |
 
@@ -191,7 +191,7 @@ Sizes are CSS px, at 1280x720 (zoom 3) and 800x700 (zoom 2). No new token, font 
 4. **Co-op.** Everybody sees another player's rod, line, float and dip, but not the game: it belongs to the one who fishes. Everybody sees machine states. A fish of `epic` or better shows "Ada caught an epic Wickfin." to all others. Loading and taking out show no notice.
 5. **Shop.** This update adds **one tab, "Pond and pantry"**, to the shop "Farm supplies" of clearing.md rule 10.6, right after "Stock": the tab bar is then Seeds, Packs, Storage, Stock, Pond and pantry, Upgrades. The tab bar, the two cards, their sizes and their keys are clearing.md's; this update changes no other tab. An index stands on the shelf and the open item on the ticket, as drawn in `pantry-ui/C.html`, "Shop with an index", without the drawing's "Stock" group: the tabs do that work.
    - a. **Index**, on the shelf in place of the tiles: the heading "Fishing" with the row "Withy rod", then "Machines" with four rows in the order of rule 6.1. A row is the row of the Stock tab: icon, name, "2 of 4 placed" for a machine (with the farm's own limit), "1200 gold each", then the material lines; what the farm cannot pay is in the warning colour with the mark. At the limit, or for a second rod, the reason stands in place of the material lines. Rows are 44 to 48 px high, more when a reason wraps. The open row is straw with an ink edge and a small ink square.
-   - b. **Open item**, on the ticket under "You have 412 gold" and Close: icon (48 px) and name, then facts, then an example, then one button at the foot. Under the name stands "1200 gold each". Below the facts and the example stands the price block of the Stock tab. A machine's facts: "Takes", "Time" ("6 h a load, nights too"), "Value" ("+40 %"), "Placed" (one box for each of the limit, 4 to 7, filled for each placed, and "2 of 4"). The example: "Dewbulb 50 gold becomes Cordial 70 gold" with both icons; the rack uses the dewbulb too, the churn lumbrel cream, the ember box the siltwink. The example takes two lines: the raw item, then "becomes" with the product. The rod's facts: "Catches" ("Fish in any pond"), "Energy" ("6 a cast"); it has no example.
+   - b. **Open item**, on the ticket under "You have 412 gold" and Close: icon (48 px) and name, then facts, then an example, then one button at the foot. Under the name stands "1200 gold each". Below the facts and the example stands the price block of the Stock tab. A machine's facts: "Takes", "Time" ("6 h a load, nights too"), "Value" ("+50 %") (user decision, 2026-12-26), "Placed" (one box for each of the limit, 4 to 7, filled for each placed, and "2 of 4"). The example: "Dewbulb 50 gold becomes Cordial 75 gold" with both icons; the rack uses the dewbulb too, the churn lumbrel cream, the ember box the siltwink. The example takes two lines: the raw item, then "becomes" with the product. The rod's facts: "Catches" ("Fish in any pond"), "Energy" ("6 a cast"); it has no example.
    - c. **Button:** "Buy for 1200", the accent button. One press buys one; there is no quantity field. When disabled, the reason stands in the ticket's line above it: at the limit "The farm has all it can use."; else the reasons the shop has, or "You already have one." for the rod. The engine does not refuse a purchase at the limit.
    - d. **Keyboard:** the index is the goods of clearing.md rule 10.6g: one Tab stop, Up and Down move and open the row at once, Home and End go to the ends; Tab goes on to the ticket. A click, Enter or Space on a row opens it and puts the focus on the button. The first row is open when the tab opens. After a purchase the focus stays where it is.
    - e. **Size:** shelf and ticket keep the sizes of clearing.md rule 10.6a, so the open item is narrower than drawn (330 px, and 258 px at 800x700). Texts wrap, nothing is cut off and nothing scrolls sideways. If the open item is taller than the ticket, its facts scroll and the button stays in view.
@@ -497,14 +497,14 @@ So fishing never beats a field. It needs no seed, no land and no wait, so it is 
 
 | Machine | Loads a day | Gain a load | Gain a day | Paid back after |
 |---|---|---|---|---|
-| Pulp press | 3 | 58 | 174 | 7 days |
+| Pulp press | 3 | 73 | 218 | 6 days |
 | Sun rack | 2 | 101 | 203 | 8 days |
 | Ember box | 3 | 24 | 71 | 12 days |
 | Paddle churn | 3 | 42 | 126 | 8 days |
 
-- **A gold sink.** All 16 cost 18,000 gold, 440 wood and 220 stone. That is more than all twelve upgrades (13,400 gold), and it comes after them. A `light` map holds about 1,430 wood and 1,250 stone, so the materials are there after tools, chests and pens.
-- **With four players** a farm can place 28 machines. All cost 31,500 gold, 770 wood and 385 stone, still within a `light` map's materials. They take 77 loads a day and add about 4,000 gold; four players also bring four times the energy to the field.
-- **Raw shipping stays the main income.** A late field with channels, level 3 tools and 100 energy plants about 62 flarecurls a day, for about 7,250 gold profit. Four full lumbrel pens add near 1,280. All 16 machines add about 2,300 with these inputs, and need 44 loads a day for it. They use 20 crops a day; the rest is best shipped raw.
+- **A gold sink.** All 16 cost 18,000 gold, 220 wood and 108 stone (user decision, 2026-12-26). That is more than all twelve upgrades (13,400 gold), and it comes after them. A `light` map holds about 1,430 wood and 1,250 stone, so the materials are there after tools, chests and pens.
+- **With four players** a farm can place 28 machines. All cost 31,500 gold, 385 wood and 189 stone, still within a `light` map's materials. They take 77 loads a day and add about 4,300 gold; four players also bring four times the energy to the field.
+- **Raw shipping stays the main income.** A late field with channels, level 3 tools and 100 energy plants about 62 flarecurls a day, for about 7,250 gold profit. Four full lumbrel pens add near 1,280. All 16 machines add about 2,500 with these inputs, and need 44 loads a day for it. They use 20 crops a day; the rest is best shipped raw.
 - **What goes in is the choice.** One item a load means the dearest items gain most: a mythic gildplum gains 2,940 in a rack, a snowknot 24. So a rare harvest is worth a walk to the machines, and a cheap one is not.
 
 ## Assumptions

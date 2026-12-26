@@ -139,7 +139,7 @@ describe('planting a sapling (rules 1.2, 1.3, 6.2)', () => {
 })
 
 describe('lifting (rules 1.6, 6.7, SK-AC-5)', () => {
-  it.each([0, 5, 7, 9])('at day %i the sapling comes back, for 1 energy, and no plot is left', (days) => {
+  it.each([0, 3, 4, 6])('at day %i the sapling comes back, for 1 energy, and no plot is left', (days) => {
     const { state, player } = orchard({ kind: 'rustquince', days })
     const energy = player.energy
     const events = act(state, use)
@@ -150,13 +150,13 @@ describe('lifting (rules 1.6, 6.7, SK-AC-5)', () => {
   })
 
   it('occupied (ripe), then noEnergy, then inventoryFull; a refusal changes nothing', () => {
-    const { state, player } = orchard({ kind: 'rustquince', days: 10 })
+    const { state, player } = orchard({ kind: 'rustquince', days: 7 })
     fillInventory(state, 'p1', { item: 'wood', count: MAX_STACK })
     player.energy = 0
     const before = hashState(state)
     expect(validateIntent(state, use)).toBe('occupied')
     expect(hashState(state)).toBe(before)
-    state.trees[KEY] = { kind: 'rustquince', days: 9 }
+    state.trees[KEY] = { kind: 'rustquince', days: 6 }
     expect(validateIntent(state, use)).toBe('noEnergy')
     player.energy = 1
     expect(validateIntent(state, use)).toBe('inventoryFull')
@@ -166,9 +166,9 @@ describe('lifting (rules 1.6, 6.7, SK-AC-5)', () => {
 })
 
 describe('picking (rule 6.5)', () => {
-  it.each(RARITIES)('%s fruit: its yield in one stack, 1 energy, back to day 7, one event, no draw', (rarity) => {
+  it.each(RARITIES)('%s fruit: its yield in one stack, 1 energy, back to day 4, one event, no draw', (rarity) => {
     const mark = rarity === 'common' ? {} : { rarity }
-    const { state, player } = orchard({ kind: 'veilpear', days: 10, ...mark })
+    const { state, player } = orchard({ kind: 'veilpear', days: 7, ...mark })
     const { energy, today } = player
     const rng = state.rng
     const harvested = today.harvested
@@ -177,7 +177,7 @@ describe('picking (rule 6.5)', () => {
     vi.mocked(countCollected).mockImplementationOnce((_s, _p, _c, _f, events) => void counted.push(events.map((e) => e.type)))
     const events = act(state, pick)
     expect(player.inventory[1]).toEqual(fruit)
-    expect(state.trees[KEY]).toEqual({ kind: 'veilpear', days: 7 })
+    expect(state.trees[KEY]).toEqual({ kind: 'veilpear', days: 4 })
     expect([player.energy, state.rng, today.harvested]).toEqual([energy - 1, rng, harvested])
     expect(eventsOfType(events, 'collected')).toEqual([{ type: 'collected', t: 0, playerId: 'p1', tx: TX, ty: TY, ...fruit }])
     expect(vi.mocked(countCollected).mock.calls.map((call) => call.slice(1, 4))).toEqual([[player, RARITY_YIELD[rarity], 'tree']])
@@ -185,19 +185,19 @@ describe('picking (rule 6.5)', () => {
   })
 
   it('nothingToHarvest, then noEnergy, then inventoryFull, all or nothing', () => {
-    const { state, player } = orchard({ kind: 'veilpear', days: 9 })
+    const { state, player } = orchard({ kind: 'veilpear', days: 6 })
     fillInventory(state, 'p1', { item: 'wood', count: MAX_STACK })
     player.inventory[1] = { item: 'veilpear', count: MAX_STACK - 1, rarity: 'epic' }
     player.inventory[2] = { item: 'veilpear', count: 1 } // another rarity is no room
     player.energy = 0
     expect(validateIntent(state, pick)).toBe('nothingToHarvest')
-    state.trees[KEY] = { kind: 'veilpear', days: 10, rarity: 'epic' }
+    state.trees[KEY] = { kind: 'veilpear', days: 7, rarity: 'epic' }
     expect(validateIntent(state, pick)).toBe('noEnergy')
     player.energy = 1
     const bag = structuredClone(player.inventory)
     const events = act(state, pick)
     expect(eventsOfType(events, 'rejected').map((e) => e.reason)).toEqual(['inventoryFull'])
-    expect([player.inventory, state.trees[KEY], player.energy]).toEqual([bag, { kind: 'veilpear', days: 10, rarity: 'epic' }, 1])
+    expect([player.inventory, state.trees[KEY], player.energy]).toEqual([bag, { kind: 'veilpear', days: 7, rarity: 'epic' }, 1])
     expect(countCollected).not.toHaveBeenCalled()
     player.inventory[1] = { item: 'veilpear', count: MAX_STACK - 2, rarity: 'epic' }
     expect(validateIntent(state, pick)).toBeNull()
@@ -205,14 +205,14 @@ describe('picking (rule 6.5)', () => {
 })
 
 describe('the night (rules 6.3, 6.4, 6.6)', () => {
-  it('SK-AC-15: set on spring 1, grown after 7 nights, and a rustquince is ripe after 10', () => {
+  it('SK-AC-15: set on spring 1, grown after 4 nights, and a rustquince waits for summer and is ripe after 10', () => {
     for (const kind of TREE_IDS) {
       const { state } = orchard({ kind, days: 0 })
       const days = Array.from({ length: 10 }, () => {
         nights(state, 1)
         return state.trees[KEY]?.days
       })
-      expect(days).toEqual([1, 2, 3, 4, 5, 6, 7, ...(kind === 'frostmedlar' ? [7, 7, 7] : [8, 9, 10])])
+      expect(days).toEqual([1, 2, 3, 4, ...{ veilpear: [5, 6, 7, 7, 7, 7], rustquince: [4, 4, 4, 5, 6, 7], frostmedlar: [4, 4, 4, 4, 4, 4] }[kind]])
     }
   })
 
@@ -224,21 +224,21 @@ describe('the night (rules 6.3, 6.4, 6.6)', () => {
     }
     expect([seen(3), seen(4), seen(3), seen(7), seen(1), seen(2)]).toEqual([
       ['autumn', 1, 3],
-      ['autumn', 5, 7],
-      ['winter', 1, 7],
-      ['spring', 1, 7],
-      ['spring', 2, 8],
-      ['spring', 4, 10],
+      ['autumn', 5, 4],
+      ['winter', 1, 4],
+      ['spring', 1, 4],
+      ['spring', 2, 5],
+      ['spring', 4, 7],
     ])
     state.season = 'winter'
-    state.trees[KEY] = { kind: 'veilpear', days: 9 }
+    state.trees[KEY] = { kind: 'veilpear', days: 6 }
     nights(state, 1)
-    expect(state.trees[KEY]).toEqual({ kind: 'veilpear', days: 9 })
+    expect(state.trees[KEY]).toEqual({ kind: 'veilpear', days: 6 })
   })
 
   // Night n is the night that ends day index n; 7-day seasons, so spring is 0 to 6 and 28 to 34.
   it.each([
-    ['veilpear', [9, 12, 29, 32, 35, 38, 41]],
+    ['veilpear', [6, 9, 12, 29, 32, 35, 38, 41]],
     ['rustquince', [9, 12, 15, 18, 35, 38, 41, 44, 47]],
     ['frostmedlar', [16, 19, 22, 25, 42, 45, 48, 51, 54]],
   ] as const)('%s, set on spring 1 and picked each morning, is ripe after exactly these nights of two years', (kind, expected) => {
@@ -254,19 +254,19 @@ describe('the night (rules 6.3, 6.4, 6.6)', () => {
   })
 
   it('SK-AC-16: ripe fruit keeps its rarity through a whole year; picked, it is ripe again after 3 nights in season', () => {
-    const { state } = orchard({ kind: 'rustquince', days: 10, rarity: 'rare' }, undefined, { season: 'summer' })
+    const { state } = orchard({ kind: 'rustquince', days: 7, rarity: 'rare' }, undefined, { season: 'summer' })
     setCrop(state, 3, 6, { kind: 'dewbulb' })
     const rng = state.rng
     for (let night = 0; night < SEASONS.length * DEFAULT_SETTINGS.seasonDays; night++) {
       nights(state, 1)
-      expect(state.trees[KEY]).toEqual({ kind: 'rustquince', days: 10, rarity: 'rare' })
+      expect(state.trees[KEY]).toEqual({ kind: 'rustquince', days: 7, rarity: 'rare' })
     }
     expect(state.rng).toBe(rng)
     act(state, pick)
     nights(state, 2)
-    expect(state.trees[KEY]?.days).toBe(9)
+    expect(state.trees[KEY]?.days).toBe(6)
     nights(state, 1)
-    expect(state.trees[KEY]?.days).toBe(10)
+    expect(state.trees[KEY]?.days).toBe(7)
   })
 
   it('SK-AC-24: fruit that ripens on the last night of a season rolls with that night, its tile and the luck of the settings', () => {
@@ -274,10 +274,10 @@ describe('the night (rules 6.3, 6.4, 6.6)', () => {
     const seen = new Set<string>()
     for (let seed = 1; seed <= 300; seed++) {
       for (const [rarity, luck] of [['off', 0], ['normal', 1], ['lucky', 2]] as const) {
-        const { state } = orchard({ kind: 'veilpear', days: 9 }, undefined, { seed, season: 'summer', day: 7, settings: { rarity } })
+        const { state } = orchard({ kind: 'veilpear', days: 6 }, undefined, { seed, season: 'summer', day: 7, settings: { rarity } })
         nights(state, 1)
         const roll = rollRarity(seed, LAST, TILE, luck)
-        expect(state.trees[KEY]).toEqual({ kind: 'veilpear', days: 10, ...(roll === 'common' ? {} : { rarity: roll }) })
+        expect(state.trees[KEY]).toEqual({ kind: 'veilpear', days: 7, ...(roll === 'common' ? {} : { rarity: roll }) })
         if (roll !== rollRarity(seed, NEXT, TILE, luck)) seen.add(rarity)
       }
     }
@@ -336,7 +336,7 @@ describe('replay and determinism', () => {
     expect(eventsOfType(events, 'placed').map((e) => e.tx)).toEqual([TX, TX - 1])
     expect(eventsOfType(events, 'lifted').map((e) => e.tx)).toEqual([TX - 1])
     expect(eventsOfType(events, 'collected').map((e) => [e.t, e.item])).toEqual([11, 14].map((day) => [morning(day) + 10, 'rustquince']))
-    expect(state.trees).toEqual({ [KEY]: { kind: 'rustquince', days: 8 } })
+    expect(state.trees).toEqual({ [KEY]: { kind: 'rustquince', days: 5 } })
     expect(state.gold).toBe(1500 - 2 * TREES.rustquince.saplingPrice)
   })
 
@@ -367,11 +367,11 @@ describe('with ORCHARD_ON off', () => {
     expect(validateIntent(state, { type: 'buy', t: 0, playerId: 'p1', item: 'veilpearSapling', count: 1 })).toBe('notInStock')
 
     const plain = orchard(null).state
-    const { state: planted } = orchard({ kind: 'veilpear', days: 9 })
+    const { state: planted } = orchard({ kind: 'veilpear', days: 6 })
     expect(validateIntent(planted, pick)).toBe('nothingToHarvest')
     const play = (s: FarmState) => [...act(s, use), ...advance(s, [{ type: 'sleep', t: s.time, playerId: 'p1' }], s.time + 2 * TICK_MS)]
     expect(play(planted)).toEqual(play(plain)) // the hoe tills there, the day ends
-    expect(planted.trees).toEqual({ [KEY]: { kind: 'veilpear', days: 9 } })
+    expect(planted.trees).toEqual({ [KEY]: { kind: 'veilpear', days: 6 } })
     expect({ ...planted, trees: {} }).toEqual(plain)
     expect(plain.day).toBe(2)
   })

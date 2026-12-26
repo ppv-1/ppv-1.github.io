@@ -142,7 +142,7 @@ describe('what is real already', () => {
   })
 
   it('treeStage follows rule 6.9; the stubs answer for nothing', () => {
-    expect([0, 3, 4, 6, 7, 9, 10].map((days) => treeStage({ kind: 'veilpear', days }))).toEqual([0, 0, 1, 1, 2, 2, 3])
+    expect([0, 2, 3, 4, 6, 7].map((days) => treeStage({ kind: 'veilpear', days }))).toEqual([0, 0, 1, 2, 2, 3])
     const state = makeState()
     expect([endPensDay(state), animalsInPens(state), feedCount(emptyPen(), { item: 'feedMix', count: 5 })]).toEqual([0, 0, 0])
     expect(stockOrder({ rng: 1 }, 0, state.settings)).toBeNull()

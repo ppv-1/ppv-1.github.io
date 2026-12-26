@@ -94,29 +94,29 @@ describe('book', () => {
 describe('skills chapter (rule 8.2)', () => {
   it('draws the planted row: ripe, growing, bare', () => {
     expect(plantedRow('field', 0, 0)).toEqual(['crop.flarecurl.0', null, null, null, null])
-    expect(plantedRow('water', 2, 566)).toEqual(['crop.mistcup.3', 'crop.mistcup.3', 'crop.mistcup.1', null, null])
-    expect(plantedRow('water', 2, 699)[2]).toBe('crop.mistcup.2')
-    expect(plantedRow('stock', 5, 3000)).toEqual(Array.from({ length: 5 }, () => 'crop.brindlehusk.3'))
+    expect(plantedRow('water', 2, 782)).toEqual(['crop.mistcup.3', 'crop.mistcup.3', 'crop.mistcup.1', null, null])
+    expect(plantedRow('water', 2, 999)[2]).toBe('crop.mistcup.2')
+    expect(plantedRow('stock', 5, 4500)).toEqual(Array.from({ length: 5 }, () => 'crop.brindlehusk.3'))
     // The lower of two levels gained in one night.
     expect(plantedRow('field', 1, 400)[1]).toBe('crop.flarecurl.2')
   })
 
   it('says the level, the XP, what feeds the line and the perks', () => {
     const state = makeState()
-    state.skills.water = 1120
+    state.skills.water = 1640
     expect(skillCards(state).map((card) => card.name)).toEqual(['Field', 'Stock', 'Water', 'Workshop'])
     expect(skillCards(state)[2]).toMatchObject({ icon: 'icon.skill.water', levelText: 'Level 3 of 5' })
     const page = skillPage(state, 'water')
-    expect(page).toMatchObject({ title: 'Water, level 3', percent: 74, progressText: '1120 of 1500 XP', feedsText: 'Watering and fishing feed this line.', xpText: 'XP each: water a crop 1, land a fish 6.' })
+    expect(page).toMatchObject({ title: 'Water, level 3', percent: 74, progressText: '1640 of 2200 XP', feedsText: 'Watering and fishing feed this line.', xpText: 'XP each: water a crop 1, land a fish 6.' })
     expect(page.perks.map((perk) => [perk.text, perk.owned, perk.note])).toEqual([
       ['+4 energy every morning', true, 'Owned'],
       ['1 more rare fish in every 100', true, 'Owned'],
       ['Everyone walks a little faster', true, 'Owned'],
-      ['+4 energy every morning', false, '1500 XP'],
-      ['1 more rare fish in every 100', false, '3000 XP'],
+      ['+4 energy every morning', false, '2200 XP'],
+      ['1 more rare fish in every 100', false, '4500 XP'],
     ])
     expect(skillPage(state, 'workshop').perks[1]?.text).toBe('Machines finish 5 % sooner')
-    state.skills.water = 3000
+    state.skills.water = 4500
     expect(skillPage(state, 'water')).toMatchObject({ percent: 100, progressText: 'Best there is' })
     expect(skillPage(state, 'field')).toMatchObject({ percent: 0, progressText: '0 of 100 XP' })
   })
@@ -179,7 +179,7 @@ describe('log chapters (rule 8.3, LG-AC-28)', () => {
 describe('year chapter (rule 8.4, LG-AC-28)', () => {
   it('says every kind of goal, also for one', () => {
     const text = (goal: YearGoal, rarity: 'off' | 'normal' = 'normal') => goalText(goal, { rarity })
-    expect(text({ kind: 'ship', item: 'flarecurl', amount: 16 })).toBe('Ship 16 Flarecurls')
+    expect(text({ kind: 'ship', item: 'flarecurl', amount: 12 })).toBe('Ship 12 Flarecurls')
     expect(text({ kind: 'ship', item: 'flarecurl', amount: 1 })).toBe('Ship 1 Flarecurl')
     expect(text({ kind: 'category', category: 'animals', amount: 28 })).toBe('Ship 28 animal products')
     expect(text({ kind: 'category', category: 'fish', amount: 45 })).toBe('Ship 45 fish')
@@ -187,7 +187,7 @@ describe('year chapter (rule 8.4, LG-AC-28)', () => {
     expect(text({ kind: 'fine', amount: 95 }, 'off')).toBe('Ship 95 products')
     expect(text({ kind: 'work', field: 'tended', amount: 40 })).toBe('Tend animals 40 times')
     expect(text({ kind: 'work', field: 'made', amount: 101 })).toBe('Make 101 goods')
-    expect(text({ kind: 'earn', amount: 4000 })).toBe('Earn 4000 gold')
+    expect(text({ kind: 'earn', amount: 25_000 })).toBe('Earn 25000 gold')
   })
 
   it('shows progress, and a full bar only for a finished goal', () => {

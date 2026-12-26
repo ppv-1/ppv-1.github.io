@@ -153,8 +153,8 @@ function richState(): FarmState {
   }
   s.trees = {
     [tileIndex(58, 20)]: { kind: 'veilpear', days: 0 },
-    [tileIndex(58, 21)]: { kind: 'frostmedlar', days: 10, rarity: 'legendary' },
-    [tileIndex(58, 22)]: { kind: 'rustquince', days: 10 },
+    [tileIndex(58, 21)]: { kind: 'frostmedlar', days: 7, rarity: 'legendary' },
+    [tileIndex(58, 22)]: { kind: 'rustquince', days: 7 },
   }
   s.decor = { [tileIndex(59, 20)]: 'railFence', [tileIndex(60, 20)]: 'fieldGate', [tileIndex(61, 20)]: 'paver' }
   // The fish, machines and products of the Pond and pantry update, in chests of their own.
@@ -169,7 +169,7 @@ function richState(): FarmState {
     [tileIndex(63, 20)]: { kind: 'emberBox', load: { item: 'moonladle', rarity: 'mythic', readyAt: 480 } },
     [tileIndex(64, 20)]: { kind: 'paddleChurn', load: { item: 'quibbinEgg', readyAt: 0 } },
   }
-  s.skills = { field: 99, stock: 3000, water: 0, workshop: 701 }
+  s.skills = { field: 99, stock: 4500, water: 0, workshop: 1001 }
   s.log = [
     { item: 'snowknot', count: 1200, rarity: 'legendary' },
     { item: 'dewbulb', count: 3 },
@@ -274,7 +274,7 @@ describe('applyToSchema and buildFarmState (rule 7)', () => {
     s.packDraws = MAX_PACK_DRAWS
     s.orders = { size: 4, progress: [1, 1, 1, 1, 1, 1, 1, 1], animals: 12, extras: { catch: true, make: true } }
     s.mostPlayers = MAX_PLAYERS
-    s.skills = { field: 3000, stock: 3000, water: 3000, workshop: 3000 }
+    s.skills = { field: 4500, stock: 4500, water: 4500, workshop: 4500 }
     s.log = [{ item: 'gildplum', count: MAX_LOG_COUNT, rarity: 'mythic' }]
     s.goals = { size: 4, progress: [MAX_TALLY, MAX_TALLY, MAX_TALLY, MAX_TALLY, MAX_TALLY] }
     s.stamps = MAX_STAMPS
@@ -475,7 +475,7 @@ describe('almanac fields (almanac.md rule 11)', () => {
       (n) => { Object.assign(penOf(n, 50, 24), { species: null, animals: [] }) },
       (n) => { delete n.pens[tileIndex(50, 24)] },
       (n) => { n.trees[tileIndex(58, 23)] = { kind: 'veilpear', days: 6 } },
-      (n) => { n.trees[tileIndex(58, 23)] = { kind: 'veilpear', days: 10, rarity: 'rare' } },
+      (n) => { n.trees[tileIndex(58, 23)] = { kind: 'veilpear', days: 7, rarity: 'rare' } },
       (n) => { delete n.trees[tileIndex(58, 23)] },
       (n) => { n.decor[tileIndex(59, 21)] = 'railFence' },
       (n) => { n.decor[tileIndex(59, 21)] = 'fieldGate' },
@@ -702,7 +702,7 @@ describe('the biggest legal farm (CL-AC-40, SK-AC-29, PP-AC-24, LG-AC-24)', () =
     if (fixtures) {
       const animals = Array.from({ length: 3 }, () => ({ happiness: 100, tended: false, product: 'legendary' }) as const)
       for (const corner of PEN_CORNERS) s.pens[corner] = { species: 'quibbin', trough: 15, animals: [...animals] }
-      for (const tile of TREE_TILES) s.trees[tile] = { kind: 'frostmedlar', days: 10, rarity: 'legendary' }
+      for (const tile of TREE_TILES) s.trees[tile] = { kind: 'frostmedlar', days: 7, rarity: 'legendary' }
       s.orders = { size: 4, progress: [0, 0, 0, 0, 0, 0, 0, 0], animals: 12, extras: { catch: true, make: true } }
       MACHINE_KINDS.forEach((kind, i) => {
         const load: MachineLoad = { item: LONGEST_LOAD[kind], rarity: 'legendary', readyAt: farmMinute(s) + MACHINES[kind].minutes }

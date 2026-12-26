@@ -2,6 +2,33 @@
 
 2026-12-26, on `feat/farm-clearing` at `f9fb9d9`, every switch on. No game number was changed. Scripts and how to run them again: [last section](#run-it-again).
 
+## Applied on 2026-12-26
+
+The user approved these six changes, and they are in `src/farm/engine/constants.ts`. No released save holds any of these fields, so there is no migration.
+
+| Constant | Was | Is |
+|---|---|---|
+| `MACHINES.*.materials` (wood/stone: press, rack, churn, ember box) | 30/10, 40/0, 30/5, 10/40 | 15/5, 20/0, 15/2, 5/20 |
+| `SKILL_LEVELS` | 100, 300, 700, 1500, 3000 | 100, 350, 1000, 2200, 4500 |
+| `MACHINES.pulpPress.percent` | 140 | 150 |
+| `TREE_GROWTH_DAYS` | 7 | 4 |
+| `HAPPY_LEFT_ALONE` | -4 | -2 |
+| `YEAR_EARN`, `YEAR_FINE`, `YEAR_FINE_SPREAD`, `YEAR_SHIP_VALUE`, `YEAR_SECOND_VALUE` | 4000, 15, 10, 1500, 1000 | 25000, 70, 30, 1000, 600 |
+
+Measured again with the new numbers in the source (20 seeds, `light`, median day; the farms are the same, byte for byte, as those of the option `ALL`):
+
+| | Before | After |
+|---|---|---|
+| All owned, solo careful / four careful | day 82 / 34 | day 63 / 28 |
+| First level 5, solo careful / four careful | day 62 / 21 | day 72 / 28 |
+| All 20 levels, four careful | day 45 | day 57 |
+| Year goals done, year 1 / 2 / 3, solo careful | 3.3 / 4.3 / 3.5 | 3.1 / 4.3 / 4.0 |
+| The same, four careful | 4.5 / 4.5 / 4.3 | 4.5 / 4.8 / 4.6 |
+| The same, solo casual | 3.2 / 3.9 / 3.9 | 1.3 / 4.1 / 4.2 |
+| Days short of wood, solo careful | 45 | 32 |
+
+A casual solo player now finishes one or two year goals in year 1, below the target of 3 (B9). The rest of this report describes the farm **before** these changes, and the options in `farm-econ-options.mjs` were measured against it: run now, they come on top of the new numbers, so `P3` and `ALL` would halve the materials a second time.
+
 ## Summary
 
 **The five biggest problems**

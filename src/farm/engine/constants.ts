@@ -435,7 +435,7 @@ export const HAPPY_MAX = 100
 /** Below this an animal makes nothing. */
 export const HAPPY_PRODUCES = 30
 export const HAPPY_TENDED = 8
-export const HAPPY_LEFT_ALONE = -4
+export const HAPPY_LEFT_ALONE = -2
 export const HAPPY_HUNGRY = -20
 /** Rule 4.5: the luck factor from each happiness up, lowest first. */
 export const HAPPY_LUCK: readonly { readonly from: number; readonly luck: number }[] = [
@@ -445,7 +445,7 @@ export const HAPPY_LUCK: readonly { readonly from: number; readonly luck: number
 ]
 
 /** Nights from sapling to grown. */
-export const TREE_GROWTH_DAYS = 7
+export const TREE_GROWTH_DAYS = 4
 /** Nights in season from grown to ripe. */
 export const TREE_FRUIT_DAYS = 3
 export const MAX_TREES = 24
@@ -542,10 +542,10 @@ export const MACHINES: Readonly<
     }
   >
 > = {
-  pulpPress: { name: 'Pulp press', takes: 'plant', suffix: 'Cordial', pattern: '{raw} cordial', minutes: 360, percent: 140, price: 1200, materials: { wood: 30, stone: 10 } },
-  sunRack: { name: 'Sun rack', takes: 'plant', suffix: 'Dried', pattern: 'Dried {raw}', minutes: 720, percent: 170, price: 1500, materials: { wood: 40 } },
-  paddleChurn: { name: 'Paddle churn', takes: 'animal', suffix: 'Churned', pattern: null, minutes: 360, percent: 160, price: 1000, materials: { wood: 30, stone: 5 } },
-  emberBox: { name: 'Ember box', takes: 'fish', suffix: 'Smoked', pattern: 'Smoked {raw}', minutes: 480, percent: 200, price: 800, materials: { wood: 10, stone: 40 } },
+  pulpPress: { name: 'Pulp press', takes: 'plant', suffix: 'Cordial', pattern: '{raw} cordial', minutes: 360, percent: 150, price: 1200, materials: { wood: 15, stone: 5 } },
+  sunRack: { name: 'Sun rack', takes: 'plant', suffix: 'Dried', pattern: 'Dried {raw}', minutes: 720, percent: 170, price: 1500, materials: { wood: 20 } },
+  paddleChurn: { name: 'Paddle churn', takes: 'animal', suffix: 'Churned', pattern: null, minutes: 360, percent: 160, price: 1000, materials: { wood: 15, stone: 2 } },
+  emberBox: { name: 'Ember box', takes: 'fish', suffix: 'Smoked', pattern: 'Smoked {raw}', minutes: 480, percent: 200, price: 800, materials: { wood: 5, stone: 20 } },
 }
 /** Of each kind, for one player; 1 more of each for every further one of `mostPlayers` (`machineLimit`). */
 export const MAX_MACHINES = 4
@@ -570,7 +570,7 @@ export const YEAR_GOALS_ON: boolean = true
 
 export const SKILL_LINES: readonly SkillLine[] = ['field', 'stock', 'water', 'workshop']
 /** XP needed for level 1, 2 and so on; XP stops at the last entry. */
-export const SKILL_LEVELS: readonly number[] = [100, 300, 700, 1500, 3000]
+export const SKILL_LEVELS: readonly number[] = [100, 350, 1000, 2200, 4500]
 /**
  * Rule 1.2, in `Tally` order: the line that one count feeds and with how much XP. `repeats`: goal 3 may ask for it. `scales`: goal 3 asks for more
  * with more players (rule 4.4).
@@ -616,15 +616,15 @@ export const MAX_LOG_COUNT = 999999999
 
 export const GOALS_PER_YEAR = 5
 export const YEAR_SALT = 0x59454152
-export const YEAR_SHIP_VALUE = 1500
-export const YEAR_SECOND_VALUE = 1000
+export const YEAR_SHIP_VALUE = 1000
+export const YEAR_SECOND_VALUE = 600
 export const YEAR_VALUE_STEP = 100
 export const YEAR_VALUE_SPREAD = 5
-export const YEAR_FINE = 15
-export const YEAR_FINE_SPREAD = 10
+export const YEAR_FINE = 70
+export const YEAR_FINE_SPREAD = 30
 export const YEAR_FINE_OFF_FACTOR = 5
 export const YEAR_WORK_XP = 200
-export const YEAR_EARN = 4000
+export const YEAR_EARN = 25000
 
 export const MAX_STAMPS = 9999
 /** Rule 6.1. The wire format uses the positions here and in COAT_COLOURS. */

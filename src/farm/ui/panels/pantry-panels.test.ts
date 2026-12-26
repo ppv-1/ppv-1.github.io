@@ -43,7 +43,7 @@ describe('the Pond and pantry tab (rule 7.5)', () => {
   it('has one index of five rows as one tab stop, with the rod open', () => {
     const html = shop(farm())
     const shelf = text(html.slice(0, html.indexOf('pnl-ticket')))
-    expect(shelf).toContain('|Fishing|Withy rod|400 gold each|Machines|Pulp press|0 of 4 placed|1200 gold each|30 wood (you have 64)|10 stone (you have 24)|Sun rack|4 of 4 placed|1500 gold each|The farm has all it can use.|')
+    expect(shelf).toContain('|Fishing|Withy rod|400 gold each|Machines|Pulp press|0 of 4 placed|1200 gold each|15 wood (you have 64)|5 stone (you have 24)|Sun rack|4 of 4 placed|1500 gold each|The farm has all it can use.|')
     const rows = html.match(/<button[^>]*pnl-tile[^>]*>/g) ?? []
     expect(rows).toHaveLength(5)
     expect(rows.filter((row) => row.includes('tabindex="0"'))).toHaveLength(1)

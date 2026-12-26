@@ -60,9 +60,9 @@ describe('the Stock tab (SK-AC-45)', () => {
       Fennock: ['Eats: 2 a night', 'Likes: dewbulb, snowknot', 'Gives: floss, 40 gold'],
       Lumbrel: ['Eats: 3 a night', 'Likes: sunpod, brindlehusk', 'Gives: cream, 70 gold'],
       'Feed mix': ['Feeds: any animal, 1 serving each'],
-      'Veilpear sapling': ['Grows: 7 nights', 'Fruits: spring, summer, every 3 nights', 'Sells for: 60 gold'],
-      'Rustquince sapling': ['Grows: 7 nights', 'Fruits: summer, autumn, every 3 nights', 'Sells for: 80 gold'],
-      'Frostmedlar sapling': ['Grows: 7 nights', 'Fruits: autumn, winter, every 3 nights', 'Sells for: 100 gold'],
+      'Veilpear sapling': ['Grows: 4 nights', 'Fruits: spring, summer, every 3 nights', 'Sells for: 60 gold'],
+      'Rustquince sapling': ['Grows: 4 nights', 'Fruits: summer, autumn, every 3 nights', 'Sells for: 80 gold'],
+      'Frostmedlar sapling': ['Grows: 4 nights', 'Fruits: autumn, winter, every 3 nights', 'Sells for: 100 gold'],
       'Rich compost': ['Next crop: double luck for rarity', 'Lasts: one crop'],
       'Quick compost': ['Next crop: ripe one day sooner', 'Lasts: one crop'],
       'Rail fence': ['Blocks: the way for farmers', 'Joins: other fences and gates'],
@@ -159,8 +159,8 @@ describe('How to play (rule 15.10)', () => {
 
   it('has the four sections with their numbers', () => {
     expect(text('Animals')).toContain('a pen for 400 gold, 40 wood and 20 stone.')
-    expect(text('Animals')).toContain('Fed and tended adds 8, fed but not tended takes 4, and a night without food takes 20.')
-    expect(text('Orchard')).toContain('It grows up in 7 nights')
+    expect(text('Animals')).toContain('Fed and tended adds 8, fed but not tended takes 2, and a night without food takes 20.')
+    expect(text('Orchard')).toContain('It grows up in 4 nights')
     expect(text('Compost')).toContain('Rich compost: the next crop that ripens there has 2 times the luck')
     expect(text('Fences and gates')).toContain('A rail fence costs 5 gold and 2 wood')
     expect(guideSections(DEFAULT_SETTINGS).flatMap((s) => s.text).join(' ')).not.toMatch(/[!\u2014]|undefined/)
@@ -188,7 +188,7 @@ describe('the farm map (rule 15.12)', () => {
   it('marks and names every fixture', () => {
     const state = makeState({ settings: { overgrowth: 'off' } })
     state.pens[keyOf({ x: 9, y: 10 })] = { species: null, trough: 0, animals: [] }
-    state.trees = { [keyOf({ x: 2, y: 8 })]: { kind: 'veilpear', days: 9 }, [keyOf({ x: 3, y: 8 })]: { kind: 'veilpear', days: 10 } }
+    state.trees = { [keyOf({ x: 2, y: 8 })]: { kind: 'veilpear', days: 6 }, [keyOf({ x: 3, y: 8 })]: { kind: 'veilpear', days: 7 } }
     state.decor = { [keyOf({ x: 4, y: 8 })]: 'railFence', [keyOf({ x: 5, y: 8 })]: 'fieldGate', [keyOf({ x: 6, y: 8 })]: 'paver' }
     const pixels = mapPixels(state, ME)
     const roles = (x: number, y: number) => new Set([0, 1, MAP_PX_W, MAP_PX_W + 1].map((d) => MAP_ROLES[pixels[2 * y * MAP_PX_W + 2 * x + d] ?? 0]).filter((role) => role !== 'ink'))

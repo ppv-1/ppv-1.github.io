@@ -206,7 +206,7 @@ function anasDay(farm: Farm): void {
   const cropAt = (t: TileXY) => plotAt(state, t.x, t.y)?.crop ?? null
   const plots = [...FIELD, WILD_PLOT]
   for (const tile of plots) if (cropAt(tile) !== null && isRipe(cropAt(tile)!)) farm.harvest(ANA, tile)
-  if (state.trees[String(tileIndex(...xy(TREE)))]?.days === 10) {
+  if (state.trees[String(tileIndex(...xy(TREE)))]?.days === 7) {
     farm.goTo(ANA, GATE) // the only side the fence leaves open
     farm.send(ANA, { type: 'harvest', tx: TREE.x, ty: TREE.y })
   }

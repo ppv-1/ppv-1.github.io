@@ -52,7 +52,7 @@ afterEach(() => {
   on.skills = true
 })
 
-const CAP = 3000
+const CAP = 4500
 const NONE: FarmState['skills'] = { field: 0, stock: 0, water: 0, workshop: 0 }
 const FULL: FarmState['skills'] = { field: CAP, stock: CAP, water: CAP, workshop: CAP }
 const LEVELS: readonly SkillLevel[] = [0, 1, 2, 3, 4, 5]
@@ -72,11 +72,11 @@ const upsOf = (events: GameEvent[]) => eventsOfType(events, 'dayEnded').map((e) 
 
 describe('XP and levels (rule 1)', () => {
   it('LG-AC-1 the level comes from the XP', () => {
-    expect([0, 99, 100, 299, 300, 699, 700, 1499, 1500, 2999, 3000].map(skillLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5])
+    expect([0, 99, 100, 349, 350, 999, 1000, 2199, 2200, 4499, 4500].map(skillLevel)).toEqual([0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5])
   })
 
-  it('LG-AC-1 XP stops at 3000 and then gives no more levels', () => {
-    const state = farm({ field: 2999 })
+  it('LG-AC-1 XP stops at 4500 and then gives no more levels', () => {
+    const state = farm({ field: 4499 })
     const player = addPlayer(state, 'p1', { today: { tilled: 50 } })
     expect(addDayXp(state)).toEqual([{ line: 'field', level: 5 }])
     player.today.harvested = 999_999_999
@@ -133,8 +133,8 @@ describe('XP and levels (rule 1)', () => {
   })
 
   it('rule 1.7 lists levels in line order, then rising, and a jump lists both', () => {
-    const state = farm({ stock: 299 })
-    addPlayer(state, 'p1', { today: { cleared: 50, tended: 81, tilled: 150 } })
+    const state = farm({ stock: 349 })
+    addPlayer(state, 'p1', { today: { cleared: 50, tended: 131, tilled: 175 } })
     expect(addDayXp(state)).toEqual<SkillUp[]>([
       { line: 'field', level: 1 },
       { line: 'field', level: 2 },
@@ -293,7 +293,7 @@ describe('the rare perk (rule 2.3)', () => {
   })
 
   it('LG-AC-7 a crop that ripens in the night of the level rolls with the old one, and keeps its rarity; the next night uses the new', () => {
-    const state = farm({ field: 298 }, { settings: { weather: 'off' } })
+    const state = farm({ field: 348 }, { settings: { weather: 'off' } })
     const today = dayIndexOf(state, state.settings)
     const lifted = (day: number, but = -1) =>
       Array.from({ length: 2000 }, (_, i) => i).find((tile) => tile !== but && rollRarity(1, day, tile, 1) === 'common' && rollRarity(1, day, tile, 1, 10) === 'rare') ?? -1
@@ -318,7 +318,7 @@ describe('the rare perk (rule 2.3)', () => {
 })
 
 describe('the speed perk (rule 2.4)', () => {
-  const PERKS = [NONE, { ...NONE, field: 700 }, { ...NONE, field: 700, water: 700 }, FULL]
+  const PERKS = [NONE, { ...NONE, field: 1000 }, { ...NONE, field: 1000, water: 1000 }, FULL]
   const TABLE = {
     slow: [[40, 36, 33, 30], [23, 21, 20, 19]],
     normal: [[25, 24, 22, 21], [14, 14, 13, 13]],
@@ -356,7 +356,7 @@ describe('the machine perk (rule 2.5)', () => {
   })
 
   it('LG-AC-10 a running load keeps its ready time when the level rises, and the next one is quicker', () => {
-    const state = farm({ workshop: 299 }, lastTick)
+    const state = farm({ workshop: 349 }, lastTick)
     addPlayer(state, 'p1', { inventory: slotsWith({ 0: { item: 'dewbulb', count: 2 } }), today: { made: 1 } })
     const [first, second] = [5, 4].map((x) => ({ x, key: String(6 * MAP_W + x) }))
     if (first === undefined || second === undefined) throw new Error('two machines')
@@ -373,12 +373,12 @@ describe('the machine perk (rule 2.5)', () => {
 
 describe('replay', () => {
   const NIGHT = 10_000
-  const DAYS = 141
+  const DAYS = 201
   /** Two players in reach of the bed, and the columns of their plots. */
   const FARMERS = { ana: [3, 4, 5], bo: [6, 7] } as const
   const settings: WorldSettings = { ...DEFAULT_SETTINGS, weather: 'off' }
 
-  /** They till on day 1, water every day and sleep: 5 water XP a day, so 700 and the speed perk after day 140. Then ana walks. */
+  /** They till on day 1, water every day and sleep: 5 water XP a day, so 1000 and the speed perk after day 200. Then ana walks. */
   function yearsLog(): { log: Intent[]; until: number } {
     const log: Intent[] = Object.keys(FARMERS).map((id) => joinIntent(0, id))
     for (let day = 0; day < DAYS; day++) {
@@ -401,10 +401,10 @@ describe('replay', () => {
     expect(eventsOfType(whole.events, 'rejected')).toEqual([])
     expect(upsOf(whole.events).flatMap((ups, day) => ups.map(({ line, level }) => [day + 1, line, level]))).toEqual([
       [20, 'water', 1],
-      [60, 'water', 2],
-      [140, 'water', 3],
+      [70, 'water', 2],
+      [200, 'water', 3],
     ])
-    expect(whole.state.skills).toEqual({ ...NONE, field: 10, water: 700 })
+    expect(whole.state.skills).toEqual({ ...NONE, field: 10, water: 1000 })
     expect(replay(3, log, until, settings)).toEqual(whole)
 
     let state = createFarm(3, settings)

@@ -111,7 +111,7 @@ describe('pen pictures (stock.md rules 14.6 and 15.6)', () => {
 
   it('draws a tree by stage and season, sorted by its tile', () => {
     const state = makeState()
-    state.trees[String(tileIdx(8, 8))] = { kind: 'veilpear', days: 10 }
+    state.trees[String(tileIdx(8, 8))] = { kind: 'veilpear', days: 7 }
     const stock = createStock(tables, new Container())
     stock.update(state, always, 0, false)
     expect(labels(stock.props[0].node)).toContain('orchard.veilpear.3.spring')
@@ -182,7 +182,7 @@ describe('fences, gates, paving and compost in the field (rules 7, 8 and 14.5)',
     for (const c of corners) s.pens[String(c)] = fullPen()
     const covered = new Set(corners.flatMap(penCover))
     const open = free.filter(([x, y]) => !covered.has(tileIdx(x, y)))
-    for (const [x, y] of open.slice(0, 24)) s.trees[String(tileIdx(x, y))] = { kind: 'rustquince', days: 7 }
+    for (const [x, y] of open.slice(0, 24)) s.trees[String(tileIdx(x, y))] = { kind: 'rustquince', days: 4 }
     for (const [x, y] of open.slice(24, 524)) s.decor[String(tileIdx(x, y))] = 'railFence'
     for (const [x, y] of open.slice(524, 2024)) setCrop(s, x, y, { kind: 'dewbulb', days: 3 })
     const field = createField(tables)

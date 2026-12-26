@@ -61,7 +61,7 @@ function workText(field: keyof Tally, n: number): string {
   }
 }
 
-/** Rule 8.4a: "Ship 16 Flarecurls". On a farm without rarity goal 2 counts every product (rule 4.3c). */
+/** Rule 8.4a: "Ship 12 Flarecurls". On a farm without rarity goal 2 counts every product (rule 4.3c). */
 export function goalText(goal: YearGoal, settings: Pick<WorldSettings, 'rarity'>): string {
   switch (goal.kind) {
     case 'ship':
@@ -106,9 +106,9 @@ function goalIcon(goal: YearGoal, settings: Pick<WorldSettings, 'rarity'>): Icon
 }
 
 export interface GoalRow extends Icon {
-  /** "Ship 16 Flarecurls". */ text: string
+  /** "Ship 12 Flarecurls". */ text: string
   /** 0..100, rounded down: a full bar means done. */ percent: number
-  /** "52 of 78". */ progressText: string
+  /** "52 of 57". */ progressText: string
   /** It has its stamp. */ done: boolean
 }
 

@@ -66,7 +66,7 @@ Also in this PR: a map panel (M key) that draws the whole farm at 2 px a tile fr
 
 - **Pens**: bought at the counter for gold plus wood and stone, placed on cleared soil (fixed footprint). Two or three original animals. Daily loop: fill the trough (feed is a crop or bought), tend each animal once; a happy animal gives produce each morning, and happiness shifts the rarity roll (`rarity.ts`). Unfed animals stop producing; they never die.
 - **Land**: nothing to buy; the larger map arrives in update 1 and pens go on cleared land.
-- **Orchard trees**: bought saplings, grow over a season, fruit every few days in their season; not cleared by season change.
+- **Orchard trees**: bought saplings, grow in a few nights, fruit every few days in their season; not cleared by season change.
 - **Fertiliser**: made from fibre at the counter; one use on a plot raises its rarity roll or speed for that crop.
 - **Decorations**: fences and paths placed from materials, no rule effect.
 - New order kinds and recap lines for animals.

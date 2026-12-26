@@ -36,7 +36,7 @@ function night(state: FarmState): GameEvent[] {
   return events
 }
 
-/** Seed 1, year 1: ship 16 flarecurl, 28 animal products, 19 fine items, tend 40, earn 4000. */
+/** Seed 1, year 1: ship 12 flarecurl, 19 animal products, 83 fine items, tend 40, earn 25000. */
 function farm(options: StateOptions = {}): FarmState {
   const state = makeState(options)
   addPlayer(state, 'p1')
@@ -47,25 +47,25 @@ describe('yearGoalsOf (rules 4.1 to 4.5, 4.10)', () => {
   it('LG-AC-14 gives the vector of rule 4.10', () => {
     expect([1, 2, 3].map((year) => yearGoalsOf(1, year, 1, S))).toEqual([
       [
-        { kind: 'ship', item: 'flarecurl', amount: 16 },
-        { kind: 'category', category: 'animals', amount: 28 },
-        { kind: 'fine', amount: 19 },
+        { kind: 'ship', item: 'flarecurl', amount: 12 },
+        { kind: 'category', category: 'animals', amount: 19 },
+        { kind: 'fine', amount: 83 },
         { kind: 'work', field: 'tended', amount: 40 },
-        { kind: 'earn', amount: 4000 },
+        { kind: 'earn', amount: 25_000 },
       ],
       [
-        { kind: 'ship', item: 'snowknot', amount: 78 },
-        { kind: 'category', category: 'fish', amount: 45 },
-        { kind: 'fine', amount: 36 },
+        { kind: 'ship', item: 'snowknot', amount: 57 },
+        { kind: 'category', category: 'fish', amount: 33 },
+        { kind: 'fine', amount: 147 },
         { kind: 'work', field: 'made', amount: 101 },
-        { kind: 'earn', amount: 6000 },
+        { kind: 'earn', amount: 37_500 },
       ],
       [
-        { kind: 'ship', item: 'flarecurl', amount: 30 },
-        { kind: 'category', category: 'animals', amount: 56 },
-        { kind: 'fine', amount: 46 },
+        { kind: 'ship', item: 'flarecurl', amount: 22 },
+        { kind: 'category', category: 'animals', amount: 38 },
+        { kind: 'fine', amount: 190 },
         { kind: 'work', field: 'tended', amount: 80 },
-        { kind: 'earn', amount: 8000 },
+        { kind: 'earn', amount: 50_000 },
       ],
     ])
   })
@@ -100,7 +100,7 @@ describe('yearGoalsOf (rules 4.1 to 4.5, 4.10)', () => {
       })
     }
     expect(fields.size).toBe(7)
-    expect(yearGoalsOf(1, 5, 4, S)[4]?.amount).toBe(30_000)
+    expect(yearGoalsOf(1, 5, 4, S)[4]?.amount).toBe(187_500)
   })
 
   it('LG-AC-15 14-day seasons ask twice as many, `rarity` off 5 times as many for goal 2 only, `orders` off nothing', () => {
@@ -141,7 +141,7 @@ describe('progress and stamps (rules 4.6, 4.7)', () => {
     const events: GameEvent[] = []
     countBooked(state, 'flarecurl', 'rare', 99, 10, events)
     countBooked(state, 'flarecurl', 'rare', 99, 20, events)
-    expect(state.goals.progress).toEqual([16, 0, 19, 0, 0])
+    expect(state.goals.progress).toEqual([12, 0, 83, 0, 0])
     expect(events).toEqual([{ type: 'goalDone', t: 10, goal: 0, stamps: 1 }, { type: 'goalDone', t: 10, goal: 2, stamps: 2 }])
     expect([state.stamps, state.gold]).toEqual([2, gold])
   })
@@ -149,7 +149,7 @@ describe('progress and stamps (rules 4.6, 4.7)', () => {
   it('the exact amount finishes a goal, one less does not, and progress above a lowered amount stands', () => {
     const state = farm()
     const events: GameEvent[] = []
-    countBooked(state, 'flarecurl', 'common', 15, 0, events)
+    countBooked(state, 'flarecurl', 'common', 11, 0, events)
     expect(events).toEqual([])
     countBooked(state, 'flarecurl', 'common', 1, 0, events)
     expect(events).toHaveLength(1)
@@ -161,7 +161,7 @@ describe('progress and stamps (rules 4.6, 4.7)', () => {
   it('stamps stop at MAX_STAMPS', () => {
     const state = Object.assign(farm(), { stamps: MAX_STAMPS })
     const events: GameEvent[] = []
-    countBooked(state, 'flarecurl', 'common', 16, 0, events)
+    countBooked(state, 'flarecurl', 'common', 12, 0, events)
     expect([state.stamps, eventsOfType(events, 'goalDone')[0]?.stamps]).toEqual([MAX_STAMPS, MAX_STAMPS])
   })
 
@@ -177,16 +177,16 @@ describe('progress and stamps (rules 4.6, 4.7)', () => {
     expect(state.goals.progress).toEqual([0, 0, 0, 10, 1500])
     state.players.p1!.today.tended = 20
     state.players.p2!.today.tended = 20
-    state.players.p2!.today.earned = 2500
+    state.players.p2!.today.earned = 23_500
     expect(eventsOfType(night(state), 'goalDone').map(({ goal, stamps }) => [goal, stamps])).toEqual([[3, 1], [4, 2]])
-    expect(state.goals.progress).toEqual([0, 0, 0, 40, 4000])
+    expect(state.goals.progress).toEqual([0, 0, 0, 40, 25_000])
   })
 
   it('the bin counts at night, before the summary', () => {
     const state = farm()
     state.bin = [{ item: 'dewbulb', count: 2, rarity: 'rare' }, { item: 'flarecurl', count: 16 }]
     const events = night(state)
-    expect(state.goals.progress.slice(0, 3)).toEqual([16, 0, 2])
+    expect(state.goals.progress.slice(0, 3)).toEqual([12, 0, 2])
     expect(eventTypes(events)).toEqual(['orderDone', 'goalDone', 'dayEnded'])
     expect(eventsOfType(events, 'goalDone')[0]?.t).toBe(state.time + TICK_MS)
   })
@@ -220,7 +220,7 @@ describe('progress and stamps (rules 4.6, 4.7)', () => {
 describe('the end of the year (rule 5)', () => {
   it("LG-AC-17 winter's last night counts for the old year; then everything starts again for the players present", () => {
     const state = farm(LAST_DAY)
-    state.goals = { size: 1, progress: [15, 3, 2, 39, 0] }
+    state.goals = { size: 1, progress: [11, 3, 2, 39, 0] }
     state.stamps = 4
     state.bin = [{ item: 'flarecurl', count: 5 }]
     Object.assign(state.players.p1!, { today: { ...state.players.p1!.today, tended: 1 }, thisYear: { ...state.players.p1!.thisYear, tended: 39 } })
@@ -230,7 +230,7 @@ describe('the end of the year (rule 5)', () => {
     const events = night(state)
     expect(eventTypes(events)).toEqual(['goalDone', 'goalDone', 'dayEnded', 'seasonChanged'])
     const yearEnd = eventsOfType(events, 'dayEnded')[0]?.yearEnd
-    expect(yearEnd).toMatchObject({ year: 1, size: 1, progress: [16, 3, 2, 40, 0] })
+    expect(yearEnd).toMatchObject({ year: 1, size: 1, progress: [12, 3, 2, 40, 0] })
     expect(yearEnd?.tallies.map((row) => [row.playerId, row.tended, row.planted])).toEqual([['p1', 39, 0], ['p2', 0, 0], ['p3', 0, 8]])
     expect([state.year, state.goals, state.stamps]).toEqual([2, { size: 2, progress: [0, 0, 0, 0, 0] }, 6])
     const records = [...Object.values(state.players), ...Object.values(state.absent)]
@@ -304,7 +304,7 @@ describe('determinism (LG-AC-22 for this feature)', () => {
     const state = farm({ ...LAST_DAY, clockMs: MS_PER_DAY - 1000 })
     addPlayer(state, 'p2')
     state.stamps = 2
-    state.goals.progress = [15, 0, 0, 0, 0]
+    state.goals.progress = [11, 0, 0, 0, 0]
     state.bin = [{ item: 'flarecurl', count: 3 }]
     const log: Intent[] = [{ type: 'paintHouse', t: 500, playerId: 'p2', colour: 'meadow' }, { type: 'wearCoat', t: 1500, playerId: 'p2', colour: 'rust' }]
     const other = cloneState(state)

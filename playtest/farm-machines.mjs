@@ -77,7 +77,7 @@ async function loop(browser, base, switches) {
   await openShop(page)
   await buyRow(page, 'Pulp press')
   const left = [await total(page, 'wood'), await total(page, 'stone')]
-  check('a press is bought by keyboard with gold and materials', (await total(page, 'pulpPress')) === 1 && (await state(page)).gold === 1800 && JSON.stringify(left) === (switches.overgrowth ? '[10,10]' : '[40,20]'), JSON.stringify([(await state(page)).gold, await bag(page)]))
+  check('a press is bought by keyboard with gold and materials', (await total(page, 'pulpPress')) === 1 && (await state(page)).gold === 1800 && JSON.stringify(left) === (switches.overgrowth ? '[25,15]' : '[40,20]'), JSON.stringify([(await state(page)).gold, await bag(page)]))
   await closeSheet(page)
 
   await place(page, 10, 9, 'down')
@@ -125,7 +125,7 @@ async function loop(browser, base, switches) {
   await closeSheet(page)
   const gold = (await state(page)).gold
   await sleepNight(page)
-  check('the cordial is paid 70 gold', value === 70 && (await state(page)).gold === gold + 70, `${value}: ${gold} -> ${(await state(page)).gold}`)
+  check('the cordial is paid 75 gold', value === 75 && (await state(page)).gold === gold + 75, `${value}: ${gold} -> ${(await state(page)).gold}`)
   await page.context().close()
 }
 

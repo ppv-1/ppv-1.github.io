@@ -119,8 +119,8 @@ describe('the shape of the new intents, items and state', () => {
   })
 
   it('PP-AC-13 prices follow rule 6.9, and every product sells for more than its raw item at every rarity', () => {
-    expect([sellPrice('dewbulbCordial'), sellPrice('dewbulbDried'), sellPrice('dewbulbCordial', 'epic'), sellPrice('dewbulbDried', 'epic')]).toEqual([70, 85, 140, 170])
-    expect([sellPrice('gildplumCordial', 'mythic'), sellPrice('gildplumDried', 'mythic')]).toEqual([5880, 7140])
+    expect([sellPrice('dewbulbCordial'), sellPrice('dewbulbDried'), sellPrice('dewbulbCordial', 'epic'), sellPrice('dewbulbDried', 'epic')]).toEqual([75, 85, 150, 170])
+    expect([sellPrice('gildplumCordial', 'mythic'), sellPrice('gildplumDried', 'mythic')]).toEqual([6300, 7140])
     expect([sellPrice('siltwink', 'rare'), sellPrice('siltwinkSmoked', 'rare'), sellPrice('lumbrelCreamChurned')]).toEqual([18, 36, 112])
     for (const [id, { raw }] of Object.entries(constants.PRODUCTS)) {
       for (const rarity of constants.RARITIES) expect(sellPrice(id as ItemId, rarity)).toBeGreaterThan(sellPrice(raw, rarity) ?? Infinity)
@@ -323,7 +323,7 @@ describe('the wiring with the switches on', () => {
       { item: 'emberBox', price: 800 },
     ])
     const materials = (overgrowth: 'light' | 'off') => MACHINE_IDS.map((kind) => shopMaterials(makeState({ settings: { overgrowth } }), kind, 2))
-    expect(materials('light')).toEqual([{ wood: 60, stone: 20 }, { wood: 80 }, { wood: 60, stone: 10 }, { wood: 20, stone: 80 }])
+    expect(materials('light')).toEqual([{ wood: 30, stone: 10 }, { wood: 40 }, { wood: 30, stone: 4 }, { wood: 10, stone: 40 }])
     expect(materials('off')).toEqual([{}, {}, {}, {}])
 
     const state = makeState({ clockMs: 72000, gold: 400 })

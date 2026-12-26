@@ -79,8 +79,8 @@ function stockState(): FarmState {
     [EMPTY_PEN]: { species: null, trough: 3, animals: [] },
   }
   state.trees = {
-    [RIPE_TREE]: { kind: 'veilpear', days: 10, rarity: 'legendary' },
-    [at(6, 15)]: { kind: 'rustquince', days: 10 },
+    [RIPE_TREE]: { kind: 'veilpear', days: 7, rarity: 'legendary' },
+    [at(6, 15)]: { kind: 'rustquince', days: 7 },
     [at(7, 15)]: { kind: 'frostmedlar', days: 0 },
   }
   state.decor = { [at(8, 15)]: 'railFence', [at(9, 15)]: 'fieldGate', [at(10, 15)]: 'paver' }
@@ -192,7 +192,8 @@ describe('Stock fields in a save (rule 11.4)', () => {
       expect(fromSave(copy(toSave(state)))).toEqual(state)
     }
     for (const species of SPECIES_IDS) for (const product of [null, ...RARITIES]) legal((s) => (s.pens[PEN] = { species, trough: 0, animals: [{ ...animal, product }] }))
-    for (const kind of TREE_IDS) for (const rarity of RARITIES) legal((s) => (s.trees[RIPE_TREE] = withRarity({ kind, days: 10 }, rarity)))
+    for (const kind of TREE_IDS) for (const rarity of RARITIES) legal((s) => (s.trees[RIPE_TREE] = withRarity({ kind, days: 7 }, rarity)))
+    for (let days = 0; days <= 7; days++) legal((s) => (s.trees[RIPE_TREE] = { kind: 'veilpear', days }))
     for (const decor of DECOR_IDS) legal((s) => (s.decor[at(8, 15)] = decor))
     for (const item of [...STOCK_PRODUCT_IDS, ...TREE_IDS]) {
       legal((s) => (s.bin = RARITIES.map((rarity) => withRarity({ item, count: MAX_BIN_COUNT }, rarity))))
@@ -214,9 +215,9 @@ describe('Stock fields in a save (rule 11.4)', () => {
 
   it('SK-AC-1 every invalid tree, decor and compost gives null', () => {
     const trees: unknown[] = [undefined, null, [], 'veilpear', {}, { days: 1 }, { kind: 'veilpear' }, { kind: 'oak', days: 1 }, { kind: 'dewbulb', days: 1 }, { kind: 'constructor', days: 1 }]
-    for (const days of [-1, 11, 0.5, '1', null]) trees.push({ kind: 'veilpear', days })
-    for (const rarity of ['common', 'shiny', 1, null]) trees.push({ kind: 'veilpear', days: 10, rarity })
-    trees.push({ kind: 'veilpear', days: 9, rarity: 'rare' })
+    for (const days of [-1, 8, 0.5, '1', null]) trees.push({ kind: 'veilpear', days })
+    for (const rarity of ['common', 'shiny', 1, null]) trees.push({ kind: 'veilpear', days: 7, rarity })
+    trees.push({ kind: 'veilpear', days: 6, rarity: 'rare' })
     for (const tree of trees) expect(load((s) => (s.trees![RIPE_TREE] = tree))).toBeNull()
     for (const decor of [undefined, null, 0, 'pen', 'chest', 'constructor', {}]) expect(load((s) => (s.decor![at(8, 15)] = decor))).toBeNull()
     for (const compost of [null, false, '', 'common', 'richCompost', 1]) {
@@ -303,7 +304,7 @@ describe('the biggest legal farm (LG-AC-24, and the engine part of SK-AC-29 and 
         state.pens[at(x, 46)] = { species: 'quibbin', trough: 15, animals: Array.from({ length: 3 }, () => ({ happiness: 100, tended: false, product: 'legendary' as const })) }
         for (const tile of penCover(tileIndex(x, 46))) covered.add(String(tile))
       }
-      for (let i = 0; i < MAX_TREES; i++) state.trees[at(40 + i, 46)] = { kind: 'frostmedlar', days: 10, rarity: 'legendary' }
+      for (let i = 0; i < MAX_TREES; i++) state.trees[at(40 + i, 46)] = { kind: 'frostmedlar', days: 7, rarity: 'legendary' }
     }
     if (machines) {
       state.mostPlayers = MAX_PLAYERS

@@ -90,7 +90,7 @@ async function level(browser, base) {
     await sleep(300)
     await openBook(page)
     check(`${label}: the four lines, field at level 1 of 5`, (await reads(page, /Field.*Level 1 of 5/)) && (await reads(page, /Stock.*Water.*Workshop/)))
-    check(`${label}: the right page reads "100 of 300 XP" and the perk is "Owned"`, (await reads(page, /Field, level 1/)) && (await reads(page, /100 of 300 XP/)) && (await reads(page, /Owned/)), flat(await dialog(page).innerText()))
+    check(`${label}: the right page reads "100 of 350 XP" and the perk is "Owned"`, (await reads(page, /Field, level 1/)) && (await reads(page, /100 of 350 XP/)) && (await reads(page, /Owned/)), flat(await dialog(page).innerText()))
     await noScroll(page, `${label} Skills`)
     await shot(page, `${label}-ledger-skills`)
     await closeSheet(page)

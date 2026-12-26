@@ -36,7 +36,7 @@ describe('devFarm with the stock update', () => {
   it('furnishes a farm that loads', () => {
     const farm = save({
       pens: [PEN, { x: 13, y: 10 }],
-      trees: [{ x: 5, y: 9, kind: 'veilpear', days: 10, rarity: 'epic' }],
+      trees: [{ x: 5, y: 9, kind: 'veilpear', days: 7, rarity: 'epic' }],
       decor: [{ x: 6, y: 9, item: 'fieldGate' }],
       plots: [{ x: 7, y: 9, crop: 'dewbulb', days: 1, compost: 'quick' }, { x: 7, y: 8 }],
       orderAnimals: 2,
@@ -46,7 +46,7 @@ describe('devFarm with the stock update', () => {
     expect(farm.settings).toEqual({ ...DEFAULT_SETTINGS, rarity: 'lucky' })
     expect(farm.pens[keyOf(PEN)]).toEqual({ species: 'quibbin', trough: 9, animals: [{ happiness: 70, tended: false, product: null }, { happiness: 22, tended: true, product: 'rare' }] })
     expect(farm.pens[keyOf({ x: 13, y: 10 })]).toEqual({ species: null, trough: 0, animals: [] })
-    expect(farm.trees[keyOf({ x: 5, y: 9 })]).toEqual({ kind: 'veilpear', days: 10, rarity: 'epic' })
+    expect(farm.trees[keyOf({ x: 5, y: 9 })]).toEqual({ kind: 'veilpear', days: 7, rarity: 'epic' })
     expect(farm.decor[keyOf({ x: 6, y: 9 })]).toBe('fieldGate')
     expect(farm.plots[keyOf({ x: 7, y: 9 })]).toEqual({ watered: false, crop: { kind: 'dewbulb', days: 1, withered: false }, compost: 'quick' })
     expect(farm.orders).toMatchObject({ animals: 2, progress: [0, 0, 0, 0, 0, 0] })
@@ -68,9 +68,9 @@ describe('devFarm with the stock update', () => {
 
 describe('the handle', () => {
   it('reads pens and trees, with a place to stand', () => {
-    const { handle } = open({ pens: [PEN], trees: [{ x: 5, y: 9, kind: 'veilpear', days: 9 }] })
+    const { handle } = open({ pens: [PEN], trees: [{ x: 5, y: 9, kind: 'veilpear', days: 6 }] })
     expect(handle.pens).toMatchObject([{ x: 9, y: 10, trough: 9, animals: [{ happiness: 70 }, { happiness: 22 }] }])
-    expect(handle.trees).toMatchObject([{ x: 5, y: 9, days: 9, stage: 2 }])
+    expect(handle.trees).toMatchObject([{ x: 5, y: 9, days: 6, stage: 2 }])
     expect(handle.switches).toMatchObject({ pens: true, orchard: true, compost: true, decor: true, stockOrders: true })
     const stand = handle.pens?.[0]?.stand
     if (stand === null || stand === undefined) throw new Error('no stand')
@@ -80,12 +80,12 @@ describe('the handle', () => {
   })
 
   it('skips a night by the rules of the engine', () => {
-    const { session, handle } = open({ pens: [PEN], trees: [{ x: 5, y: 9, kind: 'veilpear', days: 9 }] })
+    const { session, handle } = open({ pens: [PEN], trees: [{ x: 5, y: 9, kind: 'veilpear', days: 6 }] })
     expect(handle.skipNight()).toBe(true)
     expect(handle.skipNight()).toBe(false)
     const ended = session.frame(200).find((e) => e.type === 'dayEnded')
     expect(ended).toMatchObject({ unfed: 0, forced: false })
-    expect(handle.pens?.[0]?.animals.map((a) => a.happiness)).toEqual([66, 30])
+    expect(handle.pens?.[0]?.animals.map((a) => a.happiness)).toEqual([68, 30])
     expect(handle.trees?.[0]?.stage).toBe(3)
     expect(handle.skipNight()).toBe(false)
     session.setPaused('summary', false)

@@ -60,9 +60,9 @@ Checked against the **drafts** of [clearing.md](clearing.md), [stock.md](stock.m
 
 | Level | 0 | 1 | 2 | 3 | 4 | 5 |
 |---|---|---|---|---|---|---|
-| XP needed | 0 | 100 | 300 | 700 | 1500 | 3000 |
+| XP needed | 0 | 100 | 350 | 1000 | 2200 | 4500 |
 
-   Level 5 is the cap. XP stops at 3000.
+   Level 5 is the cap. XP stops at 4500 (user decision, 2026-12-26).
 2. **XP comes from the tallies**, once, at the day's end (rule 5). For each player record, present or absent, each field of `today` gives `count * xp` to its line:
 
 | Tally field | Line | XP each | Repeats |
@@ -158,13 +158,13 @@ Checked against the **drafts** of [clearing.md](clearing.md), [stock.md](stock.m
 
 1. **Five goals for each year**, worked out from the seed like the season board: `yearGoalsOf(seed, year, size, settings)`. They are never stored; only progress is.
 2. **When.** They are drawn on the first morning of spring and close at the end of the last day of winter. All five are open from the start. There is nothing to accept.
-3. Draws come from `stream(seed, year - 1, YEAR_SALT)`, in this order: crop A, its value, the count of goal 2, the category C, its value, the field of goal 3.
+3. The amounts of goals 0, 1, 2 and 4 changed after the balance report (user decision, 2026-12-26). Draws come from `stream(seed, year - 1, YEAR_SALT)`, in this order: crop A, its value, the count of goal 2, the category C, its value, the field of goal 3.
 
 | # | Kind | Goal | Base amount |
 |---|---|---|---|
 | 0 | `ship` | Book crop A: any of the six shop crops | `ceil(value / sellPrice(A))`, value = `YEAR_SHIP_VALUE + 100 * nextInt(5)` |
 | 1 | `category` | Book products of category C, any of them: any category with products, except `crops` | `ceil(value / mean)`, value = `YEAR_SECOND_VALUE + 100 * nextInt(5)`, `mean` = the mean sell price of the category, rounded down |
-| 2 | `fine` | Book items of rarity `rare` or better | `YEAR_FINE + nextInt(10)` |
+| 2 | `fine` | Book items of rarity `rare` or better | `YEAR_FINE + nextInt(YEAR_FINE_SPREAD)` |
 | 3 | `work` | Do one kind of work: a tally field that repeats (rule 1.2), all players together | `ceil(YEAR_WORK_XP / xp)` of that field |
 | 4 | `earn` | Earn this much: the sum of `earned` over all players | `YEAR_EARN` |
 
@@ -177,13 +177,13 @@ Checked against the **drafts** of [clearing.md](clearing.md), [stock.md](stock.m
 7. **Done.** When progress reaches the amount, the farm gets one stamp at once (`stamps`, cap `MAX_STAMPS`) and `goalDone { goal, stamps }` is emitted. There is no gold and no claim step. Unfinished goals cost nothing and leave nothing behind.
 8. **Migrated farms** get the goals of their running year with size 1 and no progress. Late in a year most cannot be finished. That costs nothing, and the next spring starts fresh.
 9. In year `MAX_YEAR` the year repeats, so its goals do too.
-10. Vector, seed 1, size 1, default settings, with the prices of the drafts (mean price: animals 43, orchard 80, fish 47, pantry 154). Amounts are after scaling:
+10. Vector (user decision, 2026-12-26), seed 1, size 1, default settings (mean price: animals 43, orchard 80, fish 47, pantry 158). Amounts are after scaling:
 
 | Year | Goal 0 | Goal 1 | Goal 2 | Goal 3 | Goal 4 |
 |---|---|---|---|---|---|
-| 1 | 16 flarecurl | 28 animal products | 19 | tend 40 | 4000 gold |
-| 2 | 78 snowknot | 45 fish | 36 | make 101 | 6000 gold |
-| 3 | 30 flarecurl | 56 animal products | 46 | tend 80 | 8000 gold |
+| 1 | 12 flarecurl | 19 animal products | 83 | tend 40 | 25000 gold |
+| 2 | 57 snowknot | 33 fish | 147 | make 101 | 37500 gold |
+| 3 | 22 flarecurl | 38 animal products | 190 | tend 80 | 50000 gold |
 
    The fields of goal 3 are drawn in `Tally` order: `planted`, `watered`, `harvested`, `tended`, `collected`, `fished`, `made`.
 
@@ -255,7 +255,7 @@ The reference is variant C "Open Almanac": `playtest/out/farm-design/roadmap/led
    - g. **Focus.** The book opens on the page used last in this session, Skills first, with the focus on the open chapter's tab. Tab order: left page (its list is one stop), Back, Next, right page (Close, then its controls), then the tabs (one stop); it wraps inside the book. The tabs are a vertical tab list: Up and Down move and open the chapter at once, Home and End go to the first and last. In a list on the left page, Up, Down, Home and End move and choose at once, and the right page follows; a screen reader hears the new right page. A page turned by key or button leaves the focus where it is, or on the tab when that control is gone.
    - h. A chosen row or tile has the straw fill and the filled square of `tw-selected`, never only a colour.
 2. **Skills chapter.** Left, heading "Skills": the four lines as four equal cards, one below the other. A card holds the icon at 32 px, the name, "Level 2 of 5" and a **planted row**: five beds of tilled soil at 32 px. A bed is a ripe crop for each level owned; the next bed grows with the XP (`crop` stage `min(2, floor(3 * (xp - from) / (to - from)))`, `from` and `to` being the XP of this level and the next); the rest are bare. The crops are fixed: field flarecurl, stock brindlehusk, water mistcup, workshop duskgourd. The row is decoration for a screen reader; the level is said in words.
-   - a. Right, for the chosen line: "Water, level 3", a bar **and** "1120 of 1500 XP", "Watering and fishing feed this line.", "XP each: water a crop 1, land a fish 6.", then the five perks. An owned perk has a filled number, bold text, a check and "Owned"; the others have a dashed number and the XP they need. At level 5 the bar is full and the text is "Best there is".
+   - a. Right, for the chosen line: "Water, level 3", a bar **and** "1640 of 2200 XP" (user decision, 2026-12-26), "Watering and fishing feed this line.", "XP each: water a crop 1, land a fish 6.", then the five perks. An owned perk has a filled number, bold text, a check and "Owned"; the others have a dashed number and the XP they need. At level 5 the bar is full and the text is "Best there is".
    - b. A perk that does nothing on this farm shows the reason as a second line under its text, for example "No effect here: every crop is common on this farm."
 3. **Log chapters** (Crops to Pantry).
    - a. **Left:** the title, "9 of 16 found", then one row for each product in table order: picture at 32 px, name, and one pip for each rarity of `logRarities`, in rarity order: an ink dot when it was booked, an open ring when not. So a gap in the middle can be seen. Rows are 40 px high, 32 px when a page has more than 12.
@@ -265,7 +265,7 @@ The reference is variant C "Open Almanac": `playtest/out/farm-design/roadmap/led
    - e. **Blanks.** A product never booked shows the unseen blank and "Not found yet" on the left, without its name and without pips. Chosen, the right page shows the blank at 96 px in a dashed mount, "Not found yet", and "Ship it, or give it to a season order, and it is written down here."
    - f. A row is read as "Flarecurl: Common 96, Rare 20, Epic 6, Legendary none yet, Mythic none yet", an unfound one as "Not found yet".
 4. **Year chapter.**
-   - a. **Left:** "Goals of year 2", "5 days left", then the five goals as rows: a picture at 32 px, the text, a bar and "52 of 78"; a finished one also has the stamp and the word "Done". Under 900 px "Done" stands under the stamp, at the right of the row. Goal texts: "Ship 16 Flarecurls", "Ship 28 animal products", "Ship 19 products that are rare or better", "Tend animals 40 times", "Earn 4000 gold". Below: "What you give to a season order counts for the first three too."
+   - a. **Left:** "Goals of year 2", "5 days left", then the five goals as rows: a picture at 32 px, the text, a bar and "52 of 57"; a finished one also has the stamp and the word "Done". Under 900 px "Done" stands under the stamp, at the right of the row. Goal texts: "Ship 12 Flarecurls", "Ship 19 animal products", "Ship 83 products that are rare or better", "Tend animals 40 times", "Earn 25000 gold" (user decision, 2026-12-26). Below: "What you give to a season order counts for the first three too."
    - b. **Right:** "7 stamps" and the **stamp card**: 20 places, two rows of ten, or four rows of five under 900 px. Earned places hold the ink seal, open ones the dashed ring. A place that opens something shows its number and the name until it is earned ("11 Rain"), on paper with a dashed `bark-mid` edge and a small lock; once earned it holds the ink seal on straw with a solid line. A screen reader hears one line for each: "9 stamps: house colour Honey, not open yet". Past 20 the card is full and only the heading counts on.
    - c. Below the card, two toggle buttons, **"House"** and **"My coat"**, choose what the rest of the page shows; House first, then the one used last in this session. In solo and co-op alike, "My coat" is the local player's.
    - d. **House:** a preview of the whole house in the chosen colour on this season's ground colour (224 x 128 px at 1280x720, 112 x 64 px under 900 px), six radio tiles in three columns (a strip of the wall, the name, and "Painted now", "Open" or "Opens at 9 stamps"), and the button "Paint the house".
@@ -274,7 +274,7 @@ The reference is variant C "Open Almanac": `playtest/out/farm-design/roadmap/led
    - g. On a farm with orders `off` the left page reads "No goals on this farm." and the right page only: "This farm plays without season orders, so it earns no stamps, house colours or coats."
 5. **Notices.** `goalDone` goes to everyone, with the ink seal: "Year goal done: ship 30 Dewbulbs. 3 stamps now.", plus "New house colour: Pond." or "New farmer coat: Rust." when that stamp opened one. `housePainted` by others: "Ada painted the house: Pond." A `goalDone` of the night waits until the summaries are closed, like `orderDone` does. While any sheet is open (shop, chest, bag, ledger, map), a `goalDone` or `orderDone` notice waits and shows when the sheet closes, one at a time, so that it is seen and announced; the board keeps its own path.
 6. **Day summary** becomes the same book without tabs (1000 px wide at most). Left, "The day is over": everything it shows today, in today's order. Right, "Written down tonight", with the button at the bottom under "Next morning: Winter 4, Year 2":
-   - The year goals finished that night, first of all: the ink seal at 48 px and one line for each, "Year goal done: ship 16 Flarecurls." Goals of winter's last night are those of the year that ended.
+   - The year goals finished that night, first of all: the ink seal at 48 px and one line for each, "Year goal done: ship 12 Flarecurls." Goals of winter's last night are those of the year that ended.
    - a. One entry for each level gained: the icon at 48 px, "Workshop is now level 2", the perk in words, and the planted row.
    - b. "New in the log": the product at 48 px with its marker, its name with the rarity, and "New in the log." At most three, then "and 2 more". An entry is new when its count in the log equals its count in tonight's `breakdown`. It is read when the book draws, like the ripe note, so no field is needed for it.
    - c. Lines that updates 1 to 3 add to the summary (orders, hungry animals) go on the left. With nothing to say, the right page reads "Nothing new tonight."
@@ -376,7 +376,7 @@ export interface HousePaintedEvent extends EventBase { type: 'housePainted'; pla
 | Name | Value |
 |---|---|
 | `SKILL_LINES` | `field`, `stock`, `water`, `workshop` |
-| `SKILL_LEVELS` | 100, 300, 700, 1500, 3000 |
+| `SKILL_LEVELS` | 100, 350, 1000, 2200, 4500 (user decision, 2026-12-26) |
 | `WORK` | rule 1.2: line, XP and "repeats" by tally field, and for goal 3 whether it scales with players |
 | `SKILL_PERKS` | rule 2.1, by line and level |
 | `SKILL_ENERGY`, `SKILL_SPEED` | 4, 3 |
@@ -385,10 +385,10 @@ export interface HousePaintedEvent extends EventBase { type: 'housePainted'; pla
 | `LOG_CATEGORIES` | rule 3.2 |
 | `MAX_LOG_COUNT`, `MAX_STAMPS` | 999999999, 9999 |
 | `GOALS_PER_YEAR`, `YEAR_SALT` | 5, `0x59454152` |
-| `YEAR_SHIP_VALUE`, `YEAR_SECOND_VALUE` | 1500, 1000 |
+| `YEAR_SHIP_VALUE`, `YEAR_SECOND_VALUE` | 1000, 600 (user decision, 2026-12-26) |
 | `YEAR_VALUE_STEP`, `YEAR_VALUE_SPREAD` | 100, 5 |
-| `YEAR_FINE`, `YEAR_FINE_SPREAD`, `YEAR_FINE_OFF_FACTOR` | 15, 10, 5 |
-| `YEAR_WORK_XP`, `YEAR_EARN` | 200, 4000 |
+| `YEAR_FINE`, `YEAR_FINE_SPREAD`, `YEAR_FINE_OFF_FACTOR` | 70, 30, 5 (user decision, 2026-12-26) |
+| `YEAR_WORK_XP`, `YEAR_EARN` | 200, 25000 (user decision, 2026-12-26) |
 | `HOUSE_COLOURS`, `HOUSE_STAMPS` | rule 6.1: 0, 2, 5, 9, 14, 20 |
 | `COAT_COLOURS`, `COAT_STAMPS` | rule 6.1: 0, 3, 7, 11, 16, 18 |
 | UI: `LOG_PAGE_ROWS` | 16 |
@@ -476,7 +476,7 @@ The last PR. It changes numbers only: no new rule, field or text. Every change g
 
 Skills:
 
-- LG-AC-1 [unit] `skillLevel` gives 0, 1, 1, 2, 5 and 5 for 99, 100, 299, 300, 3000 and the cap. XP never passes 3000.
+- LG-AC-1 [unit] `skillLevel` gives 0, 1, 1, 2, 5 and 5 for 99, 100, 349, 350, 4500 and the cap (user decision, 2026-12-26). XP never passes 4500.
 - LG-AC-2 [unit] A day with 3 tilled, 10 planted, 10 watered and 4 harvested gives 24 XP to field and 10 to water. Two players give the sum. A player who left before night counts. Rain, channels and `earned` give nothing.
 - LG-AC-3 [unit] Every tally field has a row in `WORK`, and every line has at least one field.
 - LG-AC-4 [unit] The night that reaches 100 XP restores 104 energy, lists `{ field, 1 }` in `skillUps`, and a passed-out player wakes with 52. A jump over two levels lists both.
@@ -583,7 +583,7 @@ None.
 
 ## Risks
 
-- **All numbers are from paper.** One estimate for a solo farm without upgrades: 34 field XP and 24 water XP a day give field level 1 on day 3, level 3 on day 21 and level 5 after about 90 days. Four full pens would give about 120 stock XP a day, 16 casts 96 water XP, and 16 machines about 120 workshop XP. None of this was played.
+- **All numbers are from paper.** One estimate for a solo farm without upgrades: 34 field XP and 24 water XP a day give field level 1 on day 3, level 3 on day 30 and level 5 after about 130 days (user decision, 2026-12-26). Four full pens would give about 120 stock XP a day, 16 casts 96 water XP, and 16 machines about 120 workshop XP. None of this was played.
 - The specs of updates 1 to 3 are drafts. The table "Depends on" lists what must be checked again.
 - Prices are part of the goal amounts, so a new price or a new product changes a running year's goals. Rule 9.3c keeps such a save readable; the vector of rule 4.10 must be worked out again.
 - Energy, speed and rarity are read in many places. A place that still reads `settings.energy` is off by at most 32 and easy to miss, so PR 1 searches for every use.
@@ -592,7 +592,7 @@ None.
 - **Not yet drawn:** the coat page and its preview, the "House" and "My coat" buttons, coat names on the stamp card, log frames in the rarity rows, the ink dots at 8 px in the log list, a log page of 16 rows, a second page for one machine, a perk without effect, a farm with orders or rarity `off`, the year recap with four players, and the final Pond, Honey and Slate. The design critique of PR 4 looks at each at both sizes; stamp counts and names stay.
 - The Year page at 800x700 is the tightest: by the sizes of the drawing about 610 of 628 px. If it does not fit, the preview goes first.
 - The book is new code for layout, tabs and page turning, and it replaces today's day summary, so the older playtests that read that sheet must be checked in PR 1.
-- The Pantry's mean price counts the goods made from wild crops (154; it would be 140 without them). The three years of the vector of rule 4.10 do not draw the Pantry, so they do not depend on it.
+- The Pantry's mean price counts the goods made from wild crops (158; it would be 144 without them (user decision, 2026-12-26)). The three years of the vector of rule 4.10 do not draw the Pantry, so they do not depend on it.
 - Two players in the same coat with the same hair cannot happen: hair comes from the spawn slot. A player who comes back in another slot keeps the coat and gets other hair, as today.
 - Year 1 goal 1 may ask for something the farm has no pen, rod or machine for yet. That is a hint of what is there to try, and it costs nothing to leave it.
 - The names of the lines, pages and colours are plain words. The house names were not checked on the web. One search for the five coat names together (2026-12-25, first page) found no use as an item, crop or creature in a farming game; some are dye names in other kinds of games.

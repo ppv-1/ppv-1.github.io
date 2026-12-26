@@ -40,7 +40,7 @@ const amountsOf = (state: FarmState): number[] => currentGoals(state).map((goal)
 /** Something in every Ledger field: each line at another level, one goal done and four short, a painted house, two coats. */
 function ledgerState(settings: Partial<WorldSettings> = {}): FarmState {
   const state = makeState({ year: 2, season: 'autumn', settings })
-  state.skills = { field: 3000, stock: 0, water: 299, workshop: 1500 }
+  state.skills = { field: 4500, stock: 0, water: 349, workshop: 2200 }
   state.log = [
     { item: 'dewbulb', count: 96 },
     { item: 'quibbinEgg', count: MAX_LOG_COUNT, rarity: 'mythic' },
@@ -108,7 +108,7 @@ describe('Ledger fields in a save (rule 9.3)', () => {
   it('LG-AC-20 every product at every rarity, every level, stamp count, house and coat round-trips', () => {
     const log = PRODUCE.flatMap((item) => RARITIES.map((rarity) => withRarity({ item, count: MAX_LOG_COUNT }, rarity)))
     expect(loadWith({ log })?.log).toEqual(log)
-    for (const line of SKILL_LINES) for (const xp of [0, 1, 99, 100, 2999, 3000]) expect(load((s) => (s.skills![line] = xp))?.skills[line]).toBe(xp)
+    for (const line of SKILL_LINES) for (const xp of [0, 1, 99, 100, 4499, 4500]) expect(load((s) => (s.skills![line] = xp))?.skills[line]).toBe(xp)
     for (const stamps of [0, 1, 20, MAX_STAMPS]) expect(loadWith({ stamps })?.stamps).toBe(stamps)
     for (const size of [1, 2, 3, 4]) expect(loadWith({ goals: { size, progress: [0, 0, 0, 0, 0] } })?.goals.size).toBe(size)
   })
@@ -143,7 +143,7 @@ describe('Ledger fields in a save (rule 9.3)', () => {
 
 describe('LG-AC-23 what is above its limit is cut, not refused (rules 9.3 and 9.4)', () => {
   it('XP is cut to the last level', () => {
-    expect(loadWith({ skills: { field: 3001, stock: 65535, water: 5, workshop: 3000 } })?.skills).toEqual({ field: 3000, stock: 3000, water: 5, workshop: 3000 })
+    expect(loadWith({ skills: { field: 4501, stock: 65535, water: 5, workshop: 4500 } })?.skills).toEqual({ field: 4500, stock: 4500, water: 5, workshop: 4500 })
   })
 
   it('goal progress is cut to its amount, and to 0 on a farm without goals; the stamps stay', () => {
@@ -171,7 +171,7 @@ describe('LG-AC-23 what is above its limit is cut, not refused (rules 9.3 and 9.
         return fromSave(save)?.absent.p1?.energy
       }
       const none = { field: 0, stock: 0, water: 0, workshop: 0 }
-      const all = { field: 3000, stock: 3000, water: 3000, workshop: 3000 }
+      const all = { field: 4500, stock: 4500, water: 4500, workshop: 4500 }
       const most = energy + 4 * Object.values(SKILL_PERKS).flat().filter((perk) => perk === 'energy').length
       expect([0, energy, most, energy + ENERGY_SLACK, energy + ENERGY_SLACK + 1].map((e) => loadEnergy(e, all))).toEqual([0, energy, most, most, undefined])
       expect([energy, energy + 1, energy + ENERGY_SLACK].map((e) => loadEnergy(e, none))).toEqual([energy, energy, energy])

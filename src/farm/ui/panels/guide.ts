@@ -638,7 +638,7 @@ export interface GuideMachineRow {
   takes: string
   gives: string
   /** "6 h". */ time: string
-  /** "+40 %". */ value: string
+  /** "+50 %". */ value: string
   /** "1200 gold, 30 wood and 10 stone". */ price: string
 }
 

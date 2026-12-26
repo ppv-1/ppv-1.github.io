@@ -74,7 +74,7 @@ export function staysText(kind: MachineId, product: ProductId): string {
   return `Your bag is full. The ${productWord(kind, product)} stays here.`
 }
 
-/** "+40 %". */
+/** "+50 %". */
 export const gainText = (kind: MachineId): string => `+${MACHINES[kind].percent - 100} %`
 type Skilled = Pick<FarmState, 'skills'>
 
@@ -139,8 +139,8 @@ export interface PantryExample {
   from: Icon
   to: Icon
   /** "Dewbulb 50 gold". */ fromText: string
-  /** "Cordial 70 gold". */ toText: string
-  /** "Dewbulb 50 gold becomes Cordial 70 gold". */ text: string
+  /** "Cordial 75 gold". */ toText: string
+  /** "Dewbulb 50 gold becomes Cordial 75 gold". */ text: string
 }
 
 const EXAMPLE_RAW = { plant: 'dewbulb', animal: 'lumbrelCream', fish: FISH_IDS[0] ?? 'siltwink' } as const

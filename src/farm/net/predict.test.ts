@@ -72,7 +72,7 @@ describe('predictLocal (N-AC-24)', () => {
   })
 
   it('LG-AC-9 equals the engine with 1, 2 and 3 speed perks, walking and running', () => {
-    const speed = 700 // XP of level 3, the speed perk of these lines
+    const speed = 1000 // XP of level 3, the speed perk of these lines
     const owned = [{ water: speed }, { field: speed, water: speed }, { field: speed, stock: speed, water: speed }]
     const ends = owned.map((skills) => {
       const farm = createFarm(0)

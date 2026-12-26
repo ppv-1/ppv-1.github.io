@@ -322,7 +322,7 @@ describe('moving in (rule 3.3, SK-AC-6)', () => {
     hold(state, 'quibbinCrate')
     run(state, use())
     endPensDay(state)
-    expect(pen.animals).toEqual([animal(18)])
+    expect(pen.animals).toEqual([animal(20)])
   })
 
   it('refuses cannotPlace off a pen, and noEnergy last', () => {
@@ -489,11 +489,11 @@ describe('the night (rules 4.4 to 4.8)', () => {
     return { pen, unfed }
   }
 
-  it('SK-AC-9 +8 fed and tended, -4 fed only, -20 hungry either way, within 0 to 100', () => {
+  it('SK-AC-9 +8 fed and tended, -2 fed only, -20 hungry either way, within 0 to 100', () => {
     const after = (happiness: number, fed: boolean, tended: boolean) =>
       night({ species: 'quibbin', trough: fed ? 1 : 0, animals: [animal(happiness, { tended })] }).pen.animals[0]?.happiness
-    expect([after(50, true, true), after(50, true, false), after(50, false, true), after(50, false, false)]).toEqual([58, 46, 30, 30])
-    expect([after(96, true, true), after(2, true, false), after(15, false, false)]).toEqual([HAPPY_MAX, 0, 0])
+    expect([after(50, true, true), after(50, true, false), after(50, false, true), after(50, false, false)]).toEqual([58, 48, 30, 30])
+    expect([after(96, true, true), after(1, true, false), after(15, false, false)]).toEqual([HAPPY_MAX, 0, 0])
   })
 
   it('SK-AC-9 from HAPPY_START with daily care: 30 after 1 night, 70 after 6, 100 after 10', () => {
@@ -511,7 +511,7 @@ describe('the night (rules 4.4 to 4.8)', () => {
   it('SK-AC-10 5 servings for 3 fennocks: two eat, 1 is left, unfed is 1, also in dayEnded', () => {
     const three = (): Pen => ({ species: 'fennock', trough: 5, animals: [animal(), animal(), animal()] })
     const { pen, unfed } = night(three())
-    expect([pen.trough, unfed, pen.animals.map((a) => a.happiness)]).toEqual([1, 1, [46, 46, 30]])
+    expect([pen.trough, unfed, pen.animals.map((a) => a.happiness)]).toEqual([1, 1, [48, 48, 30]])
     expect(pen.animals.map((a) => a.product !== null)).toEqual([true, true, false])
     const state = farm()
     state.pens[PEN_KEY] = three()
@@ -545,7 +545,7 @@ describe('the night (rules 4.4 to 4.8)', () => {
     expect(pen.animals[0]).toEqual(animal(29))
     expect(pen.animals[1]?.happiness).toBe(30)
     expect(pen.animals[1]?.product).not.toBeNull()
-    expect(pen.animals[2]).toEqual(animal(86, { product: 'legendary' }))
+    expect(pen.animals[2]).toEqual(animal(88, { product: 'legendary' }))
     expect(pen.trough).toBe(0)
   })
 
@@ -579,7 +579,7 @@ describe('the night (rules 4.4 to 4.8)', () => {
   it('uses the day index of the ending day, and never draws state.rng', () => {
     const state = farm()
     state.day = 3
-    const pen = putPen(state, 'quibbin', 3, [animal(72), animal(72), animal(72)], at(8, 8))
+    const pen = putPen(state, 'quibbin', 3, [animal(71), animal(71), animal(71)], at(8, 8))
     const { rng } = state
     endOfDay(state)
     expect(state.day).toBe(4)

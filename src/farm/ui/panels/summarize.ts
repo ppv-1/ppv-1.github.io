@@ -48,7 +48,7 @@ export interface DaySummary {
   /** "Rain today. Every plot is watered." for the new day; null with weather off. */ weatherNote: string | null
   /** Withered crops at the season change, 0 when none. */ witheredCount: number
   /** The new day of season. */ day: number
-  /** "Year goal done: ship 16 Flarecurls." for each year goal finished that night (ledger.md rule 8.6). */ goalLines: string[]
+  /** "Year goal done: ship 12 Flarecurls." for each year goal finished that night (ledger.md rule 8.6). */ goalLines: string[]
   /** The levels gained that night (ledger.md rule 1.7). */ skillUps: SkillUp[]
   /** The year that ended: its recap opens after the summary (ledger.md rule 8.7). Null on every other night. */ yearEnd: YearEnd | null
   /** "Start Spring 3", "Start Summer 1", or "See the year". */ buttonText: string

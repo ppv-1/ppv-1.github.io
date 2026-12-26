@@ -25,7 +25,7 @@ describe('energy with skills (rule 2.2a)', () => {
   it('is the maximum in the HUD, the summary and How to play', () => {
     const state = makeState()
     addPlayer(state, 'me')
-    state.skills = skilled({ field: 100, water: 1500 })
+    state.skills = skilled({ field: 100, water: 2200 })
     const hud = hudSnapshot(state, 'me', null, 'none', REJECT_MESSAGES, false)
     expect(hud).toMatchObject({ maxEnergy: 112, energyText: '100/112' })
     expect(summarize([{ ...night, passedOut: ['me'] }], state, 'me', () => '')?.passedOut).toEqual(['You passed out. You start with 56 energy.'])
@@ -36,19 +36,19 @@ describe('energy with skills (rule 2.2a)', () => {
 
 describe('machine times (rule 2.5)', () => {
   it('are those of the farm', () => {
-    expect([0, 300, 700, 3000].map((workshop) => hoursText({ skills: skilled({ workshop }) }, 'pulpPress'))).toEqual(['6 h', '5 h 42 min', '5 h 24 min', '5 h 6 min'])
+    expect([0, 350, 1000, 4500].map((workshop) => hoursText({ skills: skilled({ workshop }) }, 'pulpPress'))).toEqual(['6 h', '5 h 42 min', '5 h 24 min', '5 h 6 min'])
     expect(342 / MINUTES_PER_HOUR).toBe(5.7)
-    expect(pantryPoints({ skills: skilled({ workshop: 300 }) }, 'pulpPress')[1]?.text).toBe('5 h 42 min a load, nights too')
-    expect(guideMachineRows(DEFAULT_SETTINGS, skilled({ workshop: 300 }))[0]?.time).toBe('5 h 42 min')
+    expect(pantryPoints({ skills: skilled({ workshop: 350 }) }, 'pulpPress')[1]?.text).toBe('5 h 42 min a load, nights too')
+    expect(guideMachineRows(DEFAULT_SETTINGS, skilled({ workshop: 350 }))[0]?.time).toBe('5 h 42 min')
   })
 
   it('are on the card, for the next load and in the bar of a busy machine', () => {
     const empty = machineFarm('pulpPress', null, 'dewbulb')
     const card = (state: typeof empty) => machineCard(state, ME, BELOW, false, REJECT_MESSAGES)
-    empty.skills.workshop = 300
+    empty.skills.workshop = 350
     expect(card(empty)?.text).toBe('Press 1, ready at 11:42')
     const busy = machineFarm('pulpPress', { item: 'dewbulb', readyAt: 342 })
-    busy.skills.workshop = 300
+    busy.skills.workshop = 350
     expect(card(busy)?.run?.percent).toBe(0)
     busy.clockMs = 171 * 400
     expect(card(busy)?.run?.percent).toBe(50)
@@ -57,7 +57,7 @@ describe('machine times (rule 2.5)', () => {
 
 describe('rare chances (rule 8.8)', () => {
   it('has a line for each category whose perk changes them', () => {
-    const farm = (rarity: 'off' | 'normal' | 'lucky', skills = skilled({ field: 3000, stock: 300 })) => ({ settings: { ...DEFAULT_SETTINGS, rarity }, skills })
+    const farm = (rarity: 'off' | 'normal' | 'lucky', skills = skilled({ field: 4500, stock: 350 })) => ({ settings: { ...DEFAULT_SETTINGS, rarity }, skills })
     expect(skillRarityLines(farm('normal'))).toEqual([
       'Crops: rare 18 % and common 76 %, with the field skill.',
       'Animals: rare 17 % and common 77 %, with the stock skill.',
@@ -66,7 +66,7 @@ describe('rare chances (rule 8.8)', () => {
     expect(skillRarityLines(farm('lucky'))[0]).toBe('Crops: rare 34 % and common 54 %, with the field skill.')
     expect(skillRarityLines(farm('normal', skilled({ field: 100 })))).toEqual([])
     expect(skillRarityLines(farm('off'))).toEqual([])
-    expect(section('Rare crops', DEFAULT_SETTINGS, skilled({ field: 300 }))).toContain('Crops: rare 17 %')
+    expect(section('Rare crops', DEFAULT_SETTINGS, skilled({ field: 350 }))).toContain('Crops: rare 17 %')
   })
 })
 
@@ -104,7 +104,7 @@ describe('How to play (rule 8.8)', () => {
 
   it('has the tables of the work, the perks and the colours', () => {
     expect(guideWorkRows()[0]).toEqual({ work: 'Till a tile', line: 'Field', xp: 2 })
-    expect(guidePerkRows(DEFAULT_SETTINGS).map((row) => [row.level, row.xp, row.perks.length])).toEqual([[1, 100, 4], [2, 300, 4], [3, 700, 4], [4, 1500, 4], [5, 3000, 4]])
+    expect(guidePerkRows(DEFAULT_SETTINGS).map((row) => [row.level, row.xp, row.perks.length])).toEqual([[1, 100, 4], [2, 350, 4], [3, 1000, 4], [4, 2200, 4], [5, 4500, 4]])
     expect(guidePerkRows({ ...DEFAULT_SETTINGS, moveSpeed: 'fast' })[2]?.perks[0]).toBe('Everyone walks a little faster (no effect here)')
     expect(guideColourRows(DEFAULT_SETTINGS)[0]).toEqual({ stamps: 2, opens: 'House colour Meadow' })
     expect(guideColourRows({ ...DEFAULT_SETTINGS, orders: 'off' })).toEqual([])
