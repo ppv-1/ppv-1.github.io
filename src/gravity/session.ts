@@ -2,9 +2,10 @@
 import { createCamera } from './camera.ts'
 import { createCourse, createPlayer, DT, findRopeTarget, speedOf, step, SUPER_COOLDOWN, SUPER_MIN_SPEED, superReady, TICK_RATE } from './engine/index.ts'
 import type { Input, Mode, RopeTarget } from './engine/index.ts'
-import { keyName, normalCode } from './keys.ts'
+import { normalCode } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
 import { createView } from './render/index.ts'
+import { formatTime } from './time.ts'
 
 export interface HudElements {
   speed: HTMLElement
@@ -13,13 +14,16 @@ export interface HudElements {
   leap: HTMLElement
   time: HTMLElement
   cross: HTMLElement
-  result: HTMLElement
+  notice: HTMLElement
 }
 
 export interface Session {
   /** Call from a click: the browser grants mouse capture and full screen only then. */
   play(fullscreen: boolean): void
   setKeys(keys: Keys): void
+  /** Mouse sensitivity as a factor. */
+  setLook(look: number): void
+  restart(): void
   destroy(): void
 }
 
@@ -37,12 +41,16 @@ interface LockableNavigator {
   keyboard?: { lock?: (codes: string[]) => Promise<void>; unlock?: () => void }
 }
 
-export function formatTime(ticks: number): string {
-  const total = ticks / TICK_RATE
-  return `${Math.floor(total / 60)}:${(total % 60).toFixed(2).padStart(5, '0')}`
-}
+const toMs = (ticks: number): number => Math.round((ticks * 1000) / TICK_RATE)
 
-export function createSession(canvas: HTMLCanvasElement, hud: HudElements, keys: Keys, onPlaying: (playing: boolean) => void): Session {
+export function createSession(
+  canvas: HTMLCanvasElement,
+  hud: HudElements,
+  keys: Keys,
+  look: number,
+  onPlaying: (playing: boolean) => void,
+  onFinish: (ms: number) => void,
+): Session {
   const world = createCourse()
   const view = createView(canvas, world)
   const camera = createCamera()
@@ -110,12 +118,10 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, keys:
         ? `Super jump in ${Math.min(SUPER_COOLDOWN, player.superWait).toFixed(1)} s`
         : `Super jump needs ${SUPER_MIN_SPEED} m/s`
     const done = player.finishTick >= 0
-    hud.time.textContent = player.startTick < 0 ? '0:00.00' : formatTime((done ? player.finishTick : player.tick) - player.startTick)
+    hud.time.textContent = player.startTick < 0 ? '0:00.00' : formatTime(toMs((done ? player.finishTick : player.tick) - player.startTick))
     hud.cross.dataset.target = player.mode === 'grappling' ? 'held' : findRopeTarget(world, player, input, target) ? (target.anchor ? 'anchor' : 'surface') : 'none'
     const loose = playing && document.pointerLockElement === null
-    hud.result.hidden = !done && !loose
-    if (loose) hud.result.textContent = 'The browser has not captured the mouse. Click to capture it.'
-    else if (done) hud.result.textContent = `Finished in ${formatTime(player.finishTick - player.startTick)}. Press ${keyName(keys.restart)} to run it again.`
+    hud.notice.hidden = !loose
   }
 
   function onFrame(now: number): void {
@@ -126,9 +132,16 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, keys:
       rest += dt
       readKeys()
       if (rest >= DT) tapped.clear()
+      const running = player.finishTick < 0
       while (rest >= DT) {
         step(world, player, input)
         rest -= DT
+      }
+      if (running && player.finishTick >= 0) {
+        // The name form needs the pointer and the keyboard back.
+        document.exitPointerLock()
+        setPlaying(false)
+        onFinish(toMs(player.finishTick - player.startTick))
       }
       if (player.respawns !== seenRespawns) {
         seenRespawns = player.respawns
@@ -192,8 +205,8 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, keys:
   }, { signal })
   window.addEventListener('mousemove', (e) => {
     if (!playing) return
-    input.yaw -= e.movementX * LOOK_SPEED
-    input.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, input.pitch - e.movementY * LOOK_SPEED))
+    input.yaw -= e.movementX * LOOK_SPEED * look
+    input.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, input.pitch - e.movementY * LOOK_SPEED * look))
   }, { signal })
   window.addEventListener('contextmenu', (e) => {
     if (playing) e.preventDefault()
@@ -230,6 +243,10 @@ export function createSession(canvas: HTMLCanvasElement, hud: HudElements, keys:
     setKeys(next) {
       keys = next
     },
+    setLook(next) {
+      look = next
+    },
+    restart,
     destroy() {
       cancelAnimationFrame(frame)
       events.abort()

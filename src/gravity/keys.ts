@@ -19,8 +19,6 @@ export type Keys = Readonly<Record<Action, string>>
 
 export const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([action, , code]) => [action, code])) as Keys
 
-const STORAGE_KEY = 'gravity.keys'
-
 /** Left and right Shift, Ctrl and Alt count as one key. */
 export const normalCode = (code: string): string => code.replace(/^(Shift|Control|Alt)Right$/, '$1Left')
 
@@ -43,22 +41,6 @@ export function parseKeys(text: string | null): Keys {
     // Not JSON: nothing stored yet, or damaged.
   }
   return DEFAULT_KEYS
-}
-
-export function loadKeys(): Keys {
-  try {
-    return parseKeys(localStorage.getItem(STORAGE_KEY))
-  } catch {
-    return DEFAULT_KEYS
-  }
-}
-
-export function saveKeys(keys: Keys): void {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(keys))
-  } catch {
-    // Storage is blocked: the bindings still hold until the page closes.
-  }
 }
 
 const NAMES: Record<string, string> = {

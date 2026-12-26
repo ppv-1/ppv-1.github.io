@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react'
 import { ACTIONS, DEFAULT_KEYS, keyName, normalCode, rebind } from './keys.ts'
 import type { Action, Keys } from './keys.ts'
+import { MAX_LOOK, MIN_LOOK } from './storage.ts'
 
-export function Settings({ keys, onChange, onBack }: { keys: Keys; onChange: (keys: Keys) => void; onBack: () => void }) {
+interface SettingsProps {
+  keys: Keys
+  onChange: (keys: Keys) => void
+  look: number
+  onLook: (look: number) => void
+  onBack: () => void
+}
+
+export function Settings({ keys, onChange, look, onLook, onBack }: SettingsProps) {
   const [waiting, setWaiting] = useState<Action | null>(null)
 
   useEffect(() => {
@@ -38,6 +47,11 @@ export function Settings({ keys, onChange, onBack }: { keys: Keys; onChange: (ke
   return (
     <section className="sheet settings" onContextMenu={(e) => e.preventDefault()}>
       <h1>Settings</h1>
+      <label className="look">
+        <span>Mouse sensitivity</span>
+        <input type="range" min={MIN_LOOK} max={MAX_LOOK} step={0.05} value={look} aria-valuetext={`${look.toFixed(2)} times`} onChange={(e) => onLook(Number(e.target.value))} />
+        <output>{look.toFixed(2)}</output>
+      </label>
       <p>Choose a control, then press a key or mouse button. A key already in use swaps places. Esc cancels.</p>
       <ul>
         {ACTIONS.map(([action, label]) => (

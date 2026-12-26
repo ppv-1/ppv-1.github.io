@@ -67,6 +67,7 @@ const ZONES = [
   // Gravity Line (specs/gravity/game.md): raw WebGL2, so no package outside its React shell.
   { dir: 'src/gravity/engine/', allowDirs: ['src/gravity/engine/'], allowPackages: [] },
   { dir: 'src/gravity/render/', allowDirs: ['src/gravity/engine/', 'src/gravity/render/'], allowPackages: [] },
+  { dir: 'src/gravity/leaderboard.ts', allowDirs: ['src/gravity/'], allowPackages: ['firebase'] },
   { dir: 'src/gravity/', allowDirs: ['src/gravity/'], allowPackages: ['react', 'react-dom'] },
   { dir: 'src/site/', allowDirs: ['src/site/'], allowPackages: [] },
   { dir: 'farm-server/src/accounts/firebase.ts', allowDirs: FARM_SERVER_DIRS, allowPackages: ['firebase-admin'], allowNode: true },

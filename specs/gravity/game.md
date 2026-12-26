@@ -17,9 +17,10 @@ A single-player 3D movement platformer at `/gravity/`. Requested by the user on 
 11. **Dive.** Turns velocity down and forward and falls faster. Releasing pulls out: downward speed turns back into forward speed. Landing a dive into a slide keeps part of the fall speed.
 12. **Super jump.** On the ground above a minimum speed: spends part of the horizontal speed for height. Holding back spends more (higher), forward spends less (further). It costs momentum and has a cooldown.
 13. **Course.** One course with a start, checkpoints, a finish and at least two routes through each section. A fall returns the player to the last checkpoint; R returns to the start and resets the clock.
-14. **Controls.** WASD, mouse, Space, Shift sprint, Ctrl or C slide, C dive in the air, left mouse grapple, E super jump, R reset. The settings page, open from the start and pause menu, lists every control and rebinds it to a key or mouse button; a key in use swaps, Esc cancels, and the choice is stored under `gravity.keys`. C also slides because Ctrl+W closes a browser tab; full screen locks those keys where the browser allows it, and leaving the page while playing asks first. The mouse is captured with raw movement where the system has it; if the browser refuses, the HUD says so and the next click tries again.
+14. **Controls.** WASD, mouse, Space, Shift sprint, Ctrl or C slide, C dive in the air, left mouse grapple, E super jump, R reset. The settings page, open from the start and pause menu, has a mouse sensitivity slider (0.2 to 3 times, stored under `gravity.look`), lists every control and rebinds it to a key or mouse button; a key in use swaps, Esc cancels, and the choice is stored under `gravity.keys`. C also slides because Ctrl+W closes a browser tab; full screen locks those keys where the browser allows it, and leaving the page while playing asks first. The mouse is captured with raw movement where the system has it; if the browser refuses, the HUD says so and the next click tries again.
 15. **Look.** Drawn on paper: graphite hatching by light, ink edges, mist for depth, one vermilion accent for things to grapple, the scarf and the finish. No art files.
 16. **Feedback.** Field of view and trails grow with speed; small roll on walls and dip on landing. All three are off with `prefers-reduced-motion`. The HUD shows speed, state, super jump readiness, time and the controls.
+17. **Leaderboard.** Reaching the finish releases the mouse and asks for a name (1 to 16 characters, remembered in the browser). Saving adds `{ name, ms, at }` to the Firestore collection `gravityRuns`; the board shows the ten fastest and marks the new one. The start and pause menu opens it too. No sign-in: `firestore.rules` lets anyone read ten runs and add one between 10 s and 1 h, and nobody change or delete one. Times come from the browser, so they can be forged. Firebase is contacted only when the board opens. Without the `VITE_FIREBASE_*` values the board says it is not connected and the game works as before.
 
 ## Acceptance criteria
 
@@ -27,8 +28,9 @@ A single-player 3D movement platformer at `/gravity/`. Requested by the user on 
 - GL-AC-2 [unit] No tunnelling at the speed cap; standing still on ground and slope does not drift.
 - GL-AC-3 [unit] A scripted player, using inputs only, finishes the course; the same inputs give the same final state.
 - GL-AC-4 [manual, not done yet] In a browser with real keys and mouse, every move works, the course can be finished, and there are 0 console errors.
+- GL-AC-6 [playtest] `node playtest/gravity-board.mjs` exits 0: the rules allow and deny as rule 17 says, and a finished run in the browser is saved and listed (Firestore emulator).
 - GL-AC-5 [build] `docs/gravity/index.html` is built.
 
 ## Out of scope
 
-Sound, gamepad, touch, saved times, moving geometry, rope wrapping round corners, ledge climbing.
+Sound, gamepad, touch, server-checked times, name moderation, moving geometry, rope wrapping round corners, ledge climbing.
