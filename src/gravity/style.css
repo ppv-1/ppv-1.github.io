@@ -339,6 +339,16 @@ canvas {
   font-weight: 700;
 }
 
+.settings {
+  width: min(580px, calc(100vw - 32px));
+}
+
+.settings .refused {
+  margin-bottom: 8px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .settings ul {
   padding: 0;
   list-style: none;
@@ -347,9 +357,12 @@ canvas {
 .settings li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+  gap: 8px;
   margin-bottom: 4px;
+}
+
+.settings li span {
+  flex: 1;
 }
 
 button {
@@ -374,10 +387,15 @@ button.plain {
 
 .settings li button {
   flex: none;
-  width: 150px;
+  width: 132px;
   margin: 0;
   padding: 3px 10px;
   font-size: 14px;
+}
+
+.settings li button[data-empty='true'] {
+  color: var(--muted);
+  font-weight: 400;
 }
 
 .settings li button[data-waiting='true'] {

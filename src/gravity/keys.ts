@@ -17,28 +17,52 @@ export const ACTIONS = [
 ] as const
 
 export type Action = (typeof ACTIONS)[number][0]
-export type Keys = Readonly<Record<Action, string>>
+/** The first key of a control and an optional second one, '' when there is none. The first is never empty. */
+export type Pair = readonly [string, string]
+export type Keys = Readonly<Record<Action, Pair>>
 
-export const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([action, , code]) => [action, code])) as Keys
+export const DEFAULT_KEYS = Object.fromEntries(ACTIONS.map(([action, , code]) => [action, [code, '']])) as unknown as Keys
 
 /** Left and right Shift, Ctrl and Alt count as one key. */
 export const normalCode = (code: string): string => code.replace(/^(Shift|Control|Alt)Right$/, '$1Left')
 
-/** Gives `code` to an action. An action that already had it takes the old key, so none is ever without one. */
-export function rebind(keys: Keys, action: Action, code: string): Keys {
-  const next = { ...keys, [action]: code }
-  for (const [other] of ACTIONS) if (other !== action && keys[other] === code) next[other] = keys[action]
-  return next
+/**
+ * Puts `code` in a slot (0 or 1) of an action; '' empties the second slot. Whoever had the key takes the old one of this
+ * slot. Returns null when that would leave another action without any key.
+ */
+export function rebind(keys: Keys, action: Action, slot: 0 | 1, code: string): Keys | null {
+  const old = keys[action][slot]
+  const next: Record<Action, Pair> = { ...keys }
+  const put = (to: Action, at: number, key: string): void => {
+    const [first, second] = at === 0 ? [key, next[to][1]] : [next[to][0], key]
+    next[to] = first === '' ? [second, ''] : [first, second]
+  }
+  if (code !== '') {
+    for (const [other] of ACTIONS) {
+      const at = keys[other].indexOf(code)
+      if (at < 0) continue
+      // Its own other slot: the two change places, or nothing happens when this one is empty.
+      if (other === action) return at === slot || old === '' ? keys : { ...keys, [action]: [keys[action][1], keys[action][0]] }
+      put(other, at, old)
+      if (next[other][0] === '') return null
+    }
+  }
+  put(action, slot, code)
+  return next[action][0] === '' ? null : next
 }
 
 /** Stored text to bindings. A control newer than the text gets its default; anything damaged or doubled gives all defaults. */
 export function parseKeys(text: string | null): Keys {
   try {
     const stored = JSON.parse(text ?? '') as Partial<Record<Action, unknown>> | null
-    const codes = ACTIONS.map(([action, , code]) => stored?.[action] ?? code)
-    if (codes.every((c) => typeof c === 'string' && c !== '') && new Set(codes).size === codes.length) {
-      return Object.fromEntries(ACTIONS.map(([action], i) => [action, codes[i]])) as Keys
-    }
+    const pairs = ACTIONS.map(([action, , code]): unknown[] => {
+      const value = stored?.[action] ?? code
+      // One plain key per control, as it was stored before there were second keys.
+      return Array.isArray(value) ? value : [value, '']
+    })
+    const codes = pairs.flat().filter((c) => c !== '')
+    const sound = pairs.every((p) => p.length === 2 && p[0] !== '' && p.every((c) => typeof c === 'string'))
+    if (sound && new Set(codes).size === codes.length) return Object.fromEntries(ACTIONS.map(([action], i) => [action, pairs[i]])) as unknown as Keys
   } catch {
     // Not JSON: nothing stored yet, or damaged.
   }
@@ -50,6 +74,7 @@ const NAMES: Record<string, string> = {
 }
 
 export function keyName(code: string): string {
+  if (code === '') return 'None'
   if (NAMES[code]) return NAMES[code]
   const mouse = /^Mouse(\d+)$/.exec(code)
   if (mouse) return `Mouse ${Number(mouse[1]) + 1}`

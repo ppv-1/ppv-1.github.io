@@ -16,7 +16,8 @@ interface SettingsProps {
 }
 
 export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGhost, onBack }: SettingsProps) {
-  const [waiting, setWaiting] = useState<Action | null>(null)
+  const [waiting, setWaiting] = useState<{ action: Action; slot: 0 | 1 } | null>(null)
+  const [refused, setRefused] = useState('')
 
   useEffect(() => {
     if (waiting === null) return undefined
@@ -28,13 +29,16 @@ export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGho
       e.stopPropagation()
     }
     const choose = (code: string): void => {
-      onChange(rebind(keys, waiting, code))
+      const next = rebind(keys, waiting.action, waiting.slot, code)
+      if (next) onChange(next)
+      else setRefused(`${keyName(code)} is the only key of another control. Give that one a different key first.`)
       setWaiting(null)
     }
     window.addEventListener('keydown', (e) => {
       swallow(e)
       if (e.repeat || e.code === '') return
       if (e.code === 'Escape') setWaiting(null)
+      else if (waiting.slot === 1 && (e.code === 'Delete' || e.code === 'Backspace')) choose('')
       else choose(normalCode(e.code))
     }, options)
     // A button is taken when its click completes, so no late click reaches the page.
@@ -65,14 +69,33 @@ export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGho
         <span>Race the ghost of the best run</span>
       </label>
       {ghost && ghostNote !== '' && <p className="note">{ghostNote}</p>}
-      <p>Choose a control, then press a key or mouse button, or scroll. A key already in use swaps places. Esc cancels.</p>
+      <p>Choose a control, then press a key or mouse button, or scroll. A key already in use swaps places. Esc cancels. The second key is optional: Delete clears it.</p>
+      <p role="status" className="refused">
+        {refused}
+      </p>
       <ul>
         {ACTIONS.map(([action, label]) => (
           <li key={action}>
-            <span id={`key-${action}`}>{label}</span>
-            <button type="button" className="plain" aria-describedby={`key-${action}`} data-waiting={waiting === action} onClick={() => setWaiting(action)}>
-              {waiting === action ? 'Press a key' : keyName(keys[action])}
-            </button>
+            <span>{label}</span>
+            {([0, 1] as const).map((slot) => {
+              const active = waiting?.action === action && waiting.slot === slot
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  className="plain"
+                  aria-label={`${label}, ${slot === 0 ? 'first' : 'second'} key: ${keyName(keys[action][slot])}`}
+                  data-waiting={active}
+                  data-empty={keys[action][slot] === ''}
+                  onClick={() => {
+                    setRefused('')
+                    setWaiting({ action, slot })
+                  }}
+                >
+                  {active ? 'Press a key' : keyName(keys[action][slot])}
+                </button>
+              )
+            })}
           </li>
         ))}
       </ul>
