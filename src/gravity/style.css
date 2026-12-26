@@ -236,6 +236,52 @@ canvas {
   margin-top: 16px;
 }
 
+.board h2 {
+  margin: 14px 0 4px;
+  font-size: 16px;
+}
+
+/* Ten short times fit in two columns, filled downwards. */
+.board .own {
+  columns: 2;
+  column-gap: 24px;
+}
+
+.board .own li {
+  break-inside: avoid;
+}
+
+.offer,
+.signin {
+  margin-bottom: 18px;
+}
+
+.offer p {
+  margin-bottom: 8px;
+}
+
+.signin form {
+  margin: 14px 0 8px;
+}
+
+.signin input {
+  margin-bottom: 8px;
+}
+
+.signin p {
+  margin-bottom: 6px;
+}
+
+.board form p {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.account {
+  margin: 14px 0 0;
+  overflow-wrap: anywhere;
+}
+
 .board form {
   margin-bottom: 18px;
 }
@@ -336,6 +382,22 @@ button.plain {
 
 .settings li button[data-waiting='true'] {
   border-color: var(--accent);
+  color: var(--accent);
+}
+
+button.link {
+  display: inline;
+  width: auto;
+  margin: 0 14px 0 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: inherit;
+  text-decoration: underline;
+}
+
+button.link:hover {
   color: var(--accent);
 }
 

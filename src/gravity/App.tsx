@@ -45,7 +45,7 @@ export function App() {
   const [look, setLook] = useState(() => parseLook(readStored('look')))
   const [ghostOn, setGhostOn] = useState(() => readStored('ghost') !== 'off')
   const [ghostNote, setGhostNote] = useState('')
-  // Raised after a save, which may have made a new best run.
+  // Raised after a save or a new name, which may have changed the best run.
   const [saves, setSaves] = useState(0)
   const [error, setError] = useState<string | null>(null)
 
@@ -110,6 +110,7 @@ export function App() {
     }
   }, [ghostOn, saves, map])
 
+  const reloadGhost = useCallback((): void => setSaves((n) => n + 1), [])
   const changeKeys = useCallback((next: Keys): void => {
     setKeys(next)
     writeStored('keys', JSON.stringify(next))
@@ -171,7 +172,7 @@ export function App() {
         <Leaderboard
           map={map}
           run={finished}
-          onSaved={() => setSaves((n) => n + 1)}
+          onSaved={reloadGhost}
           onAgain={() => {
             showMenu()
             session.current?.restart()

@@ -1,7 +1,8 @@
-// Gravity Line's leaderboard on the official Firestore emulator (specs/gravity/game.md rule 17, GL-AC-6): the rules, then a
-// finished run saved from the real page. Run: node playtest/gravity-board.mjs. Needs Java 21+. Exit 0 = pass.
+// Gravity Line's accounts and leaderboard on the official Firebase emulators (specs/gravity/game.md rule 17, GL-AC-6): the rules, then a
+// finished run signed in and saved from the real page. Run: node playtest/gravity-board.mjs. Needs Java 21+. Exit 0 = pass.
 import { deleteApp, initializeApp, setLogLevel } from 'firebase/app'
-import { addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, updateDoc, writeBatch } from 'firebase/firestore/lite'
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth'
+import { addDoc, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocs, getFirestore, limit, orderBy, query, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore/lite'
 import path from 'node:path'
 import { startEmulators } from './farm-emulators.mjs'
 import { createChecks } from './farm-helpers.mjs'
@@ -34,47 +35,72 @@ try {
     const error = await work.then(() => null, (e) => e)
     check(`deny: ${name}`, error?.code === 'permission-denied', String(error?.code ?? 'was allowed'))
   }
-  // The first map's board and a board by map id have the same rules.
-  for (const parent of ['', 'gravityMaps/some-map-2/']) {
-    const runs = collection(db, `${parent}gravityRuns`)
-    const run = (over = {}) => ({ name: 'Ada', ms: 30_000, at: serverTimestamp(), ...over })
-    const own = await addDoc(runs, run())
-    await allowed('a name with spaces, accents and emoji', addDoc(runs, run({ name: 'Zoë R 🏃', ms: 45_000 })))
-    await allowed('a one-letter name at the lowest time', addDoc(runs, run({ name: 'B', ms: 10_000 })))
-    await allowed('the top ten', getDocs(query(runs, orderBy('ms'), limit(10))))
-    await denied('a longer list', getDocs(query(runs, orderBy('ms'), limit(11))))
-    await denied('a list without a limit', getDocs(runs))
-    for (const [name, over] of Object.entries({
-      'an empty name': { name: '' },
-      'a blank name': { name: '   ' },
-      'a name with a line break': { name: 'a\nb' },
-      'a name of 17': { name: 'x'.repeat(17) },
-      'a name that is no text': { name: 5 },
-      'a time below 10 s': { ms: 9_999 },
-      'a time above 1 h': { ms: 3_600_001 },
-      'a fractional time': { ms: 30_000.5 },
-      'a time as text': { ms: '30000' },
-      'a client-made date': { at: new Date(0) },
-      'an extra field': { extra: 1 },
-    })) await denied(name, addDoc(runs, run(over)))
-    await denied('a run without a date', addDoc(runs, { name: 'Ada', ms: 30_000 }))
-    await denied('a changed run', updateDoc(own, { ms: 11_000 }))
-    await denied('a deleted run', deleteDoc(own))
-    const ghosts = collection(db, `${parent}gravityGhosts`)
-    const withGhost = (over = {}) => {
-      const ref = doc(runs)
-      return writeBatch(db).set(ref, run({ ms: 50_000 })).set(doc(ghosts, ref.id), { data: 'AAAA', at: serverTimestamp(), ...over }).commit()
-    }
-    await allowed('a run with its recording, at the largest size', withGhost({ data: 'A'.repeat(64_000) }))
-    await allowed('one recording', getDoc(doc(ghosts, own.id)))
-    await denied('a larger recording', withGhost({ data: 'A'.repeat(64_004) }))
-    await denied('a recording that is not base64', withGhost({ data: 'a b' }))
-    await denied('a recording with an extra field', withGhost({ extra: 1 }))
-    await denied('a recording without a run', setDoc(doc(ghosts, 'nobody'), { data: 'AAAA', at: serverTimestamp() }))
-    await denied('a recording added to an older run', setDoc(doc(ghosts, own.id), { data: 'AAAA', at: serverTimestamp() }))
-    await denied('the list of recordings', getDocs(query(ghosts, limit(1))))
+  const auth = getAuth(app)
+  connectAuthEmulator(auth, `http://127.0.0.1:${emu.authPort}`, { disableWarnings: true })
+  const board = 'gravityMaps/some-map-2'
+  const player = (uid, at = board) => doc(db, `${at}/gravityPlayers/${uid}`)
+  const ghost = (uid) => doc(db, `${board}/gravityGhosts/${uid}`)
+  const record = (over = {}) => ({ name: 'Ada', best: 30_000, times: [30_000, 41_000], at: serverTimestamp(), ...over })
+  const top = (n) => getDocs(query(collection(db, `${board}/gravityPlayers`), orderBy('best'), limit(n)))
+
+  const profile = (uid) => doc(db, `gravityProfiles/${uid}`)
+  const nameDoc = (key) => doc(db, `gravityNames/${key}`)
+  const claim = (uid, name, freed) => {
+    const batch = writeBatch(db).set(profile(uid), { name, at: serverTimestamp() }).set(nameDoc(name.toLowerCase()), { uid })
+    return (freed ? batch.delete(nameDoc(freed)) : batch).commit()
   }
-  await denied('a run on a board with a bad name', addDoc(collection(db, 'gravityMaps/Some Map/gravityRuns'), { name: 'Ada', ms: 30_000, at: serverTimestamp() }))
+
+  await denied('a time without an account', setDoc(player('nobody'), record()))
+  await denied('a name without an account', claim('nobody', 'Ada'))
+  const other = (await createUserWithEmailAndPassword(auth, 'zoe@example.test', 'password')).user.uid
+  await denied('a time without a name', setDoc(player(other), record()))
+  await allowed('a name with a space', claim(other, 'Zoe R.'))
+  await allowed('a time under that name', setDoc(player(other), record({ name: 'Zoe R.' })))
+  const uid = (await createUserWithEmailAndPassword(auth, 'ada@example.test', 'password')).user.uid
+  await denied('a taken name in another case', claim(uid, 'ZOE r.'))
+  await denied('a taken name without its claim', setDoc(profile(uid), { name: 'Zoe R.', at: serverTimestamp() }))
+  await denied('a claim without the name', setDoc(nameDoc('ada'), { uid }))
+  await denied('a claim for another player', writeBatch(db).set(profile(uid), { name: 'Ada', at: serverTimestamp() }).set(nameDoc('ada'), { uid: other }).commit())
+  for (const name of [' Ada', 'Ada ', 'A  da', 'x'.repeat(17), 'Zoë', 'Аda', 'a\nb', '.ada']) await denied(`the name ${JSON.stringify(name)}`, claim(uid, name))
+  await allowed('a free name', claim(uid, 'Bea'))
+  await denied('a new name that keeps the old one', claim(uid, 'Ada'))
+  await denied('a name in use, given up', deleteDoc(nameDoc('bea')))
+  await denied("another player's name, freed", deleteDoc(nameDoc('zoe r.')))
+  await allowed('a new name that frees the old one', claim(uid, 'Ada', 'bea'))
+  await denied("another player's times, read", getDoc(player(other)))
+  await denied("another player's times, written", setDoc(player(other), record({ name: 'Zoe R.', best: 20_000, times: [20_000] })))
+  await denied("another player's recording", setDoc(ghost(other), { data: 'AAAA', ms: 30_000, at: serverTimestamp() }))
+  await denied('a time under another name', setDoc(player(uid), record({ name: 'Zoe R.' })))
+  for (const [name, over] of Object.entries({
+    'a best below 10 s': { best: 9_999, times: [9_999] },
+    'a best above 1 h': { best: 3_600_001, times: [3_600_001] },
+    'a fractional best': { best: 30_000.5, times: [30_000.5] },
+    'a best that is not the first time': { best: 20_000 },
+    'no times': { times: [] },
+    'eleven times': { times: Array(11).fill(30_000) },
+    'a client-made date': { at: new Date(0) },
+    'an extra field': { extra: 1 },
+  })) await denied(name, setDoc(player(uid), record(over)))
+  await denied('a board with a bad name', setDoc(player(uid, 'gravityMaps/Some Map'), record()))
+  await denied('a recording without times', setDoc(ghost(uid), { data: 'AAAA', ms: 30_000, at: serverTimestamp() }))
+  const both = (over = {}) => writeBatch(db).set(player(uid), record()).set(ghost(uid), { data: 'AAAA', ms: 30_000, at: serverTimestamp(), ...over }).commit()
+  await denied('a larger recording', both({ data: 'A'.repeat(64_004) }))
+  await denied('a recording that is not base64', both({ data: 'a b' }))
+  await denied('a recording of another time', both({ ms: 41_000 }))
+  await denied('a recording with an extra field', both({ extra: 1 }))
+  await allowed('ten times and a recording at the largest size', writeBatch(db).set(player(uid), record({ times: Array(10).fill(30_000) })).set(ghost(uid), { data: 'A'.repeat(64_000), ms: 30_000, at: serverTimestamp() }).commit())
+  await allowed('own times, read', getDoc(player(uid)))
+  await denied('a slower best than before', setDoc(player(uid), record({ best: 31_000, times: [31_000] })))
+  await allowed('a faster best', setDoc(player(uid), record({ best: 29_000, times: [29_000, 30_000] })))
+  await denied('own times, deleted', deleteDoc(player(uid)))
+  await signOut(auth)
+  await allowed('the top ten without an account', top(10))
+  await allowed('a recording without an account', getDoc(ghost(uid)))
+  await denied('a longer list', top(11))
+  await denied('a list without a limit', getDocs(collection(db, `${board}/gravityPlayers`)))
+  await denied('a name without an account, read', getDoc(nameDoc('ada')))
+  await denied('the list of recordings', getDocs(query(collection(db, `${board}/gravityGhosts`), limit(1))))
+  await denied('the board from before accounts', addDoc(collection(db, 'gravityRuns'), { name: 'Ada', ms: 30_000, at: serverTimestamp() }))
 
   const port = await freePort()
   vite = await startAndWait([path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js'), '--port', String(port), '--strictPort'], {
@@ -119,17 +145,52 @@ try {
   await page.getByRole('heading', { name: /^Finished in 0:1\d\.\d\d$/ }).waitFor({ timeout: 10_000 })
   await page.keyboard.up('KeyW')
   check('the finish frees the mouse', await page.evaluate(() => document.pointerLockElement === null))
-  // Letters that are also game keys must reach the name field.
-  await page.getByLabel('Your name').pressSequentially('Wade R')
-  await page.getByRole('button', { name: 'Save my time' }).click()
-  await page.getByText('Saved. You are in the top ten.').waitFor({ timeout: 10_000 })
-  const rows = await page.locator('.board li').allInnerTexts()
-  check('the board lists only the runs of this map', rows.length === 1 && rows[0].includes('Wade R'), JSON.stringify(rows))
-  check('the new run is marked', (await page.locator('.board li[data-own=true]').innerText()).startsWith('Wade R'))
+  check('a signed-out player cannot save', (await page.getByRole('button', { name: 'Save my time' }).count()) === 0)
+  await page.getByRole('button', { name: 'Sign in and save' }).click()
+  await page.getByRole('button', { name: 'Create an account' }).click()
+  await page.getByLabel('Email').fill('wade@example.test')
+  await shot(page, 'gravity-signin.png')
+  await page.getByLabel('Password').fill('password')
+  await page.getByRole('button', { name: 'Create account' }).click()
+  // The finished run is still there. Letters that are also game keys must reach the name field.
+  await page.getByLabel('Choose a name to save this time').pressSequentially('ada')
+  await page.getByRole('button', { name: 'Use this name' }).click()
+  await page.getByText('Another player has that name.').waitFor({ timeout: 10_000 })
+  await shot(page, 'gravity-name.png')
+  await page.locator('#runner').fill('Wade')
+  await page.getByRole('button', { name: 'Use this name' }).click()
+  await page.getByText('Saved. This is your best time on this map.').waitFor({ timeout: 10_000 })
+  check('the run is saved by itself once there is a name', true)
+  const rows = async (list) => (await page.locator(list).allInnerTexts()).map((t) => t.replace(/\s+/g, ' '))
+  await page.locator('.board .own li').first().waitFor({ timeout: 10_000 })
+  const first = await rows('.board ol:not(.own) li')
+  check('the board lists only this map', first.length === 1 && first[0].startsWith('Wade '), JSON.stringify(first))
+
+  // More runs by the same account, through the page's own module: ten are kept, one row is shown.
+  const places = await page.evaluate(async () => {
+    const cloud = await import('/src/gravity/leaderboard.ts')
+    const uid = await new Promise((done) => cloud.onUser((u) => u && done(u.uid)))
+    const out = []
+    for (const ms of [60_000, 50_000, 61_000, 62_000, 63_000, 64_000, 65_000, 66_000, 67_000, 70_000, 55_000]) out.push(await cloud.saveRun('last-step-1', uid, ms, null))
+    return out
+  })
+  check('each run gets its place, and an eleventh slower one is not kept', JSON.stringify(places) === JSON.stringify([2, 2, 4, 5, 6, 7, 8, 9, 10, null, 3]), JSON.stringify(places))
+  await page.getByRole('button', { name: 'Back to menu' }).click()
+  await page.getByRole('button', { name: 'Leaderboard' }).click()
+  await page.locator('.board .own li').nth(9).waitFor({ timeout: 10_000 })
+  const own = await rows('.board .own li')
+  check('the ten best are kept, fastest first', own.length === 10 && own[0].startsWith('0:1') && own[1] === '0:50.00' && own[9] === '1:06.00', JSON.stringify(own))
+  check('the player has one row on the board', (await rows('.board ol:not(.own) li')).length === 1)
+  await page.getByRole('button', { name: 'Change name' }).click()
+  await page.getByLabel('Your new name').fill('Wade R')
+  await page.getByRole('button', { name: 'Use this name' }).click()
+  await page.locator('.board ol:not(.own) li', { hasText: 'Wade R' }).waitFor({ timeout: 10_000 })
+  check('a new name shows on the board', (await rows('.board ol:not(.own) li')).length === 1)
   await shot(page, 'gravity-board.png')
-  await page.getByRole('button', { name: 'Run again' }).click()
+  await page.getByRole('button', { name: 'Back to menu' }).click()
+  await page.getByRole('button', { name: 'Play in this window' }).click()
   await sleep(500)
-  check('run again starts a fresh clock', (await page.locator('.time').innerText()) === '0:00.00' && (await page.locator('.sheet').count()) === 0)
+  check('a new run starts a fresh clock', (await page.locator('.time').innerText()) === '0:00.00' && (await page.locator('.sheet').count()) === 0)
   check('no ghost while it is off', (await page.getByText(/^Ghost:/).count()) === 0)
 
   // The ghost: race the run just saved.
@@ -141,11 +202,19 @@ try {
   await page.getByRole('button', { name: 'Done' }).click()
   await page.getByRole('button', { name: 'Play in this window' }).click()
   await sleep(500)
-  // Other boards hold faster runs, which are not raced here.
   check('the ghost is the fastest recorded run of this map', /^Ghost: Wade R, 0:1\d\.\d\d$/.test(await page.locator('.clock p').nth(1).innerText()))
   await page.keyboard.press('KeyA')
-  await sleep(11_300)
+  await sleep(12_000)
   await shot(page, 'gravity-ghost.png')
+  await page.keyboard.down('KeyW')
+  await page.getByText(/^Saved/).waitFor({ timeout: 10_000 })
+  await page.keyboard.up('KeyW')
+  check('a later run is saved without a click', (await rows('.board .own li')).filter((t) => t.startsWith('0:1')).length === 2, JSON.stringify(await rows('.board .own li')))
+  await page.getByRole('button', { name: 'Back to menu' }).click()
+  await page.getByRole('button', { name: 'Leaderboard' }).click()
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.getByRole('button', { name: 'Sign in', exact: true }).waitFor({ timeout: 10_000 })
+  check('signed out, the board stays and the own times go', (await rows('.board ol:not(.own) li')).length === 1 && (await page.locator('.board .own').count()) === 0)
   check('0 console errors', errors.length === 0, errors.join(' | '))
 } catch (error) {
   console.error(error)
