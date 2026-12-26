@@ -97,7 +97,8 @@ export function getAbsent(state: FarmState, playerId: string): PlayerRecord | nu
 
 /** Keys in ascending UTF-16 code-unit order (rule 18.5); the default sort compares code units. */
 export function sortedKeys(record: object): string[] {
-  return Object.keys(record).sort()
+  const keys = Object.keys(record)
+  return keys.length > 1 ? keys.sort() : keys // a solo walk asks on every tick
 }
 
 /** Plot indices in ascending numeric order (rule 18.5). */
@@ -143,7 +144,11 @@ export function claimedTile(player: Player): TileXY {
   const d = FACING_OFFSET[player.facing]
   // How far the feet are past the centre of the tile under them, in the facing direction.
   const past = (player.x - tile.x * UNITS_PER_TILE - half) * d.x + (player.y - tile.y * UNITS_PER_TILE - half) * d.y
-  return past > 0 ? { x: tile.x + d.x, y: tile.y + d.y } : tile
+  if (past > 0) {
+    tile.x += d.x
+    tile.y += d.y
+  }
+  return tile
 }
 
 /** True if (tx, ty) lies inside the map. */

@@ -177,6 +177,31 @@ describe('tick order (rule 1.1)', () => {
     expect(events).toEqual(whole.events)
   })
 
+  it('a walk gives the same state and events as `runTick` on every tick, also over a kept turn, a sleeper and the day end', () => {
+    const move = (t: number, playerId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1): Intent => ({ type: 'move', run: false, t, playerId, dx, dy })
+    const log: Intent[] = [
+      joinIntent(0, 'p1'),
+      joinIntent(0, 'p2'),
+      move(100, 'p1', 1, 0),
+      move(110, 'p1', 1, 0),
+      move(700, 'p1', 0, 1),
+      move(730, 'p1', 0, 0), // let go during the step: the turn is kept for its end
+      { type: 'sleep', t: 2000, playerId: 'p2' },
+      move(3000, 'p1', 0, 1),
+      move(3010, 'p1', 0, 1), // holds on into a wall and over midnight
+      move(MS_PER_DAY + 500, 'p1', 1, 0),
+      move(MS_PER_DAY + 510, 'p1', 1, 0),
+    ]
+    const until = MS_PER_DAY + 3000
+    const whole = replay(1, log, until)
+    expect(eventTypes(whole.events)).toContain('dayEnded')
+    const ticked = createFarm(1)
+    const events: GameEvent[] = []
+    while (ticked.time < until) runTick(ticked, log.filter((i) => applyTime(i.t) === ticked.time), events)
+    expect(JSON.stringify(ticked)).toBe(JSON.stringify(whole.state))
+    expect(events).toEqual(whole.events)
+  })
+
   it('a long idle stretch is fast (rule 1.5 skip)', () => {
     const state = createFarm(1)
     advance(state, [joinIntent(0, 'p1')], 10)

@@ -33,7 +33,7 @@ export interface SuppliesPanelProps {
   /** `state.gold`. */ gold: number
   /** One result line: what was bought or why not; null for none. */ result: string | null
   /** `packLeftText(state, hidden)`. */ packLeft: string
-  /** The pack opened since the shop opened, or null; `id` is new for each pack. */ opened: { id: number; packets: readonly Packet[] } | null
+  /** The pack opened since the shop opened, or null; `id` is new for each pack; `turned` once every packet was seen open. */ opened: { id: number; packets: readonly Packet[]; turned: boolean } | null
   reducedMotion: PacketRevealProps['reducedMotion']
   /** Every packet is open. */ onOpened: PacketRevealProps['onOpened']
   onQuantity(item: ShopItemId, quantity: number): void
@@ -105,65 +105,38 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
   }
 
   /** The tiles of a tab, or the rows of a section. */
-  const goodsGroup = (className: string, label: string): ReactNode => (
-    <div className={className} role="group" aria-label={label} onKeyDown={onTileKey}>
-      {goods.map((g, i) => (
-        <button
-          key={g.id}
-          ref={(el) => {
-            tiles.current[i] = el
-          }}
-          type="button"
-          className={g === good ? 'pnl-tile tw-selected' : 'pnl-tile'}
-          aria-pressed={g === good}
-          tabIndex={g === good ? 0 : -1}
-          data-autofocus={g === good || undefined}
-          onClick={() => {
-            toTicket.current = true
-            choose({ tab: tab.id, section: section?.id ?? null, good: g.id })
-          }}
-        >
-          <ItemIcon frame={g.frame} size={32} />
-          <span className="pnl-name">
-            <span className="pnl-good-line">
-              <span className="pnl-strong">{g.name}</span>
-              {g.placed === null ? null : <span className="tw-label tw-num">{g.placed}</span>}
-              <span className={g.goldShort ? 'tw-label tw-warn pnl-short' : 'tw-label'}>{section === null ? g.priceText : g.line}</span>
-            </span>
-            <MaterialCosts lines={g.tileMaterials} />
-          </span>
-        </button>
-      ))}
-    </div>
-  )
-
-  const pantryRow = (g: ShopGood): ReactNode => {
-    // The shelf says once above the rows that the shop is closed.
-    const refused = closed ? null : g.disabledText
-    return (
-      <button
-        key={g.id}
-        ref={(el) => {
-          tiles.current[goods.indexOf(g)] = el
-        }}
-        type="button"
-        className={g === good ? 'pnl-index-row tw-selected' : 'pnl-index-row'}
-        aria-pressed={g === good}
-        tabIndex={g === good ? 0 : -1}
-        onClick={() => {
-          toTicket.current = true
-          choose({ tab: tab.id, section: null, good: g.id })
-        }}
-      >
-        <ItemIcon frame={g.frame} size={32} />
-        <span className="pnl-name">
-          <span>{g.name}</span>
-          {refused !== null ? <span className="tw-label tw-warn">{refused}</span> : g.placed === null ? null : <span className="tw-label tw-num">{g.placed}</span>}
+  const goodsList = (list: readonly ShopGood[]): ReactNode => list.map((g) => (
+    <button
+      key={g.id}
+      ref={(el) => {
+        tiles.current[goods.indexOf(g)] = el
+      }}
+      type="button"
+      className={g === good ? 'pnl-tile tw-selected' : 'pnl-tile'}
+      aria-pressed={g === good}
+      tabIndex={g === good ? 0 : -1}
+      data-autofocus={g === good || undefined}
+      onClick={() => {
+        toTicket.current = true
+        choose({ tab: tab.id, section: section?.id ?? null, good: g.id })
+      }}
+    >
+      <ItemIcon frame={g.frame} size={32} />
+      <span className="pnl-name">
+        <span className="pnl-good-line">
+          <span className="pnl-strong">{g.name}</span>
+          {g.placed === null ? null : <span className="tw-label tw-num">{g.placed}</span>}
+          <span className={g.goldShort ? 'tw-label tw-warn pnl-short' : 'tw-label'}>{tab.sections.length === 0 ? g.priceText : g.line}</span>
         </span>
-        <span className="tw-num">{g.priceText}</span>
-      </button>
-    )
-  }
+        {/* A reason that no gold or material changes stands in their place; after a purchase the ticket still says "Bought". */}
+        {pantry && (g.disabledReason === 'limitReached' || g.disabledReason === 'alreadyOwned') ? (
+          <span className="tw-label tw-warn">{g.disabledText}</span>
+        ) : (
+          <MaterialCosts lines={g.tileMaterials} />
+        )}
+      </span>
+    </button>
+  ))
 
   const soldOut = tab.id === 'packs' && good.disabledReason === 'packSoldOut' ? good.disabledText : null
 
@@ -193,16 +166,18 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
         {closed ? <p className="tw-warn pnl-hours">{props.hoursText}</p> : null}
         {tab.id === 'packs' ? <PackNotes leftText={props.packLeft} soldOutText={soldOut} /> : null}
         {pantry ? (
-          <div role="group" aria-label={tab.label} onKeyDown={onTileKey}>
+          <div className="pnl-pantry-goods" role="group" aria-label={tab.label} onKeyDown={onTileKey}>
             {tab.sections.map((s) => (
               <Fragment key={s.id}>
-                <h3 className="pnl-sub pnl-pantry-head">{s.label}</h3>
-                {s.goods.map(pantryRow)}
+                <h3 className="pnl-sub pnl-section-head">{s.label}</h3>
+                <div className="pnl-rows">{goodsList(s.goods)}</div>
               </Fragment>
             ))}
           </div>
         ) : section === null ? (
-          goodsGroup('pnl-tiles', tab.label)
+          <div className="pnl-tiles" role="group" aria-label={tab.label} onKeyDown={onTileKey}>
+            {goodsList(goods)}
+          </div>
         ) : (
           <div className="pnl-sections">
             <div className="pnl-index" role="tablist" aria-orientation="vertical" aria-label="Sections" onKeyDown={onSectionKey}>
@@ -233,13 +208,15 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
               {section.limitText === null ? null : <p className="tw-warn pnl-hours">{section.limitText}</p>}
               {/* The key makes a newly opened section start at its top. */}
               <div key={section.id} className="pnl-section-goods">
-                {goodsGroup('pnl-rows', section.label)}
+                <div className="pnl-rows" role="group" aria-label={section.label} onKeyDown={onTileKey}>
+                  {goodsList(goods)}
+                </div>
               </div>
             </div>
           </div>
         )}
         {tab.id !== 'packs' || props.opened === null ? null : (
-          <PacketReveal key={props.opened.id} packets={props.opened.packets} reducedMotion={props.reducedMotion} onOpened={props.onOpened} />
+          <PacketReveal key={props.opened.id} packets={props.opened.packets} turned={props.opened.turned} reducedMotion={props.reducedMotion} onOpened={props.onOpened} />
         )}
       </div>
     </>
@@ -284,7 +261,7 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
             <ItemIcon frame={good.frame} size={48} />
             <div className="pnl-name">
               <h3 className="pnl-ticket-name">{good.name}</h3>
-              {pantry ? null : <span className="tw-label">{good.line}</span>}
+              <span className="tw-label">{good.line}</span>
             </div>
           </div>
           {good.widths === null ? null : <Widths widths={good.widths} />}
@@ -296,8 +273,7 @@ export function SuppliesPanel(props: SuppliesPanelProps) {
           ) : (
             points
           )}
-          {/* On the Pond and pantry tab the point "Costs" says it. */}
-          {pantry || (good.total === null && good.materials.length === 0) ? null : (
+          {good.total === null && good.materials.length === 0 ? null : (
             <div className="pnl-ticket-cost">
               {good.total === null ? null : (
                 <span className="pnl-mat">

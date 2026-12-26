@@ -3,7 +3,7 @@ import type * as constants from '../../engine/constants.ts'
 import { advance, tileIndex } from '../../engine/index.ts'
 import type { FarmState } from '../../engine/index.ts'
 import { addPlayer, emptySlots, makeState, setSlot, slotsWith } from '../../engine/test-helpers.ts'
-import { BAG_NOTE, CHEST_START, chestReduce, chestView, openingFocus, stepTray } from './chest-sheet.ts'
+import { ANSWER_MS, BAG_NOTE, CHEST_START, chestReduce, chestView, openingFocus, stepTray } from './chest-sheet.ts'
 import type { ChestAction, ChestStep, ChestUi } from './chest-sheet.ts'
 
 vi.mock('../../engine/constants.ts', async (original) => ({ ...(await original<typeof constants>()), STORAGE_ON: true }))
@@ -21,6 +21,8 @@ function run(state: FarmState, ui: ChestUi, ...actions: ChestAction[]): ChestSte
   return actions.reduce<ChestStep>((step, action) => chestReduce(step.ui, action, state, 'p1', TILE), { ui, focus: null, send: null, close: false })
 }
 const PICK = { type: 'pick', side: 'bag', slot: 9 } as const
+const PRESS = { type: 'press', nowMs: 1000 } as const
+const SYNC = { type: 'sync', nowMs: 1100, running: true } as const
 
 describe('chestReduce (clearing.md rule 10.4)', () => {
   it('a pick takes the whole stack and puts focus on the button; a press stores it and focus comes back', () => {
@@ -31,14 +33,14 @@ describe('chestReduce (clearing.md rule 10.4)', () => {
       text: null,
       picked: { frame: 'item.fibre', name: 'Fibre', rarity: 'common', where: '40 in your bag', max: 40, quantity: 40, button: 'Store 40' },
     })
-    const pressed = run(state, picked.ui, { type: 'press' })
+    const pressed = run(state, picked.ui, PRESS)
     expect(pressed.send).toEqual({ type: 'store', to: 'chest', tx: 4, ty: 6, slot: 9, item: 'fibre', count: 40 })
-    expect(run(state, pressed.ui, { type: 'press' }).send).toBeNull()
+    expect(run(state, pressed.ui, PRESS).send).toBeNull()
     if (pressed.send === null) throw new Error('no send')
     const events = advance(state, [{ ...pressed.send, t: state.time, playerId: 'p1' }], state.time + 10)
     expect(events.map((e) => e.type)).toContain('stored')
     // The farm may show the move before the event comes: that is not somebody else's change.
-    const synced = run(state, pressed.ui, { type: 'sync' })
+    const synced = run(state, pressed.ui, SYNC)
     expect(synced.ui).toBe(pressed.ui)
     expect(run(state, synced.ui, { type: 'stored' })).toMatchObject({ ui: CHEST_START, focus: { side: 'bag', slot: 9 }, close: false })
     expect(chestView(state, 'p1', TILE, CHEST_START)?.usedText).toBe('1 of 24 slots used')
@@ -49,7 +51,7 @@ describe('chestReduce (clearing.md rule 10.4)', () => {
     state.chests[KEY] = slotsWith({ 3: { item: 'wood', count: 12 } })
     const picked = run(state, CHEST_START, { type: 'pick', side: 'chest', slot: 3 }, { type: 'quantity', value: 99 })
     expect(picked.ui.quantity).toBe(12)
-    const { ui, send } = run(state, picked.ui, { type: 'quantity', value: 5 }, { type: 'press' })
+    const { ui, send } = run(state, picked.ui, { type: 'quantity', value: 5 }, PRESS)
     expect(send).toMatchObject({ to: 'bag', slot: 3, count: 5 })
     expect(chestView(state, 'p1', TILE, ui)?.bar.picked).toMatchObject({ where: '12 in the chest', button: 'Take 5' })
   })
@@ -65,10 +67,30 @@ describe('chestReduce (clearing.md rule 10.4)', () => {
 
   it('a refusal keeps the pick and the focus and shows its reason', () => {
     const state = farm()
-    const { ui, focus } = run(state, CHEST_START, PICK, { type: 'press' }, { type: 'refused', reason: 'chestFull' })
+    const { ui, focus } = run(state, CHEST_START, PICK, PRESS, { type: 'refused', reason: 'chestFull' })
     expect(focus).toBeNull()
     expect(chestView(state, 'p1', TILE, ui)?.bar).toMatchObject({ text: 'The chest is full.', picked: { quantity: 40 } })
-    expect(run(state, ui, { type: 'press' }).send).not.toBeNull()
+    expect(run(state, ui, PRESS).send).not.toBeNull()
+  })
+
+  it('a move that gets no answer frees the button and says so', () => {
+    const state = farm()
+    const sent = run(state, CHEST_START, PICK, PRESS).ui
+    expect(run(state, sent, { ...SYNC, nowMs: 1000 + ANSWER_MS - 1 }).ui).toBe(sent)
+    const late = run(state, sent, { ...SYNC, nowMs: 1000 + ANSWER_MS })
+    expect(late).toMatchObject({ focus: null, close: false, ui: { pick: { slot: 9 }, sentAt: null } })
+    expect(chestView(state, 'p1', TILE, late.ui)?.bar.text).toBe('That did not go through. Try again.')
+    expect(run(state, late.ui, SYNC).ui).toBe(late.ui)
+    expect(run(state, late.ui, PRESS)).toMatchObject({ send: { slot: 9, count: 40 }, ui: { note: null } })
+    // Actions are dropped while the session reconnects: no need to wait.
+    expect(run(state, sent, { ...SYNC, running: false }).ui).toEqual(late.ui)
+  })
+
+  it('a move whose answer was lost but that did happen shows the changed stack', () => {
+    const state = farm()
+    const sent = run(state, CHEST_START, PICK, PRESS).ui
+    setSlot(state, 'p1', 9, null)
+    expect(run(state, sent, { ...SYNC, nowMs: 1000 + ANSWER_MS })).toMatchObject({ focus: { side: 'bag', slot: 9 }, ui: { pick: null, note: 'That stack has changed.', sentAt: null } })
   })
 
   it('Escape puts a pick back, then closes', () => {
@@ -81,13 +103,13 @@ describe('chestReduce (clearing.md rule 10.4)', () => {
   it("somebody else's change drops the pick, and a chest that is gone closes the sheet", () => {
     const state = farm()
     const { ui } = run(state, CHEST_START, PICK)
-    expect(run(state, ui, { type: 'sync' }).ui).toBe(ui)
+    expect(run(state, ui, SYNC).ui).toBe(ui)
     setSlot(state, 'p1', 9, { item: 'fibre', count: 39 })
-    const changed = run(state, ui, { type: 'sync' })
+    const changed = run(state, ui, SYNC)
     expect(changed).toMatchObject({ focus: { side: 'bag', slot: 9 }, close: false })
     expect(chestView(state, 'p1', TILE, changed.ui)?.bar).toEqual({ text: 'That stack has changed.', picked: null })
     delete state.chests[KEY]
-    expect(run(state, ui, { type: 'sync' }).close).toBe(true)
+    expect(run(state, ui, SYNC).close).toBe(true)
     expect(chestView(state, 'p1', TILE, ui)).toBeNull()
   })
 })

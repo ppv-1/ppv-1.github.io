@@ -28,19 +28,28 @@ export function YearEndPanel({ end, state, coop, onStart }: YearEndPanelProps) {
           {recap.goalsNote === null ? null : <p>{recap.goalsNote}</p>}
           {recap.stampsText === null ? null : (
             <div className="pnl-written">
-              <ItemIcon frame="icon.stamp" size={48} />
+              <ItemIcon frame="icon.stamp" size={layout.narrow ? 32 : 48} />
               <div>
                 <p className="pnl-strong tw-num">{recap.stampsText}</p>
                 {recap.opened.map((text) => (
                   <p key={text}>{text}</p>
                 ))}
               </div>
+              {recap.house === null ? null : <Sprite className="pnl-recap-house" frames={[recap.house]} width={HOUSE_WIDTH} height={HOUSE_HEIGHT} scale={1} />}
             </div>
           )}
-          {recap.house === null ? null : (
-            <div className="pnl-recap-house">
-              <Sprite frames={[recap.house]} width={HOUSE_WIDTH} height={HOUSE_HEIGHT} scale={1} />
-            </div>
+          {recap.logText === null ? null : <p className="pnl-sub tw-num">{recap.logText}</p>}
+          {recap.skills.length === 0 ? null : (
+            <ul className="pnl-recap-skills">
+              {recap.skills.map((skill) => (
+                <li key={skill.name}>
+                  <ItemIcon frame={skill.icon} size={32} />
+                  <span className="pnl-name">
+                    <span className="pnl-strong">{skill.name}</span> <span className="tw-label tw-num">{skill.levelText}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </>
       }
@@ -58,19 +67,6 @@ export function YearEndPanel({ end, state, coop, onStart }: YearEndPanelProps) {
             </dl>
           )}
           {recap.standings === null ? null : <RecapSection heading={recap.standings.heading} recap={recap.standings.recap} />}
-          {recap.logText === null ? null : <p className="pnl-sub tw-num">{recap.logText}</p>}
-          {recap.skills.length === 0 ? null : (
-            <ul className="pnl-recap-skills">
-              {recap.skills.map((skill) => (
-                <li key={skill.name}>
-                  <ItemIcon frame={skill.icon} size={32} />
-                  <span className="pnl-name">
-                    <span className="pnl-strong">{skill.name}</span> <span className="tw-label tw-num">{skill.levelText}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
         </>
       }
       button={recap.button}

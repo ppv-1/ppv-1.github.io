@@ -176,6 +176,8 @@ export const press = async (page, code) => {
   await sleep(60)
 }
 export const dialog = (page) => page.getByRole('dialog')
+/** How to play: opens every topic, so that `innerText` holds them all. */
+export const openTopics = (page) => dialog(page).locator('details').evaluateAll((all) => all.forEach((topic) => { topic.open = true }))
 export const waitOverlay = (page, id, timeoutMs = 10_000) => waitUntil(async () => (await farm(page, 'overlay')) === id, { timeoutMs, what: `overlay ${id}` })
 
 /** The World settings sheet is open: press its create button, which makes a Standard farm. */

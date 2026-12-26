@@ -57,6 +57,21 @@ describe('navReduce (FU-AC-1)', () => {
     expect(ended).toEqual(withOverlay('ended'))
   })
 
+  it('a close for one overlay leaves another one open', () => {
+    expect(navReduce(withOverlay('liftMachine'), { type: 'close', only: 'liftMachine' })).toEqual(play)
+    const shop = withOverlay('shop')
+    expect(navReduce(shop, { type: 'close', only: 'liftMachine' })).toBe(shop)
+    expect(navReduce(play, { type: 'close', only: 'liftMachine' })).toBe(play)
+  })
+
+  it('a stale second close leaves the summary that opened in between', () => {
+    for (const only of ['liftMachine', 'lift', 'chest'] as const) {
+      const close: NavAction = { type: 'close', only }
+      expect(run(withOverlay(only), close, { type: 'open', overlay: 'summary' }, close)).toEqual(withOverlay('summary'))
+      expect(run(withOverlay(only), { type: 'open', overlay: 'summary' }, close)).toEqual(withOverlay('summary'))
+    }
+  })
+
   it('does not close summary or ended on back, but close does', () => {
     for (const overlay of ['summary', 'ended'] as const) {
       const s = withOverlay(overlay)

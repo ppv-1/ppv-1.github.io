@@ -35,7 +35,7 @@ export function AccountOverlays(props: AccountOverlaysProps) {
   useEffect(() => {
     // Signed in: the sign-in sheet is done. Signed out, also from elsewhere: the account sheets have no account left.
     const done = signedIn ? overlay === 'signIn' : overlay !== null && ACCOUNT_ONLY.has(overlay)
-    if (done) dispatch({ type: 'close' })
+    if (overlay !== null && done) dispatch({ type: 'close', only: overlay })
   }, [signedIn, overlay, dispatch])
 
   useEffect(() => {

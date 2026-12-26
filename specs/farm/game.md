@@ -169,6 +169,7 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 9. Overlap: two players can claim one tile only when one wakes up on a tile in use; either may walk off it.
 10. Worked example: spawn 0 is (4500, 5500), facing down. `move` right turns only. A second `move` right, then (0,0): the player ends at (5500, 5500). Holding up there does nothing but face up: (5,4) is the door.
 11. **Running** (user decision, 2026-12-19). `move` carries `run: boolean`. A `move` in a direction sets `player.run` to it, also when it only turns the player; `move` (0,0) ignores it, so a step in progress finishes at the pace it has. The speed of a tick is `RUN_SPEED` when `player.run`, else `PLAYER_SPEED`, and it may change in the middle of a step. The last tick of a step is cut short at the centre, so a step always ends exactly on it. Running changes nothing else: it costs no energy, and blocking, turning and claiming are the same. `join`, `sleep` and a day end set `run = false`; it is not saved.
+12. **Taking back a step** (co-op only, sync.md rule 9.8). `stepBack` puts a stepping player back on the centre of the tile the step left; facing, vector and `run` stay. Nothing else calls it.
 
 ### 7. Reach
 

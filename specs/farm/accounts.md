@@ -49,8 +49,8 @@ Firestore collection `worlds`, one document per world (`WorldDoc`), plus `live: 
 
 ### 4. Server identity
 
-1. A signed-in client sends `v: 52` (`ACCOUNT_PROTOCOL_VERSION`) and `token`. A server without accounts therefore answers `version`, and never makes a stray room for it.
-2. `v: 51` (`PROTOCOL_VERSION`) with an account `playerId` is refused with `ERR.auth`, both on create and join.
+1. A signed-in client sends `v: 54` (`ACCOUNT_PROTOCOL_VERSION`) and `token`. A server without accounts therefore answers `version`, and never makes a stray room for it.
+2. `v: 53` (`PROTOCOL_VERSION`) with an account `playerId` is refused with `ERR.auth`, both on create and join.
 3. With a token the server verifies signature, audience, issuer, expiry and that the account still exists, then derives the `playerId`. A refused token, or a claimed `playerId` that differs from the derived one, gives `ERR.auth`. A provider that cannot be reached gives `ERR.cloudDown`.
 4. The check runs on create and again on join. A reconnect inside the 30 s window uses the Colyseus seat token.
 

@@ -86,7 +86,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
   // One RenderFrame object for the whole loop (rule 11.2); its fields are replaced each frame.
   const frame: RenderFrame = {
     state: session.state(),
-    camera: computeCamera(renderer.widthPx, renderer.heightPx, null),
+    camera: computeCamera(renderer.widthPx, renderer.heightPx, null, perCssPx()),
     localPlayerId: me,
     target: null,
     reach: [],
@@ -108,7 +108,7 @@ export function startPlayLoop(options: PlayLoopOptions): PlayLoop {
     // shows the map centre and the HUD draws empty values.
     const player = state.players[me]
     const focus = player === undefined ? null : { x: artPos(player.x), y: artPos(player.y) }
-    const camera = computeCamera(renderer.widthPx, renderer.heightPx, focus)
+    const camera = computeCamera(renderer.widthPx, renderer.heightPx, focus, perCssPx())
 
     frame.state = state
     frame.camera = camera

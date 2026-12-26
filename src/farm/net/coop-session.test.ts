@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { advance, createFarm, toSave } from '../engine/index.ts'
+import { advance, createFarm, tileIndex, toSave } from '../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent } from '../engine/index.ts'
-import { applyToSchema, FarmRoomState, PROTOCOL_VERSION } from '../protocol/index.ts'
+import { stepBack } from '../engine/movement.ts'
+import { applyToSchema, FarmRoomState, PROTOCOL_VERSION, STEP_BACK_MS } from '../protocol/index.ts'
 import type { CreateOptions, FarmRoomStateType, JoinOptions, MemberMeta } from '../protocol/index.ts'
 import { createCoopSession } from './coop-session.ts'
 import type { CoopOptions, RoomConnector, RoomHandle } from './coop-session.ts'
@@ -47,8 +48,8 @@ class FakeHandle implements RoomHandle {
   }
   emit(type: string, payload: unknown): void { this.msg.get(type)?.(payload) }
   drop(code: number): void { for (const l of this.close) l(code) }
-  acts(): { seq: number; action: { type: string; dx?: number } }[] {
-    return this.sent.filter((m) => m.type === 'act').map((m) => m.payload as { seq: number; action: { type: string; dx?: number } })
+  acts(): { seq: number; action: { type: string; dx?: number }; tile?: number }[] {
+    return this.sent.filter((m) => m.type === 'act').map((m) => m.payload as { seq: number; action: { type: string; dx?: number }; tile?: number })
   }
 }
 
@@ -390,6 +391,42 @@ describe('connection handling (N-AC-26, N-AC-27, N-AC-28)', () => {
     expect(session.status().phase).toBe('running')
   })
 
+  it('after a reconnect the player eases from where it was drawn, although the unsent moves are forgotten', async () => {
+    const { session, handle, connector, clock } = await running()
+    const x0 = session.state().players[HOST]?.x ?? 0
+    const drawnAt = (ms: number): number => {
+      clock.now = ms
+      session.frame(ms)
+      return session.state().players[HOST]?.x ?? 0
+    }
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 }) // turns
+    session.send({ type: 'move', run: false, dx: 1, dy: 0 }) // walks
+    const before = drawnAt(100)
+    expect(before).toBeGreaterThan(x0)
+    handle.drop(1006)
+    const next = new FakeHandle('ABC234', 'ABC234:tok2')
+    await connector.settle(1, next)
+    next.setState(farmWith([HOST])) // the server got neither: still facing down, so rule 13.4 does not clamp x
+    expect(drawnAt(100)).toBe(before)
+    const easing = drawnAt(150)
+    expect(easing).toBeGreaterThan(x0)
+    expect(easing).toBeLessThan(before)
+    expect(drawnAt(1000)).toBe(x0)
+  })
+
+  it('a move sent on the new connection before its first state is still predicted', async () => {
+    const { session, handle, connector, clock } = await running()
+    const y0 = session.state().players[HOST]?.y ?? 0
+    handle.drop(1006)
+    const next = new FakeHandle('ABC234', 'ABC234:tok2')
+    await connector.settle(1, next)
+    session.send({ type: 'move', run: false, dx: 0, dy: 1 })
+    next.setState(farmWith([HOST]))
+    clock.now = 100
+    session.frame(100)
+    expect(session.state().players[HOST]?.y).toBeGreaterThan(y0)
+  })
+
   it('gives up with lost when reconnecting fails', async () => {
     const { session, handle, connector } = await running()
     handle.drop(1006)
@@ -422,19 +459,20 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
   /**
    * Walks right from `t` 0 against a server that steps and patches every 50 ms, with `latency` real ms on the way to it,
    * and lets go when `letGo` says so (asked every ms, with the x of the last frame). `lag` is how far the shown x trails
-   * the server's own walk, at each frame of the walk after its first 600 ms.
+   * the server's own walk, at each frame of the walk after its first 600 ms; `after` is the x of each frame since then.
    */
   async function walkRight(fps: number, first: number, latency: number, letGo: (t: number, shown: number, x0: number) => boolean) {
     const { session, handle, clock } = await running()
     const server = farmWith([HOST])
     const x0 = server.players[HOST]?.x ?? 0
-    const sent: { seq: number; dx: -1 | 0 | 1; at: number }[] = []
+    const sent: { seq: number; dx: -1 | 0 | 1; at: number; tile?: number }[] = []
     let lastSeq = 0
     const press = (dx: -1 | 0 | 1) => {
       session.send({ type: 'move', run: false, dx, dy: 0 })
-      sent.push({ seq: handle.acts().length, dx, at: clock.now + latency })
+      sent.push({ seq: handle.acts().length, dx, at: clock.now + latency, tile: handle.acts().at(-1)?.tile })
     }
     const lag: number[] = []
+    const after: number[] = []
     let released = false
     let frameAt = first
     let settledAt = 0
@@ -450,7 +488,14 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
         // Rule 13.1: a move runs at the game time it arrived.
         const moves = due.map((m) => ({ type: 'move' as const, t: Math.max(server.time, Math.min(100 + Math.floor(m.at / 10) * 10, 90 + t)), playerId: HOST, dx: m.dx, dy: 0 as const, run: false }))
         lastSeq = due.at(-1)?.seq ?? lastSeq
-        advance(server, moves, 100 + t)
+        // Rule 13.1a: a step the move was meant to prevent is taken back first.
+        const ready: typeof moves = []
+        moves.forEach((m, i) => {
+          if (m.t > (ready[0]?.t ?? server.time)) advance(server, ready.splice(0), m.t)
+          stepBack(server, m, due[i]?.tile ?? -1, STEP_BACK_MS)
+          ready.push(m)
+        })
+        advance(server, ready, 100 + t)
         handle.setState(server, { [HOST]: { connected: true, lastSeq } })
         const x = server.players[HOST]?.x ?? 0
         if (x !== previous) settledAt = t
@@ -460,13 +505,14 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
         frameAt += 1000 / fps
         session.frame(t)
         shown = session.state().players[HOST]?.x ?? 0
+        if (released) after.push(shown)
         // 4 units a ms since the last patch.
         if (!released && t >= 600) lag.push(previous + (t % 50) * 4 - shown)
         if (shown !== previous) shownAt = 0
         else if (shownAt === 0) shownAt = t
       }
     }
-    return { x0, end: previous, shown, lag, settleMs: shownAt - settledAt }
+    return { x0, end: previous, shown, lag, after, settleMs: shownAt - settledAt }
   }
 
   // Rule 13.4: an offset decays over CORRECTION_MS (150) and each 50 ms patch restarts it from what is shown, so two
@@ -491,9 +537,35 @@ describe('state for drawing (N-AC-24, N-AC-25)', () => {
 
   it.each(RATES)('ends on the tile the player is seen to reach when the key goes up at %i fps from %i ms', async (fps, first) => {
     // Two tiles, let go at the last frame that shows a quarter tile or more to go: that is 62 ms, and the key needs 40 to
-    // reach the server. Any later than the latency before the centre, the server has started the next step.
+    // reach the server, so it stops in the same step. Later stops: the next tests.
     const { x0, end, shown } = await walkRight(fps, first, 40, (_, x, from) => x > from + 2000 - 250 - 4000 / fps)
     expect([end, shown]).toEqual([x0 + 2000, x0 + 2000])
+  })
+
+  // Rule 13.1a: let go at the last frame before the second centre; the server starts the next step before it hears of it.
+  it.each([[60, 0], [60, 23], [30, 11]].flatMap(([fps, first]) => [60, 150].map((latency) => [fps, first, latency] as const)))(
+    'a late stop ends on the tile the player saw with no correction, at %i fps from %i ms with %i ms on the way',
+    async (fps, first, latency) => {
+      const { x0, end, shown, after } = await walkRight(fps, first, latency, (_, x, from) => x > from + 2000 - 8000 / fps)
+      expect([end, shown]).toEqual([x0 + 2000, x0 + 2000])
+      // Forward to the centre and never past it or back.
+      expect(after).toEqual([...after].sort((a, b) => a - b))
+    },
+  )
+
+  it('a stop later than STEP_BACK_MS walks one more tile, as before', async () => {
+    const { x0, end, shown } = await walkRight(60, 0, STEP_BACK_MS + 40, (_, x, from) => x > from + 2000 - 60)
+    expect([end, shown]).toEqual([x0 + 3000, x0 + 3000])
+  })
+
+  it('sends the tile the farmer is seen to stop on with a move, and with nothing else', async () => {
+    const { session, handle, clock } = await running()
+    session.send({ type: 'move', run: false, dx: 0, dy: 1 }) // spawn 0 is tile (4,5), facing down
+    clock.now = 100
+    session.frame(100)
+    session.send({ type: 'move', run: false, dx: 0, dy: 0 })
+    session.send({ type: 'selectSlot', slot: 1 })
+    expect(handle.acts().map((a) => a.tile)).toEqual([tileIndex(4, 5), tileIndex(4, 6), undefined])
   })
 
   it('interpolates a remote player between patches', async () => {

@@ -52,7 +52,7 @@ describe('world settings (rule 10.7)', () => {
   it('has Overgrowth as three pictures on the ticket and not as a row', () => {
     expect(overgrowthChoices(DEFAULT_CHOICE)).toEqual([
       { value: 'off', label: 'Off', text: 'Open land. Only seed mounds to find.', checked: false },
-      { value: 'light', label: 'Light', text: 'A clean home field, and new land to clear.', checked: true },
+      { value: 'light', label: 'Light', text: 'A few weeds at home, and new land to clear.', checked: true },
       { value: 'wild', label: 'Wild', text: 'Thick growth, and weeds return faster.', checked: false },
     ])
     expect(choiceRows(DEFAULT_CHOICE, true).map((r) => r.key)).not.toContain('overgrowth')

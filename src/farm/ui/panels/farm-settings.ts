@@ -102,7 +102,7 @@ const RARITY_HELP: Readonly<Record<WorldSettings['rarity'], string>> = {
 }
 const OVERGROWTH_HELP: Readonly<Record<WorldSettings['overgrowth'], string>> = {
   off: 'Open land. Only seed mounds to find.',
-  light: 'A clean home field, and new land to clear.',
+  light: 'A few weeds at home, and new land to clear.',
   wild: 'Thick growth, and weeds return faster.',
 }
 

@@ -157,7 +157,6 @@ export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes, redu
     fixtures.delete(i)
     touch(i)
   }
-  // A lifted machine is reported above, as a fixture that is gone.
   for (const key in state.machines) {
     const i = Number(key)
     const machine = machineAt(state, i)
@@ -166,6 +165,12 @@ export function encodeThings(state: Readonly<FarmState>, codes: ThingCodes, redu
     const look = `${machine.kind},${busy},${done},${rarity}`
     if (codes.machines.get(i) === look) continue
     codes.machines.set(i, look)
+    changed.push(i)
+  }
+  // A tree or pen that took the machine's tile leaves the fixture id as it was.
+  for (const i of codes.machines.keys()) {
+    if (Object.hasOwn(state.machines, String(i))) continue
+    codes.machines.delete(i)
     changed.push(i)
   }
   return changed

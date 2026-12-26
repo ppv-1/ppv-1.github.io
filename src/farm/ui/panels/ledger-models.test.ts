@@ -273,7 +273,7 @@ describe('Written down tonight (rule 8.6)', () => {
   it('tells each level with its perk and planted row', () => {
     const state = makeState()
     state.skills.workshop = 310
-    const night = nightPage({ skillUps: [{ line: 'workshop', level: 1 }, { line: 'workshop', level: 2 }], lines: [] }, state)
+    const night = nightPage({ goalLines: [], skillUps: [{ line: 'workshop', level: 1 }, { line: 'workshop', level: 2 }], lines: [] }, state)
     expect(night.levels.map(({ title, perk, reason }) => [title, perk, reason])).toEqual([
       ['Workshop is now level 1', '+4 energy every morning.', null],
       ['Workshop is now level 2', 'Machines finish 5 % sooner.', null],
@@ -284,10 +284,10 @@ describe('Written down tonight (rule 8.6)', () => {
   it('names at most three new entries, and only those that began tonight', () => {
     const state = makeState()
     state.log = [{ item: 'dewbulb', count: 9 }, { item: 'sunpod', count: 1 }, { item: 'flarecurl', count: 2 }, { item: 'snowknot', count: 1 }, { item: 'duskgourd', count: 1 }]
-    const night = nightPage({ skillUps: [], lines: [line('dewbulb'), line('sunpod'), line('flarecurl', 2), line('snowknot'), line('duskgourd')] }, state)
+    const night = nightPage({ goalLines: [], skillUps: [], lines: [line('dewbulb'), line('sunpod'), line('flarecurl', 2), line('snowknot'), line('duskgourd')] }, state)
     expect(night.logged.map(({ name }) => name)).toEqual(['sunpod', 'flarecurl', 'snowknot'])
     expect(night.more).toBe('and 1 more')
-    expect(nightPage({ skillUps: [], lines: [line('dewbulb')] }, state).empty).toBe('Nothing new tonight.')
+    expect(nightPage({ goalLines: [], skillUps: [], lines: [line('dewbulb')] }, state).empty).toBe('Nothing new tonight.')
   })
 })
 

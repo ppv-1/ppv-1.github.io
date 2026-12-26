@@ -107,7 +107,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
   // Another farmer changed or took what the question was about.
   const moot = overlay === 'lift' && prompt === null
   useEffect(() => {
-    if (moot) dispatch({ type: 'close' })
+    if (moot) dispatch({ type: 'close', only: 'lift' })
   }, [moot, dispatch])
 
   switch (overlay) {
@@ -125,7 +125,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       const pack = props.pack
       // What the closed packets hold is not told before they are turned over.
       const packLeft = packLeftText(state, pack === null || pack.done ? 0 : pack.event.seeds.length)
-      const opened = pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings) }
+      const opened = pack === null ? null : { id: pack.event.t, packets: packets(pack.event.seeds, state.settings), turned: pack.done }
       if (hasSupplies()) {
         return (
           <SuppliesPanel
@@ -210,7 +210,16 @@ export function PlayOverlays(props: PlayOverlaysProps) {
       )
     case 'chest':
       return props.chestTile === null ? null : (
-        <ChestPanel state={state} me={me} tile={props.chestTile} answer={props.chestAnswer} onSend={(action) => session.send(action)} onClose={close} />
+        <ChestPanel
+          state={state}
+          me={me}
+          tile={props.chestTile}
+          answer={props.chestAnswer}
+          running={session.status().phase === 'running'}
+          onSend={(action) => session.send(action)}
+          // Also called when the chest is gone, maybe after another sheet took its place.
+          onClose={() => dispatch({ type: 'close', only: 'chest' })}
+        />
       )
     case 'lift':
       return prompt === null ? null : (

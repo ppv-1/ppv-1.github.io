@@ -36,10 +36,12 @@ describe('mapPixels (CL-AC-21)', () => {
 
   it('puts objects, plots, crops, a channel and a chest at the right pixels', () => {
     const state = makeState()
-    // clearing.md rule 3.13a: (42,11) is a rock, (43,11) a boulder, (44,11) a weed.
-    expect(at(state, 42, 11)).toEqual([G, G, 'stone-mid', G])
-    expect(at(state, 43, 11)).toEqual([G, 'stone-mid', 'stone-mid', 'stone-mid'])
-    expect(at(state, 44, 11)).toEqual([G, 'leaf-light', 'leaf-light', G])
+    state.objects[String(tileIndex(8, 7))] = { kind: 'rock', hp: 1 }
+    state.objects[String(tileIndex(9, 7))] = { kind: 'boulder', hp: 1 }
+    state.objects[String(tileIndex(10, 7))] = { kind: 'weed', hp: 1 }
+    expect(at(state, 8, 7)).toEqual([G, G, 'stone-mid', G])
+    expect(at(state, 9, 7)).toEqual([G, 'stone-mid', 'stone-mid', 'stone-mid'])
+    expect(at(state, 10, 7)).toEqual([G, 'leaf-mid', 'leaf-mid', G])
     setPlot(state, 1, 7)
     setPlot(state, 2, 7, { watered: true, crop: null })
     setCrop(state, 3, 7, { kind: 'dewbulb', days: 1 })
@@ -128,7 +130,7 @@ describe('roles, patterns and legend', () => {
     const legend = mapLegend()
     expect(legend.map((e) => e.label)).toEqual([
       'Open ground', 'Path', 'Water', 'Tree', 'Fence', 'Building', 'Weed', 'Log', 'Rock', 'Stump', 'Boulder', 'Dry plot', 'Wet plot', 'Growing crop', 'Ripe crop',
-      'Channel', 'Chest', 'Pen', 'Orchard tree', 'Ripe orchard tree', 'Rail fence', 'Field gate', 'Paving slab', 'Machine', 'Found seeds', 'You', 'Another farmer',
+      'Channel', 'Chest', 'Pen', 'Orchard tree', 'Ripe orchard tree', 'Field gate', 'Paving slab', 'Machine', 'Found seeds', 'You', 'Another farmer',
     ])
     expect(legend.every((e) => e.pixels.length === e.size * e.size)).toBe(true)
     expect([...(legend[8]?.pixels ?? [])]).toEqual([0, 0, MAP_ROLES.indexOf('stone-mid'), 0])

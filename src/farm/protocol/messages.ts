@@ -129,6 +129,8 @@ export type ActionIntent = Exclude<Intent, JoinIntent | LeaveIntent>
 export interface ActMessage {
   seq: number
   action: LocalAction
+  /** With a `move`: index of the tile the sender's own farmer stood on or was stepping to when it was sent (rule 9.7). */
+  tile?: number
 }
 
 /** `events` payload: the step's events after it ran, `rejected` filtered to the receiver. */
@@ -334,12 +336,14 @@ function parseAction(a: unknown): LocalAction | null {
 /**
  * FP3, rule 9.1. Object; seq safe integer 1..MAX_SEQ; action.type in LOCAL_ACTION_TYPES with every field
  * an integer in its game.md rule 15.1 range. Returns a fresh object with only the known fields
- * (t, playerId and extras dropped); null otherwise.
+ * (t, playerId and extras dropped); null otherwise. `tile` is a tile index and is kept for a `move` only.
  */
 export function parseActMessage(v: unknown): ActMessage | null {
   if (!isObj(v) || !isIntIn(v.seq, 1, MAX_SEQ)) return null
   const action = parseAction(v.action)
-  return action === null ? null : { seq: v.seq, action }
+  if (action === null) return null
+  if (action.type !== 'move' || v.tile === undefined) return { seq: v.seq, action }
+  return isIntIn(v.tile, 0, MAP_W * MAP_H - 1) ? { seq: v.seq, action, tile: v.tile } : null
 }
 
 /** FP3, rule 9.2. A parsed action plus the acting player and the server's time stamp; passes isIntent. */

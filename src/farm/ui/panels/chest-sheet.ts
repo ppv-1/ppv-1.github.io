@@ -24,19 +24,19 @@ export interface ChestUi {
   pick: ChestPick | null
   quantity: number
   /** The last refusal or remark, or null. */ note: string | null
-  /** A `store` is on its way: the button waits, and a changed stack is not somebody else's doing. */ sending: boolean
+  /** A `store` is on its way: the button waits, and a changed stack is not somebody else's doing. The time of the press in real ms, or null. */ sentAt: number | null
 }
 export type ChestAction =
   | { type: 'pick'; side: TraySide; slot: number }
   | { type: 'quantity'; value: number }
-  | { type: 'press' }
+  | { type: 'press'; nowMs: number }
   | { type: 'escape' }
   /** The local player's `stored` event. */
   | { type: 'stored' }
   /** The local player's `rejected` event of a `store`. */
   | { type: 'refused'; reason: RejectReason }
-  /** The farm changed. */
-  | { type: 'sync' }
+  /** The farm may have changed. `running` is false while the session drops actions. */
+  | { type: 'sync'; nowMs: number; running: boolean }
 export interface ChestStep {
   /** The same object when nothing changed. */ ui: ChestUi
   /** Where focus goes; null leaves it. */ focus: 'button' | TrayPos | null
@@ -44,10 +44,13 @@ export interface ChestStep {
   close: boolean
 }
 
-export const CHEST_START: ChestUi = Object.freeze({ pick: null, quantity: 1, note: null, sending: false })
+export const CHEST_START: ChestUi = Object.freeze({ pick: null, quantity: 1, note: null, sentAt: null })
 export const BAG_NOTE = REJECT_MESSAGES.cannotStore
 const PICK_PROMPT = 'Pick a stack to move it.'
 const CHANGED_NOTE = 'That stack has changed.'
+const LOST_NOTE = 'That did not go through. Try again.'
+/** How long a move waits for its answer, real ms: a co-op action or its answer can be lost. */
+export const ANSWER_MS = 3000
 
 function traySlots(state: FarmState, me: string, tile: TileXY, side: TraySide): readonly InventorySlot[] {
   return (side === 'chest' ? chestAt(state, tileIndex(tile.x, tile.y)) : state.players[me]?.inventory) ?? []
@@ -62,29 +65,31 @@ export function chestReduce(ui: ChestUi, action: ChestAction, state: FarmState, 
     case 'pick': {
       const { side, slot } = action
       const stack = traySlots(state, me, tile, side)[slot] ?? null
-      if (stack === null || ui.sending) return step(ui)
+      if (stack === null || ui.sentAt !== null) return step(ui)
       if (isToolId(stack.item)) return step({ ...ui, note: BAG_NOTE })
       return step({ ...CHEST_START, pick: { side, slot, item: stack.item, rarity: rarityOf(stack), count: stack.count }, quantity: stack.count }, 'button')
     }
     case 'quantity':
       return step(pick === null ? ui : { ...ui, quantity: clampQuantity(action.value, pick.count) })
     case 'press': {
-      if (pick === null || ui.sending) return step(ui)
+      if (pick === null || ui.sentAt !== null) return step(ui)
       const to = pick.side === 'chest' ? 'bag' : 'chest'
-      return step({ ...ui, note: null, sending: true }, null, { type: 'store', to, tx: tile.x, ty: tile.y, slot: pick.slot, item: pick.item, count: ui.quantity })
+      return step({ ...ui, note: null, sentAt: action.nowMs }, null, { type: 'store', to, tx: tile.x, ty: tile.y, slot: pick.slot, item: pick.item, count: ui.quantity })
     }
     case 'escape':
       return pick === null ? { ...step(ui), close: true } : step(CHEST_START, home)
     case 'stored':
-      return ui.sending ? step(CHEST_START, home) : step(ui)
+      return ui.sentAt !== null ? step(CHEST_START, home) : step(ui)
     case 'refused':
-      return ui.sending ? step({ ...ui, note: REJECT_MESSAGES[action.reason], sending: false }) : step(ui)
+      return ui.sentAt !== null ? step({ ...ui, note: REJECT_MESSAGES[action.reason], sentAt: null }) : step(ui)
     case 'sync': {
       if (chestAt(state, tileIndex(tile.x, tile.y)) === null) return { ...step(ui), close: true }
-      if (pick === null || ui.sending) return step(ui)
+      const lost = ui.sentAt !== null && (!action.running || action.nowMs - ui.sentAt >= ANSWER_MS)
+      if (pick === null || (ui.sentAt !== null && !lost)) return step(ui)
       const stack = traySlots(state, me, tile, pick.side)[pick.slot] ?? null
       const same = stack !== null && stack.item === pick.item && stack.count === pick.count && rarityOf(stack) === pick.rarity
-      return same ? step(ui) : step({ ...CHEST_START, note: CHANGED_NOTE }, home)
+      if (!same) return step({ ...CHEST_START, note: CHANGED_NOTE }, home)
+      return step(lost ? { ...ui, note: LOST_NOTE, sentAt: null } : ui)
     }
   }
 }

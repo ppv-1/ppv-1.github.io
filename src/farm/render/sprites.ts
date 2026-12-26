@@ -17,6 +17,7 @@ export const FENCE_RAILS = ['n', 'e', 's', 'w'] as const
 export const CROP_STAGE_COUNT = 4
 export const WATER_FRAMES = 3
 export const GROUND_VARIANTS = 2
+export const TALL_VARIANTS = 2
 export const PLAYER_COUNT = 4
 /** The house colours and coats that have art of their own (ledger.md rule 12): all but the first of each list. */
 export const PAINTS = HOUSE_COLOURS.slice(1) as readonly Exclude<HouseColour, 'plain'>[]
@@ -81,7 +82,7 @@ function frames(id: string, count: number): string[] {
 
 function build(): string[] {
   const out: string[] = []
-  for (const s of SEASON_LIST) out.push(...frames(`ground.${s}`, GROUND_VARIANTS))
+  for (const s of SEASON_LIST) out.push(...frames(`ground.${s}`, GROUND_VARIANTS), ...frames(`ground.tall.${s}`, TALL_VARIANTS))
   out.push('path')
   for (const s of SEASON_LIST) out.push(...frames(`water.${s}`, WATER_FRAMES))
   for (const s of SEASON_LIST) for (const d of [...SHORE_EDGES, ...SHORE_CORNERS]) out.push(`shore.${s}.${d}`)

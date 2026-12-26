@@ -24,11 +24,19 @@ import { CROP_STAGE_COUNT, OBJECT_VARIANTS, TILE_PX } from './sprites.ts'
 import { fenceArms, gateAxis, playerTiles } from './stock.ts'
 import type { Tables } from './textures.ts'
 
+/** What may change the baked ground. */
+export interface FieldChanges {
+  /** Seed, settings and season: with another value every tile may look different. */
+  readonly world: string
+  /** Tiles whose object, chest, fixture or machine may have changed since the last call. */
+  readonly tiles: readonly number[]
+}
+
 export interface FieldLayers {
   readonly plots: Container
   readonly crops: Container
   /** Draws the tiles whose plot, crop, rarity, compost, object, chest, fixture or machine picture changed (busy machines rest on their first frame when `reduced`), the gates that opened or closed, and the chunks that came near the camera or left it. */
-  update(state: Readonly<FarmState>, camera: Camera, reduced?: boolean): void
+  update(state: Readonly<FarmState>, camera: Camera, reduced?: boolean): FieldChanges
   /** Slow glimmer of the rarity markers (almanac.md rule 15.11); still when `reduced`. */
   twinkle(nowMs: number, reduced: boolean): void
   /** Moves the objects that were hit (clearing.md rule 10.3); they rest when `reduced`. */
@@ -181,6 +189,7 @@ export function createField(tables: Tables): FieldLayers {
       }
       for (let k = 0; k < n; k++) draw(state, codes.changed[k])
       for (const i of dirty) draw(state, i)
+      return { world, tiles: dirty }
     },
   }
 }

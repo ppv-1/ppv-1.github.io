@@ -150,7 +150,7 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 1. **Terrain** (`render/terrain.ts`). The ground is baked per chunk into a 256 x 256 px texture.
    - a. A chunk is baked the first time it touches the camera rectangle, and drawn only while it does.
    - b. One bake pool, large enough for one chunk, is reused for all of them.
-   - c. On a season change every texture becomes stale. A stale chunk is baked again when it is next in view.
+   - c. On a season change every texture becomes stale. A stale chunk is baked again when it is next in view. A chunk is also stale when an object on it, or on a tile beside it, appears or goes, because the tall grass under an object is baked into the ground (rule 14.7).
    - d. Fence rails at a chunk's edge look at the real neighbour on the map, so no seam shows.
 2. **Water, shores, trees.** Water and shore sprites are grouped by chunk; a group out of view is hidden and its frames are not swapped. Trees out of view are hidden and take no part in the depth sort. The two decorative tree rows follow the same rule.
 3. **Field** (`render/field.ts`). No sprite is made for a tile that shows nothing.
@@ -193,17 +193,35 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 4. **The draw.** `generatedObject` takes the first of these that applies:
    - a. the tile is a seed cache of rule 16.2: `cache`, whatever the settings are;
    - b. `overgrowth` is not `off` and the tile is in the ring of a far cache (rule 16.3): that ring's stump or boulder;
-   - c. the plain draw. With `overgrowth` `off`, in the clear rows, or in the home field of a farm with `clearHome`, it is null. Otherwise `r = nextInt(1000)` from `stream(seed, tile, OBJECT_SALT)`, and the result is the first kind, in table order, whose running total of `OBJECT_PER_MILLE` is greater than `r`. No such kind: null. `cache` is not in this table.
+   - c. the plain draw. With `overgrowth` `off`, in the clear rows, or in the home field of a farm with `clearHome`, it is null. Otherwise one stream `stream(seed, tile, OBJECT_SALT)` gives `r = nextInt(1000)`. If `r` is not below the tile's fill (e), it is null. Else `nextInt(100)` picks the kind from the tile's patch (f): the first kind, in table order, whose running total is greater than the draw. `cache` is in no patch.
+   - d. Two fields make the patches. With `u = 2x + y` and `v = 2y - x + 96` the tile lies in the cell (`floor(u / 10)`, `floor(v / 10)`) of a slanted grid (`PATCH_CELL` = 10, about 4.5 tiles). A corner (cu, cv) draws one u32 from `stream(seed, (floor(cv / 2) * PATCH_ROW + floor(cu / 2)) * 2 + (cu + cv) % 2, PATCH_SALT)`; when cu is odd all its bits are flipped. Its high 16 bits belong to the first field, its low 16 to the second. Each field at a tile is the mean of the 4 corners, weighted by `(10 - fu or fu) * (10 - fv or fv)` with fu, fv the rests of u and v, and scaled down to 0 to 999.
+   - e. Fill, per mille, from the first field: `PATCH_SLOPE * field - less`, kept within `least` and `most`. The home field gets `homePercent` of it, rounded down.
+
+| Setting | less | least | most | homePercent |
+|---|---|---|---|---|
+| `light` | 1490 | 40 | 940 | 16 |
+| `wild` | 1060 | 140 | 960 | 23 |
+
+   - f. Patch, from the second field, in percent. In the home field a stump becomes a log and a boulder a rock, so a new player can clear all of it with the first tools.
+
+| Patch | Field under | Weed | Log | Rock | Stump | Boulder |
+|---|---|---|---|---|---|---|
+| Thicket | 325 | 34 | 36 | 0 | 30 | 0 |
+| Fallen logs | 410 | 28 | 62 | 0 | 10 | 0 |
+| Weed meadow | 605 | 92 | 4 | 4 | 0 | 0 |
+| Rock field | 1000 | 12 | 0 | 65 | 0 | 23 |
+
+   - g. Over many seeds that gives, in percent of the tiles (one farm is within about 3 points of the total). Every object of `light` also stands on `wild`.
 
 | Setting | Region | Weed | Log | Rock | Stump | Boulder | Together |
 |---|---|---|---|---|---|---|---|
-| `light` | home field | 50 | 10 | 20 | 0 | 0 | 8 % |
-| `light` | new land | 240 | 80 | 110 | 35 | 35 | 50 % |
-| `wild` | home field | 100 | 20 | 40 | 0 | 0 | 16 % |
-| `wild` | new land | 340 | 110 | 140 | 55 | 55 | 70 % |
+| `light` | home field | 4 | 2 | 2 | 0 | 0 | 8 |
+| `light` | new land | 24 | 8.5 | 10.5 | 3.5 | 3.5 | 50 |
+| `wild` | home field | 8 | 3.5 | 4.5 | 0 | 0 | 16 |
+| `wild` | new land | 34 | 11.5 | 14.5 | 5 | 5 | 70 |
 
-   The home field never has a stump or a boulder, so a new player can clear all of it with the first tools.
-5. **These numbers are part of the save format.** After release, a change to `MAP_ROWS`, `OBJECT_SALT`, `OBJECT_PER_MILLE`, `HOME_W`, `HOME_H`, `CLEAR_ROWS` or a `CACHE_*` constant moves objects on every farm. It then needs a save migration.
+   (user decision, 2026-12-26) Objects stand in patches with glades between, not as an even scatter, and stand on tall grass (rule 14.7).
+5. **These numbers are part of the save format.** After release, a change to `MAP_ROWS`, `OBJECT_SALT`, `PATCH_SALT`, `PATCH_CELL`, `PATCH_ROW`, `PATCH_SLOPE`, `PATCH_FILL`, `PATCHES`, `HOME_W`, `HOME_H`, `CLEAR_ROWS` or a `CACHE_*` constant moves objects on every farm. It then needs a save migration.
 6. **Clear on day 1.** 262 soil tiles lie in the clear rows. The nine starter seeds need nine of them.
 7. **Migrated farms** have `clearHome` true and `overgrowth` `light`: the home field is as the player left it, and the new land is overgrown. New farms have `clearHome` false.
 8. **Blocking.** An object or a chest blocks a step exactly as a wall does (game.md rule 6.3). Nothing can grow or be placed on a tile while a player stands there: objects only appear at the day end, when everyone goes to a spawn tile, and a chest is refused there (rule 6.2).
@@ -215,10 +233,10 @@ FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
 11. So a farm of 1,000 cleared and unused tiles gets about 1.6 weeds a night on `light` and 4 on `wild`. Land that is used stays clean.
 12. **World setting** `overgrowth`: `off`, **`light`**, `wild`. It is the ninth row of almanac.md rule 14.1, label "Overgrowth". Standard and Relaxed use `light`, Challenge uses `wild`. `off` gives an open map and no regrowth: only the 14 seed caches stand on it, each alone.
 13. Vectors, seed 1, `clearHome` false:
-    - a. `light`, tiles (40,11) to (52,11): none, none, rock, boulder, weed, weed, none, none, none, none, rock, weed, weed.
-    - b. `wild`, the same tiles: none, none, log, rock, weed, weed, none, none, none, none, log, weed, weed.
-    - c. `light`, the first four objects of the home field by tile index: log (12,11), log (16,11), weed (22,11), log (37,11).
-    - d. `light`, whole map: 1,060 weeds, 356 logs, 455 rocks, 179 stumps, 199 boulders, 14 caches. The plain draw alone: 1,077, 364, 462, 151, 174.
+    - a. `light`, tiles (40,7) to (52,7): weed, weed, stump, weed, weed, weed, weed, rock, rock, none, none, weed, none.
+    - b. Tiles (40,20) to (52,20). `light`: log, log, stump, log, weed, weed, none, weed, none, weed, none, none, none. `wild`: log, log, stump, log, weed, weed, weed, weed, weed, weed, stump, log, weed.
+    - c. `light`, the first four objects of the home field by tile index: weed (12,11), rock (28,11), rock (8,12), rock (9,12).
+    - d. `light`, whole map: 983 weeds, 363 logs, 460 rocks, 174 stumps, 195 boulders, 14 caches. The plain draw alone: 1,000, 372, 463, 152, 169.
     - e. Regrowth draws of day index 1: (10,24), (77,45), (31,47), (58,31), (76,13), (23,46), (71,24), (91,32).
 
 ### 4. Clearing tools
@@ -319,7 +337,7 @@ UI layer only (`src/farm/ui/audio/`). No engine change, no file, no package.
 | Tree | `leaf-mid` | `1111` | 3.3 | |
 | Fence | `bark-light` | `1111` | 3.3 | always a line one tile wide |
 | Building (`#`, `D`, `S`, `B`, `Q`) | `paper` | `1111` | 12.5 | |
-| Weed | `leaf-light` | `0110` | 6.2 | a slant |
+| Weed | `leaf-mid` | `0110` | 3.3 | a slant |
 | Log | `bark-light` | `0011` | 3.3 | a bar |
 | Rock | `stone-mid` | `0010` | 4.6 | a dot |
 | Stump | `bark-light` | `1110` | 3.3 | |
@@ -338,18 +356,18 @@ UI layer only (`src/farm/ui/audio/`). No engine change, no file, no package.
    - c. The pairs the design found too close: log against dry plot was 1.2, now 2.4 **and** a bar against a dot; rock against ground was 1.4, now 4.6; log against ground was 1.6 to 1.8, now 3.3.
    - d. No two patterns other than `1111` are the same. The full tiles that are under 3:1 to each other (for example tree, fence and water; path and chest) differ in hue and shape, and the legend names them.
 3. `mapPixels(state, me)` is pure and reads the engine (`tileAt`, `objectAt`, `state`). It runs when the panel opens and then at most once per `MAP_REFRESH_MS`. This is the one place that loops over the map, and only while the panel is open.
-4. The panel is one sheet, as in `playtest/out/farm-design/roadmap/clearing-ui/A.html` (below only `clearing-ui/`): at 1280x720 the canvas on the left and the legend in one column on its right, at 800x700 the legend under the canvas in four columns. A legend entry is a swatch with the element's own pattern and its name: "Open ground", "Path", "Water", "Tree", "Fence", "Building", "Weed", "Log", "Rock", "Stump", "Boulder", "Dry plot", "Wet plot", "Growing crop", "Ripe crop", "Channel", "Chest", "Found seeds", "You", "Another farmer". Under it: "You are in the home field." or "You are in the new land.", then "25 crops are ripe." and "4 of 14 seed mounds found." Focus opens on Close, the only control.
+4. The panel is one sheet, as in `playtest/out/farm-design/roadmap/clearing-ui/A.html` (below only `clearing-ui/`): at 1280x720 the canvas on the left and the legend in one column on its right, at 800x700 the legend under the canvas in four columns. A legend entry is a swatch with the element's own pattern and its name: "Open ground", "Path", "Water", "Tree", "Fence", "Building", "Weed", "Log", "Rock", "Stump", "Boulder", "Dry plot", "Wet plot", "Growing crop", "Ripe crop", "Channel", "Chest", "Found seeds", "You", "Another farmer". Under it: "You are in the home field." or "You are in the new land.", then "25 crops are ripe." and "4 of 14 seed mounds found." Focus opens on Close, the only control. Swatches are 16 px with 2 px of paper between them.
 
 ### 10. Interface
 
 1. **Hint and highlight.** `actionTiles` covers the new tools, so the reach highlight shows every tile a hit would change. Hints: "Space: Clear weed", "Space: Hit rock (2 left)", "Space: Hit seed mound (3 left)", "Space: Place chest", "E: Open chest". With another item in hand at an object, the hint names the tool: "Rock: needs the Rubblemaul" or "Stump: needs the Tanglehook at level 2".
 2. **Hold to clear.** ui.md rule 7.9c: the pair of a clearing tool also holds the target's hit points. So a held Space hits the same object again as soon as the state shows the last hit, but not sooner than `HIT_REPEAT_MS` after it. A held Space never lifts or places a chest.
 3. **Effects.** A hit shakes the object by 1 art px for `EFFECT_MS`; with reduced motion it does not move. A removed object shows its drop rising from the tile, like a harvest. Damaged objects look the same as whole ones; the hint tells what is left.
-4. **Chest.** `contextAction` gains `chest`: when the target is a chest (after `harvest`), else the chest in reach with the lowest tile index, after the board. Overlay `chest`, title "Storage chest". The look is `clearing-ui/A.html` (variant A "Twin trays"), but the trays are **stacked**:
+4. **Chest.** `contextAction` gains `chest`: when the target is a chest (after `harvest`), else the chest in reach with the lowest tile index, after the board. Overlay `chest`, title "Storage chest". The look is `clearing-ui/A.html` (variant A "Twin trays"), but the trays are **stacked**: If no answer to a move comes within 3 s (`ANSWER_MS`), or the session stops running, the sheet frees its controls and says "That did not go through. Try again." (or "That stack has changed." when it did).
    - a. **Order, top to bottom:** title and Close; heading "Chest" with "9 of 24 slots used" at its right end; the chest tray; the **move bar** between two ink rules; heading "Bag" with "Tools stay with you." at its right end; the bag tray, hotbar row first; the key line. There is one move bar, always in this place and of a fixed height, so nothing jumps.
    - b. The two headings are `h3`, 22 px, weight 800, ink. In the drawing they were 14 px labels in bark, which the user found too weak. The counts beside them stay labels.
-   - c. **Sizes.** Each tray is 8 x 3 slots. At 1280x720: slots of 52 px, 8 px apart, sheet 520 px wide and about 640 px high. At 800x700: slots of 40 px, 4 px apart, sheet 460 px wide and about 550 px high. Neither scrolls.
-   - d. **Move bar.** Nothing picked: "Pick a stack to move it." Picked: the item's picture at 48 px, its name with rarity, "40 in your bag" or "40 in the chest", the quantity field (set to the whole stack) and one primary button, "Store 40" or "Take 40". Under 900 px the picture is 32 px.
+   - c. **Sizes.** Each tray is 8 x 3 slots. At 1280x720: slots of 52 px, 8 px apart, sheet 520 px wide and about 640 px high. At 800x700: slots of 46 px, 8 px apart, sheet 460 px wide and about 600 px high. Neither scrolls.
+   - d. **Move bar.** Nothing picked: the name and count of the stack in focus ("Fibre, 33"), then "Pick a stack to move it." Picked: the item's picture at 48 px, its name with rarity, "40 in your bag" or "40 in the chest", the quantity field (set to the whole stack) and one primary button, "Store 40" or "Take 40". Under 900 px the picture is 32 px.
    - e. **Picking.** Enter, Space or a click on a stack picks it: `tw-selected` with straw fill. **Focus goes to the button**, so Enter twice moves a whole stack; a held Enter does not count as the second press (`stopHeldEnter`). A click on another stack moves the pick. An empty slot does nothing. A tool is `aria-disabled`, keeps focus, and the bar says "Tools stay with you."
    - f. **After a move** nothing is picked and focus returns to the slot the stack came from, also when that slot is now empty. A refusal keeps the pick and the focus and shows its reason above the button.
    - g. **Arrow keys** move inside a tray as in the bag (`stepFocus`), and cross between the trays: Down from the last row of the chest goes to the first row of the bag in the same column, Up from there goes back. They skip the bar. Left and Right stop at the tray's edge.
@@ -361,15 +379,15 @@ UI layer only (`src/farm/ui/audio/`). No engine change, no file, no package.
 6. **Shop.** Its title is **"Farm supplies"**, no longer "Seed shop". The look is `clearing-ui/C.html` (variant C "Field ticket"), with tabs added. It replaces the single sheet of ui.md rule 15.8 for this overlay and for world settings only.
    - a. **Two cards, one dialog.** The **shelf** on the left holds the title, the tabs and the goods. The **ticket** on the right, with the crimped top edge, holds the gold, Close, what is picked and the one button. At 1280x720: 16 px from the edges, shelf 902 px, ticket 330 px, 16 px between them. At 800x700: 8 px from the edges, shelf 510 px, ticket 258 px. A card is as high as its content, at most the window less its insets.
    - b. **Tabs** stand under the title in one row: **Seeds** (this season's seeds, then the clay channel), **Packs** (three sizes), **Storage** (the chest), **Upgrades** (six lines). Only the chosen tab's goods show, so no tab scrolls at either size. This is the answer to "the shop is too long".
-   - c. **Later updates add tabs, not layout.** The tabs are one ordered list, `SHOP_TABS`, of `{ id, label, rows }`. An update adds an entry before Upgrades, which stays last: "Stock" (stock.md rule 15.1), then "Pond and pantry" (pantry.md rule 7.5). So the order in the end is Seeds, Packs, Storage, Stock, Pond and pantry, Upgrades. Inside its own tab an update may put an index and rows on the shelf in place of the tiles; the tab bar, the two cards and the ticket stay as they are here. A label is at most 16 characters. When the row is full it wraps to a second line; it never scrolls sideways and no tab is hidden behind a menu. A tab without goods today is left out.
+   - c. **Later updates add tabs, not layout.** The tabs are one ordered list, `SHOP_TABS`, of `{ id, label, rows }`. An update adds an entry before Upgrades, which stays last: "Stock" (stock.md rule 15.1), then "Pond and pantry" (pantry.md rule 7.5). So the order in the end is Seeds, Packs, Storage, Stock, Pond and pantry, Upgrades. Inside its own tab an update may put an index and rows on the shelf in place of the tiles; the tab bar, the two cards and the ticket stay as they are here. A label is at most 16 characters. When the row is full it wraps to a second line; it never scrolls sideways and no tab is hidden behind a menu. A tab without goods today is left out. Under 900 px a tab has 8 px of side padding, so all six stand in one row.
    - d. **Goods** are tiles, three in a row: picture 32 px, name, price or "Level 1, 250 gold", and one line for each material, "10 wood (you have 4)". What the farm cannot pay is `tw-warn`; on a picked tile it is ink with the "!" mark, because the warning colour on straw is only 3.2:1. A line at its last level says "Level 3, the last".
    - e. **Ticket**, top to bottom: "You have 412 gold" and Close; the picture at 48 px, the name and one line ("Level 1, going to 2"); for a tool line two strips of five squares, "now" and "level 2", which show how wide it works; the facts in one or two sentences; a rule; the price, then every material with what the bag holds; the quantity field for seeds, channels and chests; the reason or the last result in one fixed line; the button, "Buy 3 for 60" or "Upgrade for 250".
    - f. On **Packs** the shelf also keeps, above the tiles, the odds and "sold out" lines of almanac.md rule 17, and the bought packets turn over there, under the tiles. On a closed shop the opening hours stand once above the tiles of every tab.
    - g. **Keyboard.** The tabs are a `tablist`: one tab stop, Left and Right change the tab at once and wrap, Home and End go to the first and last, focus stays on the tab. The goods are one tab stop: arrow keys move over the tiles by row and column and **pick as they move**, so the ticket always shows the tile with focus. Enter, Space or a click on a tile puts focus on the ticket's first control that works: the quantity field, else the button. Tab order: tabs, goods, Close, quantity, button. Escape closes.
    - h. The shop opens on the first tab with its first tile picked and focus on that tile. A change of tab picks that tab's first tile. After a purchase the tab, the pick and the focus stay, and `usePressGuard` still guards the next press.
-7. **World settings** take the same two cards, as drawn in `clearing-ui/C.html`:
+7. **World settings** take the same two cards, as drawn in `clearing-ui/C.html`: The page behind the two cards is solid `--tw-field`, so the menu does not show between them.
    - a. **Shelf:** the title, Preset over the full width, then today's rows in today's order as joined buttons, each with its help line: two columns at 1280x720, one at 800x700. The shelf may scroll inside; the ticket does not, so Create farm is always in view.
-   - b. **Ticket:** the row "Overgrowth" as three pictures, one above the other, each with its name and text; then "These cannot be changed later.", "Create farm" and "Cancel". Texts: Off "Open land. Only seed mounds to find." / Light "A clean home field, and new land to clear." / Wild "Thick growth, and weeds return faster." Light is picked in Standard and Relaxed.
+   - b. **Ticket:** the row "Overgrowth" as three pictures, one above the other, each with its name and text; then "These cannot be changed later.", "Create farm" and "Cancel". Texts: Off "Open land. Only seed mounds to find." / Light "A few weeds at home, and new land to clear." / Wild "Thick growth, and weeds return faster." Light is picked in Standard and Relaxed.
    - c. Each picture is a baked scene (rule 14.5). The three are one radio group: arrow keys change the choice, as in the other rows. Tab order: the shelf's rows, Overgrowth, Create farm, Cancel. The sheet opens with focus on Preset, and it is one form whose submit button is the create button: Enter on any choice or in the name field makes the farm with the settings shown (so New farm, Enter still makes a Standard farm, almanac.md rule 14.8a), Enter on Cancel cancels, and an Enter still held from the screen before does nothing.
    - d. The pause list shows "Overgrowth: Light".
 8. **Item pictures** of the two tools follow their level, as for the hoe.
@@ -493,7 +511,10 @@ export interface SortBagIntent extends IntentBase { type: 'sortBag' }
 | `HOME_W`, `HOME_H`, `CLEAR_ROWS` | 40, 28, 10 |
 | `OBJECT_SALT`, `REGROW_SALT` | `0x4F424A53`, `0x52475257` |
 | `OBJECTS` | rule 3.1: hit points, tool, level, drop, amount by kind |
-| `OBJECT_PER_MILLE` | rule 3.4, by setting and region |
+| `PATCH_SALT` | `0x50415443` |
+| `PATCH_CELL`, `PATCH_ROW`, `PATCH_SLOPE` | 10, 32, 4 |
+| `PATCH_FILL` | rule 3.4e, by setting |
+| `PATCHES` | rule 3.4f, the four patches |
 | `REGROW_TRIES` | off 0, light 8, wild 20 |
 | `REGROW_GAP` | 3 tiles |
 | `CACHE_SALT`, `SEED_BACK_SALT` | `0x43414348`, `0x53454544` |
@@ -517,12 +538,13 @@ export interface SortBagIntent extends IntentBase { type: 'sortBag' }
 
 ### 14. Art
 
-44 new ids with 53 frames on top of the almanac, so the manifest totals become 275 ids and 376 frames. All original, in the existing palette. Objects, tools, materials and chest are **as drawn in `playtest/out/farm-design/roadmap/clearing-sprites/A.png`, variant A "Solid Ground"**; the finished rows are in `a.ts` beside it and move into `tools/farm-art/art/`. The wild seed rows are new and not drawn yet.
+44 new ids with 53 frames on top of the almanac, so the manifest totals become 275 ids and 376 frames (without the tall grass of rule 14.7, which adds 4 ids and 8 frames). All original, in the existing palette. Objects, tools, materials and chest are **as drawn in `playtest/out/farm-design/roadmap/clearing-sprites/A.png`, variant A "Solid Ground"**; the finished rows are in `a.ts` beside it and move into `tools/farm-art/art/`. The wild seed rows are new and not drawn yet.
 
 | Ids | Size | Frames | Count |
 |---|---|---|---|
 | `object.weed.{season}` | 16x16 | 2 | 4 |
 | `object.log`, `object.rock`, `object.stump`, `object.boulder` | 16x16 | 2 | 4 |
+| `ground.tall.{season}` | 24x24 | 2 | 4 |
 | `chest` (in the field) | 16x16 | 1 | 1 |
 | `item.tanglehook`, `item.tanglehook.{2,3}`, `item.rubblemaul`, `item.rubblemaul.{2,3}` | 16x16 | 1 | 6 |
 | `item.wood`, `item.stone`, `item.fibre`, `item.chest` | 16x16 | 1 | 4 |
@@ -531,11 +553,12 @@ export interface SortBagIntent extends IntentBase { type: 'sortBag' }
 | `item.{wild crop}Seed`, `item.{wild crop}` | 16x16 | 1 | 8 |
 
 1. The two frames are variants, chosen by `(x + y) % 2` (on a map 96 wide, `tileIndex % 2` is `x % 2`, which would give every column one variant). They are not an animation.
-2. Told apart by shape first: weed = an uneven tuft with one dry, bent stem; log = a round lying trunk with one pale cut end; rock = two small stones; stump = a pale ring cut on a bark base with roots; boulder = one round stone that fills the tile; cache = a low, round heap of dark soil, grass at its foot, with three pale husks and one dry stalk on top. Quiet edges in the darker tone of the object itself, not ink. The chest is a plank box tied with rope. The weed follows the season's palette; the rest look the same all year. No drawing looks like a crop at any stage.
+2. Told apart by shape first: weed = an uneven tuft with one dry, bent stem; log = a round lying trunk with one pale cut end; rock = two small stones; stump = a pale ring cut on a bark base with roots; boulder = one round stone that fills the tile; cache = a low, round heap of dark soil, grass at its foot, with three pale husks and one dry stalk on top. Quiet edges in the darker tone of the object itself; rock and boulder have ink on the right edge and the foot, because `stone-dark` is the colour of the winter ground. The chest is a plank box tied with rope. The weed follows the season's palette; the rest look the same all year. No drawing looks like a crop at any stage.
 3. The hook has a long shaft and an inward curved iron blade; the maul has a blunt iron block head. Levels differ by the band on the shaft: none, one of `pumpkin`, two of `sun`. Wood is two stacked logs, stone one rounded stone, fibre a tied sheaf.
 4. All are one tile high, so they stay in the crops layer and need no depth sort.
-5. **Three scenes** for the Overgrowth choice (rule 10.7): `src/farm/assets/overgrowth-{off,light,wild}.png`, 160 x 64 px, baked by the same script and check as `preview.png`, so they are not ids. Each is the same 10 x 4 patch of new land in spring, with the objects seed 1 puts there at that setting and the sprites of this rule. The builder picks a patch without water, trees or caches. They are shown at 2x and cropped to the frame, about 76 px high.
+5. **Three scenes** for the Overgrowth choice (rule 10.7): `src/farm/assets/overgrowth-{off,light,wild}.png`, 160 x 64 px, baked by the same script and check as `preview.png`, so they are not ids. Each is the same 10 x 4 patch of new land in spring, with the objects seed 1 puts there at that setting, the tall grass under them and the sprites of this rule. The pictures are drawn from a fixed list of the seed 1 objects of one patch (`tools/farm-art/art/scenes.ts`), because the art tools may not import the engine: when the draw of rule 3.4 changes, refresh that list. The builder picks a patch without water, trees or caches. They are shown at 2x and cropped to the frame, about 76 px high.
 6. **Wild crops**, told apart by shape first: larkspindle = one tall, thin spire with blooms that wind round it (`plum`, `water-light`); emberquill = a fan of stiff, upright quills with `pumpkin` tips; tawnyburr = a low, round bush with three spiky balls (`bark-light`, `straw`); hushcap = two broad, pale caps on short stems (`foam`, `stone-light`). Their seed packets have a third band beside those of shop and pack seeds: a knotted `leaf-dark` cord and no toothed top.
+7. **Tall grass** (`ground.tall.{season}`). A tile that holds an overgrowth object stands on tall grass: upright `leaf-dark` blades with a few in `leaf-mid` and `leaf-light`, 4 px past the tile on every side, so neighbours close into one mass with a ragged edge. It is ground only: baked into the chunk above the ground and below paths and fences, in the home field too, and gone as soon as the tile is cleared.
 
 ### 15. Names
 
@@ -570,7 +593,7 @@ Seeds that nobody sells and that only exploring finds. This is **not foraging**,
    - b. Cache `i` (0 to 13, near band first) starts `stream(seed, i, CACHE_SALT)`. The first draw, `nextInt(n)`, is a place in the ascending list of its band's n tiles. If an earlier cache is within `CACHE_GAP` tiles, the next tile of the list is tried, from the end back to the start.
    - c. So the deeper the land, the more there is to find, and the home field never has one.
    - d. The answer depends on nothing but the seed, so the code may keep the last seed's list. That is no state.
-3. **Rings.** Unless `overgrowth` is `off`, the 8 tiles around each **far** cache hold objects from the start: boulders on the 4 sides and stumps on the 4 corners. Reach is 1 tile, so a far cache needs a level 2 tool; either of the two makes a way in. The 7 other caches need only the first Tanglehook.
+3. **Rings.** Unless `overgrowth` is `off`, the 8 tiles around each **far** cache hold objects from the start: boulders on the 4 sides and stumps on the 4 corners. Reach is 1 tile, so a far cache needs a level 2 tool; either of the two makes a way in. The 7 other caches need only the two starter tools.
 4. **Clearing one** takes 3 hits of the Tanglehook at any level. The last hit drops the seeds, all or nothing, by rules 4.4 to 4.6.
    - a. The count is the cache's fewest seeds from the table plus `nextInt(2)`, the second draw of its stream.
    - b. The crop is `WILD_CROPS[(i + o) % 4]` with `o = nextInt(4)` from `stream(seed, CACHE_COUNT, CACHE_SALT)`. So every farm has 3 or 4 caches of each crop, and nobody misses one.
@@ -613,11 +636,11 @@ Performance (rule 2.8):
 - CL-AC-10 [unit] **Sprites.** With 1,500 plots, `wild`, and a 1920 x 1080 view at zoom 4 moved over the whole map, field sprites, the free list included, are never more than 256 for each of at most 12 live chunks plus 2 for each plot in use. A tile out of view for good holds no sprite. Going round twice makes no more sprites than once.
 - CL-AC-11 [unit] **First state.** The full encoded room state of a new world with one player is at most 1,024 bytes larger than the baseline, whose size is written in the test. It is the same size for `off`, `light` and `wild`.
 - CL-AC-12 [playtest `farm-perf`] **Load.** From pressing Continue to the first drawn frame, median of 5 loads: at most 1.10 times the baseline. Same 750 plots.
-- CL-AC-13 [unit] A chunk is baked once per season at most, only after it was in view. A chunk's rails match a bake of the whole map.
+- CL-AC-13 [unit] A chunk is baked only after it was in view, and again only when the season changes or an object on it, or on a tile beside it, appears or goes. A chunk's rails match a bake of the whole map.
 
 Overgrowth:
 
-- CL-AC-14 [unit] `generatedObject` gives the vectors of rule 3.13. Over 100 seeds, each share of the plain draw is within 0.5 percentage points of the table. The home field has no stump, boulder or cache, the clear rows and paths have nothing, and `off` farms have only their caches.
+- CL-AC-14 [unit] `generatedObject` gives the vectors of rule 3.13. Over 100 seeds, each share of the plain draw is within 0.5 percentage points of rule 3.4g. The home field has no stump, boulder or cache, the clear rows and paths have nothing, and `off` farms have only their caches. On five seeds at least 30 % (`light`) and 35 % (`wild`) of an object's 8 neighbours are of its own kind (an even scatter: at most 17 % and 23 %), and every object of `light` stands on `wild`.
 - CL-AC-15 [unit] `objectAt` follows rule 3.2: a mark wins over the seed; a plot, a channel or a chest gives null, also when the seed puts an object there.
 - CL-AC-16 [unit] A step into an object or a chest does not start, at every speed and in every direction; `advance` in one call and in chunks agree.
 - CL-AC-17 [unit] The hoe, a channel and a chest on an object give `overgrown` and change nothing; a wide hoe skips it.
@@ -767,10 +790,10 @@ On 2026-12-25:
 | Days 2 and 3 | 18 energy a day for water, 82 left | About 80 hits. Both level 2 tools together need 20 wood (60 energy), 10 fibre (20) and 10 stone (40), so the materials are there by day 3 |
 | Day 4 | 9 dewbulbs ship for 450 gold, paid that night | From day 5, 250 gold buys one level 2 tool, or seeds |
 | Spring | Level 2 competes with seeds and the orders | One tool in spring, the second in early summer |
-| Later | All the overgrowth of the map is about 10,300 energy at level 1 prices, 2.4 a soil tile in the new land | About 41 tiles of land for a full day of energy; near 100 full days for one player, fewer with wide tools and friends |
+| Later | All the overgrowth of the map is about 10,100 energy at level 1 prices, 2.3 a soil tile in the new land | About 43 tiles of land for a full day of energy; near 100 full days for one player, fewer with wide tools and friends |
 
-- So nobody clears the whole map soon, and nobody needs to. The home field alone gives only about 32 fibre, 16 wood and 5 stone (seed 1), so the first upgrade sends the player through a gap into the new land. That is meant. If the work feels endless in play, lower `OBJECT_PER_MILLE` **before** the release (rule 3.5).
-- All the materials of a `light` map are about 1,430 wood, 1,250 stone and 1,060 fibre, and this update spends at most 100 wood, 70 stone and 40 fibre on tools and 80 wood and 40 fibre on chests. The rest waits in chests for the next updates.
+- So nobody clears the whole map soon, and nobody needs to. The home field alone gives only about 16 fibre, 30 wood and 11 stone (seed 1), so the first upgrade sends the player through a gap into the new land. That is meant. If the work feels endless in play, raise `less` in `PATCH_FILL` **before** the release (rule 3.5).
+- All the materials of a `light` map are about 1,420 wood, 1,240 stone and 980 fibre, and this update spends at most 100 wood, 70 stone and 40 fibre on tools and 80 wood and 40 fibre on chests. The rest waits in chests for the next updates.
 - A bag that is full stops clearing. Three materials take three slots and stack to 99, and a chest helps, but watch it in play.
 - Four tools take half of the hotbar.
 - The save limit triples. A co-op host with a very full farm then gets a snapshot of several hundred kB every 30 s. Sizes up to 100 kB were tested between server and client; larger ones were not.

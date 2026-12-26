@@ -327,19 +327,29 @@ export const OBJECTS: Readonly<
   boulder: { name: 'Boulder', hp: 6, tool: 'rubblemaul', level: 2, drop: 'stone', amount: 4 },
   cache: { name: 'Seed mound', hp: 3, tool: 'tanglehook', level: 1, drop: null, amount: 0 },
 }
-/** Rule 3.4c, in table order. `off` draws nothing. Part of the save format after release (rule 3.5). */
-export const OBJECT_PER_MILLE: Readonly<
-  Record<'light' | 'wild', Readonly<Record<'home' | 'newLand', Readonly<Record<Exclude<ObjectKind, 'cache'>, number>>>>>
-> = {
-  light: {
-    home: { weed: 50, log: 10, rock: 20, stump: 0, boulder: 0 },
-    newLand: { weed: 240, log: 80, rock: 110, stump: 35, boulder: 35 },
-  },
-  wild: {
-    home: { weed: 100, log: 20, rock: 40, stump: 0, boulder: 0 },
-    newLand: { weed: 340, log: 110, rock: 140, stump: 55, boulder: 55 },
-  },
+/**
+ * Rules 3.4d to f, the patches: how full a place is and which kinds lead there. All of it is part of the save format after release (rule 3.5).
+ * Tuned so that over many seeds the new land is 50 % full on `light` and 70 % on `wild`, and the home field 8 % and 16 %.
+ */
+export const PATCH_SALT = 0x50415443
+/** Side of a cell of the slanted grid; a tile step is the square root of 5 long there, so a cell is about 4.5 tiles. */
+export const PATCH_CELL = 10
+/** Numbers the blocks of 2 x 2 cells row by row; more than one row has. */
+export const PATCH_ROW = 32
+/** Per mille of tiles with an object for each point of the first field. */
+export const PATCH_SLOPE = 4
+/** `fill = SLOPE * field - less`, kept within `least` and `most` (per mille); the home field gets `homePercent` of it. */
+export const PATCH_FILL: Readonly<Record<'light' | 'wild', Readonly<Record<'less' | 'least' | 'most' | 'homePercent', number>>>> = {
+  light: { less: 1490, least: 40, most: 940, homePercent: 16 },
+  wild: { less: 1060, least: 140, most: 960, homePercent: 23 },
 }
+/** The patch where the second field is under `under`: thicket, fallen logs, weed meadow, rock field. Percent of each kind. */
+export const PATCHES: readonly Readonly<{ under: number } & Record<Exclude<ObjectKind, 'cache'>, number>>[] = [
+  { under: 325, weed: 34, log: 36, rock: 0, stump: 30, boulder: 0 },
+  { under: 410, weed: 28, log: 62, rock: 0, stump: 10, boulder: 0 },
+  { under: 605, weed: 92, log: 4, rock: 4, stump: 0, boulder: 0 },
+  { under: 1000, weed: 12, log: 0, rock: 65, stump: 0, boulder: 23 },
+]
 /** Draws a night. */
 export const REGROW_TRIES: Readonly<Record<WorldSettings['overgrowth'], number>> = { off: 0, light: 8, wild: 20 }
 /** Tiles. */
@@ -419,7 +429,8 @@ export const FEED_PRICE = 12
 /** Servings of one liked crop; feed mix gives 1. */
 export const FEED_PER_CROP = 5
 
-export const HAPPY_START = 50
+/** The lowest from which one night of full care reaches HAPPY_PRODUCES (rule 3.3). */
+export const HAPPY_START = 22
 export const HAPPY_MAX = 100
 /** Below this an animal makes nothing. */
 export const HAPPY_PRODUCES = 30

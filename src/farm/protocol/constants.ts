@@ -1,12 +1,9 @@
 // Protocol constants: specs/farm/sync.md rule 2 (the rows not marked "net") and ERR (rule 8).
 
-/**
- * Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 51: Ledger update, PR 0.
- * Its later PRs (ledger.md rule 10.1), this number and the account one: PR 1 53/54, PR 2 55/56, PR 3 57/58, PR 4 59/60.
- */
-export const PROTOCOL_VERSION = 51
+/** Sent as `v` in create and join options; a mismatch is refused with ERR.version (rule 11). 53: `tile` in ActMessage (rule 9.7). */
+export const PROTOCOL_VERSION = 53
 /** Sent instead by a signed-in client, so a server without accounts refuses it (specs/farm/accounts.md rule 4.1). */
-export const ACCOUNT_PROTOCOL_VERSION = 52
+export const ACCOUNT_PROTOCOL_VERSION = 54
 /** The one Colyseus room type. */
 export const ROOM_NAME = 'farm'
 
@@ -25,6 +22,10 @@ export const SIM_INTERVAL_MS = 50
 export const PATCH_RATE_MS = 50
 /** Game ms one step may advance, scaled by the time scale. */
 export const MAX_CATCHUP_MS = 250
+/** A late stop or turn takes back a step begun at most this many game ms ago (rule 13.1a): the round trip it hides. */
+export const STEP_BACK_MS = 200
+/** Game ms before one player may take back a step from the same tile again. */
+export const STEP_BACK_AGAIN_MS = 500
 /** Test only; the default time scale is 1. */
 export const MAX_TIME_SCALE = 1000
 

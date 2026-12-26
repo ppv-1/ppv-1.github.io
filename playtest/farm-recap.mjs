@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -293,6 +294,7 @@ try {
   await press(A, 'Escape')
   await waitOverlay(A, 'pause')
   await dialog(A).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(A)
   await dialog(A).getByRole('heading', { name: 'Playing together' }).evaluate((el) => el.scrollIntoView({ block: 'start' }))
   await shot(A, '800x700-guide')
   check('How to play explains pings and the recap', /Cheer with C\./.test(await dialog(A).innerText()))

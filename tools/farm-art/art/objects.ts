@@ -1,5 +1,6 @@
 // Overgrowth objects and the seed mound (specs/farm/clearing.md rule 14): two variants each, picked by (x + y) % 2.
-// Quiet edges in the darker tone of the object. Only the weed follows the season, so only it may use g, l and v.
+// Quiet edges in the darker tone of the object, but ink at the right and foot of a stone: stone-dark is the hex of the
+// winter ground. Only the weed follows the season, so only it may use g, l and v.
 import { art } from '../canvas.ts'
 import type { Drawing } from '../sprite.ts'
 
@@ -90,15 +91,15 @@ const ROCK_A = art(T, T, [
   E,
   E,
   E,
-  '...iiiiT',
-  '.iiiiiittT',
-  '.iiiiitttT',
-  '.iiiittttT',
-  'iiiittttTTiiiT',
-  'kiittttTTiiittt',
-  '.TttttTTiiitttT',
-  '.TtttTTTiitttTT',
-  '.kkTTTTTktttTTT',
+  '...iiiik',
+  '.iiiiiittk',
+  '.iiiiitttk',
+  '.iiiittttk',
+  'iiiittttTTiiik',
+  'kiittttTTiiittk',
+  '.kttttTTiiitttk',
+  '.ktttTTTiitttTk',
+  '.kkTTTTTktttTTk',
   '...kkkkk.kTTTTk',
   '..........kkkk',
   E,
@@ -110,12 +111,12 @@ const ROCK_B = art(T, T, [
   E,
   E,
   '.........ii',
-  '......iiiiiitT',
-  '.....iiiiiitttT',
-  '.....iiiiittttT',
-  '.iiiitTitttttTT',
-  '.iiittttttttTTT',
-  'iiitttTTtttTTTT',
+  '......iiiiiitk',
+  '.....iiiiiitttk',
+  '.....iiiiittttk',
+  '.iiiitTitttttTk',
+  '.iiittttttttTTk',
+  'iiitttTTtttTTTk',
   'iitttTTTtTTTTTk',
   'ktttTTTkTTTTkk',
   '.kTTTTk.kkkk',
@@ -164,9 +165,9 @@ const STUMP_B = art(T, T, [
 
 /** One round stone that fills the tile. */
 const BOULDER_A = art(T, T, [
-  '.....TTTTT',
-  '...TTiiiiiTT',
-  '..TiiiiiiittTT',
+  '.....TTTTk',
+  '...TTiiiiiTk',
+  '..TiiiiiiittTk',
   '..TiinniitttTTk',
   '.TiiniiitttttTTk',
   '.TiiiiiittttttTk',
@@ -176,7 +177,7 @@ const BOULDER_A = art(T, T, [
   'TiiittttTTttttTk',
   'TiittttTTtttttTk',
   'TiittttttttttTTk',
-  'TttttttttttTTTTk',
+  'kttttttttttTTTTk',
   '.TttTTtttTTTTTk',
   '.kkTTTTTTTTTkkk',
   '...kkkkkkkkk',
@@ -184,9 +185,9 @@ const BOULDER_A = art(T, T, [
 
 const BOULDER_B = art(T, T, [
   E,
-  '......TTTTT',
-  '...TTTiiiitTT',
-  '..TiiiiiiitttTT',
+  '......TTTTk',
+  '...TTTiiiitTk',
+  '..TiiiiiiitttTk',
   '.TiinniiitttttTk',
   '.TiniiiittttttTk',
   'TiiiiiiTttttttTk',
@@ -195,7 +196,7 @@ const BOULDER_B = art(T, T, [
   'TiiitttttTTttTTk',
   'TiitttttttTttTTk',
   'TiitttttttttTTTk',
-  'TttttttttttTTTTk',
+  'kttttttttttTTTTk',
   '.TtTTttttTTTTTk',
   '.kkkTTTTTTTkkkk',
   '....kkkkkkk',

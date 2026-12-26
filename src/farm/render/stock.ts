@@ -28,7 +28,7 @@ export const ANIMAL_FLOOR_ROW = 34
 /** Top-left corner of the trough, pen px (rule 14.6b). */
 export const TROUGH_OFFSET = { x: 16, y: 24 } as const
 /** Top-left corners of the animals by order of moving in: left, middle, right (rule 14.6d). */
-export const ANIMAL_HOMES: readonly (readonly [number, number])[] = [[4, 17], [16, 9], [28, 16]]
+export const ANIMAL_HOMES: readonly (readonly [number, number])[] = [[4, 17], [16, 6], [28, 16]]
 /** One small step; the offsets from home walk at most 2 px each way. */
 export const STEP_MS = 700
 const STEPS = [0, 1, 2, 1, 0, -1, -2, -1]

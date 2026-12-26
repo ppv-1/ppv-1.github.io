@@ -42,7 +42,8 @@ export type NavAction =
   | { type: 'play' }
   | { type: 'open'; overlay: OverlayId }
   | { type: 'back' }
-  | { type: 'close' }
+  /** `only` closes nothing but that overlay: for effects and frame loops, whose view of what is open can be old. */
+  | { type: 'close'; only?: OverlayId }
   | { type: 'toMenu' }
 
 /** Rule 8.1: the app starts on the menu with nothing open. */
@@ -103,7 +104,7 @@ export function navReduce(state: NavState, action: NavAction): NavState {
     case 'back':
       return back(state)
     case 'close':
-      return state.overlay === null ? state : to(state.screen)
+      return state.overlay === null || (action.only !== undefined && action.only !== state.overlay) ? state : to(state.screen)
     default:
       return state
   }

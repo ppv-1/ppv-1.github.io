@@ -91,6 +91,22 @@ describe('objects and chests in the field (clearing.md rules 2.3, 3 and 14)', ()
     expect(encodeThings(state, codes)).toEqual([300])
   })
 
+  it('reports a machine that a tree took the place of between two calls', () => {
+    const state = farmState()
+    const codes = createThingCodes()
+    state.objects = {}
+    state.machines = { '300': { kind: 'pulpPress', load: null } }
+    expect(encodeThings(state, codes)).toContain(300)
+    state.machines = {}
+    state.trees = { '300': { kind: 'veilpear', days: 0 } }
+    expect(encodeThings(state, codes)).toEqual([300])
+    expect(encodeThings(state, codes)).toEqual([])
+    // The same machine put back is a change too.
+    state.trees = {}
+    state.machines = { '300': { kind: 'pulpPress', load: null } }
+    expect(encodeThings(state, codes)).toContain(300)
+  })
+
   it('draws a chest and takes it away again', () => {
     const state = farmState()
     const { i, x, y } = objectTile(state)

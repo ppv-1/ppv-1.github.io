@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { claimedTile, isStepping } from './common.ts'
 import { advance as engineAdvance, validateIntent } from './farm.ts'
-import { facingFor, movePlayers, stepPlayer } from './movement.ts'
+import { facingFor, movePlayers, stepBack, stepPlayer } from './movement.ts'
 import { MOVE_SPEED_UNITS, RUN_SPEED_UNITS, SETTING_VALUES, TICK_MS, UNITS_PER_TILE } from './constants.ts'
+import { tileIndex } from './map.ts'
 import { addPlayer, makeState, playerOf, setCrop } from './test-helpers.ts'
 import type { Axis, Facing, FarmState, Intent, TileXY, WorldSettings } from './types.ts'
 
@@ -364,5 +365,62 @@ describe('direction of a move (rule 6.4)', () => {
     const { state, p } = at(undefined, 'right')
     advance(state, [move(0, 'p1', 1, 1), move(10, 'p1', 0, 0)], 1000)
     expect([p.x, p.y]).toEqual(centre({ x: 11, y: 10 }))
+  })
+})
+
+describe('taking back a step (rule 6.12)', () => {
+  const { at } = world('normal')
+  const FROM = tileIndex(10, 10)
+  const stop = { playerId: 'p1', dx: 0, dy: 0 } as const
+  /** p1 walks right and has been `ms` in the step from (10,10) to (11,10). */
+  function walking(ms: number, run = false) {
+    const { state, p } = at(undefined, 'right')
+    Object.assign(p, { moveX: 1, run })
+    engineAdvance(state, [], ms)
+    return { state, p }
+  }
+
+  it('puts the player back on the centre it left and changes nothing else', () => {
+    const { state, p } = walking(150)
+    const before = structuredClone(state)
+    expect(stepBack(state, stop, FROM, 200)).toBe(true)
+    expect(pos(state, 'p1')).toEqual(centre({ x: 10, y: 10 }))
+    p.x = before.players['p1']?.x ?? 0
+    expect(state).toEqual(before)
+  })
+
+  it('only within the time given, walking and running', () => {
+    expect(stepBack(walking(200).state, stop, FROM, 200)).toBe(true)
+    expect(stepBack(walking(210).state, stop, FROM, 200)).toBe(false)
+    expect(stepBack(walking(100, true).state, stop, FROM, 100)).toBe(true)
+    expect(stepBack(walking(110, true).state, stop, FROM, 100)).toBe(false)
+  })
+
+  it('only to the tile the step left, and only during a step', () => {
+    for (const from of [tileIndex(9, 10), tileIndex(11, 10), tileIndex(10, 9)]) expect(stepBack(walking(50).state, stop, from, 200)).toBe(false)
+    expect(stepBack(walking(0).state, stop, FROM, 200)).toBe(false)
+    expect(stepBack(walking(250).state, stop, FROM, 200)).toBe(false)
+    expect(stepBack(walking(50).state, { ...stop, playerId: 'nobody' }, FROM, 200)).toBe(false)
+  })
+
+  it('for a turn, but not for the direction the step already has', () => {
+    expect(stepBack(walking(50).state, { playerId: 'p1', dx: 0, dy: -1 }, FROM, 200)).toBe(true)
+    expect(stepBack(walking(50).state, { playerId: 'p1', dx: -1, dy: 0 }, FROM, 200)).toBe(true)
+    expect(stepBack(walking(50).state, { playerId: 'p1', dx: 1, dy: 0 }, FROM, 200)).toBe(false)
+  })
+
+  it('never onto a tile another player or an object has taken since', () => {
+    const taken = walking(50)
+    addPlayer(taken.state, 'p2', { tile: { x: 10, y: 10 }, facing: 'up' })
+    expect(stepBack(taken.state, stop, FROM, 200)).toBe(false)
+    const built = walking(50)
+    built.state.chests[String(FROM)] = []
+    expect(stepBack(built.state, stop, FROM, 200)).toBe(false)
+  })
+
+  it('never after the player did something else during the step', () => {
+    const { state } = walking(100)
+    expect(stepBack(state, stop, FROM, 200, 10)).toBe(false)
+    expect(stepBack(state, stop, FROM, 200, 0)).toBe(true)
   })
 })

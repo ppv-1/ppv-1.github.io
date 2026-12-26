@@ -2,7 +2,7 @@
 // FarmSession. Solo-only extras (pause reasons, save and quit) stay in App.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { clockOf, currentBoard, currentGoals, MAX_PLAYERS, selectedItem, yearGoalsOf } from '../../engine/index.ts'
+import { clockOf, currentBoard, MAX_PLAYERS, selectedItem } from '../../engine/index.ts'
 import type { FarmState, GameEvent, RejectReason, ShopItemId, TileXY, YearEnd } from '../../engine/index.ts'
 import type { CloudStatus, FarmSession, LocalAction, SessionStatus } from '../../protocol/session.ts'
 import type { FarmRenderer } from '../../render/index.ts'
@@ -28,6 +28,7 @@ import { orderDoneText } from '../panels/orders.ts'
 import { packOpenedText, packOpenedToast } from '../panels/packs.ts'
 import { boughtText, boughtToast } from '../panels/rows.ts'
 import { upgradedText, upgradedToast } from '../panels/upgrades.ts'
+import { goalsBefore } from '../panels/year-model.ts'
 import { catchToast, collectToast, harvestToast } from '../panels/rarity-text.ts'
 import { summarize, type DaySummary } from '../panels/summarize.ts'
 import { createFishing } from '../session/fishing.ts'
@@ -35,6 +36,7 @@ import { probe, isSoloSession } from '../session/probe.ts'
 import { screenToTile } from '../camera.ts'
 import { dateLabel, loadTips, saveTips, type KeyValueStore, type TipsMemory } from '../storage.ts'
 import { chooseTarget, type InteractResult } from '../target.ts'
+import { createNoticeQueue, type Notice } from './notices.ts'
 import { PlayOverlays, type OpenedPack } from './PlayOverlays.tsx'
 import { crossedMidnight, MIDNIGHT_TEXT, startPlayLoop, type LoopFrameInfo } from './play-loop.ts'
 import { isTypingTarget, useReducedMotion } from './dom.ts'
@@ -42,11 +44,6 @@ import { isTypingTarget, useReducedMotion } from './dom.ts'
 /** How often the co-op room strip, the banners and the cloud chip re-read the session status, real ms. */
 const STATUS_MS = 250
 
-interface Notice {
-  text: string
-  good: boolean
-  /** Atlas frame before the text, or null. */ icon: string | null
-}
 const STAMP_ICON = 'icon.stamp'
 
 export interface PlayScreenProps {
@@ -121,9 +118,8 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
   const cameraRef = useRef<CameraView | null>(null)
   const navRef = useRef(nav)
   const toastTimer = useRef<number | null>(null)
-  /** Notices from the batch that ended the day: the summary hides toasts, so they show after it, one by one. */
-  const afterSummary = useRef<Notice[]>([])
-  const nextNotices = useRef<Notice[]>([])
+  /** A sheet, also the day summary, hides toasts: finished orders and goals show after it, one by one. */
+  const [notices] = useState(createNoticeQueue)
   const saveFailedRef = useRef(saveFailed)
   const liftTileRef = useRef(liftTile)
   const calmRef = useRef(reducedMotion)
@@ -153,10 +149,10 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     const show = (notice: Notice | null): void => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current)
       setToast(notice)
-      toastTimer.current = notice === null ? null : window.setTimeout(() => show(nextNotices.current.shift() ?? null), TOAST_MS)
+      toastTimer.current = notice === null ? null : window.setTimeout(() => show(notices.next(navRef.current.overlay !== null)), TOAST_MS)
     }
     show({ text, good, icon })
-  }, [])
+  }, [notices])
 
   useEffect(
     () => () => {
@@ -274,9 +270,11 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
     if (nav.overlay === null && hadOverlay.current) {
       const active = document.activeElement
       if (active instanceof HTMLElement) active.blur()
+      const waiting = notices.next(false)
+      if (waiting !== null) showToast(waiting.text, waiting.good, waiting.icon)
     }
     hadOverlay.current = nav.overlay !== null
-  }, [nav.overlay])
+  }, [nav.overlay, notices, showToast])
 
   // Escape is "back" on every overlay; an overlay's own key also closes it (rule 8.3).
   useEffect(() => {
@@ -351,16 +349,15 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         } else if (event.type === 'orderDone' && event.t !== dayEnded?.t) {
           // For everyone on the farm; at night the summary says it instead.
           const text = orderDoneText(events.some((e) => e.type === 'seasonChanged') ? [] : currentBoard(state), event)
-          if (dayEnded !== undefined) afterSummary.current.push({ text, good: true, icon: null })
+          if (dayEnded !== undefined) notices.hold({ text, good: true, icon: null })
           else if (overlay === 'board') setBoardResult(text)
+          else if (overlay !== null) notices.hold({ text, good: true, icon: null })
           else showToast(text, true)
         } else if (event.type === 'goalDone') {
-          // The last night of winter counts for the year that ended, and the state is in the next one by now.
-          const ended = dayEnded?.yearEnd ?? null
-          const goals = ended === null ? currentGoals(state) : yearGoalsOf(state.seed, ended.year, ended.size, state.settings)
-          const text = goalDoneText(goals, event, state.settings)
-          if (dayEnded !== undefined) afterSummary.current.push({ text, good: true, icon: STAMP_ICON })
+          const text = goalDoneText(goalsBefore(state, dayEnded?.yearEnd ?? null), event, state.settings)
+          if (dayEnded !== undefined) notices.hold({ text, good: true, icon: STAMP_ICON })
           else if (overlay === 'board') setBoardResult((result) => (result === null ? text : `${result} ${text}`))
+          else if (overlay !== null) notices.hold({ text, good: true, icon: STAMP_ICON })
           else showToast(text, true, STAMP_ICON)
         } else if (event.type === 'housePainted') {
           const text = paintedText(event, state, me)
@@ -378,7 +375,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         }
       }
     },
-    [session, me, hover, dispatch, showToast, updateTips],
+    [session, me, hover, dispatch, showToast, updateTips, notices],
   )
   const eventsRef = useRef(onEvents)
   useEffect(() => {
@@ -420,7 +417,7 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
         setTicket((prev) => (sameTicket(prev, nextTicket) ? prev : nextTicket))
         rings.write(ringRadii(game))
         // The question about a busy machine closes by itself (pantry.md rule 7.2e).
-        if (navRef.current.overlay === 'liftMachine' && machineQuestion(info.state, me, liftTileRef.current) === null) dispatch({ type: 'close' })
+        if (navRef.current.overlay === 'liftMachine' && machineQuestion(info.state, me, liftTileRef.current) === null) dispatch({ type: 'close', only: 'liftMachine' })
         if (player?.asleep === true) walker.reset()
         else {
           walker.frame(now, player)
@@ -591,10 +588,6 @@ export function PlayScreen({ session, kv, nav, dispatch, saveFailed, onQuit, onS
           onSummaryClosed={() => {
             dispatch({ type: 'close' })
             onSummaryClosed()
-            const [first, ...rest] = afterSummary.current
-            afterSummary.current = []
-            nextNotices.current = rest
-            if (first !== undefined) showToast(first.text, first.good, first.icon)
           }}
         />
       </FarmView>

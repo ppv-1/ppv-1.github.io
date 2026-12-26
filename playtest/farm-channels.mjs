@@ -11,6 +11,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -244,6 +245,7 @@ async function solo(browser, base) {
   await press(page, 'Escape')
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(page)
   const heading = dialog(page).getByRole('heading', { name: 'Water channels' })
   await heading.evaluate((el) => el.scrollIntoView())
   check('How to play has a Water channels section with the frost line', /fed/.test(await dialog(page).innerText()) && /frozen/.test(await dialog(page).innerText()))

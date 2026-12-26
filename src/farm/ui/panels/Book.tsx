@@ -80,18 +80,27 @@ export function PageHead({ title, id, children }: { title: string | null; id?: s
   )
 }
 
-/** A page body that may be taller than its page; it is a Tab stop only while it is. */
+/** A page body that may be taller than its page; it is a Tab stop only while it is, and says "More below" until its end is in view. */
 function ScrollBody({ label, children }: { label: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const sign = useRef<HTMLParagraphElement>(null)
   const [scrolls, setScrolls] = useState(false)
+  const [more, setMore] = useState(false)
+  const look = (el: HTMLElement): void => {
+    // The sign stands after the last line, so the end is in view once only the sign is left.
+    const left = el.scrollHeight - el.clientHeight - (sign.current?.offsetHeight ?? 0)
+    setMore(left - el.scrollTop > 1)
+    setScrolls(left > 0)
+  }
   // After every draw: the content and the window size both change it.
   useLayoutEffect(() => {
     const el = ref.current
-    if (el !== null) setScrolls(el.scrollHeight > el.clientHeight)
+    if (el !== null) look(el)
   })
   return (
-    <div ref={ref} className="pnl-page-scroll pnl-body" role="group" aria-label={label} tabIndex={scrolls ? 0 : undefined}>
+    <div ref={ref} className="pnl-page-scroll pnl-body" role="group" aria-label={label} tabIndex={scrolls ? 0 : undefined} onScroll={(event) => look(event.currentTarget)}>
       {children}
+      {scrolls ? <p ref={sign} className={more ? 'pnl-more' : 'pnl-more pnl-more-end'} aria-hidden="true">More below</p> : null}
     </div>
   )
 }

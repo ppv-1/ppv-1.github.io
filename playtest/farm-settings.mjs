@@ -6,6 +6,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -139,6 +140,8 @@ async function soloPass(browser, base, size, viewport) {
   await press(page, 'ArrowRight')
   check(`${size}: Relaxed fills the rows`, (await radio(page, 'Day length', '12 min').isChecked()) && (await radio(page, 'Starting gold', '500').isChecked()))
   await snap(page, `${size}-relaxed`)
+  await page.keyboard.press('Shift+Tab')
+  check(`${size}: Shift+Tab from the second radio of the first row stays in the sheet`, await dialog(page).evaluate((el) => el.contains(document.activeElement)), await focused(page))
   await dialog(page).getByText('Slow', { exact: true }).click()
   check(`${size}: a changed row is Custom`, /Custom: your own mix/.test(await dialog(page).innerText()) && !(await radio(page, 'Preset', 'Relaxed').isChecked()))
   await snap(page, `${size}-custom`)
@@ -160,6 +163,7 @@ async function soloPass(browser, base, size, viewport) {
   await verify('new')
   await snap(page, `${size}-pause`)
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(page)
   const guide = await dialog(page).innerText()
   check(`${size}: How to play uses the farm's numbers`, /wake with 150 energy/.test(guide) && /lasts 12 real minutes/.test(guide) && /lasts 14 days/.test(guide) && /with 75 energy/.test(guide))
   await press(page, 'Escape')

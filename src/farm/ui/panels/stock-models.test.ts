@@ -193,8 +193,9 @@ describe('the farm map (rule 15.12)', () => {
     const pixels = mapPixels(state, ME)
     const roles = (x: number, y: number) => new Set([0, 1, MAP_PX_W, MAP_PX_W + 1].map((d) => MAP_ROLES[pixels[2 * y * MAP_PX_W + 2 * x + d] ?? 0]).filter((role) => role !== 'ink'))
     expect([[9, 10], [11, 12], [2, 8], [3, 8], [4, 8], [5, 8], [6, 8]].map(([x = 0, y = 0]) => [...roles(x, y)])).toEqual([
-      ['bark-light'], ['bark-light'], ['leaf-light'], ['sun'], ['bark-light'], ['straw'], ['stone-light'],
+      ['bark-light'], ['bark-light'], ['leaf-light'], ['sun'], ['bark-light'], ['straw', 'bark-light'], ['stone-light'],
     ])
-    expect(mapLegend().map((entry) => entry.label)).toEqual(expect.arrayContaining(['Pen', 'Orchard tree', 'Ripe orchard tree', 'Rail fence', 'Field gate', 'Paving slab']))
+    // A rail fence is drawn, and named, as the map's own fence.
+    expect(mapLegend().map((entry) => entry.label)).toEqual(expect.arrayContaining(['Fence', 'Pen', 'Orchard tree', 'Ripe orchard tree', 'Field gate', 'Paving slab']))
   })
 })

@@ -93,7 +93,7 @@ describe('board, summary and the hoe', () => {
   it('the hungry line is the first line of the summary', () => {
     const summary: DaySummary = {
       hungryText: '2 animals went hungry. Fill the trough.', lines: [], total: 0, machinesText: null, orderLines: [], recap: null, seasonRecap: null, paidBack: 0, forced: true, passedOut: [],
-      dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3', skillUps: [], yearEnd: null,
+      dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3', goalLines: [], skillUps: [], yearEnd: null,
     }
     const state = farm()
     const html = renderToStaticMarkup(createElement(SummaryPanel, { summary, ripeNote: null, state, onStart: noop }))
@@ -118,6 +118,12 @@ describe('How to play (rule 15.10)', () => {
     expect(order[0]).toBeGreaterThan(0)
     expect(order).toEqual([...order].sort((a, b) => a - b))
     expect(html).toContain('Luck for its product')
+  })
+
+  it('is a list of topics to open; the first two stand open (ui.md rule 17.1)', () => {
+    const topics = guide(DEFAULT_SETTINGS).match(/<details[^>]*><summary><h3>[^<]*/g) ?? []
+    expect(topics.length).toBeGreaterThan(20)
+    expect(topics.filter((topic) => topic.includes(' open=')).map((topic) => topic.replace(/^.*>/, ''))).toEqual(['Goal', 'The daily loop'])
   })
 
   it('leaves the luck column out with rarity off', () => {

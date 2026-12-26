@@ -9,6 +9,8 @@ import type { RingWriter, Ticket, TicketField, TicketGame, TicketStub } from './
 const FIELD = { width: 132, height: 100, float: 32, lamp: 48 } as const
 /** The still band of the hit window, and the radius a met ring keeps. */
 const BAND_RADIUS = 17
+/** From the middle of the band to the light line at each of its edges. */
+const BAND_HALF = 5
 const FISH_PX = 48
 
 type Mark = TicketField['mark']
@@ -51,10 +53,17 @@ function Game({ ticket, rings }: { ticket: TicketGame; rings?: RingWriter }) {
       </span>
       <span className="hud-fields">
         {ticket.fields.map((field, i) => (
-          <span key={field.place} className="hud-field">
+          <span key={field.place} className={field.now ? 'hud-field hud-field-lit' : 'hud-field'}>
             <svg viewBox={`0 0 ${FIELD.width} ${FIELD.height}`}>
               <path className="hud-reel" d={`M0 ${middle.cy}H${FIELD.width}`} />
-              {field.band ? <circle className="hud-band" {...middle} r={BAND_RADIUS} /> : null}
+              {field.band ? (
+                <g className="hud-band">
+                  <circle {...middle} r={BAND_RADIUS} />
+                  {[-1, 1].map((side) => (
+                    <circle key={side} className="hud-edge" {...middle} r={BAND_RADIUS + side * BAND_HALF} />
+                  ))}
+                </g>
+              ) : null}
               {field.ring ? (
                 <g
                   ref={(el) => {

@@ -2,12 +2,14 @@
 // (session group); it is passed in so this module does not depend on that file.
 import { CROPS, LOG_ON, machineState, maxEnergy, MACHINES_ON, SEASONS, rarityOf, SKILL_PERKS } from '../../engine/index.ts'
 import { shownRecap, type Recap } from './recap.ts'
+import { goalLine } from '../messages.ts'
 import { weatherNote } from '../hud/weather-text.ts'
 import type { CropState, FarmState, GameEvent, ProduceId, Rarity, Season, SkillLine, SkillUp, YearEnd } from '../../engine/index.ts'
 import { itemIcon } from './pantry-text.ts'
 import type { Icon } from './pantry-text.ts'
 import { stackName } from './rarity-text.ts'
 import { perkReason, perkText, plantedRow, SKILL_NAMES, skillIcon } from './skills-model.ts'
+import { goalsBefore } from './year-model.ts'
 
 /** On the left of `machinesText`. */
 export const MACHINES_LABEL = 'In the machines'
@@ -46,6 +48,7 @@ export interface DaySummary {
   /** "Rain today. Every plot is watered." for the new day; null with weather off. */ weatherNote: string | null
   /** Withered crops at the season change, 0 when none. */ witheredCount: number
   /** The new day of season. */ day: number
+  /** "Year goal done: ship 16 Flarecurls." for each year goal finished that night (ledger.md rule 8.6). */ goalLines: string[]
   /** The levels gained that night (ledger.md rule 1.7). */ skillUps: SkillUp[]
   /** The year that ended: its recap opens after the summary (ledger.md rule 8.7). Null on every other night. */ yearEnd: YearEnd | null
   /** "Start Spring 3", "Start Summer 1", or "See the year". */ buttonText: string
@@ -99,7 +102,9 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
   // Only the shipping order can finish at night, and its event comes before `dayEnded` (almanac.md rule 3.6).
   const endedSeason = seasonName(seasonChanged ? (SEASONS.at(SEASONS.indexOf(ended.season) - 1) ?? ended.season) : ended.season)
   const orderLines: DaySummary['orderLines'] = []
+  const goalLines: string[] = []
   for (const event of events.slice(0, at)) {
+    if (event.type === 'goalDone' && event.t === ended.t) goalLines.push(goalLine(goalsBefore(state, ended.yearEnd), event.goal, state.settings))
     if (event.type !== 'orderDone' || event.t !== ended.t) continue
     orderLines.push({ text: 'Order done: big shipping day', gold: event.reward })
     if (event.ribbon) orderLines.push({ text: `All orders done. ${endedSeason} ribbon earned.`, gold: null })
@@ -150,6 +155,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
     weatherNote: state.settings.weather === 'off' ? null : weatherNote(ended.weather, ended.season),
     witheredCount,
     day: ended.day,
+    goalLines,
     skillUps: ended.skillUps,
     yearEnd: ended.yearEnd,
     buttonText: ended.yearEnd === null ? `Start ${seasonName(ended.season)} ${ended.day}` : 'See the year',
@@ -158,6 +164,7 @@ export function summarize(events: readonly GameEvent[], state: FarmState, me: st
 
 export interface NightPage {
   heading: string
+  /** The year goals finished, first of all. */ goals: string[]
   /** One for each level gained. */
   levels: { line: SkillLine; icon: string; /** "Workshop is now level 2". */ title: string; perk: string; /** Why it does nothing on this farm, or null. */ reason: string | null; beds: (string | null)[] }[]
   /** The first LOGGED_SHOWN new entries of the log. */ logged: { icon: Icon; name: string; text: string }[]
@@ -168,7 +175,7 @@ export interface NightPage {
 const LOGGED_SHOWN = 3
 
 /** The right page of the summary (ledger.md rule 8.6). `state` is read when the book draws, so a co-op state that lands late still counts. */
-export function nightPage({ skillUps, lines }: Pick<DaySummary, 'skillUps' | 'lines'>, state: Pick<FarmState, 'skills' | 'log' | 'settings'>): NightPage {
+export function nightPage({ goalLines, skillUps, lines }: Pick<DaySummary, 'goalLines' | 'skillUps' | 'lines'>, state: Pick<FarmState, 'skills' | 'log' | 'settings'>): NightPage {
   const levels = skillUps.flatMap(({ line, level }) => {
     const perk = SKILL_PERKS[line][level - 1]
     if (perk === undefined) return []
@@ -185,9 +192,10 @@ export function nightPage({ skillUps, lines }: Pick<DaySummary, 'skillUps' | 'li
   const fresh = LOG_ON ? lines.filter((line) => state.log.some((entry) => entry.item === line.item && rarityOf(entry) === line.rarity && entry.count === line.count)) : []
   return {
     heading: 'Written down tonight',
+    goals: goalLines,
     levels,
     logged: fresh.slice(0, LOGGED_SHOWN).map(({ item, rarity, name }) => ({ icon: itemIcon(item, rarity), name, text: 'New in the log.' })),
     more: fresh.length > LOGGED_SHOWN ? `and ${fresh.length - LOGGED_SHOWN} more` : null,
-    empty: levels.length === 0 && fresh.length === 0 ? 'Nothing new tonight.' : null,
+    empty: goalLines.length === 0 && levels.length === 0 && fresh.length === 0 ? 'Nothing new tonight.' : null,
   }
 }

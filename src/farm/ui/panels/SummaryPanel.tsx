@@ -94,10 +94,20 @@ function NextMorning({ summary }: Pick<SummaryPanelProps, 'summary'>) {
   )
 }
 
-/** "Written down tonight" (ledger.md rule 8.6): the levels gained, then what is new in the log. */
+/** "Written down tonight" (ledger.md rule 8.6): the year goals, the levels gained, then what is new in the log. */
 function Written({ page }: { page: NightPage }) {
   return (
     <>
+      {page.goals.length === 0 ? null : (
+        <div className="pnl-written">
+          <ItemIcon frame="icon.stamp" size={48} />
+          <div>
+            {page.goals.map((goal) => (
+              <p key={goal} className="pnl-strong">{goal}</p>
+            ))}
+          </div>
+        </div>
+      )}
       {page.levels.map((level) => (
         <div key={level.title} className="pnl-written">
           <ItemIcon frame={level.icon} size={48} />

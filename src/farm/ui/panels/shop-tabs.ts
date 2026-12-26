@@ -216,15 +216,14 @@ function pantryGood(state: FarmState, row: ShopRow): ShopGood {
   const good = itemGood(row, row, state.gold)
   const { item, price } = row
   if (!isPantryItem(item)) return good
-  const costs = { word: 'Costs', text: [`${price} gold`, ...row.materials.map(({ text }) => text)].join(', ') }
   const one = { ...good, quantity: null, button: `Buy for ${price}` }
-  if (!isMachineId(item)) return { ...one, points: [...pantryPoints(state, item), costs] }
+  if (!isMachineId(item)) return { ...one, points: pantryPoints(state, item) }
   const [filled, total] = [placedMachines(state, item), machineLimit(state)]
   // Being at the counter in opening hours comes first, as for every other good.
   const limited = filled >= total && good.disabledReason !== 'shopClosed' && good.disabledReason !== 'notAtShop'
   return {
     ...one,
-    points: [...pantryPoints(state, item), costs, { word: 'Placed', text: `${filled} of ${total}` }],
+    points: [...pantryPoints(state, item), { word: 'Placed', text: `${filled} of ${total}` }],
     placed: `${filled} of ${total} placed`,
     boxes: { filled, total },
     example: machineExample(item),

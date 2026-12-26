@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -242,6 +243,7 @@ try {
   await press(page, 'Escape')
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
+  await openTopics(page)
   const guide = dialog(page).getByRole('heading', { name: 'Season orders' })
   await guide.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   check('How to play explains the orders', /5 orders each season/.test(await dialog(page).innerText()))

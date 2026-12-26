@@ -19,14 +19,20 @@ export interface GuidePanelProps {
   onClose(): void
 }
 
+/** The topics that stand open at first; the others are a list of headings to pick from. */
+const OPEN_TOPICS: readonly string[] = ['Goal', 'The daily loop']
+
 export function GuidePanel({ settings, skills, coop = settings === undefined, tips, onTips, onClose }: GuidePanelProps) {
   const colours = guideColourRows(settings ?? DEFAULT_SETTINGS)
   return (
     <Sheet title="How to play" onClose={onClose} className="pnl-guide">
       {settings === undefined ? <p className="pnl-line">These are the numbers of a Standard farm.</p> : null}
+      <div>
       {guideSections(settings ?? DEFAULT_SETTINGS, coop, skills).map((section) => (
-        <section key={section.title}>
-          <h3 className="pnl-sub">{section.title}</h3>
+        <details key={section.title} className="pnl-topic" open={OPEN_TOPICS.includes(section.title)}>
+          <summary>
+            <h3>{section.title}</h3>
+          </summary>
           {section.steps.length === 0 ? null : (
             <ol className="pnl-steps">
               {section.steps.map((step) => (
@@ -212,8 +218,9 @@ export function GuidePanel({ settings, skills, coop = settings === undefined, ti
               </tbody>
             </table>
           ) : null}
-        </section>
+        </details>
       ))}
+      </div>
       <p className="pnl-line">A short first-steps card shows above the hotbar while you play.</p>
       <div className="pnl-actions">
         <button type="button" className="tw-btn" onClick={() => onTips(toggleTips(tips))}>

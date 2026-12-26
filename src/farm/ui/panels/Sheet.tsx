@@ -3,6 +3,7 @@
 // Space and Enter never press a button during play. Escape is the caller's (it calls `onClose`).
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactNode, RefObject } from 'react'
+import { leavesBack, leavesForward } from './tab-trap.ts'
 import './panels.css'
 
 export interface SheetProps {
@@ -22,7 +23,7 @@ export interface SheetProps {
 }
 
 const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
+  'summary, button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
 function focusables(root: HTMLElement): HTMLElement[] {
   // Roving-tabindex members (tabIndex -1) are not Tab stops, so they are left out.
@@ -64,13 +65,13 @@ export function useDialog(focusSheet: boolean, onSheetKey?: SheetProps['onSheetK
       return
     }
     const active = document.activeElement
-    if (event.shiftKey && (active === first || !sheetRef.current.contains(active))) {
+    if (event.shiftKey && (active === null || leavesBack(active, first, sheetRef.current) || !sheetRef.current.contains(active))) {
       event.preventDefault()
       last.focus()
     } else if (
       !event.shiftKey &&
       (active === null ||
-        active === last ||
+        leavesForward(active, last) ||
         !sheetRef.current.contains(active) ||
         // Focus can sit on an element that is no Tab stop (a finished order card) after the last one.
         (last.compareDocumentPosition(active) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)

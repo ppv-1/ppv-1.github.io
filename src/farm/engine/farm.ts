@@ -48,6 +48,8 @@ import type { FarmState, GameEvent, Intent, RejectReason, WorldSettings } from '
 import { applyUpgrade, checkUpgrade } from './upgrades.ts'
 
 const NO_INTENTS: readonly Intent[] = []
+/** Ticks of a walk before `advance` looks again whether anyone still moves (`movePlayers` needs neither clock). */
+const WALK_TICKS = 100
 
 /**
  * Rule 18.1 and almanac.md rule 14.10: a new farm. `seed` must be an integer 0..2^32-1, `settings` valid and
@@ -131,14 +133,18 @@ export function advance(state: FarmState, intents: readonly Intent[], untilMs: n
     }
     // Rule 1.5: a tick with no due intent, no moving player and no pending day end only adds TICK_MS to the
     // clock, so a run of them collapses into one addition. The tick that ends the day still runs in full.
-    if (!anyoneMoving(state) && !everyoneAsleep(state)) {
+    // While someone moves, such a tick only moves players: nobody falls asleep without an intent.
+    if (!everyoneAsleep(state)) {
       const toUntil = Math.ceil((end - state.time) / TICK_MS)
       const toIntent = next < intents.length ? (applyTime((intents[next] as Intent).t) - state.time) / TICK_MS : toUntil
       const beforeDayEnd = Math.ceil((msPerDay(state.settings) - state.clockMs) / TICK_MS) - 1
       const skip = Math.min(toUntil, toIntent, beforeDayEnd)
       if (skip > 0) {
-        state.clockMs += skip * TICK_MS
-        state.time += skip * TICK_MS
+        const moving = anyoneMoving(state)
+        const ticks = moving ? Math.min(skip, WALK_TICKS) : skip
+        if (moving) for (let i = 0; i < ticks; i++) movePlayers(state)
+        state.clockMs += ticks * TICK_MS
+        state.time += ticks * TICK_MS
         continue
       }
     }

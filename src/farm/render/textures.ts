@@ -26,6 +26,7 @@ import {
   SEASON_LIST,
   SHORE_CORNERS,
   SHORE_EDGES,
+  TALL_VARIANTS,
   TREE_STAGE_COUNT,
   objectSpriteId,
   USE_FRAMES,
@@ -41,6 +42,7 @@ export interface PlayerFrames {
 
 export interface Tables {
   /** [season][variant] */ ground: Texture[][]
+  /** [season][variant]: tall grass under an overgrown tile. */ tall: Texture[][]
   path: Texture
   /** [season][frame] */ water: Texture[][]
   shore: Record<Season, Record<ShoreDir, Texture>>
@@ -115,6 +117,7 @@ export function buildTables(book: TextureBook): Tables {
     ) as Record<Facing, PlayerFrames>
   return {
     ground: SEASON_LIST.map((s) => each(GROUND_VARIANTS, (v) => get(`ground.${s}.${v}`))),
+    tall: SEASON_LIST.map((s) => each(TALL_VARIANTS, (v) => get(`ground.tall.${s}.${v}`))),
     path: get('path'),
     water: SEASON_LIST.map((s) => each(WATER_FRAMES, (f) => get(`water.${s}.${f}`))),
     shore: bySeason((s) =>

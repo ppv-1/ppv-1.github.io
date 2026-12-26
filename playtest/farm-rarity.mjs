@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -116,6 +117,7 @@ async function openGuide(page) {
   await waitOverlay(page, 'pause')
   await dialog(page).getByRole('button', { name: 'How to play' }).click()
   await waitOverlay(page, 'guide')
+  await openTopics(page)
   await sleep(150)
   return oneLine(await dialog(page).innerText())
 }

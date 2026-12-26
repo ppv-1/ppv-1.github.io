@@ -171,9 +171,10 @@ export function createFirebaseBackend(options: FirebaseOptions): AccountsBackend
       return db.runTransaction(async (tx): Promise<WriteResult> => {
         attempts += 1
         const target = ref(input.worldId)
-        const snap = await tx.get(target)
-        const data = snap.data()
-        if (!snap.exists || data === undefined) return { kind: 'lost' }
+        // Not tx.get: that downloads the save text (up to MAX_SAVE_CHARS) on every write.
+        const [snap] = await tx.getAll(target, { fieldMask: ['live', 'rev', 'writer'] })
+        const data = snap?.data()
+        if (!snap?.exists || data === undefined) return { kind: 'lost' }
         if (readLive(data)?.holder !== input.holder) return { kind: 'lost' }
         const rev: unknown = data.rev
         if (typeof rev !== 'number') return { kind: 'lost' }
@@ -199,9 +200,9 @@ export function createFirebaseBackend(options: FirebaseOptions): AccountsBackend
     async releaseWorld(worldId, holder) {
       await db.runTransaction(async (tx) => {
         const target = ref(worldId)
-        const snap = await tx.get(target)
-        const data = snap.data()
-        if (!snap.exists || data === undefined || readLive(data)?.holder !== holder) return
+        const [snap] = await tx.getAll(target, { fieldMask: ['live'] })
+        const data = snap?.data()
+        if (!snap?.exists || data === undefined || readLive(data)?.holder !== holder) return
         tx.update(target, { live: null })
       })
     },

@@ -42,6 +42,13 @@ export const MAP_ROLES = [
 ] as const satisfies readonly Role[]
 type MapRole = (typeof MAP_ROLES)[number]
 
+interface MapLook {
+  label: string
+  role: MapRole
+  pattern: string
+  /** What the pattern leaves out; the ground when omitted. */ rest?: MapRole
+}
+
 /** Rule 9.2a in legend order. The pattern says which pixels are painted: top left, top right, bottom left, bottom right. */
 export const MAP_ELEMENTS = {
   ground: { label: 'Open ground', role: 'ink', pattern: '1111' },
@@ -50,7 +57,7 @@ export const MAP_ELEMENTS = {
   tree: { label: 'Tree', role: 'leaf-mid', pattern: '1111' },
   fence: { label: 'Fence', role: 'bark-light', pattern: '1111' },
   building: { label: 'Building', role: 'paper', pattern: '1111' },
-  weed: { label: OBJECTS.weed.name, role: 'leaf-light', pattern: '0110' },
+  weed: { label: OBJECTS.weed.name, role: 'leaf-mid', pattern: '0110' },
   log: { label: OBJECTS.log.name, role: 'bark-light', pattern: '0011' },
   rock: { label: OBJECTS.rock.name, role: 'stone-mid', pattern: '0010' },
   stump: { label: OBJECTS.stump.name, role: 'bark-light', pattern: '1110' },
@@ -64,12 +71,12 @@ export const MAP_ELEMENTS = {
   pen: { label: 'Pen', role: 'bark-light', pattern: '0101' },
   orchardTree: { label: 'Orchard tree', role: 'leaf-light', pattern: '1111' },
   ripeTree: { label: 'Ripe orchard tree', role: 'sun', pattern: '1101' },
-  railFence: { label: 'Rail fence', role: 'bark-light', pattern: '0100' },
-  fieldGate: { label: 'Field gate', role: 'straw', pattern: '0001' },
+  // A full tile, so it stays an opening in its fence.
+  fieldGate: { label: 'Field gate', role: 'bark-light', pattern: '0100', rest: 'straw' },
   paver: { label: 'Paving slab', role: 'stone-light', pattern: '1111' },
   machine: { label: 'Machine', role: 'pumpkin', pattern: '1111' },
   found: { label: 'Found seeds', role: 'foam', pattern: '1111' },
-} as const satisfies Record<string, { label: string; role: MapRole; pattern: string }>
+} as const satisfies Record<string, MapLook>
 export type MapElement = keyof typeof MAP_ELEMENTS
 
 /** 4 x 4 px: one colour around another. */
@@ -91,10 +98,10 @@ const TERRAIN_ELEMENT: Readonly<Record<Terrain, MapElement>> = {
 
 const roleIndex = (role: MapRole): number => MAP_ROLES.indexOf(role)
 
-/** The 2 x 2 pixels of each element; what the pattern leaves out is ground. */
+/** The 2 x 2 pixels of each element. */
 function tilePixels(id: MapElement): number[] {
-  const { role, pattern } = MAP_ELEMENTS[id]
-  return [...pattern].map((bit) => (bit === '1' ? roleIndex(role) : 0))
+  const { role, pattern, rest = MAP_ROLES[0] }: MapLook = MAP_ELEMENTS[id]
+  return [...pattern].map((bit) => roleIndex(bit === '1' ? role : rest))
 }
 
 function playerPixels({ edge, centre }: typeof YOU | typeof OTHER): number[] {
@@ -148,7 +155,7 @@ export function mapPixels(state: FarmState, me: string): Uint8Array {
   for (const key of Object.keys(state.chests)) tile(tileOfIndex(Number(key)), 'chest')
   if (PENS_ON) for (const key of Object.keys(state.pens)) for (const i of penCover(Number(key))) tile(tileOfIndex(i), 'pen')
   if (ORCHARD_ON) for (const [key, tree] of Object.entries(state.trees)) tile(tileOfIndex(Number(key)), treeStage(tree) === 3 ? 'ripeTree' : 'orchardTree')
-  if (DECOR_ON) for (const [key, decor] of Object.entries(state.decor)) tile(tileOfIndex(Number(key)), decor)
+  if (DECOR_ON) for (const [key, decor] of Object.entries(state.decor)) tile(tileOfIndex(Number(key)), decor === 'railFence' ? 'fence' : decor)
   if (MACHINES_ON) for (const key of Object.keys(state.machines)) tile(tileOfIndex(Number(key)), 'machine')
   for (const i of found) tile(tileOfIndex(i), 'found')
   const overhang = (PLAYER_PX - TILE_PX) / 2
@@ -187,7 +194,6 @@ function released(id: MapElement): boolean {
     case 'orchardTree':
     case 'ripeTree':
       return ORCHARD_ON
-    case 'railFence':
     case 'fieldGate':
     case 'paver':
       return DECOR_ON

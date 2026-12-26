@@ -113,12 +113,12 @@ describe('what does not block', () => {
 })
 
 it('an object that only the seed puts there blocks until its mark is null', () => {
-  // Rule 3.13a: on `light` with seed 1, (41,11) is free and (42,11) is a rock.
-  const { state, p } = farm({ x: 41, y: 11 }, 'right', { overgrowth: 'light' })
-  expect(generatedObject(state, tileIndex(42, 11))?.kind).toBe('rock')
+  // On `light` with seed 1, (29,14) is free and (30,14) is a rock.
+  const { state, p } = farm({ x: 29, y: 14 }, 'right', { overgrowth: 'light' })
+  expect(generatedObject(state, tileIndex(30, 14))?.kind).toBe('rock')
   advance(state, [move(1, 0)], LONG)
-  expect(p).toMatchObject(centreOf({ x: 41, y: 11 }))
-  state.objects[String(tileIndex(42, 11))] = null
+  expect(p).toMatchObject(centreOf({ x: 29, y: 14 }))
+  state.objects[String(tileIndex(30, 14))] = null
   advance(state, [move(0, 0, false, LONG + 10)], 2 * LONG)
-  expect(p).toMatchObject(centreOf({ x: 42, y: 11 }))
+  expect(p).toMatchObject(centreOf({ x: 30, y: 14 }))
 })

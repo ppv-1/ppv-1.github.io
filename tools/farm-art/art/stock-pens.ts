@@ -114,20 +114,20 @@ const HUNGRY = art(T, T, [
   E,
 ])
 
-/** A brush, bristles down. */
+/** A brush, bristles down. The paper edge keeps it apart from the pen's back rail, which has the same browns. */
 const TEND = art(T, T, [
   E,
   E,
-  E,
-  '.kkkkkkkkkkkkk',
-  'kybbbbbbbbbbbdk',
-  'kbbbbbbbbbbbddk',
-  '.kkkkkkkkkkkkk',
-  '.kpkpkpkpkpkpk',
-  '.kpkpkpkpkpkpk',
-  '.kpkpkpkpkpkpk',
-  '..k.k.k.k.k.k',
-  E,
+  '..ppppppppppp',
+  '.pkkkkkkkkkkkp',
+  'pkybbbbbbbbbdkp',
+  'pkbbbbbbbbbddkp',
+  '.pkkkkkkkkkkkp',
+  '.pkpkpkpkpkpkp',
+  '.pkpkpkpkpkpkp',
+  '.pkpkpkpkpkpkp',
+  '.pkpkpkpkpkpkp',
+  '..ppppppppppp',
   E,
   E,
   E,

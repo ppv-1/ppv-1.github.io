@@ -1,6 +1,7 @@
 // Browser playtest of Tillwick co-op: two players in two separate browser contexts (sync.md N-AC-29, N-AC-30; ui.md FU-AC-42).
 // Starts its own Vite dev server and its own farm server on free ports. Run: node playtest/farm-coop.mjs [--headed] [--full-timeout].
 // `--full-timeout` additionally waits out CONNECT_TIMEOUT_MS (120 s) against a dead server to see the timeout error with Retry.
+import { connect, createServer } from 'node:net'
 import {
   createChecks,
   createWithDefaults,
@@ -57,15 +58,42 @@ async function openCoop(page, name) {
 const localPlayer = async (page) => (await farm(page, 'status'))?.players.find((p) => p.isLocal)
 const shot = async (page, name) => screenshots.push(await shotTo(page, FOLDER, name))
 
+/** A TCP relay to `port` that holds every chunk back for `delayMs`, in both directions. */
+async function startSlowLine(from, port) {
+  const line = { delayMs: 0, stop: () => new Promise((resolve) => { for (const s of sockets) s.destroy(); server.close(resolve) }) }
+  const sockets = new Set()
+  const pipe = (a, b) => {
+    let due = 0
+    const later = (fn) => {
+      due = Math.max(due, Date.now() + line.delayMs) // never overtakes the chunk before
+      setTimeout(fn, due - Date.now())
+    }
+    sockets.add(a)
+    a.setNoDelay(true)
+    a.on('data', (chunk) => later(() => b.writable && b.write(chunk)))
+    a.on('close', () => { sockets.delete(a); later(() => b.destroy()) })
+    a.on('error', () => {})
+  }
+  const server = createServer((client) => {
+    const upstream = connect(port, 'localhost')
+    pipe(client, upstream)
+    pipe(upstream, client)
+  })
+  await new Promise((resolve) => server.listen(from, resolve))
+  return line
+}
+
 const farmPort = await freePort()
 const vitePort = await freePort()
+const linePort = await freePort()
+let line = null
 const fullTimeout = process.argv.includes('--full-timeout')
 let vite = null
 let farmServer = null
 let browser = null
 let crashed = false
 try {
-  vite = await startViteDev(vitePort, { VITE_FARM_URL: `http://localhost:${farmPort}` })
+  vite = await startViteDev(vitePort, { VITE_FARM_URL: `http://localhost:${linePort}` })
   browser = await launchEdge()
   const base = `http://localhost:${vitePort}`
 
@@ -104,10 +132,12 @@ try {
     await shot(A, 'a-timeout')
     // Retry once the server is up.
     farmServer = await startFarmServer(farmPort, 1)
+    line = await startSlowLine(linePort, farmPort)
     await retry.click()
   } else {
     // Bring the server up while the page keeps retrying: the same attempt must then reach the farm.
     farmServer = await startFarmServer(farmPort, 1)
+    line = await startSlowLine(linePort, farmPort)
   }
   await waitUntil(async () => (await farm(A, 'screen')) === 'play', { timeoutMs: 60_000, what: 'A in play after the server came up' })
   check('N-AC-30 the page that was waking connects once the server is up', (await farm(A, 'mode')) === 'coop')
@@ -176,6 +206,48 @@ try {
   await sleep(400)
   await shot(A, 'a-sees-moves')
   await shot(B, 'b-sees-moves')
+
+  // ---- A key let go just before a tile centre, on a line with a 100 ms round trip (sync.md rule 13.1a, N-AC-37) ----
+  await walkTo(A, 2, 10)
+  line.delayMs = 50
+  await sleep(1000)
+  for (const [key, dir, tiles] of [['ArrowRight', 1, 4], ['ArrowLeft', -1, 2], ['ArrowRight', 1, 4], ['ArrowLeft', -1, 2]]) {
+    await A.keyboard.down(key)
+    // The page itself lets go: a call from here would come too late. It takes the first centre after `tiles` steps that
+    // is at most 60 ms ahead, and still ahead when a frame as long as the last one has passed.
+    const seen = await A.evaluate(([code, dir, tiles]) => new Promise((resolve) => {
+      const x = () => window.__farm.player.x
+      const from = x()
+      let last = performance.now()
+      let goal = null
+      let far = -Infinity
+      let back = 0
+      let until = last + 5000
+      const frame = () => {
+        const time = performance.now()
+        const left = 1000 - (((x() - from) * dir) % 1000)
+        if (goal === null && (x() - from) * dir > (tiles - 1) * 1000 && left <= 240 && left > 5 * (time - last)) {
+          window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }))
+          goal = x() + dir * left
+          until = time + 1200
+        }
+        if (goal !== null) {
+          const at = (x() - goal) * dir
+          back = Math.max(back, far - at)
+          far = Math.max(far, at)
+        }
+        if (time > until) return resolve({ goal, end: x(), past: far, back })
+        last = time
+        requestAnimationFrame(frame)
+      }
+      frame()
+    }), [key, dir, tiles])
+    await A.keyboard.up(key)
+    const onB = (await farm(B, 'state')).players[a.id].x
+    check('N-AC-37 with a 100 ms round trip, a stop near a tile centre ends there, with no step past it or back', seen.end === seen.goal && onB === seen.goal && seen.past === 0 && seen.back === 0, JSON.stringify({ ...seen, onB }))
+  }
+  line.delayMs = 0
+  await sleep(500)
 
   // ---- One tills and plants, the other sees the plot ----
   await walkTo(A, 5, 5)
@@ -299,7 +371,7 @@ try {
   check('script ran to the end', false, String(error?.message ?? error))
 } finally {
   await browser?.close().catch(() => {})
-  await shutdown([vite, farmServer])
+  await shutdown([line, vite, farmServer])
 }
 const unexpected = errors.filter((e) => !EXPECTED_NETWORK.test(e))
 expectedNoise.push(...errors.filter((e) => EXPECTED_NETWORK.test(e)))

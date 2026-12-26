@@ -252,7 +252,7 @@ function animalSection(settings: WorldSettings): GuideSection[] {
         `Tend each animal once a day with ${INTERACT_KEY}, for ${ENERGY_TEND} energy. The same key collects what they made.`,
         `Each night an animal eats, and gives one product if its happiness is ${HAPPY_PRODUCES} or more. Collect it, or it makes no more.`,
         `Happiness goes from 0 to ${HAPPY_MAX}. Fed and tended adds ${HAPPY_TENDED}, fed but not tended takes ${-HAPPY_LEFT_ALONE}, and a night without food takes ${-HAPPY_HUNGRY}. No animal ever dies or runs away.`,
-        `The ${ITEM_NAMES.hoe} takes out the last animal, or lifts an empty pen. An animal in its crate starts again when it moves in.`,
+        `The ${ITEM_NAMES.hoe} takes out the last animal, or lifts an empty pen. An animal tended today stays until the next morning. One in its crate starts again when it moves in.`,
       ],
       steps: [],
     },
@@ -444,6 +444,7 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
         'Ship produce at the bin. The bin pays at the end of the day.',
       ],
     },
+    { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
     {
       title: 'Energy',
       text: [
@@ -514,7 +515,6 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
     ...raritySection(settings, skills),
     mysterySection(settings),
     ...(coop ? [coopSection(settings)] : []),
-    { title: 'Crops', text: ['Days count only the days a crop was watered. Prices are in gold.'], steps: [] },
   ]
 }
 

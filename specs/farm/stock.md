@@ -92,7 +92,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 2. A pen is worked from outside. Any of its 9 tiles in reach will do, for every action below. Animals never leave it and have no position in state; their steps inside are drawn by the renderer only.
 3. A pen holds up to `PEN_ANIMALS` = 3 animals, all of one species. The first animal decides which.
 4. The trough holds 0 to `TROUGH_MAX` = 15 servings. A new pen's trough is empty.
-5. **Lifting a pen with animals** takes out one animal at a time: the hoe puts the **last** animal back in its crate. Its happiness is lost. An animal with a waiting product cannot be taken out (`occupied`): collect first. When no animal is left, the next lift takes the pen; servings left in the trough are lost.
+5. **Lifting a pen with animals** takes out one animal at a time: the hoe puts the **last** animal back in its crate. Its happiness is lost: it starts again at `HAPPY_START`. An animal below 22 gains by this, at most 22 points; accepted (a crate carries no state) (user decision, 2026-12-26). An animal with a waiting product cannot be taken out (`occupied`): collect first. Nor can an animal that was tended today (`occupied`): it can be crated the next morning, so that crating it and moving it in again never gives a second `tend` on one day. When no animal is left, the next lift takes the pen; servings left in the trough are lost.
 
 ### 3. Animals
 
@@ -105,7 +105,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
 | `lumbrel` | Lumbrel | Broad, slow, flat-horned beast with moss on its back | 900 | 3 servings | sunpod, brindlehusk | `lumbrelCream` Lumbrel cream | 70 |
 
 2. The counter sells each animal in a **crate**: `quibbinCrate`, `fennockCrate`, `lumbrelCrate`. A crate is an ordinary item. The animal in it needs nothing and gives nothing.
-3. `useItem` with a crate on a pen moves the animal in, for `ENERGY_PLACE`: `cannotPlace` without a pen there, `wrongItem` for another species, `penFull` at 3. It starts with happiness `HAPPY_START` = 50, not tended today, no product.
+3. `useItem` with a crate on a pen moves the animal in, for `ENERGY_PLACE`: `cannotPlace` without a pen there, `wrongItem` for another species, `penFull` at 3. It starts with happiness `HAPPY_START` = 22, not tended today, no product. That is the lowest start from which one night of full care (+8) reaches `HAPPY_PRODUCES`: a new animal, or one that was crated and moved in again, gives nothing until it has been fed and tended for a night. "Not tended today" is always true for a moved-in animal, because an animal tended today cannot be crated (rule 2.5).
 4. State of one animal: `happiness` 0 to 100, `tended` today, and `product`, the rarity of a waiting product or null.
 
 ### 4. The daily loop
@@ -141,7 +141,7 @@ Checked against the clearing.md **draft** of 2026-12-25, with its shop tabs and 
    `rollRarity` caps the product at `MAX_LUCK`, as today. Tiles under a pen hold no crop, so no roll is ever used twice and no new salt is needed. With `rarity` `off` every product is `common`; happiness then only decides whether there is one.
 6. An animal never holds two products. One that is not collected still eats, and simply makes no more until it is.
 7. Vector, seed 1, pen tile (8,8) on the 96-wide map, tiles 776, 777, 778. Draws at day index 2: 171, 287, 331. So animal 0 gives `rare` when Content or Happy and `epic` when Thriving (at factor 3 the `epic` limit is 180, above its draw of 171), and animals 1 and 2 give `common` when Content and `rare` when Happy or Thriving.
-8. An animal that starts at 50, fed and tended daily, is Happy after 3 nights and Thriving after 7. One that fell to 0 produces again after 4 good nights. So a missed day costs about two and a half good ones, never the animal.
+8. An animal that moves in at 22, fed and tended daily, gives a product after its first night, is Happy after 6 nights and Thriving after 10. One that fell to 0 produces again after 4 good nights. So a missed day costs about two and a half good ones, never the animal.
 9. Weather does nothing to animals or trees.
 
 ### 5. Products
@@ -283,7 +283,7 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
 | `useItem` with `feedMix` or produce on a pen | `wrongItem`, `troughFull`, `noEnergy` |
 | `useItem` with `feedMix` or produce elsewhere | `notUsable`, as today |
 | `useItem` with `richCompost` or `quickCompost` | `notTilled`, `alreadyComposted`, `noEnergy` |
-| `useItem` with the hoe on a fixture | `occupied` (a waiting product on the last animal, a ripe tree), `noEnergy`, `inventoryFull` |
+| `useItem` with the hoe on a fixture | `occupied` (a waiting product on the last animal, or the last animal was tended today; a ripe tree), `noEnergy`, `inventoryFull` |
 | `tend` | `nothingToTend`, `noEnergy` |
 | `harvest` on a pen or tree | `nothingToHarvest`, `noEnergy`, `inventoryFull` |
 | `buy` | as clearing.md rule 5.4; `richCompost` with `rarity` `off` gives `notInStock` |
@@ -310,7 +310,7 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
 | `PEN_SIZE`, `PEN_ANIMALS`, `MAX_PENS`, `TROUGH_MAX` | 3, 3, 4, 15 |
 | `PEN_PRICE`, `PEN_WOOD`, `PEN_STONE` | 400, 40, 20 |
 | `FEED_PRICE`, `FEED_PER_CROP` | 12, 5 |
-| `HAPPY_START`, `HAPPY_MAX`, `HAPPY_PRODUCES` | 50, 100, 30 |
+| `HAPPY_START`, `HAPPY_MAX`, `HAPPY_PRODUCES` | 22, 100, 30 |
 | `HAPPY_TENDED`, `HAPPY_LEFT_ALONE`, `HAPPY_HUNGRY` | 8, -4, -20 |
 | `HAPPY_LUCK` | from 30: 1; from 70: 2; from 100: 3 |
 | `TREE_GROWTH_DAYS`, `TREE_FRUIT_DAYS`, `MAX_TREES` | 7, 3, 24 |
@@ -361,11 +361,11 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
    - a. The front rail fills rows 34 to 47. A farmer who stands below the pen and faces up covers rows 40 to 47 of the middle tile, the lowest 8 px.
    - b. **The trough hangs high on the front rail**: its sprite is drawn at (16, 24), in front of the rail, so what is visible of it lies in rows 28 to 39 and the farmer never hides it. In A's sheet it hangs on the back rail; that place is not used.
    - c. **Animals stay above the front rail**: no pixel of an animal goes below row 34 (`ANIMAL_FLOOR_ROW`), so the lower 13 px of the rail are always free in front of them, and none is half hidden.
-   - d. Home places, by order of moving in: left, middle, right, with sprite corners (4, 17), (16, 9) and (28, 16). The middle one stands further back, clear of the trough. Small steps go at most 2 px from there and never break (c).
+   - d. Home places, by order of moving in: left, middle, right, with sprite corners (4, 17), (16, 6) and (28, 16). The middle one stands further back, clear of the trough. Small steps go at most 2 px from there and never break (c).
    - e. Draw order: `pen.back`, shadows, animals by their bottom row, `pen.front`, trough, then the marks above all players.
    - f. `trough.full` shows from 1 serving up, `trough.empty` at 0. How much is in it stands on the stock card.
-7. **Compost.** Rich is A's loose dark flecks, every third one with a straw bit, because ink alone vanishes on wet soil. Quick is told apart by shape: five short slanted strokes in leaf-light with an ink edge, in the same direction. Both must be visible at 2x on dry and wet soil and round a ripe crop. The icons are A's tied sack; the quick one carries one upright leaf-light stroke.
-8. No heart, no speech bubble and no face over an animal. The marks are a bowl and a brush.
+7. **Compost.** Rich is loose dark flecks between short, level straw bits, because ink alone vanishes on wet soil. Quick is told apart by shape: five short slanted strokes in straw with an ink edge, in the same direction. Both must be visible at 2x on dry and wet soil and round a ripe crop. The icons are A's tied sack; the quick one carries one upright leaf-light stroke.
+8. No heart, no speech bubble and no face over an animal. The marks are a bowl and a brush. The brush has a 1 px paper outline, so it stands apart from the back rail.
 
 ### 15. Interface
 
@@ -420,8 +420,8 @@ export interface OrchardTree { kind: TreeId; days: number; rarity?: Rarity }    
 9. **Co-op notices** use the purchase line that exists. Tending and feeding are not announced.
 10. **How to play** gets sections "Animals", "Orchard", "Compost" and "Fences and gates", with numbers from the constants and the happiness table. On a farm with `rarity` `off` rich compost and the luck column are left out.
 11. **Sounds** come from the ones that exist: `soil` for `placed`, `lifted` and `composted`, `thud` for `fed`, `seed` for `tended`, `pick` or `shine` for `collected`. No animal voices.
-12. **Map panel**: one mark for each kind, in the style of clearing.md's map: pens, trees (ripe ones brighter), fences, gates and slabs. Pens and fences in bark-light, gates in straw, trees in leaf-light, ripe ones in sun, slabs in stone-light, each with its own shape and named in the legend.
-13. **Messages**: `limitReached` "The farm has all of these it can hold." `penFull` "This pen is full." `troughFull` "The trough is full." `nothingToTend` "Nothing to tend here now." `alreadyComposted` "This soil has compost already." `cutsOff` (clearing.md) now reads "That would close off part of the farm. Leave a gap or gate." In a pen, `wrongItem` reads "That does not belong in this pen."
+12. **Map panel**: one mark for each kind, in the style of clearing.md's map: pens, trees (ripe ones brighter), fences, gates and slabs. Pens in bark-light. A rail fence is drawn and named as the map's own Fence. A field gate is a full tile: `straw` with its top right pixel in `bark-light` (pattern `0100`). Trees in leaf-light, ripe ones in sun, slabs in stone-light, each with its own shape and named in the legend.
+13. **Messages**: `limitReached` "The farm has all of these it can hold." `penFull` "This pen is full." `troughFull` "The trough is full." `nothingToTend` "Nothing to tend here now." `alreadyComposted` "This soil has compost already." `cutsOff` (clearing.md) now reads "That would close off part of the farm. Leave a gap or gate." In a pen, `wrongItem` reads "That does not belong in this pen." `occupied` with the hoe on a pen reads "Tended today. It can be crated tomorrow." when the last animal was tended today, also when its product waits, else "Collect what is waiting first."
 14. "Ship all produce" (clearing.md rule 7.2) also ships products and fruit, and it ships crops kept as feed. Its button text does not change; feed is kept in a chest.
 15. Every state above has words. No meaning rests on colour or motion alone.
 
@@ -431,16 +431,16 @@ Paper numbers, worked out with the engine's rarity table (`normal`) and bought f
 
 | | Average product, Content / Happy / Thriving | Net per day after feed | Crate paid back | Net in the first 28 days |
 |---|---|---|---|---|
-| Quibbin | 27 / 34 / 41 | 15 / 22 / 29 | 8 days | 751 |
-| Fennock | 54 / 68 / 82 | 30 / 44 / 58 | 9 days | 1,503 |
-| Lumbrel | 94 / 119 / 143 | 58 / 83 / 107 | 11 days | 2,798 |
+| Quibbin | 27 / 34 / 41 | 15 / 22 / 29 | 8 days | 714 |
+| Fennock | 54 / 68 / 82 | 30 / 44 / 58 | 9 days | 1,428 |
+| Lumbrel | 94 / 119 / 143 | 58 / 83 / 107 | 11 days | 2,666 |
 
-- "Net in the first 28 days" starts at 50 happiness, counts daily care, and leaves out the crate and the pen.
+- "Net in the first 28 days" starts at 22 happiness, counts daily care, and leaves out the crate and the pen.
 - A full pen costs 4 energy a day, plus 1 for each filling: a trough lasts 5, 2 or 1 nights for three quibbins, fennocks or lumbrels.
 - Four full lumbrel pens cost 12,400 gold, 160 wood and 80 stone, and end near 1,280 gold a day for 20 energy. That is the ceiling of this update for animals. It is meant for a farm that already has every upgrade.
 - A tree brings about 377, 503 or 629 gold a year for its 14 fruiting days, for 1 energy a pick. It pays back in a bit under a year. 24 trees, 8 of each, cost 9,600 and bring about 12,000 a year.
 - Compost costs 10 gold, 4 fibre and 1 energy. Rich returns 17 to 208 gold, quick about 16 to 100 (rule 7.7).
-- Materials: a `light` map holds about 1,430 wood, 1,250 stone and 1,060 fibre, and update 1 spends about 180, 70 and 80 of them. Four pens take 160 wood and 80 stone. The rest is enough for some 540 fences, 550 slabs and 245 uses of compost, plus about 1.6 weeds a night. So compost is for good crops, not for every plot.
+- Materials: a `light` map holds about 1,420 wood, 1,240 stone and 980 fibre, and update 1 spends about 180, 70 and 80 of them. Four pens take 160 wood and 80 stone. The rest is enough for some 540 fences, 550 slabs and 225 uses of compost, plus about 1.6 weeds a night. So compost is for good crops, not for every plot.
 - Compare the almanac's model: about 6,800 gold in the first year for a solo player without upgrades. A first quibbin pen (850 gold with three crates) fits late in that first summer.
 
 ## Acceptance criteria
@@ -451,11 +451,11 @@ Engine:
 - SK-AC-2 [unit] The pen covers the 9 tiles of rule 2.1 for each facing. It is refused with `cannotPlace` when one tile is path, water, a channel, a chest, another fixture, off the map or claimed by an awake or sleeping player, with `overgrown` when one holds an object, and with `occupied` when one holds a live or withered crop. No weed comes back within `REGROW_GAP` of a fixture. A refusal changes nothing.
 - SK-AC-3 [unit] Pens, trees and rail fences stop a step at every speed, also when running; gates and slabs do not. Prediction gives the engine's result beside each.
 - SK-AC-4 [unit] A 5th pen and a 25th tree give `limitReached`; after lifting one, the next is accepted.
-- SK-AC-5 [unit] Lifting returns the item, costs 1 energy and leaves no plot. With a full bag: `inventoryFull`. A pen with 2 animals needs three lifts. An animal with a product and a ripe tree give `occupied`.
-- SK-AC-6 [unit] A crate moves in at 50 happiness. Another species gives `wrongItem`, a 4th animal `penFull`, bare soil `cannotPlace`. An emptied pen takes any species.
+- SK-AC-5 [unit] Lifting returns the item, costs 1 energy and leaves no plot. With a full bag: `inventoryFull`. A pen with 2 animals needs three lifts. An animal with a product, an animal tended today and a ripe tree give `occupied`.
+- SK-AC-6 [unit] A crate moves in at 22 happiness. Another species gives `wrongItem`, a 4th animal `penFull`, bare soil `cannotPlace`. An emptied pen takes any species.
 - SK-AC-7 [unit] With 9 servings, a stack of 5 liked crops puts in 1 and keeps 4; with 11 it gives `troughFull`; feed mix then puts in 4. A rare crop, a crop the species does not like, and an empty pen give `wrongItem`. Produce on soil is still `notUsable`.
 - SK-AC-8 [unit] `tend` takes the animals in order, costs 1 energy each, and the 4th press on a pen of 3 gives `nothingToTend`. The next morning all can be tended again.
-- SK-AC-9 [unit] Happiness changes by 8, -4 and -20 as in rule 4.4 and never leaves 0 to 100. From 50 with daily care it is 74 after 3 nights and 100 after 7.
+- SK-AC-9 [unit] Happiness changes by 8, -4 and -20 as in rule 4.4 and never leaves 0 to 100. From 22 with daily care it is 30 after 1 night, 70 after 6 and 100 after 10.
 - SK-AC-10 [unit] With 5 servings and 3 fennocks, the first two eat, the third does not, 1 serving is left, and `unfed` is 1.
 - SK-AC-11 [unit] An unfed animal makes no product, and after 100 unfed nights it is still there with happiness 0. Four good nights later it produces.
 - SK-AC-12 [unit] An animal ending the night at 29 makes nothing, at 30 one product. A product that waits is not replaced or rolled again.

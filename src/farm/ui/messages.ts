@@ -98,6 +98,7 @@ export function refusalText({ intent, reason }: Pick<RejectedEvent, 'intent' | '
   if (intent !== 'useItem') return rejectText(reason, item)
   // But for a machine only a pen refuses the item in hand as the wrong one.
   if (reason === 'wrongItem') return 'That does not belong in this pen.'
+  if (reason === 'occupied' && item === 'hoe' && fixture?.kind === 'pen' && fixture.pen.animals.at(-1)?.tended) return 'Tended today. It can be crated tomorrow.'
   if (reason === 'occupied' && item === 'hoe' && fixture !== null) return fixture.kind === 'tree' ? 'Pick the fruit first.' : 'Collect what is waiting first.'
   return rejectText(reason, item)
 }
@@ -125,12 +126,16 @@ export function clearingNotice(event: ObjectHitEvent | ChestPlacedEvent | ChestL
   }
 }
 
-/** Ledger.md rule 8.5: "Year goal done: ship 30 Dewbulbs. 3 stamps now. New farmer coat: Rust." `goals` are those of the year the goal belongs to. */
-export function goalDoneText(goals: readonly YearGoal[], { goal, stamps }: Pick<GoalDoneEvent, 'goal' | 'stamps'>, settings: Pick<WorldSettings, 'rarity'>): string {
+/** "Year goal done: ship 30 Dewbulbs."; `goal` is an index of `goals`, those of the year it belongs to. */
+export function goalLine(goals: readonly YearGoal[], goal: number, settings: Pick<WorldSettings, 'rarity'>): string {
   const done = goals[goal]
   const text = done === undefined ? '' : goalText(done, settings)
-  const what = text === '' ? '' : `: ${text.charAt(0).toLowerCase()}${text.slice(1)}`
-  return [`Year goal done${what}.`, `${stamps} ${stamps === 1 ? 'stamp' : 'stamps'} now.`, ...openedTexts(stamps - 1, stamps)].join(' ')
+  return `Year goal done${text === '' ? '' : `: ${text.charAt(0).toLowerCase()}${text.slice(1)}`}.`
+}
+
+/** Ledger.md rule 8.5: "Year goal done: ship 30 Dewbulbs. 3 stamps now. New farmer coat: Rust." `goals` are those of the year the goal belongs to. */
+export function goalDoneText(goals: readonly YearGoal[], { goal, stamps }: Pick<GoalDoneEvent, 'goal' | 'stamps'>, settings: Pick<WorldSettings, 'rarity'>): string {
+  return [goalLine(goals, goal, settings), `${stamps} ${stamps === 1 ? 'stamp' : 'stamps'} now.`, ...openedTexts(stamps - 1, stamps)].join(' ')
 }
 
 /** Ledger.md rule 8.5: "Ada painted the house: Pond."; null for the painter, who sees it. */

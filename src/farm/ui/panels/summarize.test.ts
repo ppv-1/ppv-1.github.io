@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_SETTINGS, MAP_W } from '../../engine/index.ts'
-import type { DayEndedEvent, GameEvent, OrderDoneEvent, Season } from '../../engine/index.ts'
+import { currentGoals, DEFAULT_SETTINGS, MAP_W, yearGoalsOf } from '../../engine/index.ts'
+import type { DayEndedEvent, GameEvent, OrderDoneEvent, Season, YearGoal } from '../../engine/index.ts'
 import { addAbsent, addPlayer, makeState, setCrop } from '../../engine/test-helpers.ts'
 import { summarize } from './summarize.ts'
 
@@ -23,6 +23,16 @@ describe('summarize (FU-AC-35)', () => {
   it('says first how many animals went hungry (stock.md rule 15.7)', () => {
     const hungry = (unfed: number) => summarize([dayEnded({ unfed })], makeState(), 'p1', label)?.hungryText
     expect([0, 1, 2].map(hungry)).toEqual([null, '1 animal went hungry. Fill the trough.', '2 animals went hungry. Fill the trough.'])
+  })
+
+  it('names the year goals finished that night, also those of the year that just ended (ledger.md rule 8.6)', () => {
+    const state = makeState({ year: 2 })
+    const lines = (ended: Partial<DayEndedEvent>, t = T) => summarize([{ type: 'goalDone', t, goal: 4, stamps: 1 }, dayEnded(ended)], state, 'p1', label)?.goalLines
+    const earn = (goals: YearGoal[]) => `Year goal done: earn ${goals[4]?.amount} gold.`
+    expect(lines({})).toEqual([earn(currentGoals(state))])
+    expect(lines({ yearEnd: { year: 1, size: 3, progress: [0, 0, 0, 0, 0], tallies: [] } })).toEqual([earn(yearGoalsOf(state.seed, 1, 3, state.settings))])
+    // One finished during the day had its own notice.
+    expect(lines({}, T - 10)).toEqual([])
   })
 
   it('builds the breakdown, total, date label and button', () => {
@@ -52,6 +62,7 @@ describe('summarize (FU-AC-35)', () => {
       recap: null,
       seasonRecap: null,
       paidBack: 0,
+      goalLines: [],
       skillUps: [],
       yearEnd: null,
       buttonText: 'Start Spring 3',

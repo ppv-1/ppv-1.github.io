@@ -60,9 +60,10 @@ function liftedItem(pen: Pen): StockItemId {
   return pen.species === null ? 'pen' : `${pen.species}Crate`
 }
 
-/** Rule 2.5, the hoe on a pen: `occupied` (the last animal's product waits), then `checkLift` for its crate, or for the pen when it is empty. Reads only. */
+/** Rule 2.5, the hoe on a pen: `occupied` (the last animal's product waits, or it was tended today: moved in again it could be tended twice), then `checkLift` for its crate, or for the pen when it is empty. Reads only. */
 export function checkLiftPen(player: Player, pen: Pen): RejectReason | null {
-  if ((pen.animals.at(-1)?.product ?? null) !== null) return 'occupied'
+  const last = pen.animals.at(-1)
+  if (last !== undefined && (last.product !== null || last.tended)) return 'occupied'
   return checkLift(player, liftedItem(pen))
 }
 

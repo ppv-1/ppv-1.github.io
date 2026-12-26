@@ -57,6 +57,8 @@ export const WALK_FRAMES = 4
 export const USE_FRAMES = 3
 export const WATER_FRAMES = 3
 export const GROUND_VARIANTS = 2
+/** Tall grass reaches 4 px past its tile on every side. */
+const TALL = 24
 
 function e(template: string, w: number, h: number, frames: number, anchor: Anchor): ManifestEntry {
   return { template, w, h, frames, anchor }
@@ -105,6 +107,8 @@ export const MANIFEST: readonly ManifestEntry[] = [
   e('fx.rain', T, T, 1, 'c'),
   e('fx.snow', T, T, 1, 'c'),
   // Clearing update (specs/farm/clearing.md rule 14). The two object frames are variants picked by (x + y) % 2, not an animation.
+  // The ground under them, two variants picked the same way.
+  e('ground.tall.{season}', TALL, TALL, 2, 'b'),
   e('object.weed.{season}', T, T, 2, 'b'),
   ...['log', 'rock', 'stump', 'boulder', 'cache'].map((k) => e(`object.${k}`, T, T, 2, 'b')),
   e('chest', T, T, 1, 'b'),

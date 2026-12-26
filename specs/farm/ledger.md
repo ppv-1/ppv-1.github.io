@@ -265,29 +265,30 @@ The reference is variant C "Open Almanac": `playtest/out/farm-design/roadmap/led
    - e. **Blanks.** A product never booked shows the unseen blank and "Not found yet" on the left, without its name and without pips. Chosen, the right page shows the blank at 96 px in a dashed mount, "Not found yet", and "Ship it, or give it to a season order, and it is written down here."
    - f. A row is read as "Flarecurl: Common 96, Rare 20, Epic 6, Legendary none yet, Mythic none yet", an unfound one as "Not found yet".
 4. **Year chapter.**
-   - a. **Left:** "Goals of year 2", "5 days left", then the five goals as rows: a picture at 32 px, the text, a bar and "52 of 78"; a finished one also has the stamp and the word "Done". Goal texts: "Ship 16 Flarecurls", "Ship 28 animal products", "Ship 19 products that are rare or better", "Tend animals 40 times", "Earn 4000 gold". Below: "What you give to a season order counts for the first three too."
-   - b. **Right:** "7 stamps" and the **stamp card**: 20 places, two rows of ten, or four rows of five under 900 px. Earned places hold the ink seal, open ones the dashed ring. A place that opens something has a solid line and straw fill, and while it is open it shows its number and the name: "9 Honey", "11 Rain". A screen reader hears one line for each: "9 stamps: house colour Honey, not open yet". Past 20 the card is full and only the heading counts on.
+   - a. **Left:** "Goals of year 2", "5 days left", then the five goals as rows: a picture at 32 px, the text, a bar and "52 of 78"; a finished one also has the stamp and the word "Done". Under 900 px "Done" stands under the stamp, at the right of the row. Goal texts: "Ship 16 Flarecurls", "Ship 28 animal products", "Ship 19 products that are rare or better", "Tend animals 40 times", "Earn 4000 gold". Below: "What you give to a season order counts for the first three too."
+   - b. **Right:** "7 stamps" and the **stamp card**: 20 places, two rows of ten, or four rows of five under 900 px. Earned places hold the ink seal, open ones the dashed ring. A place that opens something shows its number and the name until it is earned ("11 Rain"), on paper with a dashed `bark-mid` edge and a small lock; once earned it holds the ink seal on straw with a solid line. A screen reader hears one line for each: "9 stamps: house colour Honey, not open yet". Past 20 the card is full and only the heading counts on.
    - c. Below the card, two toggle buttons, **"House"** and **"My coat"**, choose what the rest of the page shows; House first, then the one used last in this session. In solo and co-op alike, "My coat" is the local player's.
    - d. **House:** a preview of the whole house in the chosen colour on this season's ground colour (224 x 128 px at 1280x720, 112 x 64 px under 900 px), six radio tiles in three columns (a strip of the wall, the name, and "Painted now", "Open" or "Opens at 9 stamps"), and the button "Paint the house".
    - e. **My coat:** the same places: a preview of the farmer facing the player (64 x 96 px, and 32 x 48 px under 900 px), six radio tiles (the farmer's head and shirt, the name, and "Worn now", "Open" or "Opens at 7 stamps"), and the button "Wear this coat". The names are "Own", "Rust", "Spruce", "Rain", "Chalk" and "Dusk". The tiles use the player's own hair.
    - f. Under 900 px the locked tiles read "At 9 stamps", so each stays on one line. A locked tile has a dashed edge; it can be reached and read, but not chosen. The button is disabled with its reason when nothing would change. Choosing a tile only changes the preview; the button sends the intent.
    - g. On a farm with orders `off` the left page reads "No goals on this farm." and the right page only: "This farm plays without season orders, so it earns no stamps, house colours or coats."
-5. **Notices.** `goalDone` goes to everyone, with the ink seal: "Year goal done: ship 30 Dewbulbs. 3 stamps now.", plus "New house colour: Pond." or "New farmer coat: Rust." when that stamp opened one. `housePainted` by others: "Ada painted the house: Pond." A `goalDone` of the night waits until the summaries are closed, like `orderDone` does.
+5. **Notices.** `goalDone` goes to everyone, with the ink seal: "Year goal done: ship 30 Dewbulbs. 3 stamps now.", plus "New house colour: Pond." or "New farmer coat: Rust." when that stamp opened one. `housePainted` by others: "Ada painted the house: Pond." A `goalDone` of the night waits until the summaries are closed, like `orderDone` does. While any sheet is open (shop, chest, bag, ledger, map), a `goalDone` or `orderDone` notice waits and shows when the sheet closes, one at a time, so that it is seen and announced; the board keeps its own path.
 6. **Day summary** becomes the same book without tabs (1000 px wide at most). Left, "The day is over": everything it shows today, in today's order. Right, "Written down tonight", with the button at the bottom under "Next morning: Winter 4, Year 2":
+   - The year goals finished that night, first of all: the ink seal at 48 px and one line for each, "Year goal done: ship 16 Flarecurls." Goals of winter's last night are those of the year that ended.
    - a. One entry for each level gained: the icon at 48 px, "Workshop is now level 2", the perk in words, and the planted row.
    - b. "New in the log": the product at 48 px with its marker, its name with the rarity, and "New in the log." At most three, then "and 2 more". An entry is new when its count in the log equals its count in tonight's `breakdown`. It is read when the book draws, like the ripe note, so no field is needed for it.
    - c. Lines that updates 1 to 3 add to the summary (orders, hungry animals) go on the left. With nothing to say, the right page reads "Nothing new tonight."
 7. **Year recap.** After the summary of winter's last night, its button reads "See the year" and opens the overlay `yearEnd`, the same book without tabs. Like `summary`, it needs its button, ignores presses for `SUMMARY_GUARD_MS`, and keeps a solo game paused. Left, "Year 1 is over":
    - a. The five goals with their progress, and the stamp and "Done" on the finished ones.
-   - b. "4 stamps this year, 7 in all.", the house colours and coats that opened, and the house as it is painted now.
+   - b. "4 stamps this year, 7 in all.", the house colours and coats that opened, with the house as it is painted now beside them. Under 900 px the seal is 32 px.
+   - c. "The farm now: 34 of 83 products in the log" and the four skill levels, under the stamps.
 
    Right, "The year in numbers":
-   - c. The sum of each tally field over all rows, in four columns, three under 900 px. A field that is 0 is left out.
-   - d. With two or more rows, "This year's standings", by the same `recap(rows)` as every night. An idle row reads "Took the year off".
-   - e. "The farm now: 34 of 83 products in the log" and the four skill levels.
+   - d. The sum of each tally field over all rows, in four columns, three under 900 px. A field that is 0 is left out.
+   - e. With two or more rows, "This year's standings", by the same `recap(rows)` as every night. An idle row reads "Took the year off".
    - f. One button: "Start Spring 1".
 
-   A page that was reloaded in between does not show it again, like the day summary. The day summary and the year recap are the only books that may scroll, and only inside one page: a long list of shipped goods or many players' rows can be taller than the page. The button stays in view, and a page that scrolls can be reached with Tab.
+   A page that was reloaded in between does not show it again, like the day summary. The day summary and the year recap are the only books that may scroll, and only inside one page: a long list of shipped goods or many players' rows can be taller than the page. The button stays in view, and a page that scrolls can be reached with Tab. While lines are out of sight below, "More below" stands at the lower edge of that page under a 2 px ink rule.
 8. **How to play** gets "Skills" (the tables of rules 1 and 2) and "The farm ledger" (log, goals, stamps, house colours and coats, and the keys that turn pages). The rarity table shows this farm's own chances, and one line for each category whose perk changes them. All numbers come from the constants (ui.md rule 17).
 9. **New message:** `colourLocked`: "Earn more stamps to open this colour."
 10. Nothing here flashes, and nothing is told by colour alone. A page turns at once, without an animation.
@@ -396,7 +397,7 @@ export interface HousePaintedEvent extends EventBase { type: 'housePainted'; pla
 
 The reference is variant A "Ink Press": `playtest/out/farm-design/roadmap/ledger-sprites/A.png`, with the pixel rows in `sprites.json` and `draw.ts` beside it. All original, in the existing palette.
 
-**+84 ids and +184 frames** on top of the previous update, so the manifest totals become 525 ids and 735 frames (D9).
+**+84 ids and +184 frames** on top of the previous update, so the manifest totals become 525 ids and 735 frames (D9). The tall grass of clearing.md rule 14.7 was added later: 529 ids and 743 frames now (art.md rule 5).
 
 | Ids | Size | Frames | Count |
 |---|---|---|---|
@@ -423,7 +424,7 @@ The reference is variant A "Ink Press": `playtest/out/farm-design/roadmap/ledger
    Three pairs differ from the drawing, because they did not separate there. Honey's `straw` shade was the roof's own colour. Slate's `stone-mid` wall was too near the winter ground, which is the hex of `stone-dark`: the contrast rises from 2.0 to 3.5. Pond's `foam` was nearly as light as `plain` (1.02) and read as whitewash in winter; it is now 1.6 away, and 3.4 from the winter ground.
 
 2. House colours do not follow the season swap: they use the base palette all year. There is no red wall and no red roof (art.md: that read as another game's farm).
-3. Skill icons, told apart by shape first: field = a furrow with one sprout; stock = a feed trough; water = a drop over a wave; workshop = a square block with a peg. The stamp is a worn ink seal, a ring round the outline of the house in ink alone; its open place is a dashed bark-light ring. The unseen blank is four bark-light corners and a dot. Category marks: crops = a sheaf; animals = an egg on straw; orchard = a pear; fish = a fish; pantry = a jar with a cloth lid.
+3. Skill icons, told apart by shape first: field = a furrow with one sprout; stock = a feed trough; water = a drop over a wave; workshop = a square block with a peg. The stamp is a worn ink seal, a ring round the outline of the house in ink alone; its open place is a dashed bark-light ring. The unseen blank is four bark-light corners and a dot, drawn 14x14 inside its tile. Category marks: crops = a sheaf; animals = an egg on straw; orchard = a pear; fish = a fish; pantry = a jar with a cloth lid.
 4. The landing page's still scene keeps `plain`.
 5. **Log frames and pips: what is baked and what is CSS.**
    - a. Baked: the five frames of a booked entry, ruled in ink with one line more for each rarity (tints stone-mid, water-mid, plum, sun, berry) and corner studs on the two highest; and the two pips, a filled ink dot and an open bark-light ring. The product is drawn in the middle of the frame, 4 px of art in from the edge, and today's `rarity.*` marker over its lower left corner, as in the drawing.

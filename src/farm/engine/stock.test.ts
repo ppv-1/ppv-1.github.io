@@ -6,7 +6,9 @@ import {
   ENERGY_PLACE,
   FEED_PRICE,
   HAPPY_MAX,
+  HAPPY_PRODUCES,
   HAPPY_START,
+  HAPPY_TENDED,
   MAP_H,
   MAP_W,
   MAX_LUCK,
@@ -84,7 +86,8 @@ function farm(hand: ItemStack | ItemId | null = null, settings: Partial<WorldSet
 function hold(state: FarmState, hand: ItemStack | ItemId | null): void {
   setSlot(state, 'p1', 0, typeof hand === 'string' ? { item: hand, count: 1 } : hand)
 }
-const animal = (happiness = HAPPY_START, over: Partial<Animal> = {}): Animal => ({ happiness, tended: false, product: null, ...over })
+/** Content by default: it makes a product on any night it eats. */
+const animal = (happiness = 50, over: Partial<Animal> = {}): Animal => ({ happiness, tended: false, product: null, ...over })
 /** A pen on the target. */
 function putPen(state: FarmState, species: SpeciesId | null = null, trough = 0, animals: Animal[] = [], key = PEN_KEY): Pen {
   return (state.pens[key] = { species, trough, animals })
@@ -239,19 +242,54 @@ describe('lifting (rules 1.6 and 2.5, SK-AC-5)', () => {
     putPen(state)
     refused(state, use(), 'inventoryFull')
   })
+
+  it('a tended last animal stays until the next morning, and then until its product is collected', () => {
+    const state = farm('hoe')
+    const pen = putPen(state, 'quibbin', 1, [animal()])
+    run(state, tend())
+    refused(state, use(), 'occupied')
+    pen.animals.push(animal())
+    expect(eventTypes(run(state, use()))).toEqual(['lifted']) // an untended one still goes
+    refused(state, use(), 'occupied')
+    endOfDay(state)
+    Object.assign(playerOf(state, 'p1'), { x: 10500, y: 10500, facing: 'right', asleep: false })
+    expect(pen.animals).toMatchObject([{ tended: false, product: expect.any(String) as string }])
+    refused(state, use(), 'occupied')
+    run(state, harvest())
+    expect(eventsOfType(run(state, use()), 'lifted').map((e) => e.item)).toEqual(['quibbinCrate'])
+  })
+
+  it('crating and moving in again gives no second tend on the same day', () => {
+    const state = farm('hoe')
+    const pen = putPen(state, 'quibbin', 0, [animal()])
+    const player = playerOf(state, 'p1')
+    const events: GameEvent[] = []
+    for (let i = 0; i < 10; i++) {
+      events.push(...run(state, tend()))
+      player.selectedSlot = 0
+      events.push(...run(state, use()))
+      const crate = player.inventory.findIndex((slot) => slot?.item === 'quibbinCrate')
+      if (crate < 0) continue
+      player.selectedSlot = crate
+      events.push(...run(state, use()))
+    }
+    expect(eventsOfType(events, 'tended')).toHaveLength(1)
+    expect(player.today.tended).toBe(1)
+    expect(pen.animals).toEqual([animal(50, { tended: true })])
+  })
 })
 
 describe('moving in (rule 3.3, SK-AC-6)', () => {
-  it('the first animal decides the species, each starts at 50; penFull at 3; an emptied pen takes any species', () => {
+  it('the first animal decides the species, each starts at HAPPY_START; penFull at 3; an emptied pen takes any species', () => {
     const state = farm({ item: 'quibbinCrate', count: 4 })
     const pen = putPen(state)
     const player = playerOf(state, 'p1')
     const { energy } = player
     expect(run(state, use())).toEqual([{ type: 'placed', t: 0, playerId: 'p1', tx: TX, ty: TY, item: 'quibbinCrate' }])
-    expect(pen).toEqual({ species: 'quibbin', trough: 0, animals: [animal()] })
+    expect(pen).toEqual({ species: 'quibbin', trough: 0, animals: [animal(HAPPY_START)] })
     run(state, use())
     run(state, use(11, 11))
-    expect(pen.animals).toEqual([animal(), animal(), animal()])
+    expect(pen.animals).toEqual([animal(HAPPY_START), animal(HAPPY_START), animal(HAPPY_START)])
     expect([player.inventory[0], player.energy]).toEqual([{ item: 'quibbinCrate', count: 1 }, energy - 3 * ENERGY_PLACE])
     refused(state, use(), 'penFull')
 
@@ -261,7 +299,30 @@ describe('moving in (rule 3.3, SK-AC-6)', () => {
     for (let i = 0; i < 3; i++) run(state, use())
     hold(state, 'lumbrelCrate')
     run(state, use())
-    expect(pen).toMatchObject({ species: 'lumbrel', animals: [animal()] })
+    expect(pen).toMatchObject({ species: 'lumbrel', animals: [animal(HAPPY_START)] })
+  })
+
+  it('one night of full care, and no less, brings a moved-in animal to a product', () => {
+    expect(HAPPY_START + HAPPY_TENDED).toBe(HAPPY_PRODUCES)
+    const products = [[true, true], [true, false], [false, true]].map(([fed, tended]) => {
+      const state = farm('quibbinCrate')
+      const pen = putPen(state, null, fed ? 1 : 0)
+      run(state, use())
+      if (tended) run(state, tend())
+      endPensDay(state)
+      return pen.animals[0]?.product !== null
+    })
+    expect(products).toEqual([true, false, false])
+  })
+
+  it('crating a happy animal and moving it in again leaves it below a product', () => {
+    const state = farm('hoe')
+    const pen = putPen(state, 'quibbin', 1, [animal(100)])
+    run(state, use())
+    hold(state, 'quibbinCrate')
+    run(state, use())
+    endPensDay(state)
+    expect(pen.animals).toEqual([animal(18)])
   })
 
   it('refuses cannotPlace off a pen, and noEnergy last', () => {
@@ -435,16 +496,16 @@ describe('the night (rules 4.4 to 4.8)', () => {
     expect([after(96, true, true), after(2, true, false), after(15, false, false)]).toEqual([HAPPY_MAX, 0, 0])
   })
 
-  it('SK-AC-9 from 50 with daily care: 74 after 3 nights, 100 after 7', () => {
+  it('SK-AC-9 from HAPPY_START with daily care: 30 after 1 night, 70 after 6, 100 after 10', () => {
     const state = makeState()
-    const pen = putPen(state, 'lumbrel', 0, [animal()])
-    const seen = Array.from({ length: 8 }, () => {
+    const pen = putPen(state, 'lumbrel', 0, [animal(HAPPY_START)])
+    const seen = Array.from({ length: 11 }, () => {
       pen.trough = 3
       for (const a of pen.animals) a.tended = true
       endPensDay(state)
       return pen.animals[0]?.happiness
     })
-    expect(seen).toEqual([58, 66, 74, 82, 90, 98, 100, 100])
+    expect(seen).toEqual([30, 38, 46, 54, 62, 70, 78, 86, 94, 100, 100])
   })
 
   it('SK-AC-10 5 servings for 3 fennocks: two eat, 1 is left, unfed is 1, also in dayEnded', () => {
@@ -568,13 +629,13 @@ describe('the counter (rule 1.1, SK-AC-26, pens part)', () => {
   })
 })
 
-it.each<[SpeciesId, number]>([['quibbin', 751], ['fennock', 1503], ['lumbrel', 2798]])('SK-AC-27 a %s with daily care nets about %i gold in 28 days', (species, net) => {
+it.each<[SpeciesId, number]>([['quibbin', 714], ['fennock', 1428], ['lumbrel', 2666]])('SK-AC-27 a %s with daily care nets about %i gold in 28 days', (species, net) => {
   const SEEDS = 1000
   const { servings, product } = SPECIES[species]
   let gold = 0
   for (let seed = 1; seed <= SEEDS; seed++) {
     const state = makeState({ seed })
-    const pen = putPen(state, species, 0, [animal()])
+    const pen = putPen(state, species, 0, [animal(HAPPY_START)])
     for (let day = 0; day < 28; day++) {
       Object.assign(state, { season: (['spring', 'summer', 'autumn', 'winter'] as const)[Math.floor(day / 7)], day: (day % 7) + 1 })
       pen.trough = servings
@@ -601,7 +662,7 @@ describe('replay (SK-AC-25, pens part)', () => {
     hand(1)
     hand(2, 2)
     hand(3)
-    steps.push(tend(4, 6), sleep, harvest(4, 6), tend(4, 6), tend(4, 6), sleep, harvest(4, 6))
+    steps.push(tend(4, 6), tend(4, 6), sleep, harvest(4, 6), tend(4, 6), tend(4, 6), sleep, harvest(4, 6))
     hand(0, 3)
     return [joinIntent(0, 'p1', 'Ana', record), ...steps.map((step, i) => ({ ...step, t: 10 + i * 20, playerId: 'p1' }) as Intent)]
   }
@@ -612,7 +673,7 @@ describe('replay (SK-AC-25, pens part)', () => {
     const types = eventTypes(whole.events)
     expect(types).not.toContain('rejected')
     const count = (type: string): number => types.filter((t) => t === type).length
-    expect(['placed', 'fed', 'tended', 'collected', 'lifted'].map(count)).toEqual([3, 1, 3, 4, 3])
+    expect(['placed', 'fed', 'tended', 'collected', 'lifted'].map(count)).toEqual([3, 1, 4, 4, 3])
     expect(whole.state.pens).toEqual({})
 
     let state = createFarm(5, settings)
@@ -630,7 +691,7 @@ describe('replay (SK-AC-25, pens part)', () => {
     const state = farm()
     const pen = putPen(state, 'quibbin', 0, [animal(), animal()])
     const before = hashState(state)
-    pen.animals[1] = animal(HAPPY_START + 1)
+    pen.animals[1] = animal(51)
     expect(hashState(state)).not.toBe(before)
   })
 

@@ -10,7 +10,7 @@ import { ItemIcon } from './ItemIcon.tsx'
 import { stopHeldEnter } from './press-guard.ts'
 import { QuantityField } from './QuantityField.tsx'
 import { Sheet } from './Sheet.tsx'
-import { Slot } from './Slot.tsx'
+import { describeSlot, Slot } from './Slot.tsx'
 
 export interface ChestPanelProps {
   /** Read again on every draw: the caller draws the open sheet several times a second. */ state: FarmState
@@ -18,15 +18,18 @@ export interface ChestPanelProps {
   /** The tile of the open chest. */ tile: TileXY
   /** What became of the local player's last `store`: a new object for each `stored` event (null) and each refusal (its reason). */
   answer: { refused: RejectReason | null } | null
+  /** False while the session cannot send: a move on its way is lost. */ running: boolean
   onSend(action: NonNullable<ChestStep['send']>): void
   onClose(): void
 }
 
-export function ChestPanel({ state, me, tile, answer, onSend, onClose }: ChestPanelProps) {
+export function ChestPanel({ state, me, tile, answer, running, onSend, onClose }: ChestPanelProps) {
   const [ui, setUi] = useState(CHEST_START)
   const [opening] = useState(() => openingFocus(state, me, tile))
   // The one tab stop of each tray: the slot that last had the focus.
   const [stops, setStops] = useState<Record<TraySide, number>>({ chest: 0, bag: 0, [opening.side]: opening.slot })
+  // Where the focus is or was last: the bar names that stack while nothing is picked.
+  const [at, setAt] = useState<TrayPos>(opening)
   const slots = useRef<Record<TraySide, (HTMLButtonElement | null)[]>>({ chest: [], bag: [] })
   const button = useRef<HTMLButtonElement>(null)
   const wish = useRef<ChestStep['focus']>(null)
@@ -54,7 +57,7 @@ export function ChestPanel({ state, me, tile, answer, onSend, onClose }: ChestPa
 
   // On every draw: an answer to the last move, else whatever somebody else changed.
   useEffect(() => {
-    if (answer === null || answer === answered.current) return dispatch({ type: 'sync' })
+    if (answer === null || answer === answered.current) return dispatch({ type: 'sync', nowMs: performance.now(), running })
     answered.current = answer
     dispatch(answer.refused === null ? { type: 'stored' } : { type: 'refused', reason: answer.refused })
   })
@@ -75,6 +78,7 @@ export function ChestPanel({ state, me, tile, answer, onSend, onClose }: ChestPa
   const view = chestView(state, me, tile, ui)
   if (view === null) return null
   const { text, picked } = view.bar
+  const focused = picked === null ? view[at.side][at.slot] : undefined
 
   const onArrow = (side: TraySide) => (event: KeyboardEvent) => {
     stopHeldEnter(event)
@@ -98,7 +102,10 @@ export function ChestPanel({ state, me, tile, answer, onSend, onClose }: ChestPa
           }}
           tabIndex={slot.slot === stops[side] ? 0 : -1}
           data-autofocus={isAt(opening, slot) || undefined}
-          onFocus={() => setStops((old) => (old[side] === slot.slot ? old : { ...old, [side]: slot.slot }))}
+          onFocus={() => {
+            setStops((old) => (old[side] === slot.slot ? old : { ...old, [side]: slot.slot }))
+            setAt({ side, slot: slot.slot })
+          }}
           onClick={() => dispatch({ type: 'pick', side, slot: slot.slot })}
         />
       ))}
@@ -127,13 +134,14 @@ export function ChestPanel({ state, me, tile, answer, onSend, onClose }: ChestPa
             </span>
           </>
         )}
+        {focused === undefined || focused.item === null ? null : <span className="pnl-move-at pnl-strong">{describeSlot(focused)}</span>}
         <p className={picked === null ? 'pnl-move-text' : text === null ? 'pnl-reason' : 'pnl-reason tw-warn'} aria-live="polite">
           {text ?? ''}
         </p>
         {picked === null ? null : (
           <span className="pnl-btns">
             <QuantityField value={picked.quantity} max={picked.max} itemName={picked.name} onChange={(value) => dispatch({ type: 'quantity', value })} />
-            <button ref={button} type="button" className="tw-btn tw-btn-primary" aria-disabled={ui.sending} onKeyDown={stopHeldEnter} onClick={() => dispatch({ type: 'press' })}>
+            <button ref={button} type="button" className="tw-btn tw-btn-primary" aria-disabled={ui.sentAt !== null} onKeyDown={stopHeldEnter} onClick={() => dispatch({ type: 'press', nowMs: performance.now() })}>
               {picked.button}
             </button>
           </span>

@@ -1,16 +1,17 @@
 // Layers 1 and 2 (ui.md rule 5.4): the terrain, baked per chunk, and the animated water (clearing.md rule 2).
 import { Container, RenderTexture, Sprite } from 'pixi.js'
 import type { Renderer, Texture } from 'pixi.js'
-import { MAP_W, tileAt } from '../engine/index.ts'
-import type { Season, Terrain } from '../engine/index.ts'
+import { MAP_H, MAP_W, objectAt, tileAt } from '../engine/index.ts'
+import type { FarmState, Season, Terrain } from '../engine/index.ts'
 import { TOP_OVERSCAN_ROWS } from './camera-type.ts'
 import type { Camera } from './camera-type.ts'
-import { CHUNK_COUNT, CHUNK_TILES, CHUNKS_X, chunkBounds, chunkInView, inView } from './chunks.ts'
+import { CHUNK_COUNT, CHUNK_TILES, CHUNKS_X, chunkBounds, chunkInView, chunkOf, inView } from './chunks.ts'
+import type { FieldChanges } from './field.ts'
 import { makeSprite, setTexture, tileFootX, tileFootY } from './pool.ts'
 import { overscanTiles } from './overscan.ts'
 import { shoreOverlays } from './shore.ts'
 import type { ShoreDir } from './shore.ts'
-import { FENCE_RAILS, GROUND_VARIANTS, TILE_PX, WATER_FRAMES } from './sprites.ts'
+import { FENCE_RAILS, GROUND_VARIANTS, TALL_VARIANTS, TILE_PX, WATER_FRAMES } from './sprites.ts'
 import { seasonIndex } from './textures.ts'
 import type { Tables } from './textures.ts'
 
@@ -129,8 +130,8 @@ export function createOverscanGround(tables: Tables): OverscanGround {
 export interface TerrainLayer {
   /** One sprite per chunk, showing its baked texture. */
   readonly container: Container
-  /** Shows the chunks in view; bakes one only if it is in view and not yet baked for this season. */
-  update(season: Season, camera: Camera): void
+  /** Shows the chunks in view; bakes one only if it is in view and the season, the world or an overgrown tile on it changed. */
+  update(state: Readonly<FarmState>, camera: Camera, changes: FieldChanges): void
   /** Display objects of the detached bake pool, for `debugCounts`. */
   readonly bakeRoot: Container
   /** Chunk textures made so far, for `debugCounts`. */
@@ -141,21 +142,42 @@ export interface TerrainLayer {
 interface BakeItem {
   x: number
   y: number
+  /** Art px below the foot of the tile. */
+  drop?: number
   texture: (season: number) => Texture
 }
 
-/** What to draw for one chunk, bottom to top, in map tiles. */
-export function chunkBake(chunk: number, tables: Tables): BakeItem[] {
+/** Tall grass hangs this many art px over each side of its tile, so it also shows on the chunk beside it. */
+const TALL_OVERHANG = 4
+/** The most tall-grass sprites one chunk can show: its own tiles and the ring round it. */
+const MAX_TALL = (CHUNK_TILES + 2) ** 2
+
+/** Tiles of the chunk and the ring round it. */
+function ringTiles(chunk: number): [number, number][] {
+  const { x0, y0, x1, y1 } = chunkBounds(chunk)
+  const out: [number, number][] = []
+  for (let y = Math.max(0, y0 - 1); y < Math.min(MAP_H, y1 + 1); y++) {
+    for (let x = Math.max(0, x0 - 1); x < Math.min(MAP_W, x1 + 1); x++) out.push([x, y])
+  }
+  return out
+}
+
+/** What to draw for one chunk, bottom to top, in map tiles: ground, tall grass on the `tall` tiles, paths, fences. */
+export function chunkBake(chunk: number, tables: Tables, tall: readonly (readonly [number, number])[] = []): BakeItem[] {
   const { x0, y0, x1, y1 } = chunkBounds(chunk)
   const items: BakeItem[] = []
+  const paths: BakeItem[] = []
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       const t = terrainOf(x, y)
       if (t === null || t === 'water') continue
       const variant = (y * MAP_W + x) % GROUND_VARIANTS
-      items.push({ x, y, texture: t === 'path' ? () => tables.path : (si) => tables.ground[si][variant] })
+      if (t === 'path') paths.push({ x, y, texture: () => tables.path })
+      else items.push({ x, y, texture: (si) => tables.ground[si][variant] })
     }
   }
+  for (const [x, y] of tall) items.push({ x, y, drop: TALL_OVERHANG, texture: (si) => tables.tall[si][(x + y) % TALL_VARIANTS] })
+  items.push(...paths)
   for (let y = y0; y < y1; y++) {
     for (let x = x0; x < x1; x++) {
       if (terrainOf(x, y) !== 'fence') continue
@@ -171,10 +193,10 @@ export function chunkBake(chunk: number, tables: Tables): BakeItem[] {
 }
 
 export function createTerrainLayer(renderer: Pick<Renderer, 'render'>, tables: Tables): TerrainLayer {
-  const bakes = Array.from({ length: CHUNK_COUNT }, (_, c) => chunkBake(c, tables))
   // One pool, kept off the stage and large enough for the fullest chunk, serves every bake.
   const bakeRoot = new Container()
-  const pool = Array.from({ length: Math.max(...bakes.map((b) => b.length)) }, () => makeSprite(bakeRoot, tables.path))
+  const fullest = Math.max(...Array.from({ length: CHUNK_COUNT }, (_, c) => chunkBake(c, tables).length))
+  const pool = Array.from({ length: fullest + MAX_TALL }, () => makeSprite(bakeRoot, tables.path))
   const container = new Container()
   const sprites = Array.from({ length: CHUNK_COUNT }, (_, c) => {
     const s = container.addChild(new Sprite())
@@ -184,17 +206,22 @@ export function createTerrainLayer(renderer: Pick<Renderer, 'render'>, tables: T
     return s
   })
   const textures: (RenderTexture | null)[] = Array.from({ length: CHUNK_COUNT }, () => null)
-  const baked: (Season | null)[] = Array.from({ length: CHUNK_COUNT }, () => null)
+  /** `FieldChanges.world` of each chunk's picture; null is stale. */
+  const baked: (string | null)[] = Array.from({ length: CHUNK_COUNT }, () => null)
+  /** 1 where tall grass was drawn at the last bake that covered the tile. */
+  const grown = new Uint8Array(MAP_W * MAP_H)
 
-  function bake(c: number, season: Season): void {
-    const si = seasonIndex(season)
+  function bake(c: number, state: Readonly<FarmState>): void {
+    const si = seasonIndex(state.season)
+    const tall = ringTiles(c).filter(([x, y]) => (grown[y * MAP_W + x] = objectAt(state, y * MAP_W + x) ? 1 : 0) === 1)
+    const items = chunkBake(c, tables, tall)
     const { x0, y0 } = chunkBounds(c)
     pool.forEach((s, k) => {
-      const item = bakes[c][k]
+      const item = items[k]
       s.visible = item !== undefined
       if (!item) return
       setTexture(s, item.texture(si))
-      s.position.set(tileFootX(item.x - x0), tileFootY(item.y - y0))
+      s.position.set(tileFootX(item.x - x0), tileFootY(item.y - y0) + (item.drop ?? 0))
     })
     const texture = (textures[c] ??= RenderTexture.create({
       width: CHUNK_PX,
@@ -205,16 +232,25 @@ export function createTerrainLayer(renderer: Pick<Renderer, 'render'>, tables: T
     }))
     renderer.render({ container: bakeRoot, target: texture, clear: true, clearColor: [0, 0, 0, 0] })
     sprites[c].texture = texture
-    baked[c] = season
   }
 
   return {
     container,
     bakeRoot,
-    update(season, camera) {
+    update(state, camera, changes) {
+      for (const i of changes.tiles) {
+        if ((objectAt(state, i) ? 1 : 0) === grown[i]) continue
+        const x = i % MAP_W
+        const y = Math.floor(i / MAP_W)
+        for (const dy of [-1, 1]) for (const dx of [-1, 1]) {
+          if (x + dx >= 0 && x + dx < MAP_W && y + dy >= 0 && y + dy < MAP_H) baked[chunkOf(x + dx, y + dy)] = null
+        }
+      }
       for (let c = 0; c < CHUNK_COUNT; c++) {
         sprites[c].visible = chunkInView(c, camera)
-        if (sprites[c].visible && baked[c] !== season) bake(c, season)
+        if (!sprites[c].visible || baked[c] === changes.world) continue
+        bake(c, state)
+        baked[c] = changes.world
       }
     },
     textureCount: () => textures.filter((t) => t !== null).length,

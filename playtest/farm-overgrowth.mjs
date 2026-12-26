@@ -27,8 +27,8 @@ const STRAW = 'rgb(217, 178, 106)' // --tw-straw
 // The ring of lanes (rule 1.4), as straight legs short enough for one walkTo leg.
 const RING = [[30, 5], [62, 5], [62, 25], [62, 44], [40, 44], [20, 44], [20, 25], [20, 5], [4, 5]]
 // Rule 3.13d, seed 1, `light`, whole map: with the caches and rings, and the plain draw alone.
-const LIGHT_WITH_CACHES = { weed: 1060, log: 356, rock: 455, stump: 179, boulder: 199, cache: 14 }
-const LIGHT_PLAIN = { weed: 1077, log: 364, rock: 462, stump: 151, boulder: 174, cache: 0 }
+const LIGHT_WITH_CACHES = { weed: 983, log: 363, rock: 460, stump: 174, boulder: 195, cache: 14 }
+const LIGHT_PLAIN = { weed: 1000, log: 372, rock: 463, stump: 152, boulder: 169, cache: 0 }
 // Rule 3.13e: the regrowth draws of day index 1, seed 1.
 const DRAWS_DAY_1 = [[10, 24], [77, 45], [31, 47], [58, 31], [76, 13], [23, 46], [71, 24], [91, 32]]
 const { check, failed } = createChecks()

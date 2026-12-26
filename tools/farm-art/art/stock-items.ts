@@ -26,23 +26,23 @@ const PAVER = art(T, T, [
   '.TTTTTTTTTTTTTT',
 ])
 
-/** Loose dark flecks; every third carries a straw bit, because ink alone vanishes on wet soil. */
+/** Loose dark flecks between short, level straw bits: ink alone vanishes on wet soil. */
 const COMPOST_RICH = art(T, T, [
   E,
-  '..ky..kk',
-  '..........ky',
+  '..kyy.kk',
+  '..........kyy',
   E,
   '.kk.ky.......kk',
   '..kk',
-  '.kykk.....kk',
-  '......kk',
+  '.kyyk.....kk',
+  '......kk..yy',
   '.....kk',
-  '......kk....kk',
+  '.yy...kk....kk',
   '..kk.kkk....kk',
-  '....ky',
-  '.......ky...kyy',
-  '......kk',
-  E,
+  '....kyy',
+  '..........k.kyy',
+  '.yy...kk',
+  '......kyy',
   E,
 ])
 
@@ -145,19 +145,19 @@ const LUMBREL_CREAM = art(T, T, [
 /** Four short strokes round the crop and one above it, all slanted the same way: a shape, not only a colour. */
 const COMPOST_QUICK = art(T, T, [
   E,
-  '...lk......lk',
-  '..llk.....llk',
-  '..lk..lk..lk',
-  '.llk.llk.llk',
-  '.kk..lk..kk',
-  '....llk',
+  '...yk......yk',
+  '..yyk.....yyk',
+  '..yk..yk..yk',
+  '.yyk.yyk.yyk',
+  '.kk..yk..kk',
+  '....yyk',
   '....kk',
   E,
   E,
-  '...lk......lk',
-  '..llk.....llk',
-  '..lk......lk',
-  '.llk.....llk',
+  '...yk......yk',
+  '..yyk.....yyk',
+  '..yk......yk',
+  '.yyk.....yyk',
   '.kk......kk',
   E,
 ])

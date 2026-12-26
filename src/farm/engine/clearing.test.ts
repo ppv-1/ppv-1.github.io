@@ -6,7 +6,7 @@ import { endDay } from './day-end.ts'
 import { advance, createFarm, validateIntent } from './farm.ts'
 import { hashState } from './hash.ts'
 import { COUNTER_TILE, isWalkable, tileAt, tileIndex } from './map.ts'
-import { objectAt } from './objects.ts'
+import { generatedObject, objectAt } from './objects.ts'
 import { replay } from './replay.ts'
 import { useItemTiles } from './swath.ts'
 import { addAbsent, addPlayer, centreOf, cloneState, clockMsAt, emptySlots, eventsOfType, joinIntent, makeState, playerOf, slotsWith } from './test-helpers.ts'
@@ -74,9 +74,9 @@ describe('hits and drops (rules 4.5, 4.7, 4.8, CL-AC-22)', () => {
 
   it('an object the seed put there gets a mark with the first hit', () => {
     const state = makeState()
-    addPlayer(state, 'p1', { tile: { x: 12, y: 10 }, inventory: slotsWith({ 0: { item: 'tanglehook', count: 1 } }) })
-    hit(state, { x: 12, y: 11 }) // a log on seed 1 (rule 3.13c)
-    expect(state.objects).toEqual({ [String(tileIndex(12, 11))]: { kind: 'log', hp: 2 } })
+    addPlayer(state, 'p1', { tile: { x: 13, y: 17 }, inventory: slotsWith({ 0: { item: 'tanglehook', count: 1 } }) })
+    hit(state, { x: 13, y: 18 }) // a log on seed 1
+    expect(state.objects).toEqual({ [String(tileIndex(13, 18))]: { kind: 'log', hp: 2 } })
   })
 })
 
@@ -224,13 +224,13 @@ describe('who gets the tools (rules 4.2, 4.3, CL-AC-25)', () => {
 })
 
 it('replay of a log with clearing gives the same state, events and hash, in one call or in chunks', () => {
-  const use = (t: number, playerId: string): Intent => ({ type: 'useItem', t, playerId, tx: 12, ty: 11 })
+  const use = (t: number, playerId: string): Intent => ({ type: 'useItem', t, playerId, tx: 13, ty: 18 })
   const walk = (t: number, playerId: string, dx: -1 | 0 | 1, dy: -1 | 0 | 1): Intent => ({ type: 'move', run: false, t, playerId, dx, dy })
   const log: Intent[] = [
     joinIntent(0, 'ana'),
     walk(100, 'ana', 1, 0),
-    walk(110, 'ana', 1, 0), // 8 tiles along the lane, then 5 down to (12,10), above the log of rule 3.13c
-    walk(2000, 'ana', 0, 1),
+    walk(110, 'ana', 1, 0), // 9 tiles along the lane, then 12 down to (13,17), above a log
+    walk(2200, 'ana', 0, 1),
     walk(6000, 'ana', 0, 0),
     { type: 'selectSlot', t: 6000, playerId: 'ana', slot: 4 },
     use(6010, 'ana'),
@@ -300,8 +300,10 @@ it('paper model: on seed 1 with `light`, the energy of days 1 to 3 pays the mate
     spent += energy - player.energy
   }
   expect([held('wood'), held('stone'), held('fibre')]).toEqual([20, 10, 10])
-  // 60 for wood, 40 for stone, 20 for fibre, and one hit on a log left half cleared when a day's energy ran out.
-  expect(spent).toBe(122)
+  // 60 for wood, 40 for stone, 20 for fibre, and the hits on what was left half cleared when a day's energy ran out.
+  const lost = Object.entries(state.objects).reduce((n, [tile, mark]) => n + (mark === null ? 0 : (generatedObject(state, Number(tile))?.hp ?? 0) - mark.hp), 0)
+  expect(spent).toBe(120 + 2 * lost)
+  expect(lost).toBe(2)
   expect(steps).toBeLessThan(1920) // one day of walking at 4 tiles a second
 
   Object.assign(player, centreOf({ x: COUNTER_TILE.x, y: COUNTER_TILE.y + 1 }))

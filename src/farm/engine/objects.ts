@@ -8,10 +8,15 @@ import {
   HOME_W,
   MAP_H,
   MAP_W,
-  OBJECT_PER_MILLE,
   OBJECT_SALT,
   OBJECTS,
   OVERGROWTH_ON,
+  PATCH_CELL,
+  PATCH_FILL,
+  PATCH_ROW,
+  PATCH_SALT,
+  PATCH_SLOPE,
+  PATCHES,
   REGROW_GAP,
   REGROW_SALT,
   REGROW_TRIES,
@@ -20,21 +25,24 @@ import {
 import { fixtureAt } from './fixtures.ts'
 import type { FixtureSource } from './fixtures.ts'
 import { tileAt, tileIndex, tileOfIndex } from './map.ts'
-import { nextInt } from './rng.ts'
+import { nextInt, nextU32 } from './rng.ts'
 import { stream } from './stream.ts'
 import type { FarmState, FieldObject, ObjectKind } from './types.ts'
 import { dayIndexOf } from './weather.ts'
 
 const PER_MILLE = 1000
+const PERCENT = 100
+const U16 = 65536
 /** Rule 3.1 order without `cache`: the kinds of the plain draw. */
 const PLAIN_KINDS = (Object.keys(OBJECTS) as ObjectKind[]).filter((kind) => kind !== 'cache')
-/** Rule 3.10a: every soil tile, ascending. */
-const SOIL_TILES = Array.from({ length: MAP_W * MAP_H }, (_, tile) => tile).filter((tile) => isSoil(tile))
-
-function isSoil(tile: number): boolean {
+/** True for each soil tile, by index: read once, since the draw runs for every tile the renderer bakes. */
+const SOIL: readonly boolean[] = Array.from({ length: MAP_W * MAP_H }, (_, tile) => {
   const { x, y } = tileOfIndex(tile)
   return tileAt(x, y) === 'soil'
-}
+})
+const isSoil = (tile: number): boolean => SOIL[tile] === true
+/** Rule 3.10a: every soil tile, ascending. */
+const SOIL_TILES = [...SOIL.keys()].filter(isSoil)
 
 const inHome = (x: number, y: number): boolean => x < HOME_W && y < HOME_H
 
@@ -42,7 +50,39 @@ const inHome = (x: number, y: number): boolean => x < HOME_W && y < HOME_H
 export type ObjectSource = Pick<FarmState, 'seed' | 'settings' | 'clearHome'>
 
 /**
- * Rule 3.4c, the plain draw: what the seed puts on a tile without caches and rings, at full hit points, or null. The map panel draws it
+ * Rule 3.4d: the u32 of one corner of the slanted grid, both fields in it. Corners that are diagonal neighbours in a block of four are each
+ * other's opposite, so every farm has its share of patches and glades.
+ */
+function corner(seed: number, cu: number, cv: number): number {
+  const pair = ((cv >> 1) * PATCH_ROW + (cu >> 1)) * 2 + ((cu + cv) & 1)
+  const drawn = nextU32(stream(seed, pair, PATCH_SALT))
+  return (cu & 1) === 0 ? drawn : ~drawn >>> 0
+}
+
+/** Rule 3.4d: the two smooth fields at a tile, 0 to 999: how overgrown the place is, and which patch it lies in. */
+function patchAt(seed: number, x: number, y: number): { fullness: number; patch: number } {
+  const u = 2 * x + y
+  const v = 2 * y - x + MAP_W
+  const [cu, cv] = [Math.floor(u / PATCH_CELL), Math.floor(v / PATCH_CELL)]
+  const [fu, fv] = [u % PATCH_CELL, v % PATCH_CELL]
+  let fullness = 0
+  let patch = 0
+  for (let i = 0; i < 4; i++) {
+    const [du, dv] = [i & 1, i >> 1]
+    const weight = (du === 1 ? fu : PATCH_CELL - fu) * (dv === 1 ? fv : PATCH_CELL - fv)
+    const h = corner(seed, cu + du, cv + dv)
+    fullness += weight * (h >>> 16)
+    patch += weight * (h % U16)
+  }
+  const scale = (sum: number): number => Math.floor((sum * PER_MILLE) / (PATCH_CELL * PATCH_CELL * U16))
+  return { fullness: scale(fullness), patch: scale(patch) }
+}
+
+/** Rule 3.4f: the home field never needs a level 2 tool. */
+const HOME_KIND: Readonly<Partial<Record<ObjectKind, ObjectKind>>> = { stump: 'log', boulder: 'rock' }
+
+/**
+ * Rules 3.4c to f, the plain draw: what the seed puts on a tile without caches and rings, at full hit points, or null. The map panel draws it
  * on caches that are not found (rule 16.8). Pure.
  */
 export function plainObject(state: ObjectSource, tile: number): FieldObject | null {
@@ -50,12 +90,20 @@ export function plainObject(state: ObjectSource, tile: number): FieldObject | nu
   const { x, y } = tileOfIndex(tile)
   const home = inHome(x, y)
   if (overgrowth === 'off' || (home && (state.clearHome || y <= CLEAR_ROWS)) || !isSoil(tile)) return null
-  const shares = OBJECT_PER_MILLE[overgrowth][home ? 'home' : 'newLand']
-  const r = nextInt(stream(state.seed, tile, OBJECT_SALT), PER_MILLE)
-  let total = 0
-  for (const kind of PLAIN_KINDS) {
-    total += shares[kind]
-    if (total > r) return { kind, hp: OBJECTS[kind].hp }
+  const { less, least, most, homePercent } = PATCH_FILL[overgrowth]
+  const draws = stream(state.seed, tile, OBJECT_SALT)
+  const r = nextInt(draws, PER_MILLE)
+  if (r >= most) return null // no place is fuller, so the fields need no look
+  const { fullness, patch } = patchAt(state.seed, x, y)
+  const fill = Math.min(most, Math.max(least, PATCH_SLOPE * fullness - less))
+  if (r >= (home ? Math.floor((fill * homePercent) / PERCENT) : fill)) return null
+  const shares = PATCHES.find(({ under }) => patch < under)
+  let left = nextInt(draws, PERCENT)
+  for (const drawn of PLAIN_KINDS) {
+    left -= shares?.[drawn] ?? 0
+    if (left >= 0) continue
+    const kind = (home ? HOME_KIND[drawn] : undefined) ?? drawn
+    return { kind, hp: OBJECTS[kind].hp }
   }
   return null
 }

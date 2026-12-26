@@ -74,6 +74,9 @@ describe('the Year chapter (rule 8.4)', () => {
     const radios = html.match(/<input[^>]*type="radio"[^>]*>/g) ?? []
     expect(radios).toHaveLength(6)
     expect(radios.filter((radio) => radio.includes('aria-disabled="true"'))).toHaveLength(3)
+    // 7 stamps opened 2, 3, 5 and 7; what is still locked has its own look.
+    expect(html.match(/pnl-stamp-opens/g)).toHaveLength(4)
+    expect(html.match(/pnl-stamp-locked/g)).toHaveLength(6)
     expect(html).toMatch(/The house has this colour now\.<\/span><button[^>]*aria-disabled="true"[^>]*>Paint the house</)
   })
 
@@ -95,7 +98,7 @@ describe('the Year chapter (rule 8.4)', () => {
 describe('the books that open by themselves (rules 8.6 and 8.7)', () => {
   const summary: DaySummary = {
     hungryText: '2 animals went hungry. Fill the trough.', lines: [], total: 0, machinesText: null, orderLines: [], recap: null, seasonRecap: null, paidBack: 0, forced: false, passedOut: [],
-    dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3', skillUps: [], yearEnd: null,
+    dateLabel: 'Spring 3, year 1', seasonNote: null, lastDayNote: null, weatherNote: null, witheredCount: 0, day: 3, buttonText: 'Start Spring 3', goalLines: [], skillUps: [], yearEnd: null,
   }
   const night = (over: Partial<DaySummary>): string => renderToStaticMarkup(createElement(SummaryPanel, { summary: { ...summary, ...over }, ripeNote: null, state: farm(), onStart: noop }))
 
@@ -110,12 +113,19 @@ describe('the books that open by themselves (rules 8.6 and 8.7)', () => {
     expect(html).toContain('pnl-beds')
   })
 
+  it('the year goals finished that night stand first on the right (rule 8.6)', () => {
+    expect(text(night({ goalLines: ['Year goal done: ship 16 Flarecurls.'], skillUps: [{ line: 'workshop', level: 2 }] }))).toContain('|Written down tonight|Year goal done: ship 16 Flarecurls.|Workshop is now level 2|')
+    expect(text(night({ goalLines: ['Year goal done: ship 16 Flarecurls.'] }))).not.toContain('Nothing new tonight.')
+  })
+
   it('the year recap ends with its button', () => {
     const state = farm({ stamps: 1 })
     const end: YearEnd = { year: 1, size: 1, progress: [0, 0, 0, 0, 4000], tallies: [] }
     const html = renderToStaticMarkup(createElement(YearEndPanel, { end, state, coop: false, onStart: noop }))
     expect(text(html)).toContain('|Year 1 is over|')
     expect(html.match(/pnl-goal-done/g)).toHaveLength(1)
+    // The skills stand on the left, so four players' standings fit on the right.
+    expect(text(html)).toMatch(/\|Field\|Level 0 of 5\|.*\|The year in numbers\|/)
     expect(text(html)).toMatch(/\|Start Spring 1\|$/)
   })
 })

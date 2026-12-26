@@ -50,7 +50,9 @@ describe('the two keys on a pen (SK-AC-44)', () => {
     expect(lines(penFarm(null, [], 0, 'fennockCrate')).hint).toBe('Space: Move in the Fennock')
     expect(lines(penFarm('quibbin', [animal({ tended: true })], 0, 'fennockCrate'))).toEqual(none)
     expect(lines(penFarm(null, [], 0, 'hoe')).hint).toBe('Space: Lift pen')
-    expect(lines(penFarm('quibbin', [animal({ tended: true })], 0, 'hoe')).hint).toBe('Space: Crate the Quibbin (happiness is lost)')
+    expect(lines(penFarm('quibbin', [animal({ tended: true }), animal()], 0, 'hoe')).second).toBe('Space: Crate the Quibbin (happiness is lost)')
+    // The engine keeps a tended animal until the morning, so there is no key to offer.
+    expect(lines(penFarm('quibbin', [animal({ tended: true })], 0, 'hoe'))).toEqual(none)
   })
 })
 

@@ -38,7 +38,7 @@ function farm(chest: Record<number, { item: 'wood'; count: number }> = {}): Farm
   return state
 }
 
-const chestSheet = (state: FarmState): string => renderToStaticMarkup(createElement(ChestPanel, { state, me: ME, tile: CHEST, answer: null, onSend: noop, onClose: noop }))
+const chestSheet = (state: FarmState): string => renderToStaticMarkup(createElement(ChestPanel, { state, me: ME, tile: CHEST, answer: null, running: true, onSend: noop, onClose: noop }))
 const shop = (tabs: readonly ShopTabView[]): string =>
   renderToStaticMarkup(
     createElement(SuppliesPanel, { tabs, hoursText: 'Closed. Open 09:00 to 18:00', gold: 412, result: null, packLeft: 'Left in this bag: 1 Mistcup.', opened: null, reducedMotion: true, onOpened: noop, onQuantity: noop, onAct: noop, onPick: noop, onClose: noop }),
@@ -117,7 +117,7 @@ describe('SettingsSheet with Overgrowth (rule 10.7)', () => {
     expect(new Set(radios.map((radio) => /name="([^"]*)"/.exec(radio)?.[1])).size).toBe(1)
     expect(radios.map((radio) => /value="([^"]*)"/.exec(radio)?.[1])).toEqual(['off', 'light', 'wild'])
     expect(radios.map((radio) => radio.includes('checked'))).toEqual([false, true, false])
-    const order = ['A clean home field, and new land to clear.', 'These cannot be changed later.', 'Create farm', 'Cancel'].map((text) => ticket.indexOf(text))
+    const order = ['A few weeds at home, and new land to clear.', 'These cannot be changed later.', 'Create farm', 'Cancel'].map((text) => ticket.indexOf(text))
     expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 })
@@ -127,7 +127,7 @@ describe('MapPanel (rule 9)', () => {
     const state = farm()
     const html = renderToStaticMarkup(createElement(MapPanel, { getState: () => state, me: ME, onClose: noop }))
     expect(html).toContain('width="192" height="128"')
-    expect(html.match(/<li>/g)).toHaveLength(27)
+    expect(html.match(/<li>/g)).toHaveLength(26)
     expect(html).toContain('0 of 14 seed mounds found.')
     expect(html.match(/<button/g)).toHaveLength(1)
   })

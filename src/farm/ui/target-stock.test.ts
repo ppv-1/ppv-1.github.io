@@ -94,6 +94,7 @@ describe('the hoe on a fixture (rule 15.5)', () => {
 
   it('does not ask when the engine would refuse', () => {
     expect(lifts(penFarm('quibbin', [animal({ product: 'common' })], 0, 'hoe'))).toEqual(sends)
+    expect(lifts(penFarm('quibbin', [animal({ tended: true })], 0, 'hoe'))).toEqual(sends)
     const tired = penFarm('quibbin', [animal()], 0, 'hoe')
     setEnergy(tired, ME, 0)
     expect(lifts(tired)).toEqual(sends)
@@ -117,6 +118,12 @@ describe('messages (rule 15.13)', () => {
     setSlot(pen, ME, 0, { item: 'hoe', count: 1 })
     expect(refusalText({ intent: 'useItem', reason: 'occupied' }, pen, ME, BELOW)).toBe('Collect what is waiting first.')
     expect(refusalText({ intent: 'useItem', reason: 'occupied' }, pen, ME, null)).toBe(REJECT_MESSAGES.occupied)
+    // Also with a product: collecting it would not free a tended animal today.
+    for (const product of [null, 'rare'] as const) {
+      const text = refusalText({ intent: 'useItem', reason: 'occupied' }, penFarm('quibbin', [animal({ tended: true, product })], 0, 'hoe'), ME, BELOW)
+      expect(text).toBe('Tended today. It can be crated tomorrow.')
+      expect(text.length).toBeLessThanOrEqual(60)
+    }
     const tree = stockFarm('hoe')
     tree.trees[keyOf(BELOW)] = { kind: 'veilpear', days: 10 }
     expect(refusalText({ intent: 'useItem', reason: 'occupied' }, tree, ME, BELOW)).toBe('Pick the fruit first.')

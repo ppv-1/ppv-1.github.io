@@ -148,6 +148,13 @@ describe('parseActMessage (N-AC-5)', () => {
     }
   })
 
+  it('N-AC-37 keeps the tile of a move, drops it elsewhere, and refuses one off the map', () => {
+    const action = { type: 'move', run: false, dx: 0, dy: 0 }
+    for (const tile of [0, MAP_W * MAP_H - 1]) expect(parseActMessage({ seq: 1, action, tile })).toEqual({ seq: 1, action, tile })
+    for (const tile of [-1, MAP_W * MAP_H, 1.5, '1', null, NaN]) expect(parseActMessage({ seq: 1, action, tile })).toBeNull()
+    expect(parseActMessage({ seq: 1, action: { type: 'sleep' }, tile: 1 })).toEqual({ seq: 1, action: { type: 'sleep' } })
+  })
+
   it('N-AC-5 rejects join, leave and unknown types', () => {
     expect(parseActMessage({ seq: 1, action: { type: 'join', name: 'a', record: null } })).toBeNull()
     expect(parseActMessage({ seq: 1, action: { type: 'leave' } })).toBeNull()

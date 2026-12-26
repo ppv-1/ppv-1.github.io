@@ -9,8 +9,9 @@ import {
   SEASONS,
   settingsLuck,
   YEAR_GOALS_ON,
+  yearGoalsOf,
 } from '../../engine/index.ts'
-import type { CoatColour, FarmState, HouseColour, LogCategoryId, Tally, WorldSettings, YearGoal } from '../../engine/index.ts'
+import type { CoatColour, FarmState, HouseColour, LogCategoryId, Tally, WorldSettings, YearEnd, YearGoal } from '../../engine/index.ts'
 import type { LocalAction } from '../../protocol/session.ts'
 import { daysLeftText } from './orders.ts'
 import { itemIcon } from './pantry-text.ts'
@@ -123,6 +124,11 @@ export function goalRows(goals: readonly YearGoal[], progress: readonly number[]
       done: count >= goal.amount,
     }
   })
+}
+
+/** The goals a `goalDone` belongs to: the last night of winter counts for the year that ended, and the state is in the next one by now. */
+export function goalsBefore(state: FarmState, ended: YearEnd | null): YearGoal[] {
+  return ended === null ? currentGoals(state) : yearGoalsOf(state.seed, ended.year, ended.size, state.settings)
 }
 
 /** For the Year tab: 0 of 0 on a farm without goals. */

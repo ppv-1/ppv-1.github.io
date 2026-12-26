@@ -43,14 +43,16 @@ describe('the Pond and pantry tab (rule 7.5)', () => {
   it('has one index of five rows as one tab stop, with the rod open', () => {
     const html = shop(farm())
     const shelf = text(html.slice(0, html.indexOf('pnl-ticket')))
-    expect(shelf).toContain('|Fishing|Withy rod|400 gold|Machines|Pulp press|0 of 4 placed|1200 gold|Sun rack|The farm has all it can use.|1500 gold|')
-    const rows = html.match(/<button[^>]*pnl-index-row[^>]*>/g) ?? []
+    expect(shelf).toContain('|Fishing|Withy rod|400 gold each|Machines|Pulp press|0 of 4 placed|1200 gold each|30 wood (you have 64)|10 stone (you have 24)|Sun rack|4 of 4 placed|1500 gold each|The farm has all it can use.|')
+    const rows = html.match(/<button[^>]*pnl-tile[^>]*>/g) ?? []
     expect(rows).toHaveLength(5)
     expect(rows.filter((row) => row.includes('tabindex="0"'))).toHaveLength(1)
     const ticket = html.slice(html.indexOf('pnl-ticket'))
     expect(ticket).toContain('<dt>Catches</dt><dd>Fish in any pond</dd>')
     expect(ticket).toMatch(/aria-disabled="false"[^>]*>Buy for 400</)
-    expect(ticket).not.toContain('pnl-ticket-cost')
+    // The price block of the Stock tab, not a fact.
+    expect(ticket).toContain('pnl-ticket-cost')
+    expect(ticket).not.toContain('Costs')
   })
 
   it('says once that the shop is closed', () => {

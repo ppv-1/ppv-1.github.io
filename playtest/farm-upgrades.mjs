@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -295,6 +296,7 @@ async function solo(browser, base) {
   await menuReady(page)
   await page.getByRole('button', { name: 'How to play' }).click()
   await waitOverlay(page, 'guide')
+  await openTopics(page)
   await dialog(page).getByRole('heading', { name: 'Upgrades' }).scrollIntoViewIfNeeded()
   await shot(page, '1440x900-guide')
   await press(page, 'Escape')

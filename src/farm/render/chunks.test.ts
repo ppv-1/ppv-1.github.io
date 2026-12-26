@@ -2,8 +2,9 @@ import { Sprite } from 'pixi.js'
 import type { Container } from 'pixi.js'
 import { describe, expect, it, vi } from 'vitest'
 import { MAP_H, MAP_W, tileAt } from '../engine/index.ts'
-import type { FarmState } from '../engine/index.ts'
+import type { FarmState, Season } from '../engine/index.ts'
 import { addPlayer, makeState, setCrop } from '../engine/test-helpers.ts'
+import type { Camera } from './camera-type.ts'
 import { createActors } from './actors.ts'
 import { CHUNK_COUNT, CHUNK_KEEP_TILES, CHUNK_TILES, chunkBounds, chunkInView } from './chunks.ts'
 import { createEffects } from './effects.ts'
@@ -122,20 +123,45 @@ describe('terrain (CL-AC-13)', () => {
     const render = vi.fn()
     const terrain = createTerrainLayer({ render }, tables)
     const count = countNodes(terrain.bakeRoot)
-    terrain.update('spring', offMap)
+    const update = (season: Season, camera: Camera): void => terrain.update(makeState({ season }), camera, { world: season, tiles: [] })
+    update('spring', offMap)
     expect(render).toHaveBeenCalledTimes(0)
     const corner = cameraAt(0, 0, 64, 64)
-    terrain.update('spring', corner)
-    terrain.update('spring', corner)
+    update('spring', corner)
+    update('spring', corner)
     expect(render).toHaveBeenCalledTimes(1)
     expect(sprites(terrain.container, true).length).toBe(1)
-    terrain.update('summer', offMap)
+    update('summer', offMap)
     expect(render).toHaveBeenCalledTimes(1)
-    terrain.update('summer', corner)
+    update('summer', corner)
     expect(render).toHaveBeenCalledTimes(2)
     expect(terrain.textureCount()).toBe(1)
     expect(countNodes(terrain.bakeRoot)).toBe(count)
     terrain.destroy()
+  })
+  it('draws tall grass under overgrown tiles, and bakes again only the chunks a cleared one shows on', () => {
+    const drawn: string[][] = []
+    const render = vi.fn(() => void drawn.push(sprites(terrain.bakeRoot, true).map((s) => s.texture.label ?? '')))
+    const terrain = createTerrainLayer({ render }, tables)
+    const state = makeState({ settings: { overgrowth: 'off' } })
+    const [x, y] = [2 * CHUNK_TILES, CHUNK_TILES + 4] // first column of a chunk: its grass hangs over the chunk to the left
+    expect(tileAt(x, y)).toBe('soil')
+    const tile = y * MAP_W + x
+    state.objects[String(tile)] = { kind: 'weed', hp: 1 }
+    const camera = cameraAt(CHUNK_TILES, CHUNK_TILES, 4 * 16 * 2 * CHUNK_TILES, 4 * 16 * CHUNK_TILES)
+    const tall = (): number[] => drawn.map((d) => d.filter((l) => l.startsWith('ground.tall.')).length)
+    terrain.update(state, camera, { world: 'w', tiles: [tile] })
+    // Seed mounds stand on `off` farms too.
+    const [left, right] = tall()
+    expect(tall().length).toBe(2)
+    terrain.update(state, camera, { world: 'w', tiles: [tile] })
+    expect(render).toHaveBeenCalledTimes(2)
+    state.objects[String(tile)] = null
+    terrain.update(state, camera, { world: 'w', tiles: [tile] })
+    expect(tall()).toEqual([left, right, left - 1, right - 1])
+    state.objects[String(tile + 5)] = { kind: 'weed', hp: 1 }
+    terrain.update(state, camera, { world: 'w', tiles: [tile + 5] })
+    expect(tall().slice(4)).toEqual([right])
   })
   it('gives a chunk the rails a bake of the whole map would', () => {
     let posts = 0

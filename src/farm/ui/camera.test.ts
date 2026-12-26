@@ -22,6 +22,23 @@ describe('zoomFor (FU-AC-10)', () => {
   })
 })
 
+describe('zoomFor on a dense screen (FU-AC-10)', () => {
+  it.each([
+    [1280, 720, 1, 3],
+    [2560, 1440, 2, 6],
+    [3840, 2160, 1, 4],
+    [3840, 2160, 2, 8],
+    [1600, 900, 1.25, 4],
+    [3840, 2160, 1.25, 5],
+    [800, 700, 1, 2],
+    [1600, 1400, 2, 4],
+    [1280, 720, 0.2, 1],
+  ])('%i x %i at scale %d gives %i', (w, h, scale, z) => {
+    expect(zoomFor(w, h, scale)).toBe(z)
+    expect(computeCamera(w, h, null, scale).zoom).toBe(z)
+  })
+})
+
 describe('artPos', () => {
   it('rounds units to art px', () => {
     expect(artPos(4500)).toBe(72)

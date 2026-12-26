@@ -108,7 +108,7 @@ async function loop(browser, base, switches) {
   await hold(page, 'quibbinCrate')
   await act(page, 'Space')
   const moved = await pen(page)
-  check('the quibbin moves in at happiness 50', moved?.species === 'quibbin' && moved.animals.length === 1 && moved.animals[0].happiness === 50 && !moved.animals[0].tended, JSON.stringify(moved))
+  check('the quibbin moves in at happiness 22', moved?.species === 'quibbin' && moved.animals.length === 1 && moved.animals[0].happiness === 22 && !moved.animals[0].tended, JSON.stringify(moved))
 
   await hold(page, 'feedMix')
   check('the action line shows E then Space', /E:? Tend the Quibbin.*Space:? Add 1 feed mix/.test(await bodyText(page)), await bodyText(page))
@@ -116,7 +116,11 @@ async function loop(browser, base, switches) {
   await act(page, 'Space')
   check('one serving goes into the trough for 1 energy', (await pen(page)).trough === 1 && (await total(page, 'feedMix')) === 0 && (await energy(page)) === e0 - 1, JSON.stringify(await pen(page)))
   const text = (await card(page))?.text ?? ''
-  check('the card: name, happiness, to tend, trough and likes', ['Quibbin pen', 'Content 50', 'To tend', 'Trough 1 of 15, 1 night', 'Likes snowknot, brindlehusk'].every((t) => text.includes(t)), text)
+  check('the card: name, happiness, to tend, trough and likes', ['Quibbin pen', 'Restless 22', 'To tend', 'Trough 1 of 15, 1 night', 'Likes snowknot, brindlehusk'].every((t) => text.includes(t)), text)
+  await hold(page, 'hoe')
+  await act(page, 'Space')
+  check('the hoe on a pen with an animal asks before crating it', (await farm(page, 'overlay')) === 'lift' && (await pen(page)).animals.length === 1, String(await farm(page, 'overlay')))
+  await closeSheet(page)
   await act(page, 'KeyE')
   check('E tends it for 1 energy', (await pen(page)).animals[0].tended === true && (await energy(page)) === e0 - 2, JSON.stringify(await pen(page)))
   check('the card says Tended', /Tended/.test((await card(page))?.text ?? ''), (await card(page))?.text)
@@ -137,15 +141,15 @@ async function loop(browser, base, switches) {
   await page.setViewportSize(WIDE)
 
   await hold(page, 'hoe')
+  check('no lift is offered for an animal tended today', !/Crate the Quibbin/.test(await bodyText(page)), await bodyText(page))
   await act(page, 'Space')
-  check('the hoe on a pen with an animal asks before crating it', (await farm(page, 'overlay')) === 'lift' && (await pen(page)).animals.length === 1, String(await farm(page, 'overlay')))
-  await closeSheet(page)
+  check('the hoe leaves a tended animal in its pen and says why', (await farm(page, 'overlay')) !== 'lift' && (await pen(page)).animals.length === 1 && /Tended today\. It can be crated tomorrow\./.test(await bodyText(page)), await bodyText(page))
 
   const rarity = await rollTonight(page, Number(PEN), 1)
   check('the vector of rule 4.7: the first egg is rare', rarity === 'rare', rarity)
   const first = await sleepNight(page)
   const fed = await pen(page)
-  check('a fed and tended night: 58, one rare product, trough empty', fed.animals[0].happiness === 58 && fed.animals[0].product === rarity && fed.trough === 0 && !fed.animals[0].tended, JSON.stringify(fed))
+  check('a fed and tended night: 30, one rare product, trough empty', fed.animals[0].happiness === 30 && fed.animals[0].product === rarity && fed.trough === 0 && !fed.animals[0].tended, JSON.stringify(fed))
   check('no hungry line on a fed night', !/went hungry/.test(first), first)
 
   await place(page, STAND.x, STAND.y, 'down')
@@ -169,7 +173,7 @@ async function loop(browser, base, switches) {
   check('the egg is paid and listed', value > 0 && (await state(page)).gold === gold1 + value && /Quibbin egg/.test(second), `${gold1} + ${value} -> ${(await state(page)).gold}`)
   const hungry = second.search(/1 animals? went hungry\. Fill the trough\./)
   check('the hungry line is the first line of the summary', hungry >= 0 && hungry < second.indexOf('Shipped'), second)
-  check('an unfed night costs 20 happiness and gives nothing', (await pen(page)).animals[0].happiness === 38 && (await pen(page)).animals[0].product === null, JSON.stringify(await pen(page)))
+  check('an unfed night costs 20 happiness and gives nothing', (await pen(page)).animals[0].happiness === 10 && (await pen(page)).animals[0].product === null, JSON.stringify(await pen(page)))
 
   const kept = JSON.stringify((await state(page)).pens)
   await reload(page)

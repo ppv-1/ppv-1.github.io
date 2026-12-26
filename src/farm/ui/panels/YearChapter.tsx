@@ -56,7 +56,7 @@ function Stamps({ state, columns }: { state: FarmState; columns: number }) {
   return (
     <ol className="pnl-stamps" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
       {stampCard(state).places.map((place) => (
-        <li key={place.stamp} className={place.opens ? 'pnl-stamp-opens' : undefined} aria-hidden={place.label === '' || undefined}>
+        <li key={place.stamp} className={!place.opens ? undefined : place.earned ? 'pnl-stamp-opens' : 'pnl-stamp-locked'} aria-hidden={place.label === '' || undefined}>
           {place.label === '' ? null : <span className="tw-visually-hidden">{place.label}</span>}
           {place.text === '' ? (
             <ItemIcon frame={place.earned ? 'icon.stamp' : 'icon.stamp.empty'} size={32} />

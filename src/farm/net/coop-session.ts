@@ -1,7 +1,7 @@
 // Co-op implementation of FarmSession (specs/farm/sync.md rules 12 to 14). Pure apart from the injected
 // connector: time comes from `now` and `wallNow`, timers from `RoomConnector.after`, so tests drive it with a
 // fake connector and a fake clock.
-import { createFarm } from '../engine/index.ts'
+import { claimedTile, createFarm, tileIndex } from '../engine/index.ts'
 import type { FarmSave, FarmState, GameEvent, Player } from '../engine/index.ts'
 import {
   buildFarmState,
@@ -135,6 +135,8 @@ class CoopSession implements FarmSession {
   private readonly buffers = new Map<string, InterpBuffer>()
   private offset: Offset = { x: 0, y: 0 }
   private patchAt = 0
+  /** After a reconnect, the last seq of the old connection: the next patch forgets the moves up to it. */
+  private staleSeq = 0
   private current: FarmState
   private readonly events: GameEvent[] = []
 
@@ -170,10 +172,16 @@ class CoopSession implements FarmSession {
       move = { dx: action.dx, dy: action.dy, run: action.run }
     }
     this.seq += 1
-    handle.send('act', { seq: this.seq, action })
-    if (move !== null) {
-      this.pending.push({ seq: this.seq, ...move, ct: serverNow(this.clock, this.now()) })
+    const drawn = move === null ? null : this.drawLocal(this.now())
+    if (move === null || drawn === null) {
+      handle.send('act', { seq: this.seq, action })
+      return
     }
+    // Where the player sees the farmer stop or turn; the server may already be one step further (rule 9.7).
+    const at = claimedTile(drawn.predicted)
+    const tile = tileIndex(at.x, at.y)
+    handle.send('act', { seq: this.seq, action, tile })
+    this.pending.push({ seq: this.seq, ...move, ct: serverNow(this.clock, this.now()), tile })
   }
 
   frame(nowMs: number): readonly GameEvent[] {
@@ -345,7 +353,7 @@ class CoopSession implements FarmSession {
     this.token = handle.reconnectionToken
     this.roomCode = handle.code
     if (reconnected) {
-      this.pending = []
+      this.staleSeq = this.seq
       this.lastMove = { dx: 0, dy: 0 }
     }
     handle.onPatch(() => {
@@ -431,6 +439,8 @@ class CoopSession implements FarmSession {
     const nowReal = this.now()
     // Where a frame drawn right now, before this patch, would show the player.
     const displayed = this.drawLocal(nowReal)?.shown ?? null
+    // They may never have reached the server. Forgotten only now, so `displayed` still holds them and the jump eases.
+    this.pending = this.pending.filter((p) => p.seq > this.staleSeq)
     const base = buildFarmState(st)
     this.timeScale = st.timeScale > 0 ? st.timeScale : 1
     observe(this.clock, base.time, nowReal, this.timeScale)

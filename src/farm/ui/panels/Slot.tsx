@@ -2,6 +2,7 @@
 import type { ComponentProps } from 'react'
 import type { InventorySlotView } from './inventory-pick.ts'
 import { ItemIcon } from './ItemIcon.tsx'
+import { rarityFrame } from './rarity-text.ts'
 
 export interface SlotProps extends Omit<ComponentProps<'button'>, 'slot'> {
   view: InventorySlotView
@@ -15,6 +16,7 @@ export function describeSlot(view: InventorySlotView | undefined): string {
 }
 
 export function Slot({ view, picked, locked = false, ...button }: SlotProps) {
+  const marker = view.item === null || view.rarity === undefined ? null : rarityFrame(view.rarity)
   return (
     <button
       type="button"
@@ -24,7 +26,9 @@ export function Slot({ view, picked, locked = false, ...button }: SlotProps) {
       aria-disabled={locked || undefined}
       {...button}
     >
-      {view.item === null ? null : <ItemIcon frame={view.frame} size={32} rarity={view.rarity} />}
+      {view.item === null ? null : <ItemIcon frame={view.frame} size={32} />}
+      {/* In the slot's margin, so it leaves the label of a bottle free. */}
+      {marker === null ? null : <span className="pnl-slot-marker"><ItemIcon frame={marker} size={32} /></span>}
       {view.countText === '' ? null : <span className="pnl-slot-count tw-num">{view.countText}</span>}
     </button>
   )

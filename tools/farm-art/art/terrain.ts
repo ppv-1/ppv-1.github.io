@@ -34,6 +34,36 @@ const GROUND: Drawing = [
   ),
 ]
 
+const TALL = 24
+
+/**
+ * Tall grass for one overgrown tile, 4 px past it on every side so that neighbours close into one mass. Rows of upright
+ * blades of uneven height; the dark between them sets it off from the lawn. Blades end unevenly at the rim, so a patch
+ * has a ragged edge. `seed` gives the second variant other blades.
+ */
+function tallGrass(seed: number): string[] {
+  const c = blank(TALL, TALL)
+  // [foot, inset] of each row, back to front. The outer rows are shorter, so a lone tile is rounded.
+  const lines = [[7, 5], [10, 2], [13, 1], [16, 0], [19, 1], [22, 3]] as const
+  lines.forEach(([foot, inset], row) => {
+    for (let x = inset; x < TALL - inset; x++) {
+      const pick = (Math.imul(x + 1, 0x9e3779b1) ^ Math.imul(row + 7 * seed + 1, 0x85ebca6b)) >>> 0
+      const top = foot - 2 - (pick % 5)
+      const low = foot + ((pick >>> 8) % 2)
+      fill(c, x, top, 1, low - top + 1, 'G')
+      if ((pick >>> 12) % 3 === 0) fill(c, x, top, 1, 3, 'g')
+      if ((pick >>> 16) % 9 === 0) put(c, x, top, 'l')
+    }
+  })
+  // Lawn-green blades between the dark ones, or a lone tile would read as a hole.
+  for (const [x, y] of seed === 0 ? [[5, 8], [11, 4], [18, 6], [3, 14], [20, 12], [7, 19], [14, 20], [19, 18]] : [[4, 10], [9, 5], [16, 4], [20, 9], [3, 17], [10, 20], [16, 19], [21, 15]]) {
+    fill(c, x, y, 1, 3, 'g')
+    put(c, x + 1, y + 1, 'g')
+    put(c, x, y, 'l')
+  }
+  return rows(c)
+}
+
 /** A pebble: lit top-left, dark bottom-right. */
 function pebble(c: Canvas, x: number, y: number): void {
   stamp(c, x, y, ['it', 'tT'])
@@ -281,6 +311,7 @@ const GRATE = art(T, T, [
 
 export const TERRAIN: Readonly<Record<string, Drawing>> = {
   'ground.{season}': GROUND,
+  'ground.tall.{season}': [tallGrass(0), tallGrass(1)],
   path: PATH,
   'water.{season}': WATER,
   'shore.{season}.n': [SHORE_N],

@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { advance, createFarm } from '../../src/farm/engine/index.ts'
+import { advance, claimedTile, createFarm, hashState, tileIndex } from '../../src/farm/engine/index.ts'
 import type { FarmState, Intent } from '../../src/farm/engine/index.ts'
-import { MAX_CATCHUP_MS } from '../../src/farm/protocol/index.ts'
+import { stepBack } from '../../src/farm/engine/movement.ts'
+import { MAX_CATCHUP_MS, STEP_BACK_AGAIN_MS } from '../../src/farm/protocol/index.ts'
 import { createStepClock, floorTick, runStep } from './step.ts'
-import type { QueueEntry } from './step.ts'
+import type { QueueEntry, StepResult } from './step.ts'
 
 const join = (id: string): Intent => ({ type: 'join', t: 0, playerId: id, name: 'Ada', record: null })
 const move = (id: string, dx: -1 | 0 | 1): Intent => ({ type: 'move', run: false, t: 0, playerId: id, dx, dy: 0 })
@@ -131,5 +132,121 @@ describe('step core (N-AC-10)', () => {
     const r = runStep(state, clock, queue, 1050)
     expect(r.intents).toHaveLength(0)
     expect(r.acks.get('p1')).toBe(1)
+  })
+})
+
+describe('a move that arrives after the step it was meant to prevent (rule 13.1a, N-AC-37)', () => {
+  const go = (dx: -1 | 0 | 1, dy: -1 | 0 | 1, run = false): Intent => ({ type: 'move', run, t: 0, playerId: 'p1', dx, dy })
+  const RIGHT = go(1, 0)
+  const STOP = go(0, 0)
+
+  /** p1 at spawn 0, tile (4,5), walks right from 100 ms: on the centre of (5,5) at 340, of (6,5) at 590, of (7,5) at 840. */
+  function walk() {
+    const f = fresh()
+    const results: StepResult[] = []
+    let seq = 0
+    const to = (until: number): void => {
+      while (f.state.time < until) results.push(runStep(f.state, f.clock, f.queue, 1000 + f.state.time + 10))
+    }
+    const send = (intent: Intent, at: number, tile?: number): void => {
+      to(at)
+      f.queue.push({ playerId: 'p1', seq: ++seq, at: 1000 + at, tile, intent })
+    }
+    f.queue.push({ playerId: 'p1', seq: 0, intent: join('p1') })
+    to(50)
+    send(RIGHT, 100)
+    send(RIGHT, 100)
+    const me = () => {
+      const p = f.state.players['p1']
+      if (p === undefined) throw new Error('no player')
+      return p
+    }
+    return { ...f, results, to, send, me }
+  }
+  const T6 = tileIndex(6, 5)
+
+  it.each([60, 150, 200])('a stop %i ms late ends on the tile the player saw', (late) => {
+    const w = walk()
+    w.send(STOP, 590 + late, T6)
+    w.to(590 + late + 10)
+    expect([w.me().x, w.me().y, w.me().moveX]).toEqual([6500, 5500, 0])
+    w.to(2000)
+    expect(w.me().x).toBe(6500)
+  })
+
+  it('later than STEP_BACK_MS, or without a tile, the step is finished', () => {
+    for (const [late, tile] of [[220, T6], [60, undefined]] as const) {
+      const w = walk()
+      w.send(STOP, 590 + late, tile)
+      w.to(2000)
+      expect(w.me().x).toBe(7500)
+      expect(w.results.flatMap((r) => r.backs)).toEqual([])
+    }
+  })
+
+  it('a late turn turns on the tile the player saw and walks on from there', () => {
+    const w = walk()
+    w.send(go(0, 1), 650, T6)
+    w.to(700)
+    expect([w.me().x, w.me().y, w.me().facing]).toEqual([6500, 5700, 'down'])
+  })
+
+  it('takes back only the step in progress: a claim further back, or ahead, changes nothing', () => {
+    for (const tile of [tileIndex(5, 5), tileIndex(4, 5), tileIndex(7, 5), 0]) {
+      const w = walk()
+      w.send(STOP, 650, tile)
+      w.to(2000)
+      expect(w.me().x).toBe(7500)
+    }
+  })
+
+  it('not once the player did something during the step', () => {
+    const w = walk()
+    w.send({ type: 'selectSlot', t: 0, playerId: 'p1', slot: 2 }, 620)
+    w.send(STOP, 650, T6)
+    w.to(2000)
+    expect(w.me().x).toBe(7500)
+  })
+
+  it('a client that keeps taking steps back is never ahead of an honest one, and does it at most once per STEP_BACK_AGAIN_MS', () => {
+    const w = walk()
+    const honest = walk()
+    for (let t = 600; t < 3000; t += 30) {
+      const here = claimedTile(w.me())
+      w.send(STOP, t, tileIndex(here.x - 1, here.y))
+      w.send(RIGHT, t, tileIndex(here.x - 1, here.y))
+      w.to(t + 10)
+      honest.to(t + 10)
+      expect(w.me().x).toBeLessThanOrEqual(honest.me().x)
+    }
+    const backs = w.results.flatMap((r) => r.backs)
+    expect(backs.length).toBeGreaterThan(1)
+    backs.forEach((b, i) => {
+      const before = backs[i - 1]
+      if (before !== undefined && before.tile === b.tile) expect(b.t - before.t).toBeGreaterThanOrEqual(STEP_BACK_AGAIN_MS)
+    })
+  })
+
+  it('the intents and the steps taken back replay to the same farm', () => {
+    const w = walk()
+    w.send(go(0, 1), 650, T6)
+    w.send(STOP, 960, tileIndex(6, 6))
+    w.to(1500)
+    const backs = w.results.flatMap((r) => r.backs)
+    expect(backs).toHaveLength(2)
+    const log = w.results.flatMap((r) => r.intents)
+    const again = createFarm(7)
+    const run = (until: number): void => {
+      const n = log.filter((i) => i.t < until).length
+      advance(again, log.splice(0, n), until)
+    }
+    for (const b of backs) {
+      run(b.t)
+      const move = log.find((i) => i.type === 'move' && i.playerId === b.playerId)
+      if (move?.type !== 'move') throw new Error('no move')
+      expect(stepBack(again, move, b.tile, Infinity)).toBe(true)
+    }
+    run(w.state.time)
+    expect(hashState(again)).toBe(hashState(w.state))
   })
 })

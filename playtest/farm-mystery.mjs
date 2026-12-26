@@ -9,6 +9,7 @@ import {
   farm,
   freePort,
   launchEdge,
+  openTopics,
   press,
   shotTo,
   shutdown,
@@ -412,6 +413,7 @@ async function guidePass(page) {
     await waitOverlay(page, 'pause')
     await dialog(page).getByRole('button', { name: 'How to play' }).click()
     await waitOverlay(page, 'guide')
+    await openTopics(page)
     await dialog(page).getByRole('heading', { name: 'Mystery seeds' }).evaluate((el) => el.scrollIntoView())
     await sleep(150)
     return text(page)

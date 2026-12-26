@@ -16,8 +16,8 @@ import { BinEntrySchema, ChestSchema, FarmRoomState, PlayerSchema, PlotSchema } 
 
 describe('protocol constants (sync.md rule 2)', () => {
   it('pins the rule-2 values', () => {
-    expect(PROTOCOL_VERSION).toBe(51)
-    expect(ACCOUNT_PROTOCOL_VERSION).toBe(52)
+    expect(PROTOCOL_VERSION).toBe(53)
+    expect(ACCOUNT_PROTOCOL_VERSION).toBe(54)
     expect(ROOM_NAME).toBe('farm')
     expect(ROOM_CODE_ALPHABET).toHaveLength(32)
     expect(ROOM_CODE_ALPHABET).not.toMatch(/[IO01]/)

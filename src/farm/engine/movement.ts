@@ -2,7 +2,7 @@
 // Owner: Group C, task FE7. Depends on: constants, common (claimedTile, getPlayer, checkAwakeActor, sortedKeys, ...),
 // map (tileAt, isWalkable), settings (moveSpeedUnits). check<X>/apply<X> contract: see the header of economy.ts.
 import { checkAwakeActor, claimedTile, FACING_OFFSET, getPlayer, isStepping, sortedKeys } from './common.ts'
-import { UNITS_PER_TILE } from './constants.ts'
+import { TICK_MS, UNITS_PER_TILE } from './constants.ts'
 import { chestAt } from './chest.ts'
 import { blocks, fixtureAt } from './fixtures.ts'
 import { isWalkable, tileAt, tileIndex } from './map.ts'
@@ -107,6 +107,51 @@ export function isClaimed(state: FarmState, tx: number, ty: number, exceptId: st
   return false
 }
 
+/** Rule 6.3: a step to this tile cannot start: outside the map, not walkable, claimed by another player, or built on. */
+function isBlocked(state: FarmState, tx: number, ty: number, id: string): boolean {
+  const terrain = tileAt(tx, ty)
+  if (terrain === null || !isWalkable(terrain) || isClaimed(state, tx, ty, id)) return true
+  // clearing.md rule 3.8, stock.md rule 1.7: objects, chests, pens, trees, machines and rail fences block like walls.
+  const tile = tileIndex(tx, ty)
+  return chestAt(state, tile) !== null || blocks(fixtureAt(state, tile)) || objectAt(state, tile) !== null
+}
+
+/**
+ * Rule 6.12 (sync.md rule 13.1a): a co-op `move` that stops or turns the player arrived after the step it was meant
+ * to prevent had begun. Puts the player back on the centre of tile index `from`, if the step in progress left exactly
+ * that tile at most `withinMs` ago and after `actedAt` (game time of the player's last action other than a move), and
+ * the tile is still free. The caller then applies the move itself. Returns whether it did. MUTATES `player.x`, `player.y`.
+ */
+export function stepBack(
+  state: FarmState,
+  move: Pick<MoveIntent, 'playerId' | 'dx' | 'dy'>,
+  from: number,
+  withinMs: number,
+  actedAt = -Infinity,
+): boolean {
+  const player = getPlayer(state, move.playerId)
+  if (player === null || player.asleep || !isStepping(player)) return false
+  // The same direction again (running switched on or off) goes on with the step.
+  const stops = move.dx === 0 && move.dy === 0
+  if (!stops && facingFor(player.facing, move.dx, move.dy) === player.facing) return false
+  const goal = claimedTile(player)
+  const d = FACING_OFFSET[player.facing]
+  const x = goal.x - d.x
+  const y = goal.y - d.y
+  if (tileIndex(x, y) !== from || isBlocked(state, x, y, player.id)) return false
+  const half = UNITS_PER_TILE / 2
+  const centreX = x * UNITS_PER_TILE + half
+  const centreY = y * UNITS_PER_TILE + half
+  const gone = Math.abs(player.x - centreX) + Math.abs(player.y - centreY)
+  const msAt = (speed: number): number => Math.ceil(gone / speed) * TICK_MS
+  if (msAt(moveSpeedUnits(state.settings, player.run, state.skills)) > withinMs) return false
+  // At the slowest pace, so an action during the step is never missed when running was switched on half way.
+  if (state.time - msAt(moveSpeedUnits(state.settings)) < actedAt) return false
+  player.x = centreX
+  player.y = centreY
+  return true
+}
+
 /** Rules 6.8 and 6.11 for one player and one tick. MUTATES `player.x`, `player.y`, `player.facing`. */
 export function stepPlayer(state: FarmState, player: Player): void {
   if (player.asleep) return
@@ -118,11 +163,8 @@ export function stepPlayer(state: FarmState, player: Player): void {
     const d = FACING_OFFSET[player.facing]
     goal.x += d.x
     goal.y += d.y
-    const terrain = tileAt(goal.x, goal.y)
-    if (terrain === null || !isWalkable(terrain) || isClaimed(state, goal.x, goal.y, player.id)) return
-    // clearing.md rule 3.8, stock.md rule 1.7: objects, chests, pens, trees, machines and rail fences block like walls. Worked out only when a step is about to start (rule 2.6).
-    const tile = tileIndex(goal.x, goal.y)
-    if (chestAt(state, tile) !== null || blocks(fixtureAt(state, tile)) || objectAt(state, tile) !== null) return
+    // Worked out only when a step is about to start (clearing.md rule 2.6).
+    if (isBlocked(state, goal.x, goal.y, player.id)) return
   }
   const d = FACING_OFFSET[player.facing]
   const half = UNITS_PER_TILE / 2

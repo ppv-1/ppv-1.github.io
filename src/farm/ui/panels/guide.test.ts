@@ -14,10 +14,10 @@ describe('rarity off (almanac.md rule 15.9)', () => {
 
 describe('guide (FU-AC-56)', () => {
   // The sections of clearing.md rule 10.10, stock.md rule 15.10, pantry.md rule 7.8 and ledger.md rule 8.8 stand between Water channels and Rare crops.
-  it('has the twenty-four sections in order, Crops last', () => {
+  it('has the twenty-four sections in order, Crops third', () => {
     expect(guideSections(DEFAULT_SETTINGS).map((s) => s.title)).toEqual([
-      'Goal', 'The daily loop', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels',
-      'Clearing land', 'Wild seeds', 'Storage', 'Animals', 'Orchard', 'Compost', 'Fences and gates', 'Fishing', 'Machines', 'The map', 'Skills', 'The farm ledger', 'Rare crops', 'Mystery seeds', 'Crops',
+      'Goal', 'The daily loop', 'Crops', 'Energy', 'Time and sleep', 'Seasons', 'Season orders', 'Weather', 'Upgrades', 'Water channels',
+      'Clearing land', 'Wild seeds', 'Storage', 'Animals', 'Orchard', 'Compost', 'Fences and gates', 'Fishing', 'Machines', 'The map', 'Skills', 'The farm ledger', 'Rare crops', 'Mystery seeds',
     ])
   })
 
@@ -97,7 +97,7 @@ describe('guide (FU-AC-56)', () => {
 
   it('explains pings and the recap in co-op, as the farm shows them', () => {
     const coop = (recap: 'off' | 'topOnly' | 'full') => guideSections({ ...DEFAULT_SETTINGS, recap }, true).find((s) => s.title === 'Playing together')?.text.join(' ') ?? ''
-    expect(guideSections(DEFAULT_SETTINGS, true).map((s) => s.title).slice(-2)).toEqual(['Playing together', 'Crops'])
+    expect(guideSections(DEFAULT_SETTINGS, true).map((s) => s.title).slice(-2)).toEqual(['Mystery seeds', 'Playing together'])
     expect(coop('full')).toContain('with F')
     expect(coop('full')).toContain('Cheer with C')
     expect(coop('full')).toContain('lightest purse')
