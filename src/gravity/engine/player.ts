@@ -82,7 +82,10 @@ export interface Player {
   jumpTick: number
   superTick: number
   tapTick: number
+  /** The last pad launch or the extra jump after it. */
   padTick: number
+  /** A pad gave an extra jump that is not used yet. */
+  padJump: boolean
   /** -1 until the player's first input other than looking; then the tick the run began. */
   startTick: number
   finishTick: number
@@ -108,7 +111,7 @@ export function createPlayer(world: World): Player {
     jumpBuffer: 0, superBuffer: 0, coyote: 0, slidePushWait: 0, superWait: 0, ropeWait: 0, diveRecover: 0,
     wx: 0, wz: 0, wallId: -1, wallSince: 100, wallInto: 0, wallTime: 0, usedWall: -1, usedWallSince: 100, usedWallCount: 0,
     ropeX: 0, ropeY: 0, ropeZ: 0, ropeLength: 0, ropeReelTo: 0, ropeBlocked: 0,
-    landTick: NEVER, landSpeed: 0, ropeTick: NEVER, jumpTick: NEVER, superTick: NEVER, tapTick: NEVER, padTick: NEVER, startTick: -1, finishTick: -1,
+    landTick: NEVER, landSpeed: 0, ropeTick: NEVER, jumpTick: NEVER, superTick: NEVER, tapTick: NEVER, padTick: NEVER, padJump: false, startTick: -1, finishTick: -1,
     spawnX: s.x, spawnY: s.y, spawnZ: s.z, spawnYaw: s.yaw, respawns: 0,
     heldJump: false, heldSuper: false, heldGrapple: false, heldDive: false,
   }
@@ -418,6 +421,15 @@ function superJump(p: Player): void {
   leaveGround(p)
 }
 
+/** Rule 21: one more jump in the air after a pad. It opens the tap strafe window again. */
+function padJump(p: Player): void {
+  p.vy = Math.max(p.vy + C.PAD_JUMP_ADD, C.PAD_JUMP_MIN)
+  p.padJump = false
+  p.jumpBuffer = 0
+  p.jumpTick = p.padTick = p.tick
+  p.mode = 'airborne'
+}
+
 export const superReady = (p: Player): boolean => p.superWait <= 0 && flatSpeed(p) >= C.SUPER_MIN_SPEED
 
 export interface RopeTarget {
@@ -707,6 +719,7 @@ function respawn(p: Player): void {
   p.mode = 'airborne'
   p.grounded = p.low = false
   p.superWait = 0
+  p.padJump = false
   p.respawns++
 }
 
@@ -743,6 +756,7 @@ export function step(world: World, p: Player, input: Input): void {
     p.groundTime += C.DT
     p.usedWall = -1
     p.usedWallCount = 0
+    p.padJump = false
   } else {
     p.coyote = tickDown(p.coyote)
     p.airTime += C.DT
@@ -768,6 +782,7 @@ export function step(world: World, p: Player, input: Input): void {
       p.jumpTick = p.tick
     } else if (wall.found) wallJump(p, wall.nx, wall.nz, wall.id)
     else if (p.wallSince < C.WALL_COYOTE) wallJump(p, p.wx, p.wz, p.wallId)
+    else if (p.padJump) padJump(p)
   }
 
   // One movement mode adds its forces to the shared velocity.
@@ -828,6 +843,9 @@ export function step(world: World, p: Player, input: Input): void {
     // Rule 21: up only, so what the player brings along is what they fly with.
     p.vy = padLaunch
     p.padTick = p.tick
+    p.padJump = true
+    // A press meant for the ground must not use up the extra jump.
+    p.jumpBuffer = 0
     if (p.mode === 'sliding') p.mode = 'airborne'
     leaveGround(p)
   }

@@ -434,7 +434,7 @@ describe('tap strafe (rule 20)', () => {
   /** Flight of 0.12 s with D held, looking along the path, tapping every `every` steps. */
   const fly = (every: number, airTime = 0): Player => {
     const p = start(empty, { y: 100, vz: -20, airTime })
-    run(empty, p, 0.12, (q) => press({ moveX: 1, tapStrafe: q.tick % every === 0 }))
+    run(empty, p, 0.12, (q) => press({ moveX: 1, tapStrafe: q.tick % every === every - 1 }))
     return p
   }
   const turned = (p: Player): number => Math.atan2(p.vx, -p.vz)
@@ -478,6 +478,39 @@ describe('jump pad (rule 21)', () => {
       expect(top).toBeGreaterThan(11.5)
       expect(flatSpeed(p)).toBeGreaterThan(before - 1.5)
     }
+  })
+  it('gives one extra jump, which opens the tap strafe window again', () => {
+    const p = runner(w, 12)
+    run(w, p, 1, { moveZ: 1, sprint: true })
+    expect(p.padJump).toBe(true)
+    // Long after the launch taps are dead, until the extra jump.
+    run(w, p, 1.4)
+    expect((p.tick - p.padTick) * C.DT).toBeGreaterThan(C.TAP_FULL_TIME + C.TAP_FADE_TIME)
+    run(w, p, 0.05, { moveX: 1, tapStrafe: true })
+    expect(p.tapTick).toBeLessThan(0)
+    expect(p.vy).toBeLessThan(0)
+    const flat = flatSpeed(p)
+    run(w, p, 1 / 120, { jump: true })
+    expect(p.vy).toBeGreaterThan(9)
+    expect(flatSpeed(p)).toBeGreaterThan(flat - 0.2)
+    const heading = (): number => Math.atan2(p.vx, -p.vz)
+    const before = heading()
+    run(w, p, 0.05, { yaw: -before - 1.5, tapStrafe: true })
+    expect(Math.abs(heading() - before)).toBeGreaterThan(0.5)
+    const rise = p.vy
+    run(w, p, 0.05)
+    run(w, p, 1 / 120, { jump: true })
+    expect(p.vy).toBeLessThan(rise)
+  })
+  it('keeps the extra jump when jump was pressed just before the pad, and loses it on landing', () => {
+    const p = start(w, { y: 1, z: -10 })
+    run(w, p, 0.5, (q) => press({ jump: q.y < 0.5 }))
+    expect(p.padTick).toBeGreaterThan(0)
+    expect(p.padJump).toBe(true)
+    run(w, p, 0.6, { moveZ: 1 })
+    while (!p.grounded) step(w, p, press({ moveZ: 1 }))
+    run(w, p, 0.05)
+    expect(p.padJump).toBe(false)
   })
   it('works at the speed cap and from a fall', () => {
     const fast = runner(w, 50)

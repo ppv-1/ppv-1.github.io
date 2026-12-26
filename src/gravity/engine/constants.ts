@@ -53,11 +53,15 @@ export const AIR_STRAFE_SPEED = 3
 export const AIR_BRAKE = 0.4
 export const AIR_TURN = 16
 
+/** The extra jump after a pad: adds this much rise, and gives at least the second number, so it also saves a fall. */
+export const PAD_JUMP_ADD = 3
+export const PAD_JUMP_MIN = 10
+
 /** Most one tap turns the flight path, radians, in the first moments after leaving a surface. */
-export const TAP_TURN = 0.32
+export const TAP_TURN = 0.52
 /** Taps work in full this long after leaving a surface, then fade to nothing. */
-export const TAP_FULL_TIME = 0.5
-export const TAP_FADE_TIME = 0.6
+export const TAP_FULL_TIME = 0.8
+export const TAP_FADE_TIME = 0.7
 /** Shortest time between two taps, so a free-spinning wheel is no better than a notched one. */
 export const TAP_INTERVAL = 0.04
 /** Share of the speed lost per radian turned by tapping. */
