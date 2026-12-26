@@ -8,10 +8,14 @@ interface SettingsProps {
   onChange: (keys: Keys) => void
   look: number
   onLook: (look: number) => void
+  ghost: boolean
+  /** Whose run the ghost shows, or why there is none. */
+  ghostNote: string
+  onGhost: (on: boolean) => void
   onBack: () => void
 }
 
-export function Settings({ keys, onChange, look, onLook, onBack }: SettingsProps) {
+export function Settings({ keys, onChange, look, onLook, ghost, ghostNote, onGhost, onBack }: SettingsProps) {
   const [waiting, setWaiting] = useState<Action | null>(null)
 
   useEffect(() => {
@@ -52,6 +56,11 @@ export function Settings({ keys, onChange, look, onLook, onBack }: SettingsProps
         <input type="range" min={MIN_LOOK} max={MAX_LOOK} step={0.05} value={look} aria-valuetext={`${look.toFixed(2)} times`} onChange={(e) => onLook(Number(e.target.value))} />
         <output>{look.toFixed(2)}</output>
       </label>
+      <label className="ghost">
+        <input type="checkbox" checked={ghost} onChange={(e) => onGhost(e.target.checked)} />
+        <span>Race the ghost of the best run</span>
+      </label>
+      {ghost && ghostNote !== '' && <p className="note">{ghostNote}</p>}
       <p>Choose a control, then press a key or mouse button. A key already in use swaps places. Esc cancels.</p>
       <ul>
         {ACTIONS.map(([action, label]) => (
