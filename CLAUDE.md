@@ -1,13 +1,14 @@
-# tet and Tillwick
+# tet, Tillwick and Gravity Line
 
 Source of truth for every session and agent in this repo. Read it first. Keep it under ~200 lines; detail goes in `specs/` (tet) and `specs/farm/` (Tillwick) and is linked from here.
 
 ## Project
 
-One GitHub Pages site with two original browser games and a landing page that offers both ([site spec](specs/farm/site.md)).
+One GitHub Pages site with three original browser games and a landing page that offers all three ([site spec](specs/farm/site.md)).
 
 - **tet** (`/tet/`): block stacking with two modes, **40-Line Sprint** (single player, clear 40 lines as fast as possible) and **Versus** (real-time 1v1 over WebSocket, rooms by code, you win when the opponent tops out). Standard falling-block genre mechanics only.
 - **Tillwick** (`/farm/`; the code slug is always `farm`): a top-down farming and life sim, solo in the browser or co-op for 1 to 4 players on one shared farm through Colyseus, joined by room code. Genre mechanics only: till, plant, water, harvest, sell, days, seasons.
+- **Gravity Line** (`/gravity/`): a single-player 3D movement platformer ([spec](specs/gravity/game.md)).
 
 **Original-IP rule (hard).** tet: never use the names, logos, UI layout, colours, sounds or art of TETR.IO or Tetris; its identity comes from our own asset, `assets/tetrimino.png`. Tillwick: never use the names, characters, places, item names, map layouts, UI layout, art, sprites, music or text of Stardew Valley or any other farming game, and never imitate its look; none of those names may appear in shipped code, the UI or `docs/`. The two games share nothing visual. Build only what the specs say: no accounts in tet (Tillwick has optional ones, [accounts spec](specs/farm/accounts.md)), no ranked play, replays UI, chat, bots or extra modes; for Tillwick also no NPCs, town, foraging (daily pickable wild plants; the one-time seed caches of clearing.md are allowed) or combat. Fishing, animals, processing and audio are allowed only as the [roadmap](specs/farm/roadmap.md) and its update specs define them.
 
@@ -25,7 +26,7 @@ One GitHub Pages site with two original browser games and a landing page that of
 | Farm server (Colyseus, port 2567): dev, one run | `npm run farm:server:dev`, `npm run farm:server` |
 | Production host: gateway, tet relay and farm server on `PORT` | `npm run host` |
 | Bake the farm spritesheet (`-- --check` fails if it is stale) | `npm run farm:art` |
-| Account playtests on the official Firebase emulators (Java 21+; the first run downloads them through `npx`) | `node playtest/farm-rules.mjs`, `node playtest/farm-accounts-server.mjs`, `node playtest/farm-account-client.mjs`, `node playtest/farm-accounts.mjs` |
+| Account playtests on the official Firebase emulators (Java 21+; the first run downloads them through `npx`) | `node playtest/farm-rules.mjs`, `node playtest/farm-accounts-server.mjs`, `node playtest/farm-account-client.mjs`, `node playtest/farm-accounts.mjs`, `node playtest/gravity-board.mjs` (Gravity Line's leaderboard) |
 | Browser playtests (installed Edge; each script starts and stops its own servers on free ports) | `node playtest/sprint.mjs`, `node playtest/versus.mjs`, `node playtest/settings.mjs`, `node playtest/farm-solo.mjs`, `node playtest/farm-coop.mjs`, `node playtest/farm-upgrades.mjs`, `node playtest/farm-weather.mjs`, `node playtest/farm-orders.mjs`, `node playtest/farm-settings.mjs`, `node playtest/farm-channels.mjs`, `node playtest/farm-rarity.mjs`, `node playtest/farm-recap.mjs`, `node playtest/farm-mystery.mjs`, the roadmap scripts (`farm-overgrowth`, `farm-clearing`, `farm-wild`, `farm-storage`, `farm-audio`, `farm-balance`, `farm-perf`, `farm-stock-save`, `farm-pens`, `farm-orchard`, `farm-compost`, `farm-decor`, `farm-stock-orders`, `farm-pantry-base`, `farm-fishing`, `farm-machines`, `farm-pantry-orders`, `farm-pantry`, `farm-ledger-base`, `farm-skills`, `farm-log`, `farm-year`, `farm-measure`; where Edge is missing, set `PW_CHROMIUM` to an installed Chromium), and after a build `node playtest/production.mjs`, `node playtest/farm-site.mjs` |
 
 Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmit -p server`, `-p farm-server`, `-p tools`. Both servers and the art tools run TypeScript directly on Node 24 (type stripping). There is no server build step, so no decorators.
@@ -45,6 +46,9 @@ Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmi
 | `src/farm/account/` | Optional sign-in, cloud worlds, solo cloud sync; `firebase.ts` is the only client file with the provider SDK, loaded on demand | farm engine, protocol; `firebase` in `firebase.ts` only |
 | `src/farm/net/` | Colyseus client, connection states, prediction, interpolation, co-op session | farm engine, protocol, `@colyseus/sdk` |
 | `src/farm/ui/`, `src/farm/main.tsx`, `src/farm/App.tsx`, `src/farm/style.css`, `farm/index.html` | Tillwick's React shell: screens, HUD, panels, input, camera, solo session, DEV handle, the bundled font (`ui/fonts/`) | anything under `src/farm/`, React |
+| `src/gravity/engine/` | Gravity Line's pure rules: 120 Hz movement simulation, box collision, the course as data | nothing outside itself, no package |
+| `src/gravity/render/` | Raw WebGL2 view (PixiJS is 2D): shaders, instanced boxes, the runner | gravity engine, no package |
+| `src/gravity/` (rest), `gravity/index.html` | React shell, session loop, input, camera, settings, leaderboard | anything under `src/gravity/`, React; `firebase` in `leaderboard.ts` only |
 | `farm-server/` | Colyseus room and server, the path gateway, the production host, accounts and world saves (`src/accounts/`) | farm engine, protocol, `@colyseus/*`, `ws`; `server/src/relay.ts` (host only); `firebase-admin` in `src/accounts/firebase.ts` only |
 | `tools/farm-art/`, generated `src/farm/assets/` | Pixel art as data and the bake script | Node built-ins |
 | `index.html`, `src/site/`, `tet/index.html` | Landing page (static HTML and CSS, no script); tet's page | no code from either game; by URL only, each game's font files and `src/farm/assets/preview.png` |
@@ -53,10 +57,10 @@ Direct forms used in verification: `npx tsc --noEmit` (client), `npx tsc --noEmi
 
 Dependency rules:
 - **Each engine imports nothing outside its own folder**, and never imports `pixi.js`, `react` or DOM APIs.
-- `pixi.js` is imported only under `src/render/` and `src/farm/render/`. React is imported only under `src/ui/` and `src/farm/ui/` (plus each game's `App.tsx` and `main.tsx`).
+- `pixi.js` is imported only under `src/render/` and `src/farm/render/`. React is imported only under `src/ui/`, `src/farm/ui/` and `src/gravity/` (plus each game's `App.tsx` and `main.tsx`).
 - PixiJS renders the playfield only, mounted in one React component per game.
 - Account secrets (`FIREBASE_SERVICE_ACCOUNT`) live only in the server's environment: never in client code, `VITE_*`, `.env.production`, `docs/` or git.
-- The two games never import each other. ESLint resolves every import and enforces all of the above (`local/boundaries` in `eslint.config.js`).
+- The games never import each other. ESLint resolves every import and enforces all of the above (`local/boundaries` in `eslint.config.js`).
 
 Specs, tet: [engine](specs/engine.md), [sprint](specs/sprint.md), [versus](specs/versus.md), [protocol](specs/protocol.md), [ui](specs/ui.md), [PLAN](specs/PLAN.md). Specs, Tillwick: [game](specs/farm/game.md), [sync](specs/farm/sync.md), [ui](specs/farm/ui.md), [art](specs/farm/art.md), [accounts](specs/farm/accounts.md), [almanac](specs/farm/almanac.md), [roadmap](specs/farm/roadmap.md), the four updates, approved by the user and being built: [clearing](specs/farm/clearing.md), [stock](specs/farm/stock.md), [pantry](specs/farm/pantry.md), [ledger](specs/farm/ledger.md); [site](specs/farm/site.md), [PLAN](specs/farm/PLAN.md) (tasks, agents and the paths each owns). `docs/` is build output: never write specs or notes there.
 
@@ -239,3 +243,5 @@ One line per decision or gap, with its date.
 - 2026-12-26 NOTE: multiplayer latency audit. Each farm step now sends its own patch (`patchRate` null, sync.md rule 13.1b; action to synced state on localhost 78 ms to 30 ms on average) and the gateway's upstream sockets set `noDelay` (stalls of up to 40 ms gone). No wire change, so no protocol step. Not changed because it measured under 1 ms or needs a decision: client CPU per patch, the 50 ms step, tet's 50 ms batch for the mini view.
 - 2026-12-26 DECISION (user): the shop opens at 07:00 (was 09:00) and still closes at 18:00. New farm-wide upgrade line `energy`, 100 to 150 to 200 for 1000 and 4000 gold (almanac.md rule 4.7). The user approved its change to the frozen `src/farm/engine/types.ts` (`UpgradeLine`, save version 7); it is frozen again. In the same release, also approved: the line `withyRod`, 800 and 3000 gold, which multiplies the weight of the scarce fish by 2 and 3 (almanac.md rule 4.8). Protocol 55/56, so the page and the Render server must be released together.
 - 2026-12-26 DECISION (user): git conventions moved to [specs/git.md](specs/git.md), which CLAUDE.md points to. Cloud branches use the same `feat/`, `fix/`, `docs/` prefixes as local ones; `master` is never pushed; cloud sessions may push and open PRs into `master` without asking, local ones only on request. The work branch was renamed to `docs/git-conventions`; the old `claude/youthful-gates-3nxlmj` remote branch could not be deleted (the proxy refuses ref deletes).
+- 2026-12-26 DECISION (user): a third game, Gravity Line, is added at `/gravity/`: its own engine, a raw WebGL2 renderer and no new dependency. The user asked to skip further tests and reviews during the build, so GAP: it has engine unit tests but no browser playtest of the whole course. It is on the landing page, and its keys can be rebound in its settings page.
+- 2026-12-26 DECISION (user): Gravity Line has a public leaderboard in Firestore (`gravityRuns`), written by the browser without sign-in. It needs the changed `firestore.rules` deployed (by the user) before it works. GAP: times can be forged, and it shares the free daily quota with Tillwick's saves.

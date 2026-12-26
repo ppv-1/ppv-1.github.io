@@ -79,6 +79,7 @@ h1 {
 
 .games {
   display: flex;
+  flex-wrap: wrap;
   align-items: stretch;
   gap: var(--gap);
   margin: 0;
@@ -286,6 +287,52 @@ footer {
   color: var(--tw-bark);
   font-size: 15px;
   font-weight: 600;
+}
+
+/* ---------- Gravity Line: a pencil sheet with one vermilion mark ---------- */
+.line3d {
+  --gl-ink: #252423;
+  --gl-paper: #f1efe9;
+  --gl-accent: #b0361f;
+
+  background: var(--gl-paper);
+  color: var(--gl-ink);
+  border: 2px solid var(--gl-ink);
+  font-family: 'Courier Prime', 'Courier New', Courier, monospace;
+}
+
+.line3d:hover {
+  border-color: var(--gl-accent);
+}
+
+.line3d img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.line3d .label {
+  flex: 1 0 auto;
+  padding: 20px 24px 24px;
+  border-top: 2px solid var(--gl-ink);
+}
+
+.line3d .name {
+  font-size: 34px;
+  line-height: 1.05;
+  font-weight: 700;
+}
+
+.line3d .line {
+  margin-top: 14px;
+  font-size: 16px;
+}
+
+.line3d .modes {
+  margin-top: 8px;
+  color: var(--gl-accent);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 /* ---------- Narrower screens ---------- */
