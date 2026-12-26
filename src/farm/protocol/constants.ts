@@ -17,9 +17,8 @@ export const MAX_CODE_TRIES = 20
 export const PLAYER_KEY_LENGTH = 32
 export const PLAYER_KEY_STORAGE_KEY = 'farm.playerKey'
 
-/** Real ms between server steps: 5 engine ticks. */
+/** Real ms between server steps: 5 engine ticks. Each step sends its own patch. */
 export const SIM_INTERVAL_MS = 50
-export const PATCH_RATE_MS = 50
 /** Game ms one step may advance, scaled by the time scale. */
 export const MAX_CATCHUP_MS = 250
 /** A late stop or turn takes back a step begun at most this many game ms ago (rule 13.1a): the round trip it hides. */

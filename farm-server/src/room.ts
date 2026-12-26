@@ -26,7 +26,6 @@ import {
   MAX_WORLD_MEMBERS,
   MSG,
   NO_LINE,
-  PATCH_RATE_MS,
   RECONNECT_WINDOW_S,
   SIM_INTERVAL_MS,
   SNAPSHOT_INTERVAL_MS,
@@ -248,8 +247,12 @@ export class FarmRoom extends Room<{ state: FarmRoomStateType }> {
     this.state = new FarmRoomState()
     applyToSchema(farm, this.roomMeta(), this.state)
 
-    this.setPatchRate(PATCH_RATE_MS)
-    this.setSimulationInterval(() => this.step(), SIM_INTERVAL_MS)
+    this.setSimulationInterval(() => {
+      this.step()
+      // Sent by the step itself: a patch timer of its own holds each result back for up to a whole interval.
+      if (!this.closing) this.broadcastPatch()
+    }, SIM_INTERVAL_MS)
+    this.patchRate = null
     this.onMessage('*', (client, type, message) => this.onAnyMessage(client, type, message))
     // After Colyseus has listed the room, so a waiting opener that is told the code can join it at once.
     const world = this.world

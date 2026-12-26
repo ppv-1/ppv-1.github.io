@@ -1,7 +1,7 @@
 import http from 'node:http'
 import net from 'node:net'
 import type { AddressInfo } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Server, Room } from '@colyseus/core'
 import { WebSocketTransport } from '@colyseus/ws-transport'
 import { schema, t } from '@colyseus/schema'
@@ -118,6 +118,23 @@ describe('gateway', () => {
       ws.on('error', reject)
     })
     expect(frame).toBe('{"type":"welcome","v":1}')
+  })
+
+  it('ST-AC-12: the upstream WebSocket connection has noDelay', async () => {
+    const relay = await startRelay({ port: 0 })
+    cleanups.push(() => relay.close())
+    const gw = await startGateway({ port: 0, relayPort: relay.port, farmPort: 1, listenHost: HOST })
+    cleanups.push(() => gw.close())
+    const connect = vi.spyOn(net, 'connect')
+    cleanups.push(async () => connect.mockRestore())
+    const ws = new WebSocket(`ws://${HOST}:${gw.port}/`)
+    await new Promise<void>((resolve, reject) => {
+      ws.on('open', resolve)
+      ws.on('error', reject)
+    })
+    ws.close()
+    // By upstream port: the ws client makes its own connection through the same function.
+    expect(connect).toHaveBeenCalledWith(expect.objectContaining({ port: relay.port, noDelay: true }))
   })
 
   it('ST-AC-8b: a Colyseus client creates and joins a room under /farm', async () => {

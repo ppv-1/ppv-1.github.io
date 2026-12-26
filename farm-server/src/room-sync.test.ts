@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { zeroTally } from '../../src/farm/engine/index.ts'
 import type * as Engine from '../../src/farm/engine/index.ts'
 import type { FarmState } from '../../src/farm/engine/index.ts'
-import { NO_LINE, buildFarmState } from '../../src/farm/protocol/index.ts'
+import { MSG, NO_LINE, SIM_INTERVAL_MS, buildFarmState } from '../../src/farm/protocol/index.ts'
 import type { FarmRoomStateType } from '../../src/farm/protocol/index.ts'
 import { Harness, PLOT_KEY, TEST_TIMEOUT_MS, act, collectEvents, createOptions, makeSave, pkey, sleep, waitFor, waitForPlayer } from './test-helpers.ts'
 import type { FarmRoomClient } from './test-helpers.ts'
@@ -112,5 +112,22 @@ describe('what a step syncs', () => {
     await expectSame(b, a.roomId)
     act(a, 8, { type: 'move', run: false, dx: 0, dy: 0 })
     await expectSame(b, a.roomId)
+  }, TEST_TIMEOUT_MS)
+  it('N-AC-38: the patch of a step goes out with it, not with the next interval', async () => {
+    const { a } = await twoPlayers()
+    const eventsAt = new Map<number, number>()
+    const waits: number[] = []
+    a.onMessage(MSG.events, (m: { t: number }) => eventsAt.set(m.t, performance.now()))
+    a.onStateChange((state) => {
+      const at = eventsAt.get(state.time)
+      if (at !== undefined) waits.push(performance.now() - at)
+    })
+    // An empty slot cannot be moved: each try is one `rejected` event.
+    for (let seq = 1; seq <= 9; seq++) {
+      act(a, seq, { type: 'moveItem', from: 20, to: 21 })
+      await waitFor(`patch ${seq}`, () => waits.length >= seq)
+    }
+    // The median, so one slow moment of the test machine does not decide.
+    expect(waits.sort((x, y) => x - y)[4]).toBeLessThan(SIM_INTERVAL_MS / 2)
   }, TEST_TIMEOUT_MS)
 })
