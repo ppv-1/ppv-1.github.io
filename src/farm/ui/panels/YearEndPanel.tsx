@@ -38,7 +38,7 @@ export function YearEndPanel({ end, state, coop, onStart }: YearEndPanelProps) {
               {recap.house === null ? null : <Sprite className="pnl-recap-house" frames={[recap.house]} width={HOUSE_WIDTH} height={HOUSE_HEIGHT} scale={1} />}
             </div>
           )}
-          {recap.logText === null ? null : <p className="pnl-sub tw-num">{recap.logText}</p>}
+          <p className="pnl-sub tw-num">{recap.logText}</p>
           {recap.skills.length === 0 ? null : (
             <ul className="pnl-recap-skills">
               {recap.skills.map((skill) => (

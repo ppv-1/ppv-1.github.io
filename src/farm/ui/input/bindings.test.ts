@@ -28,7 +28,6 @@ describe('DEFAULT_BINDINGS (FU-AC-4)', () => {
       ping: ['KeyF'],
       cheer: ['KeyC'],
     })
-    // The ledger's key is free until the book is released.
     expect([...FARM_ACTIONS].sort()).toEqual(Object.keys(DEFAULT_BINDINGS).sort())
     expect(actionOf('KeyL')).toBe('ledger')
   })

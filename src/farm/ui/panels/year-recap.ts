@@ -30,7 +30,7 @@ export interface YearRecap {
   /** Frame of the house as it is painted now; null without goals. */ house: string | null
   /** The sums of all players; one that is 0 is left out. */ numbers: { label: string; value: number }[]
   /** Null in solo, with one row or when the farm's setting is off. */ standings: { heading: string; recap: Recap } | null
-  /** "The farm now: 34 of 83 products in the log"; null until the log is released. */ logText: string | null
+  /** "The farm now: 34 of 83 products in the log" */ logText: string
   skills: { name: string; icon: string; levelText: string }[]
   /** "Start Spring 1". */ button: string
 }

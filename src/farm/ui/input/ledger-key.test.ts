@@ -1,4 +1,4 @@
-// The key of the farm ledger once it is released (specs/farm/ledger.md rule 8.1a).
+// The key of the farm ledger (specs/farm/ledger.md rule 8.1a).
 import { expect, it, vi } from 'vitest'
 import { makeState } from '../../engine/test-helpers.ts'
 import { controlRows } from '../panels/control-rows.ts'
