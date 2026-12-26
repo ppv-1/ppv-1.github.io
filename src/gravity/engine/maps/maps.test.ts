@@ -1,6 +1,7 @@
 // What every map in the list has to meet. A new map is checked without a new test.
 import { describe, expect, it } from 'vitest'
-import { idleInput } from '../course-bot.ts'
+import { BOTS, idleInput } from '../course-bot.ts'
+import { TICK_RATE } from '../constants.ts'
 import { createPlayer, step } from '../player.ts'
 import type { Player } from '../player.ts'
 import { MAPS } from './index.ts'
@@ -31,6 +32,13 @@ describe.each(MAPS)('map $id (rule 19)', (map) => {
       // The leaderboard takes no time under 5 s.
       expect(Math.hypot(b.x - world.spawn.x, b.y - world.spawn.y, b.z - world.spawn.z)).toBeGreaterThan(100)
     }
+  })
+  const bot = BOTS[map.id]
+  it.runIf(bot)('is finished by its scripted player without a fall', () => {
+    const p = createPlayer(world)
+    while (p.finishTick < 0 && p.tick < 60 * TICK_RATE) step(world, p, bot!(p))
+    expect(p.finishTick).toBeGreaterThan(5 * TICK_RATE)
+    expect(p.respawns).toBe(0)
   })
   it('puts the player on solid ground at the start and at every checkpoint', () => {
     const p = createPlayer(world)
