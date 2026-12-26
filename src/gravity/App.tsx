@@ -201,10 +201,14 @@ export function App() {
                 <label className="map">
                   <span>Map</span>
                   <select value={map.id} onChange={(e) => changeMap(e.target.value)}>
-                    {MAPS.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.name}
-                      </option>
+                    {[false, true].map((closed) => (
+                      <optgroup key={String(closed)} label={closed ? 'Closed: red blocks only' : 'Open: grapple anything'}>
+                        {MAPS.filter((m) => (m.anchorsOnly ?? false) === closed).map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name}
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </select>
                 </label>

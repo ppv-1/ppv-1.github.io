@@ -160,5 +160,133 @@ export function undercroftBot(p: Player): Input {
   return input
 }
 
+const onTap = (p: Player): boolean => p.tick % 8 < 4
+const walk = (): Input => ({ ...idleInput(), moveZ: 1, sprint: true })
+
+/** Jump off the edge at `edge`, hold the red block at (x, y, at) until past it, then fly on towards `to`. */
+function swing(input: Input, p: Player, edge: number, x: number, y: number, at: number, to: number, past = 5): void {
+  const s = -p.z
+  const hold = s > edge && s < at + past
+  lookAt(input, p, hold ? x : to, hold ? y : p.y, hold ? at : s + 14)
+  input.jump = p.grounded && s > edge - 1.5
+  input.grapple = hold && (p.mode === 'grappling' || (p.vy < 3 && onTap(p)))
+}
+
+/** Bounce up between two walls around x = 0, staying near `mid`, then go on over the top. */
+function shaft(input: Input, p: Player, mid: number, top: number): void {
+  const s = -p.z
+  lookAt(input, p, 0, p.y, s + 40)
+  input.moveZ = p.y > top + 0.5 ? 1 : Math.max(-1, Math.min(1, (mid - s) / 4))
+  input.moveX = p.grounded ? Math.max(-1, Math.min(1, -p.x)) : p.vx >= 0 ? 1 : -1
+  input.jump = Math.abs(s - mid) < 5 && p.y < top + 1.5 && (p.grounded || Math.abs(p.x) > 1.3) && onTap(p)
+}
+
+/** The extra jump of a pad, near the top of the throw. */
+const padHop = (p: Player): boolean => p.padJump && p.vy < 4
+
+/** Finishes Rooftops. */
+export function rooftopsBot(p: Player): Input {
+  const input = walk()
+  const s = -p.z
+  // The roof last stood on tells where to go: to its pad, and in the air to the next roof.
+  const roofs = [[0, 12, 30], [7, 41, 33], [-7, 71, 37], [7, 101, 41], [-8, 122, 45]] as const
+  const here = roofs.findIndex(([, , y]) => Math.abs(p.spawnY - y) < 1)
+  if (here >= 0 && here < 4) {
+    const [x, at, y] = roofs[p.grounded ? here : here + 1]!
+    lookAt(input, p, x, p.y, at)
+    input.sprint = false
+    // The extra jump only when the throw falls short.
+    input.jump = p.padJump && p.vy < -2 && p.y < y + 5
+  } else if (s < 178) {
+    swing(input, p, 136, -12, 64, 157, -8)
+    if (s < 136) lookAt(input, p, -9, p.y, 150)
+  } else if (s < 279) {
+    lookAt(input, p, 0, p.y, s + 15)
+    input.slide = s > 197 && s < 276
+    input.superJump = s > 278 && onTap(p)
+    if (s > 277) input.moveZ = 0
+  } else lookAt(input, p, 0, p.y, Math.max(s + 1, 311))
+  return input
+}
+
+/** Finishes Highwire. */
+export function highwireBot(p: Player): Input {
+  const input = walk()
+  const s = -p.z
+  if (s < 66) swing(input, p, 12, 0, 61, 38, 0)
+  else if (s < 136) swing(input, p, 82, 0, 62, 108, 0, 9)
+  else if (s < 221) {
+    lookAt(input, p, 0, p.y, s + 15)
+    input.slide = s > 151 && s < 216
+    input.jump = s > 220
+  } else if (s < 255) swing(input, p, 222, 0, 43, 248, 0)
+  else if (s < 293) swing(input, p, 255, 0, 44, 286, 0)
+  else if (s < 353) swing(input, p, 293, 0, 45, 324, 0)
+  else lookAt(input, p, 0, p.y, Math.max(s + 1, 369))
+  return input
+}
+
+/** Finishes The Well. The last ledge touched tells the leg. */
+export function wellBot(p: Player): Input {
+  const input = walk()
+  const s = -p.z
+  const ledge = Math.round(p.spawnY)
+  if (ledge < 21) {
+    lookAt(input, p, 0, p.y, 34)
+    input.jump = padHop(p)
+  } else if (ledge < 35) {
+    lookAt(input, p, -7, p.y, p.grounded ? 28 : 2)
+    input.jump = padHop(p)
+  } else if (ledge < 49) {
+    if (p.grounded && Math.abs(p.x) > 1.2) lookAt(input, p, 0, p.y, 1)
+    else shaft(input, p, 7, 50)
+  } else if (ledge < 61) {
+    lookAt(input, p, 0, p.y, p.grounded ? 28 : 3)
+    input.jump = padHop(p)
+  } else {
+    // Hang on until the rope has lifted high enough, then hop off it forwards.
+    if (p.mode === 'grappling' || p.y < 69) swing(input, p, 10, 0, 87, 21, 0, 20)
+    else lookAt(input, p, 0, p.y, 33)
+    if (p.mode === 'grappling') input.jump = p.y > 73 && p.vz < -2 && s > 15
+  }
+  return input
+}
+
+/** Finishes Slipway. */
+export function slipwayBot(p: Player): Input {
+  const input = walk()
+  const s = -p.z
+  const x = s < 104 ? 0 : s < 128 ? 3.6 : 0
+  lookAt(input, p, x, p.y, s + (x === 0 ? 15 : 8))
+  input.slide = p.superTick < 0
+  input.jump = p.grounded && ((s > 80 && s < 83) || (s > 174 && s < 177))
+  input.superJump = s > 262 && onTap(p)
+  if (s > 260 && p.superTick < 0) input.moveZ = 0
+  if (s > 276) lookAt(input, p, 0, p.y, Math.max(s + 1, 289))
+  return input
+}
+
+/** Finishes Crosswall. */
+export function crosswallBot(p: Player): Input {
+  const input = walk()
+  const s = -p.z
+  // Which wall to run up to each block, and where to leave it.
+  const runs = [[1, 38], [-1, 62], [1, 106], [-1, 148], [1, 172], [-1, 214]] as const
+  const run = runs.find(([, end]) => s < end)
+  if (s < 211 && run) {
+    const [side, end] = run
+    lookAt(input, p, side * 6, p.y, s + 9)
+    input.jump = p.mode === 'wallrunning' ? s > end - 2 : p.grounded && ((s > 8.5 && s < 10) || (s > 118.5 && s < 120))
+    if (p.grounded && s > 104 && s < 119) lookAt(input, p, -2, p.y, s + 9)
+  } else if (s < 268) {
+    lookAt(input, p, 0, p.y, s + 12)
+    input.slide = s > 221
+  } else if (s < 289) shaft(input, p, 278, 30)
+  else lookAt(input, p, 0, p.y, Math.max(s + 1, 303))
+  return input
+}
+
 /** By map id. A map without one is checked for form only. */
-export const BOTS: Readonly<Record<string, ((p: Player) => Input) | undefined>> = { 'first-line': courseBot, 'high-dive': highDiveBot, undercroft: undercroftBot }
+export const BOTS: Readonly<Record<string, ((p: Player) => Input) | undefined>> = { 'first-line': courseBot, 'high-dive': highDiveBot, undercroft: undercroftBot,
+  rooftops: rooftopsBot, highwire: highwireBot, 'the-well': wellBot, slipway: slipwayBot, crosswall: crosswallBot,
+}

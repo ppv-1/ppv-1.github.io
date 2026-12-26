@@ -1,18 +1,13 @@
 // The third map: indoors. One long hall with a floor that rises and falls, closed on every side, where only the red
 // blocks hold a grapple. The ceiling hangs low enough that nothing can be flown over.
-import { anchor, block, DEEP, pad, ramp } from './kit.ts'
+import { block, DEEP, hall, lamp, pad, ramp } from './kit.ts'
 import type { MapDef } from './kit.ts'
-import type { BoxSpec } from '../world.ts'
 
 const HALF = 12
 const TOP = 60
 const END = 398
 
-const floor = (from: number, to: number, y: number, extra: Partial<BoxSpec> = {}): BoxSpec => block([-HALF, HALF], [DEEP, y], [from, to], extra)
-/** The ceiling over a stretch, down to height `y`. */
-const lid = (from: number, to: number, y: number): BoxSpec => block([-HALF, HALF], [y, TOP], [from, to])
-/** A red block on a rod under a ceiling at height `under`. */
-const lamp = (x: number, y: number, s: number, under: number): BoxSpec[] => [block([x - 0.15, x + 0.15], [y, under], [s - 0.15, s + 0.15]), anchor(x, y, s)]
+const { shell, floor, lid } = hall(HALF, TOP, [-8, END + 2])
 
 export const UNDERCROFT: MapDef = {
   id: 'undercroft',
@@ -24,10 +19,7 @@ export const UNDERCROFT: MapDef = {
   anchorsOnly: true,
   boxes: [
     // The shell: two side walls made for running, both ends, and the ceiling in steps.
-    block([-HALF - 2, -HALF], [-40, TOP], [-8, END + 2], { kind: 'wall' }),
-    block([HALF, HALF + 2], [-40, TOP], [-8, END + 2], { kind: 'wall' }),
-    block([-HALF, HALF], [DEEP, TOP], [-8, -6]),
-    block([-HALF, HALF], [DEEP, TOP], [END, END + 2]),
+    ...shell,
     lid(-6, 27, 47),
     lid(27, 44, 40),
     lid(44, 62, 33),
