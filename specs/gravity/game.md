@@ -1,0 +1,34 @@
+# Gravity Line spec
+
+A single-player 3D movement platformer at `/gravity/`. Requested by the user on 2026-12-26. Rules: [CLAUDE.md](../../CLAUDE.md). Movement comes first; everything else serves it. Numbers live in `src/gravity/engine/constants.ts`.
+
+## Rules
+
+1. **Simulation.** `src/gravity/engine/` is pure: 120 fixed steps per second, one velocity vector per player, no clock, no DOM. The shell accumulates real time, runs whole steps and draws an interpolated position. The same inputs give the same run at any frame rate.
+2. **World.** Solid oriented boxes, in metres. The player is a capsule built from spheres. A step is split so that no sphere moves more than half its radius between collision checks. A surface is ground when its normal has y > 0.7.
+3. **Velocity.** Nothing resets horizontal velocity. A move only adds forces, turns the vector, or removes the part that points into a surface. Going from one ground plane to another keeps speed.
+4. **Ground.** Speed above the run speed bleeds off slowly instead of being clamped. Downhill raises the run speed, uphill lowers it. Jumps have coyote time and an input buffer.
+5. **Slide.** Lower body, low friction, full gravity along the slope, limited steering. A slow entry gets one push, with a cooldown. The player stays low under a low ceiling.
+6. **Slide jump and hop.** A jump keeps all horizontal speed. A jump just after landing skips ground friction and adds a little speed, less the faster the player already is.
+7. **Wall run.** Starts by itself in the air near a near-vertical wall with speed along it. Gravity is weak at first and grows. Ends when the wall ends, speed is too low, time is up or the player steers away.
+8. **Wall bounce.** Jump near a wall: an impulse away from it, the speed along it kept, part of the speed into it returned, and steering from the held direction. Repeated bounces off one wall lose height until another surface is touched.
+9. **Grapple.** Held button. A ray along the camera finds the surface; a nearby anchor within a small cone wins. The rope is a damped spring that only pulls, and it reels in. Releasing keeps velocity. The rope breaks when geometry blocks it.
+10. **Air.** Input adds acceleration along the held direction up to a small speed in that direction, so turning while strafing gains speed. Gain stops at a soft cap; turning does not.
+11. **Dive.** Turns velocity down and forward and falls faster. Releasing pulls out: downward speed turns back into forward speed. Landing a dive into a slide keeps part of the fall speed.
+12. **Super jump.** On the ground above a minimum speed: spends part of the horizontal speed for height. Holding back spends more (higher), forward spends less (further). It costs momentum and has a cooldown.
+13. **Course.** One course with a start, checkpoints, a finish and at least two routes through each section. A fall returns the player to the last checkpoint; R returns to the start and resets the clock.
+14. **Controls.** WASD, mouse, Space, Shift sprint, Ctrl or C slide, C dive in the air, left mouse grapple, E super jump, R reset. C also slides because Ctrl+W closes a browser tab; full screen locks those keys where the browser allows it, and leaving the page while playing asks first.
+15. **Look.** Drawn on paper: graphite hatching by light, ink edges, mist for depth, one vermilion accent for things to grapple, the scarf and the finish. No art files.
+16. **Feedback.** Field of view and trails grow with speed; small roll on walls and dip on landing. All three are off with `prefers-reduced-motion`. The HUD shows speed, state, super jump readiness, time and the controls.
+
+## Acceptance criteria
+
+- GL-AC-1 [unit] Rules 3 to 12 each have a test that measures velocity or height.
+- GL-AC-2 [unit] No tunnelling at the speed cap; standing still on ground and slope does not drift.
+- GL-AC-3 [unit] A scripted player, using inputs only, finishes the course; the same inputs give the same final state.
+- GL-AC-4 [manual, not done yet] In a browser with real keys and mouse, every move works, the course can be finished, and there are 0 console errors.
+- GL-AC-5 [build] `docs/gravity/index.html` is built.
+
+## Out of scope
+
+Sound, gamepad, touch, key rebinding, saved times, a landing page entry, moving geometry, rope wrapping round corners, ledge climbing.

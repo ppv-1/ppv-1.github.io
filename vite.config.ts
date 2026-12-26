@@ -9,6 +9,6 @@ export default defineConfig({
   build: {
     outDir: 'docs',
     emptyOutDir: true,
-    rollupOptions: { input: { landing: 'index.html', tet: 'tet/index.html', farm: 'farm/index.html' } },
+    rollupOptions: { input: { landing: 'index.html', tet: 'tet/index.html', farm: 'farm/index.html', gravity: 'gravity/index.html' } },
   },
 })

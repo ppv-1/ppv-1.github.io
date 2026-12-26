@@ -31,10 +31,10 @@ function forbidImports(dirs, packages, message) {
 const ROOT = path.dirname(fileURLToPath(import.meta.url))
 
 const FARM_SERVER_DIRS = ['farm-server/', 'src/farm/engine/', 'src/farm/protocol/', 'server/src/relay.ts']
-const SECOND_GAME_DIRS = ['src/farm/', 'src/site/', 'farm-server/', 'tools/']
+const SECOND_GAME_DIRS = ['src/farm/', 'src/gravity/', 'src/site/', 'farm-server/', 'tools/']
 
 /**
- * Import zones of both games (CLAUDE.md dependency rules; specs/farm/site.md rule 3). The first zone whose `dir`
+ * Import zones of the games (CLAUDE.md dependency rules; specs/farm/site.md rule 3). The first zone whose `dir`
  * prefixes the file wins. `allowDirs` and `allowPackages` are allow-lists; `forbidDirs` is a deny-list for tet's
  * shell, which keeps its older rule below. Test files may also import `vitest`.
  */
@@ -64,6 +64,10 @@ const ZONES = [
   },
   { dir: 'src/farm/account/', allowDirs: ['src/farm/engine/', 'src/farm/protocol/', 'src/farm/account/'], allowPackages: [] },
   { dir: 'src/farm/', allowDirs: ['src/farm/'], allowPackages: ['react', 'react-dom'] },
+  // Gravity Line (specs/gravity/game.md): raw WebGL2, so no package outside its React shell.
+  { dir: 'src/gravity/engine/', allowDirs: ['src/gravity/engine/'], allowPackages: [] },
+  { dir: 'src/gravity/render/', allowDirs: ['src/gravity/engine/', 'src/gravity/render/'], allowPackages: [] },
+  { dir: 'src/gravity/', allowDirs: ['src/gravity/'], allowPackages: ['react', 'react-dom'] },
   { dir: 'src/site/', allowDirs: ['src/site/'], allowPackages: [] },
   { dir: 'farm-server/src/accounts/firebase.ts', allowDirs: FARM_SERVER_DIRS, allowPackages: ['firebase-admin'], allowNode: true },
   {
@@ -166,14 +170,14 @@ export default defineConfig([
     },
   },
   {
-    // Both games: who may import what, resolved per file (ZONES above).
+    // All games: who may import what, resolved per file (ZONES above).
     files: ['src/**/*.{ts,tsx}', 'server/**/*.ts', 'farm-server/**/*.ts', 'tools/**/*.ts'],
     plugins: { local: { rules: { boundaries } } },
     rules: { 'local/boundaries': 'error' },
   },
   {
-    // Both engines are pure and deterministic: no clock, no DOM, no unseeded randomness.
-    files: ['src/engine/**/*.ts', 'src/farm/engine/**/*.ts'],
+    // The engines are pure and deterministic: no clock, no DOM, no unseeded randomness.
+    files: ['src/engine/**/*.ts', 'src/farm/engine/**/*.ts', 'src/gravity/engine/**/*.ts'],
     rules: PURE_ENGINE_RULES,
   },
   {
