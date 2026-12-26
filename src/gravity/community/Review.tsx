@@ -55,7 +55,7 @@ export function Review({ onPlay, onBack }: { onPlay: (submission: Submission, ma
             </button>
             <button
               type="button"
-              disabled={busy}
+              disabled={busy || parseLevel(s.text) === null}
               onClick={() => void act(async (cloud) => ((await cloud.approve(s)) ? `${s.name} is published.` : `${s.name} was changed by its creator. Look at it again.`))}
             >
               Approve

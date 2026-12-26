@@ -47,6 +47,9 @@ if (env.DEV && env.VITE_FIREBASE_EMULATORS) {
   connectFirestoreEmulator(db, '127.0.0.1', firestorePort!)
 }
 
+/** Resolves once the provider knows whether this browser is signed in. */
+export const accountKnown = (): Promise<void> => withTimeout(auth.authStateReady())
+
 /** The name of each account, and the account of each name in lower case. */
 export const profiles = collection(db, 'gravityProfiles')
 const names = collection(db, 'gravityNames')

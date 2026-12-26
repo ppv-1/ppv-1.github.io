@@ -92,7 +92,7 @@ service cloud.firestore {
       allow delete: if isMySlot() || isAdmin();
     }
 
-    // Approved levels. Made by a reviewer, and final: only `hidden` changes. The text is apart, so lists stay small.
+    // Approved levels. Made by a reviewer, and final: only `hidden` and the like count change. The text is apart, so lists stay small.
     match /gravityLevels/{level} {
       function isLevel(doc) {
         return doc.keys().hasOnly(['uid', 'author', 'name', 'hint', 'closed', 'likes', 'hidden', 'at'])
@@ -100,11 +100,34 @@ service cloud.firestore {
           && doc.likes == 0 && doc.hidden == false && doc.at == request.time
           && existsAfter(/databases/$(database)/documents/gravityLevelData/$(level));
       }
+      function likePath() {
+        return /databases/$(database)/documents/gravityLevels/$(level)/gravityLikes/$(request.auth.uid);
+      }
+      // One step up or down, together with the player's own like.
+      function isLike() {
+        return request.auth != null && !resource.data.hidden
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['likes'])
+          && ((request.resource.data.likes == resource.data.likes + 1 && !exists(likePath()) && existsAfter(likePath()))
+            || (request.resource.data.likes == resource.data.likes - 1 && exists(likePath()) && !existsAfter(likePath())));
+      }
       allow get: if resource == null || !resource.data.hidden || isAdmin();
       allow list: if request.query.limit <= 20 && !resource.data.hidden;
       allow create: if isAdmin() && level.matches('[a-z0-9]{12}') && isLevel(request.resource.data);
-      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden']) && request.resource.data.hidden is bool;
+      allow update: if isLike() || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden']) && request.resource.data.hidden is bool);
       allow delete: if false;
+
+      match /gravityLikes/{player} {
+        function isMine() {
+          return request.auth != null && request.auth.uid == player;
+        }
+        function likesMove() {
+          return getAfter(/databases/$(database)/documents/gravityLevels/$(level)).data.likes - get(/databases/$(database)/documents/gravityLevels/$(level)).data.likes;
+        }
+        allow get: if isMine();
+        allow create: if isMine() && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time && likesMove() == 1;
+        allow delete: if isMine() && likesMove() == -1;
+        allow list, update: if false;
+      }
     }
     match /gravityLevelData/{level} {
       allow get: if isAdmin() || !get(/databases/$(database)/documents/gravityLevels/$(level)).data.hidden;

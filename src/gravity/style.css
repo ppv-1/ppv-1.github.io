@@ -544,6 +544,16 @@ a:focus-visible {
   content: none;
 }
 
+.sheet .actions p {
+  margin: 14px 0 0;
+}
+
+.inspector .tick {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
 /* In the narrow panel of the editor. */
 .submit {
   margin-top: 8px;

@@ -19,6 +19,7 @@ import { formatTime } from './time.ts'
 const Editor = lazy(() => import('./editor/Editor.tsx').then((m) => ({ default: m.Editor })))
 const Submit = lazy(() => import('./community/Submit.tsx').then((m) => ({ default: m.Submit })))
 const Community = lazy(() => import('./community/Community.tsx').then((m) => ({ default: m.Community })))
+const LevelActions = lazy(() => import('./community/LevelActions.tsx').then((m) => ({ default: m.LevelActions })))
 const Review = lazy(() => import('./community/Review.tsx').then((m) => ({ default: m.Review })))
 
 /** A map that is not in the list: a draft being tested, a submission under review, or a community level. */
@@ -355,6 +356,11 @@ export function App() {
                 <button type="button" className="plain" onClick={() => openEditor(null, '')}>
                   Build a level
                 </button>
+              )}
+              {custom?.kind === 'community' && (
+                <Suspense fallback={null}>
+                  <LevelActions info={custom.info} />
+                </Suspense>
               )}
               <a href="../">All games</a>
               {keys.slide.includes('ControlLeft') && keys.forward.includes('KeyW') && (

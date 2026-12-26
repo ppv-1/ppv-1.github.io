@@ -6,7 +6,7 @@ import { randomId } from '../editor/draft.ts'
 import type { Draft } from '../editor/draft.ts'
 import { levelMap, parseLevel } from '../engine/index.ts'
 import type { MapDef } from '../engine/index.ts'
-import { db, profiles, withTimeout } from '../leaderboard.ts'
+import { accountKnown, db, profiles, withTimeout } from '../leaderboard.ts'
 
 const SLOTS = [0, 1, 2] as const
 const PAGE = 20
@@ -79,6 +79,9 @@ export const reject = (slot: string, note: string): Promise<void> => withTimeout
 
 /** Publishes exactly what was reviewed. Returns the level's id, or null when the submission has changed since. */
 export async function approve(seen: Submission): Promise<string | null> {
+  // Whatever the creator's browser claimed, only a readable level is published, labelled as it is.
+  const level = parseLevel(seen.text)
+  if (level === null) throw new Error('not a level')
   const id = randomId()
   const from = doc(submissions, seen.slot)
   const board = `gravityMaps/u-${id}-1`
@@ -86,10 +89,10 @@ export async function approve(seen: Submission): Promise<string | null> {
     runTransaction(db, async (change) => {
       const [now, profile] = await Promise.all([change.get(from), change.get(doc(profiles, seen.uid))])
       if (!now.exists() || now.get('text') !== seen.text || now.get('name') !== seen.name || now.get('hint') !== seen.hint || now.get('ms') !== seen.ms) return null
-      const { uid, name, hint, closed, text, ms, recording } = seen
+      const { uid, name, hint, text, ms, recording } = seen
       const author = String(profile.get('name'))
       const at = serverTimestamp()
-      change.set(doc(levels, id), { uid, author, name, hint, closed, likes: 0, hidden: false, at })
+      change.set(doc(levels, id), { uid, author, name, hint, closed: level.closed, likes: 0, hidden: false, at })
       change.set(doc(levelData, id), { text })
       change.set(doc(db, `${board}/gravityPlayers/${uid}`), { name: author, best: ms, times: [ms], at })
       change.set(doc(db, `${board}/gravityGhosts/best`), { uid, data: recording, ms, at })
@@ -100,6 +103,28 @@ export async function approve(seen: Submission): Promise<string | null> {
 }
 
 export const setHidden = (id: string, hidden: boolean): Promise<void> => withTimeout(updateDoc(doc(levels, id), { hidden }))
+
+export async function hasLiked(id: string, uid: string): Promise<boolean> {
+  return (await withTimeout(getDoc(doc(levels, id, 'gravityLikes', uid)))).exists()
+}
+
+/** Likes a level or takes the like back. Returns the new count. */
+export async function setLike(id: string, uid: string, on: boolean): Promise<number> {
+  const level = doc(levels, id)
+  const mine = doc(levels, id, 'gravityLikes', uid)
+  return withTimeout(
+    runTransaction(db, async (change) => {
+      const [now, like] = await Promise.all([change.get(level), change.get(mine)])
+      const likes = Number(now.get('likes'))
+      // Done already, for example in another tab.
+      if (like.exists() === on) return likes
+      if (on) change.set(mine, { at: serverTimestamp() })
+      else change.delete(mine)
+      change.update(level, { likes: likes + (on ? 1 : -1) })
+      return likes + (on ? 1 : -1)
+    }),
+  )
+}
 
 export interface LevelPage {
   levels: LevelInfo[]
@@ -117,6 +142,8 @@ export async function listLevels(order: 'at' | 'likes', after: QueryDocumentSnap
 export async function openLevel(id: string): Promise<{ info: LevelInfo; map: MapDef } | null> {
   if (!/^[a-z0-9]{12}$/.test(id)) return null
   try {
+    // A reviewer may open a hidden level, but only as themselves.
+    await accountKnown()
     const found = await withTimeout(getDoc(doc(levels, id)))
     if (!found.exists()) return null
     const info = toInfo(found)

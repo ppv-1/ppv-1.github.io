@@ -144,7 +144,8 @@ try {
 
   // Every open page draws all the time, so close what is done.
   await ada.context().close()
-  await boss.context().close()
+  const reviewing = boss.context()
+  await boss.close()
 
   // Everyone else.
   const zoe = await open('zoe')
@@ -166,6 +167,32 @@ try {
   const rows = (await zoe.locator('.board ol:not(.own) li').allInnerTexts()).join(' ')
   check('the board of the level has the creator and the player', rows.includes('Ada') && rows.includes('Zoe'), rows)
   await shot(zoe, 'gravity-community-board.png')
+  await zoe.getByRole('button', { name: 'Back to menu' }).click()
+  await zoe.getByRole('button', { name: 'Like this level' }).click()
+  await zoe.getByText('1 like.').waitFor()
+  await zoe.getByRole('button', { name: 'Other levels' }).click()
+  await zoe.getByRole('combobox', { name: 'Show' }).selectOption('Most liked first')
+  await zoe.getByText('Open, 1 like').waitFor()
+  check('a like counts, in the list too', true)
+  await shot(zoe, 'gravity-community.png')
+
+  // The reviewer takes it down again.
+  const judge = await reviewing.newPage()
+  watchErrors(judge, 'judge', errors)
+  await judge.goto(`http://localhost:${port}/gravity/${link}`)
+  await judge.getByRole('button', { name: 'Hide from everyone' }).click()
+  await judge.getByRole('button', { name: 'Show to everyone again' }).waitFor()
+  await judge.reload()
+  await judge.getByRole('button', { name: 'Show to everyone again' }).waitFor()
+  check('a reviewer still opens a hidden level by its link', true)
+  await judge.close()
+  const refused = errors.length
+  await zoe.goto(`http://localhost:${port}/gravity/${link}`)
+  await zoe.getByText('That level does not exist').waitFor()
+  check('nobody else does', true)
+  // The browser logs the refused request itself.
+  const expected = errors.splice(refused)
+  check('and only that request fails', expected.every((e) => /403/.test(e)), expected.join(' | '))
   await zoe.goto(`http://localhost:${port}/gravity/?level=aaaaaaaaaaaa`)
   await zoe.getByText('That level does not exist').waitFor()
   check('a dead link says so', true)
