@@ -5,7 +5,6 @@ import type { ReactNode } from 'react'
 import { MAX_PLAYERS } from '../../engine/index.ts'
 import type { PackOpenedEvent, RejectReason, ShopItemId, TileXY, YearEnd } from '../../engine/index.ts'
 import type { FarmSession, SessionPlayer } from '../../protocol/session.ts'
-import { LEDGER_ON } from '../input/bindings.ts'
 import type { NavAction, NavState } from '../nav.ts'
 import type { TipsMemory } from '../storage.ts'
 import {
@@ -227,7 +226,7 @@ export function PlayOverlays(props: PlayOverlaysProps) {
           maxPlayers={MAX_PLAYERS}
           onResume={close}
           onGuide={() => dispatch({ type: 'open', overlay: 'guide' })}
-          onLedger={LEDGER_ON ? () => dispatch({ type: 'open', overlay: 'ledger' }) : undefined}
+          onLedger={() => dispatch({ type: 'open', overlay: 'ledger' })}
           onControls={() => dispatch({ type: 'open', overlay: 'controls' })}
           onQuit={props.onQuit}
           onClose={close}

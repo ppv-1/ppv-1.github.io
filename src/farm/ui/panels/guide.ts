@@ -102,7 +102,7 @@ import {
 } from '../../engine/index.ts'
 import type { CropId, FarmState, ItemId, MaterialCost, WorldSettings } from '../../engine/index.ts'
 import { RIPPLES } from '../session/fishing.ts'
-import { DEFAULT_BINDINGS, keyLabel, LEDGER_ON } from '../input/bindings.ts'
+import { DEFAULT_BINDINGS, keyLabel } from '../input/bindings.ts'
 import { happyWord, likesText } from '../hud/stock-card.ts'
 import { costText } from './materials.ts'
 import { fishWhen, gainText, hoursText, takesText } from './pantry-text.ts'
@@ -380,7 +380,6 @@ function skillSection(): GuideSection[] {
 /** Ledger.md rules 3, 4, 6 and 8.8. The table of the colours stands under this text. */
 function ledgerSection(settings: WorldSettings): GuideSection[] {
   const { orders } = settings
-  if (!LEDGER_ON) return []
   return [
     {
       title: 'The farm ledger',

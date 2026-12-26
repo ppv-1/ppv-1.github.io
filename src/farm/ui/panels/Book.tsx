@@ -106,7 +106,7 @@ function ScrollBody({ label, children }: { label: string; children: ReactNode })
 }
 
 /** For a dialog that opens by itself in play: its button, and Enter or E on the dialog, count only after `SUMMARY_GUARD_MS` (ui.md rule 8.5). */
-export function useStartGuard(onStart: () => void): { onSheetKey(event: KeyboardEvent<HTMLDivElement>): void; onClick(): void } {
+function useStartGuard(onStart: () => void): { onSheetKey(event: KeyboardEvent<HTMLDivElement>): void; onClick(): void } {
   const [guard] = useState(() => createOpenGuard(performance.now()))
   return {
     onSheetKey: (event) => {

@@ -1,11 +1,9 @@
 // The end-of-day summary (specs/farm/ui.md rule 8, summary row). No Close button: only "Start <Season> <day>" closes it.
 import type { FarmState } from '../../engine/index.ts'
-import { LEDGER_ON } from '../input/bindings.ts'
-import { StartBook, useStartGuard } from './Book.tsx'
+import { StartBook } from './Book.tsx'
 import { ItemIcon, Sprite } from './ItemIcon.tsx'
 import { RECAP_HEADING } from './recap.ts'
 import { RecapSection } from './RecapSection.tsx'
-import { Sheet } from './Sheet.tsx'
 import { PlantedRow } from './SkillsChapter.tsx'
 import { MACHINES_LABEL, nightPage } from './summarize.ts'
 import type { DaySummary, NightPage } from './summarize.ts'
@@ -134,7 +132,7 @@ function Written({ page }: { page: NightPage }) {
   )
 }
 
-function SummaryBook({ summary, ripeNote, state, onStart }: SummaryPanelProps) {
+export function SummaryPanel({ summary, ripeNote, state, onStart }: SummaryPanelProps) {
   const page = nightPage(summary, state)
   return (
     <StartBook
@@ -147,24 +145,4 @@ function SummaryBook({ summary, ripeNote, state, onStart }: SummaryPanelProps) {
       onStart={onStart}
     />
   )
-}
-
-function SummarySheet({ summary, ripeNote, onStart }: SummaryPanelProps) {
-  const { onSheetKey, onClick } = useStartGuard(onStart)
-  return (
-    <Sheet title={TITLE} className="pnl-summary" focusSheet onSheetKey={onSheetKey}>
-      <NightLines summary={summary} ripeNote={ripeNote} />
-      <NextMorning summary={summary} />
-      <div className="pnl-actions">
-        <button type="button" className="tw-btn tw-btn-primary" onClick={onClick}>
-          {summary.buttonText}
-        </button>
-      </div>
-    </Sheet>
-  )
-}
-
-/** The book of the Ledger update, or the sheet of before while none of its switches is on. */
-export function SummaryPanel(props: SummaryPanelProps) {
-  return LEDGER_ON ? <SummaryBook {...props} /> : <SummarySheet {...props} />
 }
