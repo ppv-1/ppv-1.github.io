@@ -71,6 +71,15 @@ describe('upgrades (almanac.md rule 4.2)', () => {
     expect(prices).toEqual([[1000, 4000, 150], [1000, null, 200], [null, null, 200]])
   })
 
+  it('AL-AC-57 the rod line costs 800, then 3000, and needs no rod in the bag', () => {
+    const state = shopState(3800)
+    for (const level of [2, 3] as const) {
+      expect(checkUpgrade(state, upgrade('withyRod', level))).toBeNull()
+      applyUpgrade(state, upgrade('withyRod', level), [])
+    }
+    expect([state.gold, state.upgrades.withyRod, upgradePrice(state, 'withyRod')]).toEqual([0, 3, null])
+  })
+
   it('AL-AC-13 refusals in order: each fix uncovers the next reason', () => {
     const state = makeState({ clockMs: clockMsAt(18, 0), gold: 0 })
     state.upgrades.hoe = 3

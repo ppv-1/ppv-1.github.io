@@ -680,8 +680,8 @@ export function validateSave(raw: Record<string, unknown>): FarmState | null {
     if (ledger === null) return null
     const upgradesField = field(raw, 'upgrades')
     if (!hasInts(upgradesField, UPGRADE_LINES, 1, MAX_UPGRADE_LEVEL)) return null
-    const { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul, energy } = upgradesField as FarmState['upgrades']
-    const upgrades = { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul, energy }
+    const { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul, energy, withyRod } = upgradesField as FarmState['upgrades']
+    const upgrades = { hoe, wateringCan, basket, sluice, tanglehook, rubblemaul, energy, withyRod }
     const absent = parsePlayers(field(raw, 'players'), { settings, skills: ledger.skills, upgrades })
     if (absent === null) return null
     const ribbons = field(raw, 'ribbons')

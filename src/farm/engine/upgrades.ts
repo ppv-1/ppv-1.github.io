@@ -9,6 +9,7 @@ import {
   ENERGY_RUBBLEMAUL,
   ENERGY_TANGLEHOOK,
   ENERGY_WATER,
+  FISHING_ON,
   SWATH_MAX_ENERGY,
   SWATH_WIDTH,
   UPGRADE_ENERGY_CAP,
@@ -48,6 +49,7 @@ export function swathCost(state: FarmState, line: SwathLine, n: number): number 
 /** Gold for the next level of a line, or null at the highest level, at the energy cap, or while the line is switched off. Reads only. */
 export function upgradePrice(state: FarmState, line: UpgradeLine): number | null {
   if (!CLEARING_TOOLS_ON && (line === 'tanglehook' || line === 'rubblemaul')) return null
+  if (!FISHING_ON && line === 'withyRod') return null
   if (line === 'energy' && baseEnergy(state) >= UPGRADE_ENERGY_CAP) return null
   return UPGRADE_PRICES[line][state.upgrades[line] - 1] ?? null
 }

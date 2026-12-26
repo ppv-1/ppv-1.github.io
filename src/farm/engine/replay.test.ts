@@ -248,7 +248,7 @@ describe('determinism (rule 18.3, G-AC-45, G-AC-46)', () => {
     expect(eventsOfType(whole.events, 'rejected').map((e) => e.reason)).toEqual(['notAsleep', 'notEnoughGold'])
     expect(eventsOfType(whole.events, 'tilled').slice(2).map((e) => [e.tx, e.ty])).toEqual([[3, 6], [2, 6]])
     expect(eventsOfType(whole.events, 'harvested').map((e) => [e.playerId, e.tx])).toEqual([[A, 4], [A, 3], [B, 6]])
-    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1 })
+    expect(whole.state.upgrades).toEqual({ hoe: 2, wateringCan: 2, basket: 2, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 })
     expect(replay(SEED, log, UNTIL, dry, 1500)).toEqual(whole)
     for (const chunk of [10, 170, 100000]) expect(advanceInChunks(SEED, log, UNTIL, chunk, 1500, dry)).toEqual(whole)
   })

@@ -298,7 +298,7 @@ describe('random play', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const dice = { rng: seed * 7919 }
       const state = makeState({ seed })
-      state.upgrades = { hoe: ((seed % 3) + 1) as 1 | 2 | 3, wateringCan: 2, basket: 1, sluice: 2, tanglehook: 1, rubblemaul: 1, energy: 1 }
+      state.upgrades = { hoe: ((seed % 3) + 1) as 1 | 2 | 3, wateringCan: 2, basket: 1, sluice: 2, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 }
       const player = addPlayer(state, 'p1', {
         inventory: slotsWith({
           0: { item: 'hoe', count: 1 },

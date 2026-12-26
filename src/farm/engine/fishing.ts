@@ -18,6 +18,8 @@ import {
   MAX_CASTS,
   REEL_MAX_MS,
   REEL_MIN_MS,
+  ROD_SCARCE_FACTOR,
+  SCARCE_WEIGHT,
   TICK_MS,
 } from './constants.ts'
 import { fnv1a } from './hash.ts'
@@ -50,6 +52,12 @@ function bitersOf(state: FarmState, line: FishingLine): FishId[] {
   })
 }
 
+/** almanac.md rule 4.8: the weight of a fish on this farm; the rod line lifts only the scarce ones. */
+function weightOf(state: FarmState, id: FishId): number {
+  const { weight } = FISH[id]
+  return weight <= SCARCE_WEIGHT ? weight * (ROD_SCARCE_FACTOR[state.upgrades.withyRod - 1] ?? 1) : weight
+}
+
 /**
  * Rules 4.1 to 4.6: the draws of the player's latest cast, `casts` counted already: the bite step, the fish, the rarity, always in this order from
  * a fresh stream, never from `state.rng`. `biteMs` is the wait from the cast to the bite. `fish` fits the season, the weather, the pond of the
@@ -61,10 +69,10 @@ export function catchOf(state: FarmState, player: Player, line: FishingLine, hit
   const rng = stream(state.seed, index, (FISH_SALT ^ parseInt(fnv1a(player.id), HEX_RADIX)) >>> 0)
   const biteMs = BITE_MIN_MS + TICK_MS * nextInt(rng, BITE_STEPS)
   const biters = bitersOf(state, line)
-  const r = nextInt(rng, biters.reduce((sum, id) => sum + FISH[id].weight, 0))
+  const r = nextInt(rng, biters.reduce((sum, id) => sum + weightOf(state, id), 0))
   // The siltwink always bites (rule 4.5), so one is found.
   let total = 0
-  const fish = biters.find((id) => (total += FISH[id].weight) > r) ?? 'siltwink'
+  const fish = biters.find((id) => (total += weightOf(state, id)) > r) ?? 'siltwink'
   const rarity = rarityAt(nextInt(rng, PER_MILLE), settingsLuck(state.settings) * (HIT_LUCK[hits] ?? 0), rareExtra(state, 'water'))
   return { biteMs, fish, rarity }
 }

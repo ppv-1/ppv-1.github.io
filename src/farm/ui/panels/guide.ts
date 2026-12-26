@@ -48,6 +48,8 @@ import {
   PEN_WOOD,
   productOf,
   ROD_PRICE,
+  ROD_SCARCE_FACTOR,
+  SCARCE_WEIGHT,
   SPECIES,
   TREE_FRUIT_DAYS,
   TREE_GROWTH_DAYS,
@@ -112,7 +114,7 @@ const LEDGER_KEY = keyLabel(DEFAULT_BINDINGS.ledger[0] ?? '')
 type Skills = FarmState['skills']
 /** A farm that does not exist yet, on the menu. */
 const NO_SKILLS: Skills = { field: 0, stock: 0, water: 0, workshop: 0 }
-const NO_UPGRADES: FarmState['upgrades'] = { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1 }
+const NO_UPGRADES: FarmState['upgrades'] = { hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 }
 
 export interface GuideSection {
   title: string
@@ -303,6 +305,7 @@ function fishingSection(settings: WorldSettings): GuideSection[] {
         `Wait for a tug. Then ${RIPPLES} rings close in, one after the other: press ${USE_KEY} as each ring meets its float. With reduced motion a lamp says Now instead, and you have twice as long.`,
         `One good press lands a fish${settingsLuck(settings) > 0 ? ', and more give a better chance of a rare one' : ''}. Walk away to pull in the line.`,
         `Which fish bites depends on the season, the weather, the time and the pond. The far pond lies in the new land, and night starts at ${hhmm(DUSK_MINUTE)}. Of the fish that fit, one with 40 under Often bites twice as often as one with 20.`,
+        `The rod upgrade in the shop helps every rod on the farm. Fish with ${SCARCE_WEIGHT} or less under Often then count ${ROD_SCARCE_FACTOR[1]} times at level 2, for ${UPGRADE_PRICES.withyRod[0]} gold, and ${ROD_SCARCE_FACTOR[2]} times at level 3, for ${UPGRADE_PRICES.withyRod[1]}.`,
       ],
       steps: [],
     },
@@ -462,7 +465,7 @@ export function guideSections(settings: WorldSettings, coop = false, skills: Ski
       title: 'Upgrades',
       text: [
         `The shop sells better tools and a higher energy limit. One purchase improves them for everyone on the farm. The marked tiles show what ${USE_KEY} works on or, on a ripe crop, what ${INTERACT_KEY} harvests.`,
-        ...TOOL_LINES.filter((line) => line !== 'sluice' && line !== 'energy').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${priceText(settings, UPGRADE_PRICES[line][0] ?? 0, UPGRADE_MATERIALS[line][0] ?? {})}. Level 3 is ${effectText(line, 3)}, for ${priceText(settings, UPGRADE_PRICES[line][1] ?? 0, UPGRADE_MATERIALS[line][1] ?? {})}.`),
+        ...TOOL_LINES.filter((line) => line !== 'sluice' && line !== 'energy' && line !== 'withyRod').map((line) => `${UPGRADE_NAMES[line]}: level 2 is ${effectText(line, 2)}, for ${priceText(settings, UPGRADE_PRICES[line][0] ?? 0, UPGRADE_MATERIALS[line][0] ?? {})}. Level 3 is ${effectText(line, 3)}, for ${priceText(settings, UPGRADE_PRICES[line][1] ?? 0, UPGRADE_MATERIALS[line][1] ?? {})}.`),
         ...(settings.energy >= UPGRADE_ENERGY_CAP
           ? []
           : [`${UPGRADE_NAMES.energy}: each level adds ${UPGRADE_ENERGY} to the energy you wake with, up to ${UPGRADE_ENERGY_CAP} before skills. Level 2 costs ${UPGRADE_PRICES.energy[0]} gold and level 3 costs ${UPGRADE_PRICES.energy[1]}.`]),

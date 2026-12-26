@@ -4,6 +4,7 @@ import {
   ITEM_NAMES,
   maxEnergy,
   OBJECTS,
+  ROD_SCARCE_FACTOR,
   SLUICE_REACH,
   SWATH_MAX_ENERGY,
   SWATH_WIDTH,
@@ -28,6 +29,7 @@ export const UPGRADE_NAMES: Readonly<Record<UpgradeLine, string>> = {
   tanglehook: ITEM_NAMES.tanglehook,
   rubblemaul: ITEM_NAMES.rubblemaul,
   energy: 'Energy limit',
+  withyRod: ITEM_NAMES.withyRod,
 }
 
 /** What this level is the first to clear: " and clears stumps". */
@@ -39,6 +41,7 @@ function opensText(line: UpgradeLine, level: UpgradeLevel): string {
 /** "3 tiles wide, at most 8 energy". */
 export function effectText(line: Exclude<UpgradeLine, 'energy'>, level: UpgradeLevel): string {
   if (line === 'sluice') return `water runs ${SLUICE_REACH[level - 1]} tiles`
+  if (line === 'withyRod') return `scarce fish get ${ROD_SCARCE_FACTOR[level - 1]} times the chance, on every rod of the farm`
   const width = SWATH_WIDTH[level - 1]
   const energy = SWATH_MAX_ENERGY[line][level - 1]
   return width === 1 ? `1 tile, ${energy} energy` : `${width} tiles wide${opensText(line, level)}, at most ${energy} energy`

@@ -131,7 +131,7 @@ export const FarmRoomState = schema(
     gold: t.uint32().default(0),
     timeScale: t.uint16().default(1),
     hostId: t.string().default(''),
-    /** 7 levels in UPGRADE_LINES order. */
+    /** 8 levels in UPGRADE_LINES order. */
     upgrades: t.array('uint8'),
     orderSize: t.uint8().default(1),
     /** One entry for each order of the board, 5 to 8. */

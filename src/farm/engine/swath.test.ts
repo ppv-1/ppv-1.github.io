@@ -110,7 +110,7 @@ describe('swath order and width (AL-AC-10)', () => {
 
   it('a seed stays on the target at every level', () => {
     const state = farmWith('hoe', 3)
-    state.upgrades = { hoe: 3, wateringCan: 3, basket: 3, sluice: 3, tanglehook: 1, rubblemaul: 1, energy: 1 }
+    state.upgrades = { hoe: 3, wateringCan: 3, basket: 3, sluice: 3, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 }
     prepareRow(state, 'wateringCan')
     playerOf(state, 'p1').selectedSlot = SEED_SLOT
     expect(xy(actionTiles(state, 'p1', 10, 11))).toEqual([[10, 11]])

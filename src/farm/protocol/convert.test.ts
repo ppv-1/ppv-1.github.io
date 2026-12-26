@@ -114,7 +114,7 @@ function richState(): FarmState {
   setPlot(s, 13, 11, { watered: true, crop: null, compost: 'rich' })
   plotOf(s, 3, 8).compost = 'quick'
   s.channels = [172, 173, 260]
-  s.upgrades = { hoe: 3, wateringCan: 2, basket: 1, sluice: 3, tanglehook: 2, rubblemaul: 3, energy: 2 }
+  s.upgrades = { hoe: 3, wateringCan: 2, basket: 1, sluice: 3, tanglehook: 2, rubblemaul: 3, energy: 2, withyRod: 3 }
   s.orders = { size: 4, progress: [5, 0, 2, 0, 100, 7, 3, 1], animals: 5, extras: { catch: true, make: true } }
   s.mostPlayers = 3
   s.ribbons = { spring: 1, summer: 0, autumn: 3, winter: 2 }
@@ -660,7 +660,7 @@ describe('almanac fields (almanac.md rule 11)', () => {
     // A fresh schema holds no arrays: everything reads as a new farm.
     const fresh = buildFarmState(new FarmRoomState())
     expect(fresh.settings).toEqual(DEFAULT_SETTINGS)
-    expect(fresh.upgrades).toEqual({ hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1 })
+    expect(fresh.upgrades).toEqual({ hoe: 1, wateringCan: 1, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 })
     expect(fresh.orders).toEqual({ size: 1, progress: [0, 0, 0, 0, 0], animals: 0, extras: { catch: false, make: false } })
     expect([fresh.pens, fresh.trees, fresh.decor, fresh.machines, fresh.mostPlayers]).toEqual([{}, {}, {}, {}, 1])
     expect([fresh.skills, fresh.log, fresh.goals, fresh.stamps, fresh.house]).toEqual([{ field: 0, stock: 0, water: 0, workshop: 0 }, [], { size: 1, progress: [0, 0, 0, 0, 0] }, 0, 'plain'])

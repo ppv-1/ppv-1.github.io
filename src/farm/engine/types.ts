@@ -63,8 +63,8 @@ export type Rarity = 'common' | 'rare' | 'epic' | 'legendary' | 'mythic'
 /** Weather of one day (almanac.md rule 2). Worked out from the seed, never stored. */
 export type Weather = 'clear' | 'rain' | 'storm' | 'bright' | 'frost'
 
-/** The seven farm-wide upgrade lines (almanac.md rule 4, clearing.md rule 4.9). */
-export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice' | 'tanglehook' | 'rubblemaul' | 'energy'
+/** The eight farm-wide upgrade lines (almanac.md rule 4, clearing.md rule 4.9). */
+export type UpgradeLine = 'hoe' | 'wateringCan' | 'basket' | 'sluice' | 'tanglehook' | 'rubblemaul' | 'energy' | 'withyRod'
 
 /** Level of an upgrade line. */
 export type UpgradeLevel = 1 | 2 | 3

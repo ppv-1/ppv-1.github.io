@@ -295,6 +295,7 @@ describe('a world saved before the Clearing update', () => {
     delete old.upgrades?.tanglehook
     delete old.upgrades?.rubblemaul
     delete old.upgrades?.energy
+    delete old.upgrades?.withyRod
     dropPantryFields(old)
     dropStockFields(old)
     // Plot 244 of the 40-wide map is tile (4, 6).

@@ -134,7 +134,7 @@ function upgradeGood(row: UpgradeRow, gold: number): ShopGood {
     facts: `${row.effect}.`,
     points: [],
     placed: null,
-    widths: row.line === 'sluice' || row.line === 'energy' ? null : { now: SWATH_WIDTH[level - 1] ?? 1, next: SWATH_WIDTH[level] ?? null, nextLabel: `level ${next}` },
+    widths: row.line === 'sluice' || row.line === 'energy' || row.line === 'withyRod' ? null : { now: SWATH_WIDTH[level - 1] ?? 1, next: SWATH_WIDTH[level] ?? null, nextLabel: `level ${next}` },
     item: null,
     quantity: null,
     total: price,

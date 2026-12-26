@@ -93,7 +93,7 @@ Checked against the drafts of 2026-12-25. None is signed off. If one changes, ch
 
 1. **Draws.** `catchOf` starts `stream(seed, dayIndex * CAST_STRIDE + casts - 1, (FISH_SALT ^ fnv(playerId)) >>> 0)`, with `casts` after rule 1.3 and `fnv` the 32-bit number behind game.md rule 18.4. It draws in this order: the bite step (rule 1.4), the fish, the rarity. `cast` uses the first; `reel` runs the same stream again and uses the other two. So nothing about the catch is stored or sent early.
 2. So a catch depends on the seed, the day, the player and which cast of the day it was. It never touches `state.rng`. `casts` is saved, so loading a save again does not give a new draw.
-3. **Which fish.** Take the rows of the table that fit the season, the day's weather, the time band of `biteAt` and the pond of the line's tile. `r = nextInt(sum of their weights)`; the first row whose running total is above `r` bites.
+3. **Which fish.** Take the rows of the table that fit the season, the day's weather, the time band of `biteAt` and the pond of the line's tile. `r = nextInt(sum of their weights)`; the first row whose running total is above `r` bites. The rod upgrade ([almanac.md](almanac.md) rule 4.8) multiplies the weights of 20 and less.
 
 | Id | Name | Seasons | Weather | Time | Pond | Weight | Price |
 |---|---|---|---|---|---|---|---|

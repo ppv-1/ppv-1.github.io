@@ -1,7 +1,7 @@
 // What bites, over many draws (specs/farm/pantry.md rule 4, PP-AC-4, and the averages of its balance model), and the switch when it is off.
 // Apart from fishing.test.ts because constants under `vi.mock` read about ten times slower.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { FISH, RARITIES, RARITY_PRICE_PERCENT, SEASONS, WEATHERS } from './constants.ts'
+import { FISH, RARITIES, RARITY_PRICE_PERCENT, SCARCE_WEIGHT, SEASONS, WEATHERS } from './constants.ts'
 import { sellPrice } from './crops.ts'
 import { catchOf } from './fishing.ts'
 import { addPlayer, clockMsAt, cloneState, eventsOfType, makeState, slotsWith } from './test-helpers.ts'
@@ -64,6 +64,27 @@ describe('which fish bites (rule 4.3)', () => {
     }
     forced.weather = null
   }, 120_000)
+
+  it('AL-AC-57 the rod line doubles, then triples, the weight of the scarce fish and of no other', () => {
+    forced.weather = 'storm'
+    const state = makeState({ season: 'summer' })
+    const player = addPlayer(state, 'p1')
+    // The far pond in a summer storm at night: siltwink 40, rainskit 25, wickfin 15, stormlug 10.
+    for (const level of [1, 2, 3] as const) {
+      state.upgrades.withyRod = level
+      const weights = { siltwink: 40, rainskit: 25, wickfin: 15 * level, stormlug: 10 * level }
+      const sum = Object.values(weights).reduce((a, b) => a + b, 0)
+      const counts: Partial<Record<FishId, number>> = {}
+      for (player.casts = 1; player.casts <= 50_000; player.casts++) {
+        const { fish } = catchOf(state, player, { ...FAR, biteAt: NIGHT }, 1)
+        counts[fish] = (counts[fish] ?? 0) + 1
+      }
+      expect(Object.keys(counts).sort()).toEqual(Object.keys(weights).sort())
+      for (const [id, weight] of Object.entries(weights)) expect(Math.abs((counts[id as FishId] ?? 0) / 50_000 - weight / sum), `level ${level} ${id}`).toBeLessThan(0.01)
+    }
+    forced.weather = null
+    expect(Object.values(FISH).filter((fish) => fish.weight <= SCARCE_WEIGHT).map((fish) => fish.name)).toEqual(['Sunflick', 'Wickfin', 'Stormlug', 'Moonladle'])
+  })
 
   it('a pond is told by x < 40, and the time by the bite, not by the cast (rule 4.4)', () => {
     const state = makeState({ season: 'autumn', clockMs: clockMsAt(17, 58) })

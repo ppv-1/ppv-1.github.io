@@ -13,7 +13,7 @@ function shopFarm(gold: number, hour = 10) {
 }
 
 describe('upgradeRows (almanac.md rules 4.2 and 9.2)', () => {
-  it('lists the five tools, the sluice and the energy limit with the next level and its price', () => {
+  it('lists the five tools, the sluice, the energy limit and the rod with the next level and its price', () => {
     expect(upgradeRows(shopFarm(450), 'p1')).toEqual([
       { line: 'hoe', name: 'Hoe', frame: 'item.hoe', level: 1, effect: 'Next: 3 tiles wide, at most 8 energy', price: 300, materials: [], disabledReason: null, disabledText: null },
       { line: 'wateringCan', name: 'Watering can', frame: 'item.wateringCan', level: 1, effect: 'Next: 3 tiles wide, at most 4 energy', price: 500, materials: [], disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
@@ -22,6 +22,7 @@ describe('upgradeRows (almanac.md rules 4.2 and 9.2)', () => {
       { line: 'tanglehook', name: 'Tanglehook', frame: 'item.tanglehook', level: 1, effect: 'Next: 3 tiles wide and clears stumps, at most 4 energy', price: 250, materials: [{ material: 'wood', need: 10, have: 0, short: true, text: '10 wood (you have 0)' }, { material: 'fibre', need: 10, have: 0, short: true, text: '10 fibre (you have 0)' }], disabledReason: 'notEnoughItems', disabledText: 'You need more materials.' },
       { line: 'rubblemaul', name: 'Rubblemaul', frame: 'item.rubblemaul', level: 1, effect: 'Next: 3 tiles wide and clears boulders, at most 4 energy', price: 250, materials: [{ material: 'wood', need: 10, have: 0, short: true, text: '10 wood (you have 0)' }, { material: 'stone', need: 10, have: 0, short: true, text: '10 stone (you have 0)' }], disabledReason: 'notEnoughItems', disabledText: 'You need more materials.' },
       { line: 'energy', name: 'Energy limit', frame: 'icon.energy', level: 1, effect: 'Next: you wake with 150 energy', price: 1000, materials: [], disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
+      { line: 'withyRod', name: 'Withy rod', frame: 'item.withyRod', level: 1, effect: 'Next: scarce fish get 2 times the chance, on every rod of the farm', price: 800, materials: [], disabledReason: 'notEnoughGold', disabledText: REJECT_MESSAGES.notEnoughGold },
     ])
   })
 
@@ -41,7 +42,7 @@ describe('upgradeRows (almanac.md rules 4.2 and 9.2)', () => {
 
 describe('itemFrame', () => {
   it('gives the art of the farm level for tools only, and every frame exists', () => {
-    const upgrades = { hoe: 2, wateringCan: 3, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1 } as const
+    const upgrades = { hoe: 2, wateringCan: 3, basket: 1, sluice: 1, tanglehook: 1, rubblemaul: 1, energy: 1, withyRod: 1 } as const
     expect([itemFrame('hoe', upgrades), itemFrame('wateringCan', upgrades), itemFrame('dewbulb', upgrades)]).toEqual(['item.hoe.2', 'item.wateringCan.3', 'item.dewbulb'])
     expect(itemFrame('hoe', { ...upgrades, hoe: 1 })).toBe('item.hoe')
     for (const id of ['item.hoe.2', 'item.hoe.3', 'item.wateringCan.2', 'item.wateringCan.3', 'icon.basket.1', 'icon.basket.2', 'icon.basket.3']) expect(SPRITE_IDS).toContain(id)
